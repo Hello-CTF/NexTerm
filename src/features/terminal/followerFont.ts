@@ -69,8 +69,8 @@ export function applyFollowerFont(term: Terminal | null, host: HTMLElement | nul
     view.auto = null;
     if (view.scale === null) return;
     if (term.options.fontSize !== base) term.options.fontSize = base;
-    host.style.overflowX = "";
-    host.style.overflowY = "";
+    host.style.overflowX = "clip";
+    host.style.overflowY = "clip";
     host.scrollLeft = 0;
     host.scrollTop = 0;
     report(view, null);
@@ -91,9 +91,10 @@ export function applyFollowerFont(term: Terminal | null, host: HTMLElement | nul
   const fit = measured ? followerGridFits(grid, measured.viewport, measured.metrics, zoom) : null;
   const panX = fit ? !fit.widthFits : false;
   const panY = fit ? !fit.heightFits : false;
-  // overflow hidden (not clip) lets the gestures pan; the host clips again once the grid fits.
-  host.style.overflowX = panX ? "hidden" : "";
-  host.style.overflowY = panY ? "hidden" : "";
+  // overflow hidden (not clip) lets the gestures pan; the host clips again once the grid fits. Clearing a longhand
+  // would also drop the host's inline clip, so the resting value is written back explicitly.
+  host.style.overflowX = panX ? "hidden" : "clip";
+  host.style.overflowY = panY ? "hidden" : "clip";
   if (!panX) host.scrollLeft = 0;
   if (!panY) host.scrollTop = 0;
   report(view, { ratio: Math.round((size / base) * 100) / 100, zoom, panX, panY });

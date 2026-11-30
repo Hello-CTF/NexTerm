@@ -421,7 +421,7 @@ describe("terminal view following another device's size", () => {
     await render({ canResize: true, remoteGrid: { cols: 90, rows: 30, revision: 1 }, followerZoom: "fit", onFollowerScale });
     expect(term.options.fontSize).toBe(13);
     expect(onFollowerScale).toHaveBeenLastCalledWith(null);
-    expect(host().style.overflowX).toBe("");
+    expect(host().style.overflowX).toBe("clip");
     expect(harness.resize).toHaveBeenCalledWith("tab-1", { cols: 55, rows: 30 });
     expect(harness.resize).not.toHaveBeenCalledWith("tab-1", { cols: 90, rows: 50 });
   });
@@ -525,7 +525,7 @@ describe("terminal view following another device's size", () => {
     expect(term.options.fontSize).toBe(13);
     expect([term.cols, term.rows]).toEqual([55, 30]);
     expect(onFollowerScale).not.toHaveBeenCalled();
-    expect(host().style.overflowX).toBe("");
+    expect(host().style.overflowX).toBe("clip");
   });
 });
 
