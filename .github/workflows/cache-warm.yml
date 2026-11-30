@@ -39,7 +39,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GOTOOLCHAIN: go1.27.3
+  GOTOOLCHAIN: go1.27.4
   # The pure-Go privacy engine needs gomlx's SIMD kernels; tests and builds use the same experiment.
   GOEXPERIMENT: simd
   GOFLAGS: -mod=readonly
@@ -86,7 +86,7 @@ jobs:
         if: matrix.arch == 'amd64'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.22.0
+          node-version: 26.13.1
           cache: ${{ matrix.arch == 'amd64' && 'pnpm' || '' }}
       - name: Warm the pnpm store
         if: matrix.arch == 'amd64'
@@ -151,7 +151,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.22.0
+          node-version: 26.13.1
       - name: Install Linux WebView prerequisites
         if: matrix.os == 'linux'
         uses: ./.github/actions/linux-gui-deps
@@ -224,7 +224,7 @@ jobs:
         uses: ./.github/actions/linux-gui-deps
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.22.0
+          node-version: 26.13.1
       - uses: ./.github/actions/go-toolchain
         with:
           build-cache: mobile-${{ matrix.platform }}

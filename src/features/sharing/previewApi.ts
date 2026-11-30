@@ -137,7 +137,7 @@ export class PreviewConnection {
 
   sendInput(data: string | Uint8Array): void {
     if (this.socket.readyState !== WebSocket.OPEN) return;
-    this.socket.send(typeof data === "string" ? new TextEncoder().encode(data) : data);
+    this.socket.send(typeof data === "string" ? new TextEncoder().encode(data) : (data as Uint8Array<ArrayBuffer>));
   }
 
   close(): void {

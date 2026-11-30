@@ -1,7 +1,7 @@
 version: '3'
 
 env:
-  GOTOOLCHAIN: go1.27.3
+  GOTOOLCHAIN: go1.27.4
   # The pure-Go privacy engine needs gomlx's SIMD kernels. A GOEXPERIMENT already
   # set in the environment wins here; scripts/build.mjs always appends simd.
   GOEXPERIMENT: simd
@@ -132,7 +132,7 @@ tasks:
     summary: Verify pnpm can resolve the frozen lockfile without changing it
     cmds:
       - pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
-      # pnpm 9 records no integrity for URL tarballs; the hash is added by hand and must survive re-resolution.
+      # The URL tarball entry must keep its integrity hash through re-resolution.
       # Avoid "!" and "if": the shell embedded in "wails3 task" (used by CI) mis-evaluates both.
       - "test -z \"$(grep -n 'resolution: {tarball:' pnpm-lock.yaml || true)\""
 

@@ -7,11 +7,11 @@ inputs:
   version:
     description: Wails v3 CLI version
     required: false
-    default: v3.0.0-beta.27
+    default: v3.1.0
   go-version:
     description: Go toolchain version the CLI is built with
     required: false
-    default: 1.27.3
+    default: 1.27.4
 runs:
   using: composite
   steps:

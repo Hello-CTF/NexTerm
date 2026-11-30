@@ -23,9 +23,7 @@ const OUTLINE = "outline";
 
 describe("focus-visible contract", () => {
   it("does not draw a focus ring for the auto-focused command palette input", () => {
-    expect(declared(a11yRules, ".nx-overlay .nx-command-input:focus-visible", OUTLINE)).toMatch(
-      /^none/,
-    );
+    expect(declared(a11yRules, ".nx-overlay .nx-command-input:focus-visible", `${OUTLINE}-style`)).toBe("none");
   });
 
   it("draws a focus ring when a CodeMirror editor is focused", () => {

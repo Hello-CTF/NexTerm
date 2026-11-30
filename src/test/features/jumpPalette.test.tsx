@@ -621,9 +621,16 @@ describe("jump palette with many hosts", () => {
       },
     });
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 560 });
+    // The virtualizer sizes its viewport from the scroll element's client box.
+    const clientHeight = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return this.getAttribute("role") === "listbox" ? 340 : 0;
+    });
+    const clientWidth = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(560);
     return () => {
       if (height) Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
       if (width) Object.defineProperty(HTMLElement.prototype, "offsetWidth", width);
+      clientHeight.mockRestore();
+      clientWidth.mockRestore();
     };
   }
 

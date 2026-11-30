@@ -37,6 +37,10 @@ describe("CommandBlockPanel", () => {
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
       return this.classList.contains("overflow-y-auto") ? 600 : 54;
     });
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(252);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("overflow-y-auto") ? 600 : 0;
+    });
     const blocks: CommandBlock[] = Array.from({ length: 1000 }, (_, index) => ({
       index: index + 1,
       command: `command ${index + 1}`,
@@ -81,6 +85,10 @@ describe("CommandBlockPanel actions", () => {
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(252);
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
       return this.classList.contains("overflow-y-auto") ? 600 : 54;
+    });
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(252);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("overflow-y-auto") ? 600 : 0;
     });
   });
   const titles = (c: HTMLElement) => Array.from(c.querySelectorAll("button")).map((b) => b.getAttribute("title"));

@@ -1,15 +1,19 @@
 /** @vitest-environment jsdom */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Terminal } from "@xterm/xterm";
 import {
   measureTerminalGeometry,
   resizeTerminalToGrid,
 } from "../../features/terminal/terminalGeometry";
 
+afterEach(() => document.body.replaceChildren());
+
 function terminalFixture(width = 360, height = 400) {
   const element = document.createElement("div");
   element.style.padding = "2px 4px 2px 6px";
+  // Only a connected element has computed styles, as with the mounted xterm element.
+  document.body.append(element);
   const host = document.createElement("div");
   Object.defineProperties(host, {
     clientWidth: { value: width },

@@ -55,7 +55,7 @@ vi.mock("../../ipc/events", async (importOriginal) => {
 });
 
 // NOTE: @tanstack/react-virtual is deliberately NOT mocked here. The viewport
-// is made real by giving the scroll element a nonzero offsetHeight/offsetWidth.
+// is made real by giving the scroll element a nonzero client and offset box.
 import { LogViewer } from "../../features/files/LogViewer";
 import { useUi } from "../../app/store";
 
@@ -120,6 +120,8 @@ async function waitForText(view: MountedView, text: string): Promise<void> {
 let mounted: MountedView | undefined;
 let offsetHeightBackup: PropertyDescriptor | undefined;
 let offsetWidthBackup: PropertyDescriptor | undefined;
+let clientHeightBackup: PropertyDescriptor | undefined;
+let clientWidthBackup: PropertyDescriptor | undefined;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -148,6 +150,21 @@ beforeEach(() => {
       return 0;
     },
   });
+  // The virtualizer sizes its viewport from the scroll element's client box.
+  clientHeightBackup = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+  clientWidthBackup = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.getAttribute("role") === "log" ? VIEWPORT_HEIGHT : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.getAttribute("role") === "log" ? 800 : 0;
+    },
+  });
 });
 
 afterEach(() => {
@@ -155,6 +172,10 @@ afterEach(() => {
   mounted = undefined;
   if (offsetHeightBackup) Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightBackup);
   if (offsetWidthBackup) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidthBackup);
+  if (clientHeightBackup) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeightBackup);
+  else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
+  if (clientWidthBackup) Object.defineProperty(HTMLElement.prototype, "clientWidth", clientWidthBackup);
+  else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
 });
 
 describe("LogViewer viewport virtualization (real virtualizer)", () => {
