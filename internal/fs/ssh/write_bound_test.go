@@ -185,10 +185,23 @@ func TestAbandonedWritesPerConnectionAreBounded(t *testing.T) {
 	filesystem, root, hanging := newHangingTestFS(t)
 	hanging.Hang(sftptest.Hardlink)
 	for index := range maxAbandonedWrites {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-		err := filesystem.WriteFileVersion(ctx, filepath.Join(root, "file"+string(rune('a'+index))), []byte("x"), false, conditional.Absent())
+		// The caller gives up only once the write waits on the unanswered hardlink, not while it stages.
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() {
+			done <- filesystem.WriteFileVersion(ctx, filepath.Join(root, "file"+string(rune('a'+index))), []byte("x"), false, conditional.Absent())
+		}()
+		select {
+		case <-hanging.Held():
+		case err := <-done:
+			cancel()
+			t.Fatalf("abandoned create returned before its hardlink hung: %v", err)
+		case <-time.After(10 * time.Second):
+			cancel()
+			t.Fatal("abandoned create never reached its hardlink")
+		}
 		cancel()
-		requireUnknownOutcome(t, "abandoned create", err, context.DeadlineExceeded)
+		requireUnknownOutcome(t, "abandoned create", <-done, context.Canceled)
 	}
 	err := filesystem.WriteFileVersion(context.Background(), filepath.Join(root, "one-more"), []byte("x"), false, conditional.Absent())
 	if err == nil || errors.Is(err, base.ErrWriteOutcomeUnknown) {
