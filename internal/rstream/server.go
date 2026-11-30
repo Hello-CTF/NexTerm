@@ -25,7 +25,13 @@ type ServerOptions struct {
 	HandshakeTimeout time.Duration
 	// Clock schedules retention and linger; nil uses real time.
 	Clock Clock
+	// OpenGrace is how long a RESUME for a stream id the server has never seen waits for that stream's OPEN,
+	// which may still be on a slower carrier; zero means DefaultOpenGrace. It runs on real time.
+	OpenGrace time.Duration
 }
+
+// DefaultOpenGrace bounds the wait of a RESUME that overtook its stream's OPEN.
+const DefaultOpenGrace = 2 * time.Second
 
 // Server holds the agent's streams so a RESUME on a new carrier finds the stream it continues.
 type Server struct {
@@ -36,7 +42,14 @@ type Server struct {
 	// finished remembers recently completed streams until the given time, so a client whose final ACK was lost
 	// learns that its stream completed instead of that it is unknown.
 	finished map[[sidSize]byte]time.Time
-	closed   bool
+	// gone remembers streams that ended otherwise, so a RESUME for one is refused at once instead of waiting
+	// for an OPEN.
+	gone map[[sidSize]byte]time.Time
+	// opened is closed and replaced whenever a stream is registered, waking RESUMEs that wait for an OPEN.
+	opened chan struct{}
+	// resumeWaiters counts RESUMEs waiting for an OPEN (read by tests).
+	resumeWaiters int
+	closed        bool
 }
 
 const defaultHandshakeTimeout = 30 * time.Second
@@ -61,7 +74,13 @@ func NewServer(opts ServerOptions) *Server {
 	if opts.Clock == nil {
 		opts.Clock = realClock{}
 	}
-	return &Server{opts: opts, streams: make(map[[sidSize]byte]*Stream), finished: make(map[[sidSize]byte]time.Time)}
+	if opts.OpenGrace <= 0 {
+		opts.OpenGrace = DefaultOpenGrace
+	}
+	return &Server{
+		opts: opts, streams: make(map[[sidSize]byte]*Stream), finished: make(map[[sidSize]byte]time.Time),
+		gone: make(map[[sidSize]byte]time.Time), opened: make(chan struct{}),
+	}
 }
 
 // Accept reads the first frame of carrier, which was authorized for carrierPurpose ("" means terminal).
@@ -136,6 +155,8 @@ func (srv *Server) open(conn net.Conn, reader *bufio.Reader, payload []byte, car
 		return nil, refuse(conn, ResetDuplicateStream, "stream id in use")
 	}
 	srv.streams[open.sid] = s
+	close(srv.opened)
+	srv.opened = make(chan struct{})
 	srv.mu.Unlock()
 	s.attachFirst(&carrier{conn: conn, reader: reader})
 	return s, nil
@@ -146,10 +167,10 @@ func (srv *Server) resume(conn net.Conn, reader *bufio.Reader, payload []byte, c
 	if err != nil {
 		return nil, refuse(conn, ResetProtocol, err.Error())
 	}
-	srv.mu.Lock()
-	s := srv.streams[resume.sid]
-	_, finished := srv.finished[resume.sid]
-	srv.mu.Unlock()
+	s, finished, err := srv.lookupResumed(resume.sid)
+	if err != nil {
+		return nil, refuse(conn, ResetShutdown, err.Error())
+	}
 	if s == nil && finished {
 		return nil, refuse(conn, ResetFinished, "stream finished")
 	}
@@ -184,6 +205,43 @@ func (srv *Server) resume(conn net.Conn, reader *bufio.Reader, payload []byte, c
 	return s, nil
 }
 
+// lookupResumed finds the stream a RESUME names. A stream id the server never saw may belong to an OPEN still
+// travelling another carrier (a stream can move to a new carrier right after it opened), so the lookup waits up
+// to OpenGrace for it; streams that already ended are answered at once.
+func (srv *Server) lookupResumed(sid [sidSize]byte) (*Stream, bool, error) {
+	var deadline <-chan time.Time
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	for {
+		if srv.closed {
+			return nil, false, errors.New("agent is shutting down")
+		}
+		s := srv.streams[sid]
+		_, finished := srv.finished[sid]
+		_, gone := srv.gone[sid]
+		if s != nil || finished || gone {
+			return s, finished, nil
+		}
+		if deadline == nil {
+			timer := time.NewTimer(srv.opts.OpenGrace)
+			defer timer.Stop()
+			deadline = timer.C
+		}
+		opened := srv.opened
+		srv.resumeWaiters++
+		srv.mu.Unlock()
+		select {
+		case <-opened:
+		case <-deadline:
+			srv.mu.Lock()
+			srv.resumeWaiters--
+			return nil, false, nil
+		}
+		srv.mu.Lock()
+		srv.resumeWaiters--
+	}
+}
+
 // remove forgets s; called with s.mu held once s ended.
 func (srv *Server) remove(s *Stream) {
 	srv.mu.Lock()
@@ -193,13 +251,17 @@ func (srv *Server) remove(s *Stream) {
 	}
 	delete(srv.streams, s.sid)
 	now := time.Now()
-	for sid, until := range srv.finished {
-		if now.After(until) {
-			delete(srv.finished, sid)
+	for _, ended := range []map[[sidSize]byte]time.Time{srv.finished, srv.gone} {
+		for sid, until := range ended {
+			if now.After(until) {
+				delete(ended, sid)
+			}
 		}
 	}
 	if errors.Is(s.err, errFinished) {
 		srv.finished[s.sid] = now.Add(srv.opts.Retain)
+	} else {
+		srv.gone[s.sid] = now.Add(srv.opts.Retain)
 	}
 }
 
@@ -213,6 +275,10 @@ func (srv *Server) Len() int {
 // Close resets every stream and refuses new ones.
 func (srv *Server) Close() error {
 	srv.mu.Lock()
+	if !srv.closed {
+		close(srv.opened)
+		srv.opened = make(chan struct{})
+	}
 	srv.closed = true
 	streams := make([]*Stream, 0, len(srv.streams))
 	for _, s := range srv.streams {

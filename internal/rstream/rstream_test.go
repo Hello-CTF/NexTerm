@@ -595,3 +595,56 @@ func TestFrameRoundTrip(t *testing.T) {
 		t.Fatal("open of another protocol version parsed")
 	}
 }
+
+// A stream may move to a new carrier right after it opened; a RESUME that reaches the agent before the stream's
+// OPEN waits for it instead of declaring the stream unknown.
+func TestResumeOvertakingOpenWaitsForIt(t *testing.T) {
+	h := newHarness(t, ServerOptions{OpenGrace: time.Minute}, "")
+	first := newFakeLink()
+	client, err := Open(context.Background(), first.client(), "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrated := make(chan error, 1)
+	go func() { migrated <- client.Migrate(context.Background(), h.carrier().client()) }()
+	waitFor(t, "the RESUME to wait for its OPEN", func() bool {
+		h.server.mu.Lock()
+		defer h.server.mu.Unlock()
+		return h.server.resumeWaiters == 1
+	})
+	opened, _, err := h.server.Accept(context.Background(), first.agent(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-migrated; err != nil {
+		t.Fatalf("migrate = %v", err)
+	}
+	resumed := h.next()
+	if resumed.err != nil || !resumed.resumed {
+		t.Fatalf("resume accept = %+v", resumed)
+	}
+	if _, err := client.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(opened, got); err != nil || string(got) != "ping" {
+		t.Fatalf("agent read %q, %v", got, err)
+	}
+	_ = client.Close()
+	_ = opened.Close()
+}
+
+// A RESUME for a stream id the agent never sees is refused once the grace ends.
+func TestResumeForNeverOpenedStreamIsUnknown(t *testing.T) {
+	h := newHarness(t, ServerOptions{OpenGrace: 50 * time.Millisecond}, "")
+	client, err := Open(context.Background(), newFakeLink().client(), "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Migrate(context.Background(), h.carrier().client()); !errors.Is(err, ErrUnknownStream) {
+		t.Fatalf("migrate = %v; want ErrUnknownStream", err)
+	}
+	if result := h.next(); result.err == nil {
+		t.Fatalf("resume accept = %+v; want a refusal", result)
+	}
+}
