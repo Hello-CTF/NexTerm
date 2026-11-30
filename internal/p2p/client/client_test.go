@@ -403,3 +403,34 @@ func TestDiagnosticsKeepPolicyOnReadError(t *testing.T) {
 }
 
 var _ = legtest.ErrPingLost
+
+// A stream whose move to a fresh direct leg fails once is moved on a later attempt, not left on the relay.
+func TestMigrationRetriesAfterDirectStreamFails(t *testing.T) {
+	h := newHarness(t)
+	h.openFails.Store(1)
+	stream := h.dial("terminal")
+	h.waitDirect(1)
+	tr := startTransfer(t, stream, 4096)
+	tr.write(t, 0, 4096)
+	tr.finish(t)
+	_ = stream.Close()
+}
+
+// A stream that finishes its relay dial after the device switched to direct, and so missed that migration,
+// still moves to the direct leg.
+func TestStreamDialedDuringSwitchMovesToDirect(t *testing.T) {
+	h := newHarness(t)
+	first := h.dial("terminal")
+	h.mu.Lock()
+	h.holdRelay = func() {
+		h.mu.Lock()
+		h.holdRelay = nil
+		h.mu.Unlock()
+		h.waitDirect(1)
+	}
+	h.mu.Unlock()
+	second := h.dial("terminal")
+	h.waitDirect(2)
+	_ = first.Close()
+	_ = second.Close()
+}

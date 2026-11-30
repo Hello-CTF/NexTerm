@@ -21,6 +21,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/p2p/agentside"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/clock"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
+	"github.com/Hello-CTF/NexTerm/internal/p2p/leg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/legtest"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/natprobe"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/selector"
@@ -65,6 +66,23 @@ type harness struct {
 	ttl        time.Duration
 	stun       []agent.P2PEndpoint
 	probe      ProbeFunc
+	// openFails makes the next client-side direct stream opens fail.
+	openFails atomic.Int32
+	// holdRelay, when set, runs inside each new (non-resume) relay dial before it returns.
+	holdRelay func()
+}
+
+// failingLeg fails a client-side OpenStream while the harness has failures left.
+type failingLeg struct {
+	leg.Leg
+	h *harness
+}
+
+func (l failingLeg) OpenStream(ctx context.Context) (net.Conn, error) {
+	if l.h.openFails.Add(-1) >= 0 {
+		return nil, errors.New("injected direct stream failure")
+	}
+	return l.Leg.OpenStream(ctx)
 }
 
 func newHarness(t *testing.T, configure ...func(*harness)) *harness {
@@ -95,7 +113,14 @@ func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 		probe = func(context.Context, []string) natprobe.Mapping { return natprobe.Independent }
 	}
 	h.mgr = New(h, Options{
-		Clock: h.clock, DialLeg: h.net.Dial, Probe: probe, MigrationSpacing: time.Millisecond, Logger: logger,
+		Clock: h.clock, Probe: probe, MigrationSpacing: time.Millisecond, Logger: logger,
+		DialLeg: func(ctx context.Context, cfg leg.Config, local, remote leg.Credentials, sig leg.Signaler) (leg.Leg, error) {
+			l, err := h.net.Dial(ctx, cfg, local, remote, sig)
+			if err != nil {
+				return nil, err
+			}
+			return failingLeg{Leg: l, h: h}, nil
+		},
 		Emit: func(status DevicePathStatus) {
 			h.mu.Lock()
 			h.statuses = append(h.statuses, status)
@@ -144,7 +169,11 @@ func (h *harness) serveAgentCarrier(conn net.Conn, purpose string) error {
 func (h *harness) DialRelay(_ context.Context, _ string, purpose string, resume bool) (net.Conn, bool, error) {
 	h.mu.Lock()
 	h.relayDials++
+	hold := h.holdRelay
 	h.mu.Unlock()
+	if hold != nil && !resume {
+		hold()
+	}
 	client, agentEnd := net.Pipe()
 	go func() { _ = h.serveAgentCarrier(agentEnd, purpose) }()
 	return client, true, nil

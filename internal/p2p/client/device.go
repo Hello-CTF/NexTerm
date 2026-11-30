@@ -45,6 +45,7 @@ const (
 	evStreamGone
 	evIdle
 	evRaw
+	evStreamAdded
 )
 
 type event struct {
@@ -58,6 +59,7 @@ type event struct {
 	gen        uint64
 	closeAfter bool
 	sig        *signal.Conn
+	stream     *liveStream
 }
 
 // liveStream is one device stream and the path its carrier is on.
@@ -65,6 +67,8 @@ type liveStream struct {
 	stream  *rstream.Stream
 	purpose string
 	path    atomic.Value // string
+	// moving is held while a migration of this stream runs, so two migrations never overlap.
+	moving atomic.Bool
 }
 
 func (ls *liveStream) onPath() string {
@@ -348,6 +352,15 @@ func (d *device) handle(ev event) {
 			if status := d.status(); status.Path == PathRelay {
 				d.setStatus(PathRelay, d.failReason, selector.ParseMode(status.Mode))
 			}
+		}
+	case evStreamAdded:
+		d.evaluate()
+		// A stream whose relay dial outlasted a switch to direct missed that migration.
+		d.mu.Lock()
+		sess, direct := d.session, d.direct
+		d.mu.Unlock()
+		if direct && sess != nil && !sess.dead() && ev.stream.onPath() != PathDirect {
+			d.migrateStreams(d.migrateGen.Load(), PathDirect, sess, []*liveStream{ev.stream}, false)
 		}
 	case evStreamGone:
 		d.mu.Lock()
@@ -785,42 +798,72 @@ func (d *device) migrateAll(target string, sess *directSession, closeAfter bool)
 		}
 		return 0
 	})
+	d.migrateStreams(gen, target, sess, streams, closeAfter)
+}
+
+// migrationAttempts bounds how often one stream's move to a direct leg is tried before the migration gives up
+// on the leg; the path selector decides separately whether the leg is still worth using.
+const migrationAttempts = 3
+
+// migrateStreams moves streams to target in the background, one at a time, until a newer migration supersedes
+// generation gen. A failed move to a direct leg is retried before the remaining streams are left on the relay.
+func (d *device) migrateStreams(gen uint64, target string, sess *directSession, streams []*liveStream, closeAfter bool) {
 	d.m.wg.Add(1)
 	go func() {
 		defer d.m.wg.Done()
 		first := true
+	streams:
 		for _, ls := range streams {
-			if d.migrateGen.Load() != gen {
-				return
-			}
-			select {
-			case <-ls.stream.Done():
-				continue
-			default:
-			}
-			if ls.onPath() == target || target == PathDirect && !sess.allows(ls.purpose) {
-				continue
-			}
-			if !first && !d.sleep(d.m.opts.MigrationSpacing) {
-				return
-			}
-			first = false
-			conn, err := d.carrier(d.ctx, target, sess, ls.purpose)
-			if err != nil {
-				if target == PathDirect {
-					break
+			for attempt := 1; ; attempt++ {
+				if d.migrateGen.Load() != gen {
+					return
 				}
-				continue
-			}
-			ctx, cancel := context.WithTimeout(d.ctx, 15*time.Second)
-			err = ls.stream.Migrate(ctx, conn)
-			cancel()
-			if err == nil {
-				ls.path.Store(target)
+				select {
+				case <-ls.stream.Done():
+					continue streams
+				default:
+				}
+				if ls.onPath() == target || target == PathDirect && !sess.allows(ls.purpose) {
+					continue streams
+				}
+				if !first && !d.sleep(d.m.opts.MigrationSpacing*time.Duration(attempt)) {
+					return
+				}
+				first = false
+				moved, tried := d.move(ls, target, sess)
+				if moved || !tried {
+					continue streams
+				}
+				if target != PathDirect {
+					continue streams
+				}
+				if attempt >= migrationAttempts || sess.dead() {
+					break streams
+				}
 			}
 		}
 		d.post(event{kind: evMigrated, gen: gen, closeAfter: closeAfter, sess: sess})
 	}()
+}
+
+// move resumes ls on a new carrier on target. tried is false when another migration of ls is running.
+func (d *device) move(ls *liveStream, target string, sess *directSession) (moved, tried bool) {
+	if !ls.moving.CompareAndSwap(false, true) {
+		return false, false
+	}
+	defer ls.moving.Store(false)
+	conn, err := d.carrier(d.ctx, target, sess, ls.purpose)
+	if err != nil {
+		return false, true
+	}
+	ctx, cancel := context.WithTimeout(d.ctx, 15*time.Second)
+	err = ls.stream.Migrate(ctx, conn)
+	cancel()
+	if err != nil {
+		return false, true
+	}
+	ls.path.Store(target)
+	return true, true
 }
 
 func (d *device) sleep(delay time.Duration) bool {
@@ -907,12 +950,11 @@ func (d *device) dial(ctx context.Context, purpose string) (net.Conn, error) {
 	if err != nil {
 		return nil, ipc.WrapError(ipc.CodeDisconnected, "无法打开远端设备桥: "+err.Error(), err)
 	}
-	d.track(resumable, purpose, PathRelay)
-	d.post(event{kind: evKick})
+	d.post(event{kind: evStreamAdded, stream: d.track(resumable, purpose, PathRelay)})
 	return resumable, nil
 }
 
-func (d *device) track(stream *rstream.Stream, purpose, path string) {
+func (d *device) track(stream *rstream.Stream, purpose, path string) *liveStream {
 	ls := &liveStream{stream: stream, purpose: purpose}
 	ls.path.Store(path)
 	stream.ResumeWith(d.redial(ls))
@@ -930,6 +972,7 @@ func (d *device) track(stream *rstream.Stream, purpose, path string) {
 		d.mu.Unlock()
 		d.post(event{kind: evStreamGone})
 	}()
+	return ls
 }
 
 // counts reports the live streams and how many use the direct leg.
