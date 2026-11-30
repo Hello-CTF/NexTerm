@@ -402,8 +402,8 @@ export function XtermView(props: XtermViewProps) {
     // A new terminal starts at the user's font; a follower view shrinks it again on its first fit.
     followerRef.current.base = appearance.terminalFontSize;
     followerRef.current.scale = null;
-    hostRef.current.style.overflowX = "";
-    hostRef.current.style.overflowY = "";
+    hostRef.current.style.overflowX = XTERM_HOST_STYLE.overflow;
+    hostRef.current.style.overflowY = XTERM_HOST_STYLE.overflow;
     const kittyKeyboard = kittyKeyboardSwitch();
     const linkHost = hostRef.current;
     // The host a remote session's shell reports through OSC 7 (file://host/cwd).
