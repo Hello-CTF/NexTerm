@@ -445,7 +445,11 @@ func (tr *e2eTransfer) finish(t *testing.T) {
 		t.Fatalf("transfer stalled at %d of %d bytes", len(tr.echoed), len(tr.payload))
 	}
 	if !bytes.Equal(tr.echoed, tr.payload) {
-		t.Fatal("echoed bytes differ from the bytes sent")
+		at := 0
+		for at < len(tr.echoed) && at < len(tr.payload) && tr.echoed[at] == tr.payload[at] {
+			at++
+		}
+		t.Fatalf("echoed bytes differ from the bytes sent: got %d bytes, want %d, first difference at %d", len(tr.echoed), len(tr.payload), at)
 	}
 }
 
