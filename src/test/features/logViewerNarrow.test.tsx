@@ -57,12 +57,19 @@ beforeEach(() => {
   });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 400 });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.getAttribute("role") === "log" ? 400 : 0;
+    },
+  });
 });
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
   vi.unstubAllGlobals();
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight;
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
 });
 
 describe("LogViewer on narrow screens", () => {

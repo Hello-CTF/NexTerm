@@ -15,7 +15,7 @@ inputs:
   go-version:
     description: Go toolchain version
     required: false
-    default: 1.27.3
+    default: 1.27.4
   build-cache:
     description: Build cache profile name; empty restores no build cache
     required: false

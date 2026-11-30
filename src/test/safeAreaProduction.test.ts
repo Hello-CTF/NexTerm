@@ -25,11 +25,16 @@ beforeAll(async () => {
   document.head.append(installed);
 }, 120000);
 
+// The native side injects the bottom inset; a nonzero value shows which surfaces resolve it into their padding.
+const INSET = "19px";
+
 beforeEach(() => {
   document.body.replaceChildren();
+  document.documentElement.style.setProperty("--nx-inset-bottom", INSET);
 });
 
 afterAll(() => {
+  document.documentElement.style.removeProperty("--nx-inset-bottom");
   installed?.remove();
   document.body.replaceChildren();
 });
@@ -46,12 +51,28 @@ describe("production safe-area cascade", () => {
     const sheetOverlay = getComputedStyle(document.getElementById("sheet-overlay")!);
     expect(sheetOverlay.alignItems).toBe("flex-end");
     expect(sheetOverlay.paddingBottom).toBe("0px");
-    expect(getComputedStyle(document.getElementById("sheet")!).paddingBottom).toBe("var(--nx-safe-bottom)");
+    // jsdom evaluates media queries at a 1024px viewport: the wide-screen card keeps the inset as its only margin.
+    const sheet = getComputedStyle(document.getElementById("sheet")!);
+    expect(sheet.paddingBottom).toBe("0px");
+    expect(sheet.marginBottom).toBe("31px");
+    // The phone sheet (outside the media query) reserves the inset as its own padding.
+    const phoneSheet = flattenCSSRules(installed.sheet!.cssRules).find(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule &&
+        rule.selectorText === ".nx-menu-sheet" &&
+        !(rule.parentRule instanceof CSSMediaRule) &&
+        rule.style.getPropertyValue("padding-bottom") !== "",
+    );
+    expect(phoneSheet?.style.getPropertyValue("padding-bottom")).toBe("var(--nx-safe-bottom)");
 
     const normalPadding = getComputedStyle(document.getElementById("normal-overlay")!).paddingBottom;
-    expect(normalPadding).toContain("24px");
-    expect(normalPadding).toContain("--nx-kb-inset");
-    expect(normalPadding).toContain("--nx-safe-bottom");
+    expect(normalPadding).toBe("43px"); // 24px + no keyboard + the inset
+    document.documentElement.style.setProperty("--nx-kb-inset", "100px");
+    try {
+      expect(getComputedStyle(document.getElementById("normal-overlay")!).paddingBottom).toBe("143px");
+    } finally {
+      document.documentElement.style.removeProperty("--nx-kb-inset");
+    }
   });
 
   it("applies independent bottom insets to fixed and public fullscreen surfaces", () => {
@@ -63,12 +84,11 @@ describe("production safe-area cascade", () => {
       </div>
     `;
 
-    expect(getComputedStyle(document.getElementById("host-share")!).paddingBottom).toBe("var(--nx-safe-bottom)");
-    expect(getComputedStyle(document.getElementById("public-share")!).paddingBottom).toBe("var(--nx-safe-bottom)");
+    expect(getComputedStyle(document.getElementById("host-share")!).paddingBottom).toBe(INSET);
+    expect(getComputedStyle(document.getElementById("public-share")!).paddingBottom).toBe(INSET);
 
     const authPadding = getComputedStyle(document.getElementById("auth-gate")!).paddingBottom;
-    expect(authPadding).toContain("1rem");
-    expect(authPadding).toContain("--nx-safe-bottom");
+    expect(authPadding).toBe("35px"); // 1rem + the inset
     const card = getComputedStyle(document.getElementById("auth-card")!);
     expect(card.maxHeight).toBe("100%");
     expect(card.overflowY).toBe("auto");

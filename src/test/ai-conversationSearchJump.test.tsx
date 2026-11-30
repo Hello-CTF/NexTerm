@@ -143,6 +143,7 @@ describe("AiSidebar search jump", () => {
   let view: MountedView | null = null;
   let rectSpy: MockInstance | null = null;
   let offsetSpy: MockInstance | null = null;
+  let clientSpy: MockInstance | null = null;
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
@@ -189,6 +190,12 @@ describe("AiSidebar search jump", () => {
         if (this.getAttribute("role") === "log") return VIEWPORT;
         return 0;
       });
+    // The virtualizer sizes its viewport from the scroll element's client box.
+    clientSpy = vi
+      .spyOn(Element.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: Element) {
+        return this.getAttribute("role") === "log" ? VIEWPORT : 0;
+      });
     useUi.setState({
       rightOpen: true,
       aiBusy: false,
@@ -214,6 +221,8 @@ describe("AiSidebar search jump", () => {
     rectSpy = null;
     offsetSpy?.mockRestore();
     offsetSpy = null;
+    clientSpy?.mockRestore();
+    clientSpy = null;
     vi.unstubAllGlobals();
   });
 

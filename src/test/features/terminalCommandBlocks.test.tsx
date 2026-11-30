@@ -63,6 +63,10 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
     return this.classList.contains("overflow-y-auto") ? 600 : 54;
   });
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(252);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.classList.contains("overflow-y-auto") ? 600 : 0;
+  });
 });
 
 afterEach(() => {

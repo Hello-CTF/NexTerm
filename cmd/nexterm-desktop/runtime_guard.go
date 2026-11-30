@@ -71,7 +71,7 @@ func fetchSiteTrusted(req *http.Request) bool {
 }
 
 // wailsHostsForGOOS lists the host names under which the webview of a platform reaches the asset
-// handler, derived from the Wails v3 beta.27 asset server: Windows (WebView2) and Android request
+// handler, derived from the Wails v3.1.0 asset server: Windows (WebView2) and Android request
 // http(s)://wails.localhost, while the other platforms use the custom scheme wails://localhost.
 // "wails" is accepted there as well because the frontend treats wails://wails as the app origin; the
 // source does not produce it, and it costs nothing to accept. The first entry is the canonical host.
