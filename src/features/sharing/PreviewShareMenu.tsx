@@ -328,7 +328,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               />
               {t("允许控制")}
             </label>
-            {writeUnsupported && <span className="min-w-0 text-xs text-neutral-500">{t("通过桌面版创建的预览暂不支持远程控制")}</span>}
+            {writeUnsupported && <span className="min-w-0 text-xs text-neutral-500">{t("所连接的服务器版本过旧，暂不支持远程控制")}</span>}
           </div>
           {!WEB && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("在手机上，预览链接仅在应用位于前台时可用")}</p>}
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}

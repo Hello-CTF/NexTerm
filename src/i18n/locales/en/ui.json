@@ -6999,7 +6999,7 @@
   "通过 SSH 临时转发 {host}:{hostPort} 并打开": "Temporarily forward {host}:{hostPort} over SSH and open it",
   "通过 SSH 资产连接": "Connect through an SSH asset",
   "通过当前会话读取负载、内存、磁盘和运行时长。": "Reads load, memory, disk, and uptime through the current session.",
-  "通过桌面版创建的预览暂不支持远程控制": "Previews created through the desktop app do not support remote control yet",
+  "所连接的服务器版本过旧，暂不支持远程控制": "The connected server is too old to support remote control",
   "通过账号将此记录同步到其他设备（客户端加密，服务端只保存密文）": "Sync this record to other devices through your account (encrypted on the client; the server stores only ciphertext)",
   "通过跳板机连接": "Connect through a jump host",
   "通配 Host 不单独导入": "Wildcard Host not imported as a host",

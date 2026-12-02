@@ -139,7 +139,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     await settle();
     const checkbox = allowControlCheckbox(container);
     expect(checkbox.disabled).toBe(false);
-    expect(container.textContent).not.toContain("通过桌面版创建的预览暂不支持远程控制");
+    expect(container.textContent).not.toContain("所连接的服务器版本过旧，暂不支持远程控制");
     act(() => checkbox.click());
     await createLink(container);
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
@@ -149,7 +149,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
   it("disables the allow-control checkbox with the hint when the server cannot relay control", async () => {
     mocks.active.mockResolvedValue({ sessionId: "shell-1", canWrite: false });
     const container = mountMenu();
-    await flushUntil(() => container.textContent?.includes("通过桌面版创建的预览暂不支持远程控制") === true);
+    await flushUntil(() => container.textContent?.includes("所连接的服务器版本过旧，暂不支持远程控制") === true);
     await settle();
     const checkbox = allowControlCheckbox(container);
     expect(checkbox.disabled).toBe(true);
@@ -170,7 +170,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     mocks.active.mockRejectedValue(new Error("offline"));
     act(() => allowControlCheckbox(container).click());
     await createLink(container);
-    await flushUntil(() => container.textContent?.includes("通过桌面版创建的预览暂不支持远程控制") === true);
+    await flushUntil(() => container.textContent?.includes("所连接的服务器版本过旧，暂不支持远程控制") === true);
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
     expect(allowControlCheckbox(container).disabled).toBe(true);
     await flushUntil(() => mocks.active.mock.calls.length >= 2);
