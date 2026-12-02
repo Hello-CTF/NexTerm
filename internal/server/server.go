@@ -142,9 +142,15 @@ type Server struct {
 	spectator         PreviewSpectator
 	// remoteSessions is obtained by asserting Spectator (the same instance); when non-nil, remote session shell endpoints are mounted.
 	remoteSessions RemoteSessionRegistry
+	// remoteRelay is set when the remote session registry can also relay viewer control to an input-capable
+	// feeder (remote_relay.go); relays holds those shells' feeds and viewers.
+	remoteRelay    RemoteRelayRegistry
+	relays         remoteRelays
 	previewResolve *account.LoginThrottle
 	// previewRevalidateInterval is the authorization recheck interval for preview connections; tests may lower it.
 	previewRevalidateInterval time.Duration
+	// previewNameInterval throttles a preview viewer's display-name changes; tests may lower it.
+	previewNameInterval time.Duration
 	// accountSocketRevalidateNanos is how often (nanoseconds, 0 for the default) account WebSockets recheck their login session; tests may lower it.
 	accountSocketRevalidateNanos atomic.Int64
 	// sessionRecheck merges the periodic rechecks of the sockets of one login session; sessionCheckFn replaces the
@@ -326,6 +332,7 @@ func New(config Config) (*Server, error) {
 		previews: config.Previews, spectator: config.Spectator,
 		previewResolve:            account.NewLoginThrottle(),
 		previewRevalidateInterval: defaultPreviewRevalidateInterval,
+		previewNameInterval:       previewNameInterval,
 		db:                        config.DB,
 		accountConnections:        config.AccountConnections,
 		remoteDesktop:             config.RemoteDesktop,
@@ -348,6 +355,9 @@ func New(config Config) (*Server, error) {
 	}
 	if remote, ok := config.Spectator.(RemoteSessionRegistry); ok {
 		s.remoteSessions = remote
+		if relay, ok := config.Spectator.(RemoteRelayRegistry); ok {
+			s.remoteRelay = relay
+		}
 	}
 	if config.Settings != nil {
 		s.preferences = account.NewPreferences(config.Settings)

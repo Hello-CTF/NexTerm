@@ -1,14 +1,16 @@
 // Preview link creation entry (session/terminal share menu): creates an anonymously openable preview link for the current terminal tab.
-// Read-only by default: viewers see the current screen and subsequent live output but cannot input; on WEB, an "allow control" checkbox
+// Read-only by default: viewers see the current screen and subsequent live output but cannot input; an "allow control" checkbox
 // grants viewers input permission (write is sent with the create request). Links expire and can be revoked.
 // This is a different entry from host shares (host_share, between logged-in accounts) and device public links. The token is held only
 // at creation success to assemble the public URL - never logged, persisted, or put into web storage.
 // Data sources switch by TRANSPORT: WEB talks to previewApi directly (server-hosted tab with the same id); desktop goes through the
 // remote relay - create via preview_share_create (remote shell + link + output relay), the list filters remoteSharingApi.previewLinks by the
 // current tab's active relay shell id, and revoke likewise goes remote.
-// Previews created by the desktop relay do not support control: the checkbox is disabled and permanently read-only.
+// Desktop relay links support control only when the account's server relays it back (preview_share_active / the create result
+// report canWrite); against an older server the checkbox is disabled with a hint and links stay read-only. On mobile the relay
+// runs only while the app is in the foreground, which a hint states.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   createPreviewLink,
   listPreviewLinks,
@@ -17,6 +19,7 @@ import {
   type PreviewLinkView,
 } from "./previewApi";
 import { WEB } from "../../ipc/env";
+import { isMobileShell } from "../../app/shell";
 import { remotePreviewApi, remoteSharingApi } from "../../ipc/remoteApi";
 import { describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
@@ -45,6 +48,65 @@ function previewPermission(link: PreviewLinkView): "read" | "read_write" {
   return raw === "read_write" ? "read_write" : "read";
 }
 
+const PANEL_MARGIN = 12;
+const PANEL_GAP = 4;
+const PANEL_WIDTH = 320;
+const PANEL_MAX_HEIGHT = 448;
+const PANEL_MIN_HEIGHT = 120;
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+// panelBox is where the panel goes, in viewport coordinates: under the trigger, or under the toolbar when the
+// trigger is hidden (narrow or collapsed toolbar, entry through the overflow menu), inside the terminal pane and the
+// viewport less PANEL_MARGIN. A wide pane keeps the panel at its natural width, shifted left only as far as needed; a
+// narrow one stretches it across the pane. It returns null when nothing has a layout (hidden pane, jsdom).
+function panelBox(pane: Box, toolbar: Box, trigger: Box | null, viewport: { width: number; height: number }): Box | null {
+  const left = Math.max(pane.left, 0) + PANEL_MARGIN;
+  const right = Math.min(pane.right, viewport.width) - PANEL_MARGIN;
+  const bottom = Math.min(pane.bottom, viewport.height) - PANEL_MARGIN;
+  if (right <= left) return null;
+  const width = Math.min(PANEL_WIDTH, right - left);
+  const anchor = trigger ?? toolbar;
+  const top = Math.max(anchor.bottom, toolbar.top) + PANEL_GAP;
+  const start = trigger ? Math.max(left, Math.min(trigger.left, right - width)) : left;
+  const end = trigger ? start + width : right;
+  const height = Math.max(PANEL_MIN_HEIGHT, Math.min(PANEL_MAX_HEIGHT, bottom - top));
+  return { left: start, top, right: end, bottom: top + height };
+}
+
+function visibleRect(element: Element | null | undefined): DOMRect | null {
+  const rect = element?.getBoundingClientRect();
+  return rect && rect.width > 0 && rect.height > 0 ? rect : null;
+}
+
+// placePanel positions the fixed panel at panelBox. The toolbar scrolls horizontally on narrow panes, which would clip
+// an absolutely positioned panel, so the panel is fixed; its containing block is the viewport or, where the pane's
+// container query applies layout containment, the pane, so the offset is read back from where the panel landed.
+function placePanel(root: HTMLElement, panel: HTMLElement, trigger: HTMLElement | null): void {
+  const toolbar = root.closest(".nx-toolbar") ?? root.parentElement;
+  const paneRect = visibleRect(root.closest(".nx-pane") ?? toolbar?.parentElement);
+  const toolbarRect = visibleRect(toolbar);
+  if (!paneRect || !toolbarRect) return;
+  const box = panelBox(paneRect, toolbarRect, visibleRect(trigger), { width: window.innerWidth, height: window.innerHeight });
+  if (!box) return;
+  const style = panel.style;
+  style.width = `${box.right - box.left}px`;
+  style.maxWidth = "none";
+  style.maxHeight = `${box.bottom - box.top}px`;
+  const appliedLeft = Number.parseFloat(style.left) || 0;
+  const appliedTop = Number.parseFloat(style.top) || 0;
+  const landed = panel.getBoundingClientRect();
+  style.left = `${box.left - (landed.left - appliedLeft)}px`;
+  style.top = `${box.top - (landed.top - appliedTop)}px`;
+}
+
+const NAME_SLOT = "\u0000";
+
 interface PreviewShareMenuProps {
   tabId: string;
   sessionName?: string;
@@ -60,6 +122,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const [open, setOpen] = useState(false);
   const [ttlMs, setTtlMs] = useState(PREVIEW_TTL_OPTIONS[1].ms);
   const [allowWrite, setAllowWrite] = useState(false);
+  // Desktop: whether the account's server relays control; unknown counts as capable until a create or the active query says otherwise.
+  const [relayCanWrite, setRelayCanWrite] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
@@ -69,6 +133,10 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const unmountedRef = useRef(false);
   const copyHintTimerRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const introId = useId();
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -89,8 +157,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
       } else {
         // Desktop: links hang off remote shells; query the current tab's active relay shell id first, then filter.
         const active = await remotePreviewApi.active(tabId);
+        if (epoch !== epochRef.current || unmountedRef.current) return;
+        setRelayCanWrite(active.canWrite !== false);
         if (!active.sessionId) {
-          if (epoch !== epochRef.current || unmountedRef.current) return;
           setLinks([]);
           return;
         }
@@ -132,9 +201,39 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) close();
     };
+    // Bubble phase on document, so a nested control that handles Escape itself (the TTL Select calls
+    // preventDefault) closes only itself, and Escape works even when focus stayed outside the panel.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      close();
+      triggerRef.current?.focus();
+    };
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, close]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (rootRef.current && panelRef.current) placePanel(rootRef.current, panelRef.current, triggerRef.current);
+    };
+    place();
+    panelRef.current?.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const pane = rootRef.current?.closest(".nx-pane") ?? rootRef.current?.parentElement;
+    const observer = pane && typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (pane) observer?.observe(pane);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      observer?.disconnect();
+    };
+  }, [open]);
 
   const toggle = useCallback(() => {
     if (open) {
@@ -155,9 +254,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         if (epoch !== epochRef.current || unmountedRef.current) return;
         setCreatedUrl(previewPublicUrl(link.token));
       } else {
-        // Previews created by the desktop relay do not support control; the create signature stays (tabId, ttlMs).
-        const created = await remotePreviewApi.create(tabId, ttlMs);
+        const created = await remotePreviewApi.create(tabId, ttlMs, allowWrite && relayCanWrite);
         if (epoch !== epochRef.current || unmountedRef.current) return;
+        setRelayCanWrite(created.canWrite !== false);
         setCreatedUrl(created.url);
       }
       setAllowWrite(false);
@@ -168,7 +267,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     } finally {
       if (epoch === epochRef.current && !unmountedRef.current) setCreating(false);
     }
-  }, [creating, tabId, ttlMs, allowWrite, refresh]);
+  }, [creating, tabId, ttlMs, allowWrite, relayCanWrite, refresh]);
 
   const revoke = useCallback(
     async (id: string) => {
@@ -200,12 +299,21 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     }, 1500);
   }, []);
 
+  const intro = t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: NAME_SLOT });
+  const [introBefore, introAfter] = intro.split(NAME_SLOT);
+  const displayName = sessionName || t("当前终端");
+  const writeUnsupported = !WEB && !relayCanWrite;
+
   return (
     <div ref={rootRef} className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
         title={t("创建预览链接")}
         aria-label={t("预览链接")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs max-sm:min-h-10 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200 nx-term-collapsible @max-[560px]:hidden"
         onClick={toggle}
       >
@@ -213,11 +321,29 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         <span className="nx-term-btn-label">{t("预览链接")}</span>
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-80 max-w-[calc(100vw-1.5rem)] @max-[560px]:fixed @max-[560px]:inset-x-3 @max-[560px]:top-14 @max-[560px]:w-auto rounded-md border border-neutral-700 bg-neutral-900 p-3 shadow-xl">
-          <p className="text-xs text-neutral-300">
-            {t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: sessionName || t("当前终端") })}
+        <div
+          ref={panelRef}
+          id={panelId}
+          role="dialog"
+          aria-label={t("创建预览链接")}
+          aria-describedby={introId}
+          tabIndex={-1}
+          className="fixed left-0 top-0 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none"
+        >
+          <p id={introId} className="min-w-0 text-xs text-neutral-300">
+            {introAfter === undefined ? (
+              intro
+            ) : (
+              <>
+                {introBefore}
+                <span className="inline-block max-w-[12rem] truncate align-bottom font-medium text-neutral-100" title={displayName}>
+                  {displayName}
+                </span>
+                {introAfter}
+              </>
+            )}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
             <Select
               className="w-32 shrink-0"
               ariaLabel={t("预览链接有效期")}
@@ -234,29 +360,43 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               {creating ? t("正在创建…") : t("创建链接")}
             </button>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-neutral-300">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-300">
               <input
                 type="checkbox"
-                checked={allowWrite}
-                disabled={!WEB}
+                checked={allowWrite && !writeUnsupported}
+                disabled={writeUnsupported}
                 onChange={(event) => setAllowWrite(event.target.checked)}
               />
               {t("允许控制")}
             </label>
-            {!WEB && <span className="text-xs text-neutral-500">{t("通过桌面版创建的预览暂不支持远程控制")}</span>}
+            {writeUnsupported && <span className="min-w-0 text-xs text-neutral-500">{t("所连接的服务器版本过旧，暂不支持远程控制")}</span>}
           </div>
+          {!WEB && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("在手机上，预览链接仅在应用位于前台时可用")}</p>}
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
           {createdUrl && (
-            <div className="mt-2 rounded-md border border-green-500/20 bg-green-500/10 p-2">
-              <p className="break-all text-xs text-green-300">{createdUrl}</p>
-              <button
-                type="button"
-                className="mt-1 rounded-md bg-neutral-800 px-2 py-0.5 text-xs max-sm:min-h-9 text-neutral-200 hover:bg-neutral-700"
-                onClick={() => void copyUrl(createdUrl)}
-              >
-                {t("复制链接")}
-              </button>
+            <div className="mt-2 min-w-0 rounded-md border border-green-500/20 bg-green-500/10 p-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={createdUrl}
+                  aria-label={t("预览链接")}
+                  spellCheck={false}
+                  className="nx-input nx-input-sm w-full min-w-0 flex-1 truncate font-mono text-xs"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <button
+                  type="button"
+                  className="shrink-0 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs max-sm:min-h-9 text-neutral-200 hover:bg-neutral-700"
+                  onClick={() => void copyUrl(createdUrl)}
+                >
+                  {t("复制链接")}
+                </button>
+              </div>
+              <p aria-live="polite" className="mt-1 min-h-4 text-xs text-neutral-400">
+                {copyHint}
+              </p>
             </div>
           )}
           {links.length > 0 && (
@@ -265,9 +405,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               {links.map((link) => {
                 const permission = previewPermission(link);
                 return (
-                  <div key={link.id} className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="text-neutral-400">{t("有效期至 {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
-                    <span className="flex items-center gap-2">
+                  <div key={link.id} className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs">
+                    <span className="min-w-0 text-neutral-400">{t("有效期至 {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
+                    <span className="flex shrink-0 items-center gap-2">
                       <span
                         className={
                           permission === "read_write"
@@ -282,7 +422,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                         className="rounded-md px-2 py-0.5 max-sm:min-h-9 text-red-400 hover:bg-neutral-800"
                         onClick={() => void revoke(link.id)}
                       >
-                        {t("撤销")}
+                        {t("撤销链接")}
                       </button>
                     </span>
                   </div>
@@ -290,7 +430,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               })}
             </div>
           )}
-          {copyHint && <p className="mt-2 text-xs text-neutral-400">{copyHint}</p>}
         </div>
       )}
     </div>

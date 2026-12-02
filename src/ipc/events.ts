@@ -78,6 +78,15 @@ export interface NotificationClickEvent {
   tabId?: string;
 }
 
+// One preview-link viewer: its server-assigned ID, the display name it set (absent until it sets one; shown as
+// 「访客 {ordinal}」) and whether it holds input control.
+export interface PreviewViewerInfo {
+  id: string;
+  name?: string;
+  ordinal: number;
+  controlling?: boolean;
+}
+
 export interface TerminalControlEvent {
   tabId: string;
   // The client whose terminal size the PTY follows (the client that typed
@@ -85,6 +94,10 @@ export interface TerminalControlEvent {
   sizeOwner: string | null;
   // The share-preview guest holding input control.
   guestControl?: string;
+  // The anonymous preview-link viewers watching the tab (absent when none), and when guests may type again after the
+  // owner took control back (Unix ms).
+  previewViewers?: PreviewViewerInfo[];
+  guestBlockedUntil?: number;
   subscribers: number;
   viewers: number;
   exited: boolean;

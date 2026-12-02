@@ -1344,6 +1344,9 @@ func (m *Manager) emit(ctx context.Context, topic string, payload any) {
 	}
 	if topic == TopicTerminalControl {
 		if event, ok := payload.(ControlEvent); ok {
+			if len(event.PreviewViewers) > 0 {
+				m.scheduleViewerSync(event.TabID)
+			}
 			m.queueRecordingControl(ctx, event, force)
 			return
 		}

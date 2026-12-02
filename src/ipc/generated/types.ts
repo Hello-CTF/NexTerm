@@ -2345,17 +2345,21 @@ export type PreviewShareActiveRequest = {
 
 export type PreviewShareActiveResult = {
   sessionId?: string;
+  canWrite: boolean;
 };
 
 export type PreviewShareCreateRequest = {
   tabId: string;
   ttlMs: number;
+  write?: boolean;
 };
 
 export type PreviewShareCreateResult = {
   token: string;
   url: string;
   sessionId: string;
+  write: boolean;
+  canWrite: boolean;
 };
 
 export type ProbeRequest = {
@@ -2892,6 +2896,7 @@ export type RemotePreviewLink = {
   id: string;
   owner_id: string;
   session_id: string;
+  permission?: string;
   created_at: number;
   expires_at: number;
   revoked_at?: number;
@@ -3593,6 +3598,10 @@ export type TerminalBroadcastWriteOptions = {
   productionConfirmation?: BroadcastProductionConfirmation | null;
 };
 
+export type TerminalGuestTakeBackRequest = {
+  tabId: string;
+};
+
 export type TerminalHistoryDTO = {
   start: number;
   end: number;
@@ -3644,6 +3653,11 @@ export type TerminalStreamAckRequest = {
 export type TerminalTakeSizeRequest = {
   tabId: string;
   clientId: string;
+};
+
+export type TerminalViewerKickRequest = {
+  tabId: string;
+  viewerId: string;
 };
 
 export type TerminalWriteRequest = {

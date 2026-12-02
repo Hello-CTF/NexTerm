@@ -70,7 +70,7 @@ describe("PreviewShareMenu WEB dispatch", () => {
     expect(container.querySelector('button[aria-label="预览链接有效期"]')).not.toBeNull();
     clickButton(container, "创建链接");
     await flushUntil(
-      () => container.textContent?.includes(`${window.location.origin}/share/preview/tok-web`) === true,
+      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === `${window.location.origin}/share/preview/tok-web`,
     );
     await flushUntil(() => mocks.listPreviewLinks.mock.calls.length >= 2);
     await flush();
@@ -97,7 +97,7 @@ describe("PreviewShareMenu WEB dispatch", () => {
     expect(checkbox!.checked).toBe(true);
     clickButton(container, "创建链接");
     await flushUntil(
-      () => container.textContent?.includes(`${window.location.origin}/share/preview/tok-web`) === true,
+      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === `${window.location.origin}/share/preview/tok-web`,
     );
     await flushUntil(() => mocks.listPreviewLinks.mock.calls.length >= 2);
     await flush();
@@ -155,7 +155,7 @@ describe("PreviewShareMenu WEB dispatch", () => {
       await flush();
     });
     await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
-    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销");
+    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接");
     expect(revokes).toHaveLength(1);
     expect(mocks.remoteActive).not.toHaveBeenCalled();
 

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// Desktop read-only preview IPC wire contract: preview_share_create/active are RegisterNested on the Go side
+// Desktop preview IPC wire contract: preview_share_create/active are RegisterNested on the Go side
 // (internal/app/production/preview_relay.go), so args must be wrapped in one more args envelope;
 // flat arguments are stripped by the nested layer and decode to zero values, producing a "tabId/ttlMs is required" error.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +28,16 @@ describe("remotePreviewApi nested args wire shape", () => {
 
     expect(mocks.call).toHaveBeenCalledWith("preview_share_create", {
       args: { tabId: "tab-1", ttlMs: 3_600_000 },
+    });
+  });
+
+  it("create adds write only when control is requested", async () => {
+    mocks.call.mockResolvedValue({ token: "tok-1", url: "u", sessionId: "shell-1", write: true, canWrite: true });
+
+    await remotePreviewApi.create("tab-1", 3_600_000, true);
+
+    expect(mocks.call).toHaveBeenCalledWith("preview_share_create", {
+      args: { tabId: "tab-1", ttlMs: 3_600_000, write: true },
     });
   });
 

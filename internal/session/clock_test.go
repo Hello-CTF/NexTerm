@@ -94,6 +94,8 @@ func TestInjectedClockControlsRemoteActivity(t *testing.T) {
 	}
 }
 
+// TestInjectedClockControlsGuestLease pins the lease on the manager clock: another guest is busy until the holder's
+// lease lapses. (It used to drop the holder's channel first, testing the superseded reconnect grace.)
 func TestInjectedClockControlsGuestLease(t *testing.T) {
 	clock := newSessionTestClock()
 	manager := NewManager(Config{Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(), Now: clock.Now})
@@ -106,15 +108,13 @@ func TestInjectedClockControlsGuestLease(t *testing.T) {
 	if _, err := manager.AttachSpectator(context.Background(), tab.ID, SpectateOptions{ClientID: "preview-a", ChannelID: "clock-spec-a"}); err != nil {
 		t.Fatal(err)
 	}
+	attachGuestView(t, manager, tab.ID, "preview-b")
 	if err := manager.WriteGuest(context.Background(), tab.ID, "preview-a", []byte("a"), time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	_, until := guestLeaseState(tab)
 	if want := clock.Now().Add(time.Hour); !until.Equal(want) {
 		t.Fatalf("guest lease deadline = %v, want %v", until, want)
-	}
-	if err := manager.DetachChannel("clock-spec-a"); err != nil {
-		t.Fatal(err)
 	}
 	if err := manager.WriteGuest(context.Background(), tab.ID, "preview-b", []byte("b"), time.Hour); !errors.Is(err, ErrGuestControlBusy) {
 		t.Fatalf("write during guest lease = %v, want ErrGuestControlBusy", err)

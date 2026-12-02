@@ -54,7 +54,8 @@ func (s *Service) auditInputAggregated(ctx context.Context, kind string, payload
 	if key == "" {
 		return s.auditInput(ctx, kind, linkInputAuditPayload{auditPayload: payload})
 	}
-	key = kind + "|" + key
+	// Each preview viewer is its own requester: one viewer's input must not be folded into another's entry.
+	key = kind + "|" + key + "|" + payload.ViewerID
 	now := s.now()
 	linkInputAudits.mu.Lock()
 	state := linkInputAudits.windows[key]
@@ -91,6 +92,23 @@ func (s *Service) auditInputAggregated(ctx context.Context, kind string, payload
 		}
 		return s.auditInput(ctx, kind, linkInputAuditPayload{auditPayload: payload})
 	}
+}
+
+// flushInputAudit ends one viewer's aggregation window, writing the events it held back (suppressed > 0) as one row.
+// Viewer IDs are never reused, so a window left open when its viewer goes would otherwise lose its count.
+func (s *Service) flushInputAudit(ctx context.Context, kind, sessionID, viewerID string) error {
+	if sessionID == "" || viewerID == "" {
+		return nil
+	}
+	key := kind + "|" + sessionID + "|" + viewerID
+	linkInputAudits.mu.Lock()
+	state := linkInputAudits.windows[key]
+	delete(linkInputAudits.windows, key)
+	linkInputAudits.mu.Unlock()
+	if state == nil || state.suppressed == 0 {
+		return nil
+	}
+	return s.auditInput(ctx, kind, linkInputAuditPayload{auditPayload: state.payload, Suppressed: state.suppressed})
 }
 
 func (s *Service) auditInput(ctx context.Context, kind string, payload linkInputAuditPayload) error {

@@ -94,6 +94,20 @@ describe("PublicShareTerminal lifecycle", () => {
     expect(terminal.disposed).toBe(true);
   });
 
+  it("forwards no input while read-only, even if the terminal still emits data", () => {
+    const onInput = vi.fn();
+    const view = mount(createElement(PublicShareTerminal, { onInput, readOnly: true }));
+    const terminal = terminalSpies.instances[0];
+    act(() => terminal.onDataCallback?.("ls\r"));
+    expect(onInput).not.toHaveBeenCalled();
+    act(() => {
+      view.root.render(createElement(PublicShareTerminal, { onInput, readOnly: false }));
+    });
+    act(() => terminal.onDataCallback?.("ls\r"));
+    expect(onInput).toHaveBeenCalledWith("ls\r");
+    view.unmount();
+  });
+
   it("never answers terminal queries for the host, but passes the guest's own reply-shaped keys", () => {
     const onInput = vi.fn();
     const view = mount(createElement(PublicShareTerminal, { onInput, readOnly: false }));

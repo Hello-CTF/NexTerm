@@ -2269,6 +2269,12 @@
       "channel": false,
       "stream": "none"
     },
+    "terminal_guest_take_back": {
+      "scope": "terminal",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "terminal_helper_offline": {
       "scope": "helper",
       "nested": false,
@@ -2379,6 +2385,12 @@
       "stream": "none"
     },
     "terminal_take_size": {
+      "scope": "terminal",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "terminal_viewer_kick": {
       "scope": "terminal",
       "nested": false,
       "channel": false,

@@ -20,6 +20,7 @@ import { SessionSidebar } from "./SessionSidebar";
 import { useSessionSidebarHost } from "./sessionSidebarHost";
 import { setSessionSidebarOpen, getCtrlVPaste, useSessionSidebarOpen } from "../../app/preferences";
 import { FollowerSizeBadge } from "./FollowerSizeBadge";
+import { PreviewGuestsBadge } from "./PreviewGuestsBadge";
 import type { FollowerScale, FollowerZoomChoice } from "./followerScale";
 import { SizeOverrideGuard } from "./sizeOverrideGuard";
 import { TerminalKeysBar } from "./TerminalKeysBar";
@@ -78,6 +79,7 @@ import {
   listenEvent,
   EVENTS,
   EventVersionGate,
+  type PreviewViewerInfo,
   type TerminalControlEvent,
   type TerminalInputSourceEvent,
   type TerminalThrottledEvent,
@@ -380,6 +382,13 @@ export function TerminalPane({
     viewers: number;
     exited?: boolean;
   } | null>(null);
+  // The preview-link viewers of this tab, the guest client holding input control, and when guests may type again
+  // after a take-back; null while nobody watches through a preview link.
+  const [previewGuests, setPreviewGuests] = useState<{
+    viewers: PreviewViewerInfo[];
+    guestControl?: string;
+    blockedUntil?: number;
+  } | null>(null);
   const [remoteGrid, setRemoteGrid] = useState<{
     cols: number;
     rows: number;
@@ -661,10 +670,13 @@ export function TerminalPane({
   const sizeGuard = useRef(new SizeOverrideGuard()).current;
   const [sizeContended, setSizeContended] = useState(false);
   const controlOwner = control === null ? undefined : control.sizeOwner;
+  // A preview guest sizing the PTY on purpose does not count as another device taking the size: it gives the size
+  // back when it loses control.
+  const guestControl = previewGuests?.guestControl;
   useEffect(() => {
     if (!controlSupported || controlOwner === undefined) return;
-    if (sizeGuard.note(controlOwner === me, controlOwner !== null)) setSizeContended(true);
-  }, [controlSupported, controlOwner, me, sizeGuard]);
+    if (sizeGuard.note(controlOwner === me, controlOwner !== null && controlOwner !== guestControl)) setSizeContended(true);
+  }, [controlSupported, controlOwner, guestControl, me, sizeGuard]);
   useEffect(() => {
     sizeGuard.reset();
     setSizeContended(false);
@@ -725,6 +737,28 @@ export function TerminalPane({
       await refreshControl(tabId);
     },
     [pushToast, refreshControl, sizeGuard],
+  );
+
+  const takeBackGuest = useCallback(
+    async (tabId: string) => {
+      try {
+        await terminalApi.takeBackGuest(tabId);
+      } catch (e) {
+        pushToast("error", tr("无法收回控制：{value}", { value: describeError(e) }));
+      }
+    },
+    [pushToast],
+  );
+
+  const kickViewer = useCallback(
+    async (tabId: string, viewerId: string) => {
+      try {
+        await terminalApi.kickViewer(tabId, viewerId);
+      } catch (e) {
+        pushToast("error", tr("无法踢出访客：{value}", { value: describeError(e) }));
+      }
+    },
+    [pushToast],
   );
 
   const broadcastContext = useCallback((): BroadcastContext | null => {
@@ -961,6 +995,11 @@ export function TerminalPane({
       viewers: p.viewers,
       exited: p.exited,
     });
+    setPreviewGuests(
+      p.previewViewers && p.previewViewers.length > 0
+        ? { viewers: p.previewViewers, guestControl: p.guestControl, blockedUntil: p.guestBlockedUntil }
+        : null,
+    );
     useUi.getState().updateTab(storeTabId, {
       exited: p.exited,
       ...(p.exitCode !== undefined ? { exitCode: p.exitCode } : {}),
@@ -988,6 +1027,7 @@ export function TerminalPane({
     setCwd(null);
     setDurable(false);
     setHistoryInfo(NO_TERMINAL_HISTORY);
+    setPreviewGuests(null);
     if (!kernelTabId) return;
     const pending = pendingControl.current.get(kernelTabId);
     if (pending) {
@@ -1014,7 +1054,8 @@ export function TerminalPane({
     let cancelled = false;
     void listenEvent<TerminalControlEvent>(EVENTS.terminalControl, (p) => {
       if (p.tabId !== kernelTabIdRef.current) {
-        if (p.cwd !== undefined || p.durable !== undefined) {
+        // Kept for a tab this pane is about to attach: viewers watching through a preview link are only announced here.
+        if (p.cwd !== undefined || p.durable !== undefined || p.previewViewers !== undefined) {
           pendingControl.current.set(p.tabId, p);
           if (pendingControl.current.size > 64) {
             const oldest = pendingControl.current.keys().next().value;
@@ -2628,7 +2669,7 @@ export function TerminalPane({
   };
 
   return (
-    <div ref={paneRef} className={`nx-pane nx-terminal-pane bg-term @container/term${productionClassification?.production ? " nx-pane-production" : ""}`}>
+    <div ref={paneRef} className={`nx-pane nx-terminal-pane bg-term @container/term ${productionClassification?.production ? "nx-pane-production" : ""}`}>
       <div ref={toolbarRef} className={`nx-toolbar nx-term-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`}>
         <span className="nx-toolbar-title" title={title}>{title}</span>
         <span
@@ -3196,6 +3237,14 @@ export function TerminalPane({
                   zoom={followerScale?.zoom ?? (followerZoom === "height" ? "height" : "fit")}
                   onZoom={setFollowerZoom}
                   onTakeSize={kernelTabId && !containerId ? () => void takeSize(kernelTabId) : undefined}
+                />
+              )}
+              {previewGuests && kernelTabId && (
+                <PreviewGuestsBadge
+                  viewers={previewGuests.viewers}
+                  blockedUntil={previewGuests.blockedUntil}
+                  onTakeBack={() => void takeBackGuest(kernelTabId)}
+                  onKick={(viewerId) => void kickViewer(kernelTabId, viewerId)}
                 />
               )}
             </div>

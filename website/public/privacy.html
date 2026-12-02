@@ -68,7 +68,7 @@
   <p>AI 功能使用你配置的 OpenAI 兼容接口或 Anthropic Messages API，可以是本地模型或第三方端点。请求由运行 AI 功能的 NexTerm 实例发送：桌面端由本机发送，浏览器模式由你部署的服务端发送。发送给模型的对话、终端或文件内容受该端点的隐私规则约束；AI 对话和运行记录也会保存在相应 NexTerm 实例的数据存储中。若你启用可选的 AI 信息脱敏，应用会在你主动下载时从 Hugging Face 获取本地检测模型，该请求由 Hugging Face 按其隐私政策处理；检测本身在本地运行，模型权重不随应用分发。</p>
 
   <h2>5. 分享链接</h2>
-  <p>你可以主动为已有终端会话创建限时公开预览链接。链接默认只读，浏览器模式可显式授权写入，桌面中继创建的预览目前只读，均可随时吊销。获得链接的人在有效期内无需登录即可访问，请仅授予可信对象。</p>
+  <p>你可以主动为已有终端会话创建限时公开预览链接。链接默认只读，可显式授权写入（桌面中继创建的预览需服务器支持，且仅在分享端在线时有效），均可随时吊销。获得链接的人在有效期内无需登录即可访问，请仅授予可信对象。访客可自行填写显示名称，分享者和同一终端的其他访客可以看到；可写预览的输入审计记录会包含访客标识和该名称。</p>
 
   <h2>6. 第三方共享</h2>
   <p>本官网不加载第三方分析、广告或追踪脚本，项目维护者不出售用户数据。你主动使用远程连接、同步、AI 或更新功能时，相关请求会发送至相应的主机或服务。</p>
@@ -108,7 +108,7 @@
     <p>AI features use an OpenAI-compatible endpoint or the Anthropic Messages API you configure, whether a local model or a third-party endpoint. Requests are sent by the NexTerm instance running AI: your device in desktop mode, or your deployed server in browser mode. Conversations, terminal output, and file content sent to a model are subject to that endpoint's privacy rules. AI conversations and run records are also stored by the corresponding NexTerm instance. If you use the optional AI privacy guard, the app downloads its local detection model from Hugging Face when you choose to download it; that request is handled under Hugging Face's privacy policy. Detection itself runs locally, and model weights are not bundled with the app.</p>
 
     <h2>5. Sharing Links</h2>
-    <p>You may create time-limited public preview links to existing live terminal sessions. Links are read-only by default; browser mode allows explicit write grants, while previews created through the desktop relay are currently read-only. Links can be revoked at any time. Anyone with the link can access it within its validity period without signing in — share only with trusted parties.</p>
+    <p>You may create time-limited public preview links to existing live terminal sessions. Links are read-only by default and may explicitly grant write access (for previews relayed from the desktop app, only when the server supports it and while the sharer is online). Links can be revoked at any time. Anyone with the link can access it within its validity period without signing in — share only with trusted parties. Viewers may enter a display name, which the sharer and other viewers of the same terminal can see; input audits of writable previews record the viewer's identifier and that name.</p>
 
     <h2>6. Third Parties</h2>
     <p>This website loads no third-party analytics, advertising, or tracking scripts. The project maintainers do not sell user data. When you use remote connections, sync, AI, or updates, related requests go to the respective hosts or services.</p>

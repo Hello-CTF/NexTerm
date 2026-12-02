@@ -97,6 +97,13 @@ describe("loading and choosing a language", () => {
     expect(t("保存")).toBe("保存");
   });
 
+  it("names the preview link revoke action apart from undo", async () => {
+    await initI18n("en");
+    expect(t("撤销链接")).toBe("Revoke");
+    expect(t("撤销")).toBe("Undo");
+    await initI18n("zh-CN");
+  });
+
   it("loads every language's catalogs", async () => {
     for (const locale of ["zh-TW", "ja", "ko", "de", "fr", "es", "ru"] as const) {
       await initI18n(locale);

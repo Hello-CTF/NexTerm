@@ -240,7 +240,12 @@ func (m *Manager) ResizeRemote(ctx context.Context, tabID string, cols, rows uin
 	if err != nil {
 		return err
 	}
+	// The feed gate orders the resize with the output: preview viewers render each byte at the size it was fed for.
+	if err := tab.lockFeed(ctx); err != nil {
+		return err
+	}
 	if err := tab.terminal.Resize(int(cols), int(rows)); err != nil {
+		tab.unlockFeed()
 		return err
 	}
 	tab.mu.Lock()
@@ -248,6 +253,8 @@ func (m *Manager) ResizeRemote(ctx context.Context, tabID string, cols, rows uin
 	tab.rows = rows
 	controlEvent := tab.controlEventLocked()
 	tab.mu.Unlock()
+	m.syncViewersFeedLocked(tab)
+	tab.unlockFeed()
 	tab.session.touchRemoteActivity(m.now())
 	m.emit(ctx, TopicTerminalControl, controlEvent)
 	m.transcriptResize(ctx, tab, cols, rows)

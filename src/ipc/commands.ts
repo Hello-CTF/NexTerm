@@ -726,6 +726,9 @@ export const terminalApi = {
     call<void>("terminal_resize_flush", { tabId, clientId: clientId() }),
   takeSize: (tabId: string) =>
     ignoreResult(call("terminal_take_size", { tabId, clientId: clientId() })),
+  // The owner's preview-guest controls: take input control back from the guests, and disconnect one viewer.
+  takeBackGuest: (tabId: string) => ignoreResult(call("terminal_guest_take_back", { tabId })),
+  kickViewer: (tabId: string, viewerId: string) => ignoreResult(call("terminal_viewer_kick", { tabId, viewerId })),
   detach: (tabId: string, channelId?: string) =>
     call<void>("terminal_detach", { tabId, channelId }),
   listLive: () => listTerminal<LiveTabInfo[]>(),

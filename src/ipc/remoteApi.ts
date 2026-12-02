@@ -83,6 +83,7 @@ export interface RemotePreviewLinkView {
   id: string;
   owner_id: string;
   session_id: string;
+  permission?: "read" | "read_write";
   created_at: number;
   expires_at: number;
   revoked_at?: number;
@@ -91,22 +92,27 @@ export interface RemotePreviewLinkView {
 
 // RemotePreviewCreateResult is the return of preview_share_create: the desktop relay has already assembled the public url
 // from the account link's server address; the token is held only at creation time, never persisted; sessionId is the remote shell id,
-// which the "active previews" list (remoteSharingApi.previewLinks) uses to filter the current tab's link.
+// which the "active previews" list (remoteSharingApi.previewLinks) uses to filter the current tab's link. write reports whether
+// the link lets viewers take control; canWrite whether the account's server relays control at all (older servers do not, and
+// a requested write then yields a read-only link).
 export interface RemotePreviewCreateResult {
   token: string;
   url: string;
   sessionId: string;
+  write?: boolean;
+  canWrite?: boolean;
 }
 
-// remotePreviewApi is the desktop read-only preview relay entry: create builds a remote shell + preview link and starts
-// output relaying (one active relay per tab; repeated creates return the existing link); active queries the shell id of the tab's
-// current relay. List/revoke reuse remoteSharingApi.previewLinks / revokePreviewLink.
+// remotePreviewApi is the desktop preview relay entry: create builds a remote shell + preview link and starts relaying
+// (one active relay per tab; repeated creates with the same TTL and permission return the existing link), granting control
+// when write is set and the server supports it; active queries the shell id of the tab's current relay and whether a link
+// may grant control. List/revoke reuse remoteSharingApi.previewLinks / revokePreviewLink.
 export const remotePreviewApi = {
-  create: (tabId: string, ttlMs: number) =>
-    call("preview_share_create", { args: { tabId, ttlMs } }) as Promise<RemotePreviewCreateResult>,
+  create: (tabId: string, ttlMs: number, write = false) =>
+    call("preview_share_create", { args: { tabId, ttlMs, ...(write ? { write } : {}) } }) as Promise<RemotePreviewCreateResult>,
 
   active: (tabId: string) =>
-    call("preview_share_active", { args: { tabId } }) as Promise<{ sessionId?: string }>,
+    call("preview_share_active", { args: { tabId } }) as Promise<{ sessionId?: string; canWrite?: boolean }>,
 };
 
 export const remoteFleetApi = {

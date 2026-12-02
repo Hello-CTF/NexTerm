@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,16 +29,30 @@ const (
 	// previewGuestLease is the preview guest control lease duration: every admitted write renews it,
 	// ReleaseGuest explicitly releases it at WS end, and the ready frame tells the viewer via lease_ms.
 	previewGuestLease = 3 * time.Second
+	// previewViewerFrameLimit bounds a viewer's JSON text frame (name/fit_me/fit_host); larger frames are dropped.
+	previewViewerFrameLimit = 4 << 10
+	// previewNameInterval throttles display-name changes: each one reaches the owner and every viewer. A change inside
+	// the interval is kept and applied when it ends, the latest one winning.
+	previewNameInterval = time.Second
+	// previewAuditFlushTimeout bounds writing a departing viewer's held-back input audit.
+	previewAuditFlushTimeout = 5 * time.Second
 )
 
 // PreviewSpectator is the preview's minimal dependency on the session Manager: subscribing to tab output, ownership lookup,
-// disconnect cleanup, and guest write arbitration for read_write links (WriteGuest/ReleaseGuest).
+// disconnect cleanup, guest write arbitration and sizing for read_write links (WriteGuest/ReleaseGuest/FitGuest/
+// FitGuestHost), and the viewer's identity (SetViewerName/PreviewViewer/ViewerKicked).
 type PreviewSpectator interface {
 	AttachSpectator(context.Context, string, session.SpectateOptions) (session.TabInfo, error)
 	TabOwner(string) (string, error)
 	DetachChannel(string) error
 	WriteGuest(context.Context, string, string, []byte, time.Duration) error
 	ReleaseGuest(string, string) error
+	FitGuest(context.Context, string, string, uint32, uint32) error
+	FitGuestHost(string, string) error
+	SetViewerName(string, string, string) (string, error)
+	PreviewViewer(string, string) (session.PreviewViewer, bool)
+	ViewerKicked(string, string) bool
+	ResyncViewer(string, string, string)
 }
 
 type previewLinkView struct {
@@ -89,6 +104,13 @@ func (s *Server) servePreviewLinkCreate(w http.ResponseWriter, r *http.Request) 
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "终端不属于该用户"))
 		return
 	}
+	// A remote session shell (desktop-relayed) has an input path only when its feeder declared it (remote_relay.go):
+	// for any other shell WriteGuest returns ErrUnsupported, so a read_write link would advertise control and silently
+	// drop every keystroke.
+	if request.Write && s.isRemoteSessionTab(request.SessionID) && !s.isRelayShell(request.SessionID) {
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "远程会话暂不支持可写预览"))
+		return
+	}
 	link, token, err := s.previews.CreatePreviewLink(r.Context(), identity, request.SessionID, request.Write, time.Duration(request.TTLMS)*time.Millisecond)
 	if err != nil {
 		writeAccountFailure(w, err)
@@ -98,6 +120,15 @@ func (s *Server) servePreviewLinkCreate(w http.ResponseWriter, r *http.Request) 
 		previewLinkView
 		Token string `json:"token"`
 	}{previewLinkView: newPreviewLinkView(link), Token: token})
+}
+
+// isRemoteSessionTab reports whether the tab belongs to a remote session shell; an ended shell (ErrTabClosed) still counts.
+func (s *Server) isRemoteSessionTab(tabID string) bool {
+	if s.remoteSessions == nil {
+		return false
+	}
+	_, err := s.remoteSessions.RemoteSessionInfo(tabID)
+	return err == nil || errors.Is(err, session.ErrTabClosed)
 }
 
 func (s *Server) servePreviewLinkList(w http.ResponseWriter, r *http.Request) {
@@ -118,15 +149,21 @@ func (s *Server) servePreviewLinkRevoke(w http.ResponseWriter, r *http.Request) 
 		writeAccountFailure(w, err)
 		return
 	}
+	// A desktop relaying the link's shell stops taking input for it now rather than at its next link check.
+	s.relays.notifyLink("revoked", r.PathValue("id"))
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// previewReadyFrame is the first frame of a viewer connection: the viewer's server-assigned ID and the PTY size it renders.
 type previewReadyFrame struct {
 	Type       string `json:"type"`
 	SessionID  string `json:"session_id"`
+	ViewerID   string `json:"viewer_id"`
 	Permission string `json:"permission"`
 	ExpiresAt  int64  `json:"expires_at"`
 	LeaseMS    int64  `json:"lease_ms"`
+	Cols       uint32 `json:"cols"`
+	Rows       uint32 `json:"rows"`
 }
 
 type previewErrorFrame struct {
@@ -135,24 +172,31 @@ type previewErrorFrame struct {
 	Message string `json:"message"`
 }
 
-// previewControlFrame is the server-to-viewer control frame: it reports the arbitration result of one guest write.
-// guest carries the lease expiry (epoch ms); owner/busy carry nothing.
+// previewControlFrame is the server's reply to one guest write, marked reply: guest carries the lease expiry (epoch
+// ms); owner/busy/revoked report why the input was refused; offline that a relayed input reached no desktop (reason
+// too_large: it exceeded the relay's frame cap). The session also pushes control frames, without reply, on
+// every change of control (internal/session/preview_viewers.go), which carry the holder.
 type previewControlFrame struct {
 	Type       string `json:"type"`
 	State      string `json:"state"`
+	Reply      bool   `json:"reply"`
 	LeaseUntil int64  `json:"lease_until,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 // serveSharePreview handles GET /share/preview/{token}: plain browser navigation is served the existing SPA
 // directly by the static entry (no token check, always no-store); only the WS upgrade is the data plane -
 // an anonymous viewer exchanges the public token for a one-time authorization (ResolvePreview is audited), then
-// AttachSpectator subscribes to the tab: the first frame is the current screen snapshot, afterwards only live output.
-// Read-only links install no input handling; the viewer's upstream bytes are discarded by the read loop; read_write
-// link viewer input is binary frames, each re-checked against the current row via RevalidatePreviewInput (revocation/
-// expiry/permission shrink take effect immediately) before entering WriteGuest lease arbitration, with arbitration
-// results fed back as control frames; authorization rejections deliver non-terminal error frames per semantics
-// (degraded read_only / revoked / expired); read_write connection end means ReleaseGuest frees control and lease.
-// Output-side authorization is rechecked on an interval (regardless of output), and revocation/expiry terminates.
+// AttachSpectator subscribes to the tab as a viewer with its own server-generated viewer ID (client
+// "preview-<shareID>-<viewerID>"): the ready frame carries the viewer ID and PTY size, the first channel frame is the
+// current screen snapshot, then live output interleaved with the session's resize/control/presence frames. Text frames
+// from the viewer are requests (previewViewerHandler); binary frames are input and only read_write links accept them,
+// each re-checked against the current row via RevalidatePreviewInput (revocation/expiry/permission shrink take effect
+// immediately) before entering WriteGuest arbitration, with the result fed back as a reply control frame;
+// authorization rejections deliver non-terminal error frames per semantics (degraded read_only / revoked / expired).
+// Connection end releases this viewer's control and drops its subscription, leaving other viewers untouched; a viewer
+// the owner kicked ends with a kicked frame. Output-side authorization is rechecked on an interval (regardless of
+// output), and revocation/expiry terminates.
 func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !isPreviewWSUpgrade(r) {
@@ -188,35 +232,65 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 		}
 		defer release()
 		channelID := ids.New()
-		if _, err := s.spectator.AttachSpectator(ctx, grant.SessionID, session.SpectateOptions{
+		// Every connection is its own viewer: its own guest identity, lease and release.
+		viewerID := ids.New()
+		client := "preview-" + grant.ShareID + "-" + viewerID
+		grant.ViewerID = viewerID
+		// Viewer IDs are never reused: the input audits this viewer's aggregation window holds back are written when it
+		// goes, on a context that outlives the request.
+		auditGrant := *grant
+		defer func() {
+			flushCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), previewAuditFlushTimeout)
+			defer cancel()
+			_ = s.previews.FlushPreviewInputAudit(flushCtx, &auditGrant)
+		}()
+		info, err := s.spectator.AttachSpectator(ctx, grant.SessionID, session.SpectateOptions{
 			ChannelID: channelID,
-			ClientID:  "preview-" + grant.ShareID,
-		}); err != nil {
+			ClientID:  client,
+			ViewerID:  viewerID,
+		})
+		if err != nil {
 			s.failSharePreview(conn, err)
 			return
 		}
+		// A closed receiver leaves the subscription of a retainable tab in place (for reconnects), so the viewer's
+		// subscription is dropped explicitly: it would otherwise stay listed among the tab's viewers.
+		defer func() { _ = s.spectator.DetachChannel(channelID) }()
 		receiver, err := s.channels.BindChannel(channelID)
 		if err != nil {
-			_ = s.spectator.DetachChannel(channelID)
 			s.failSharePreview(conn, err)
 			return
 		}
 		defer receiver.Close()
 		queue := &previewSendQueue{}
-		var onRead func(context.Context, websocket.MessageType, []byte)
-		if grant.Permission.AllowsWrite() {
-			input := &previewInputHandler{s: s, grant: grant, guest: "preview-" + grant.ShareID, queue: queue}
-			onRead = input.handle
-			defer func() { _ = s.spectator.ReleaseGuest(grant.SessionID, input.guest) }()
+		// The handler runs on the read goroutine and keeps its own copy of the grant: the pump revalidates the original.
+		handlerGrant := *grant
+		viewer := &previewViewerHandler{
+			s: s, grant: &handlerGrant, guest: client, queue: queue, writable: grant.Permission.AllowsWrite(),
+			names: previewNameThrottle{interval: s.previewNameInterval, sessionID: grant.SessionID, viewerID: viewerID},
+		}
+		defer viewer.names.stop()
+		if s.isRelayShell(grant.SessionID) {
+			// The desktop feeding the shell arbitrates control: it learns of the viewer and answers its input.
+			viewer.relay = true
+			identity, _ := s.spectator.PreviewViewer(grant.SessionID, client)
+			s.relays.joinViewer(grant.SessionID, &relayViewer{
+				id: viewerID, linkID: grant.ShareID, name: identity.Name, ordinal: identity.Ordinal, queue: queue,
+			})
+			defer s.relays.leaveViewer(grant.SessionID, viewerID)
+		}
+		if viewer.writable {
+			defer func() { _ = s.spectator.ReleaseGuest(grant.SessionID, client) }()
 		}
 		if err := writePreviewJSON(ctx, conn, previewReadyFrame{
-			Type: "ready", SessionID: grant.SessionID,
+			Type: "ready", SessionID: grant.SessionID, ViewerID: viewerID,
 			Permission: string(grant.Permission), ExpiresAt: grant.ExpiresAt,
 			LeaseMS: int64(previewGuestLease / time.Millisecond),
+			Cols:    info.Cols, Rows: info.Rows,
 		}); err != nil {
 			return
 		}
-		s.pumpSharePreview(ctx, conn, receiver, grant, queue, onRead)
+		s.pumpSharePreview(ctx, conn, receiver, grant, client, queue, viewer.handle)
 	}
 }
 
@@ -225,7 +299,7 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 // identifiable error frame is delivered (as a normal frame through pumpSocket's serialized write path, not competing with keepalive pings).
 // control/read_only frames in the queue take the same write path, interleaving with output frames in arrival order;
 // onRead is passed through to pumpSocket's read loop (nil for read-only links).
-func (s *Server) pumpSharePreview(ctx context.Context, conn *websocket.Conn, receiver ChannelReceiver, grant *sharing.PreviewGrant, queue *previewSendQueue, onRead func(context.Context, websocket.MessageType, []byte)) {
+func (s *Server) pumpSharePreview(ctx context.Context, conn *websocket.Conn, receiver ChannelReceiver, grant *sharing.PreviewGrant, client string, queue *previewSendQueue, onRead func(context.Context, websocket.MessageType, []byte)) {
 	interval := s.previewRevalidateInterval
 	if interval <= 0 {
 		interval = defaultPreviewRevalidateInterval
@@ -268,6 +342,9 @@ func (s *Server) pumpSharePreview(ctx context.Context, conn *websocket.Conn, rec
 			}
 			if err != nil {
 				code, message := previewTermination(err)
+				if s.spectator.ViewerKicked(grant.SessionID, client) {
+					code, message = "kicked", "已被分享者移出预览"
+				}
 				terminalErr = err
 				payload, marshalErr := json.Marshal(previewErrorFrame{Type: "error", Code: code, Message: message})
 				if marshalErr != nil {
@@ -338,52 +415,213 @@ func (q *previewSendQueue) disarm() {
 	q.mu.Unlock()
 }
 
-// previewInputHandler is the input path for read_write preview connections: it accepts only binary frames (text
-// and unknown frames are silently discarded), re-checks authorization against the current row via RevalidatePreviewInput
-// for each input, and on admission enters WriteGuest lease arbitration with the result fed back as a control frame;
-// authorization rejections deliver non-terminal error frames per semantics (see rejectInput), and connection termination
-// for revoked/expired connections is handled by the output-side periodic recheck. handle only runs inside pumpSocket's
-// read goroutine, so the grant snapshot needs no locking.
-type previewInputHandler struct {
-	s     *Server
-	grant *sharing.PreviewGrant
-	guest string
-	queue *previewSendQueue
+// previewViewerHandler handles a viewer's upstream frames. Binary frames are input and only read_write links accept
+// them: each re-checks authorization against the current row via RevalidatePreviewInput (audited with the viewer's
+// identity) and on admission enters WriteGuest arbitration, with the result fed back as a control frame; authorization
+// rejections deliver non-terminal error frames per semantics (see rejectInput), and connection termination for
+// revoked/expired connections is handled by the output-side periodic recheck. Text frames are JSON requests:
+// name{name} on any link (throttled), and fit_me{cols, rows}/fit_host on read_write links, which the session honours
+// only for the guest holding control. Other frames are dropped. handle only runs inside pumpSocket's read goroutine,
+// so the handler needs no locking.
+type previewViewerHandler struct {
+	s        *Server
+	grant    *sharing.PreviewGrant
+	guest    string
+	queue    *previewSendQueue
+	writable bool
+	// relay routes input and sizing to the desktop feeding a relayed shell instead of arbitrating them here.
+	relay bool
+	names previewNameThrottle
 }
 
-func (h *previewInputHandler) handle(ctx context.Context, messageType websocket.MessageType, data []byte) {
-	if messageType != websocket.MessageBinary {
+// previewNameThrottle applies a viewer's display-name changes at most once per interval. A change inside the interval
+// is kept, the latest one winning, and applied by a timer when the interval ends; stop drops a pending change when the
+// connection ends. It runs on the read goroutine and the timer's, so it holds its own lock and only plain strings.
+type previewNameThrottle struct {
+	interval  time.Duration
+	sessionID string
+	viewerID  string
+	mu        sync.Mutex
+	last      time.Time
+	pending   *string
+	timer     *time.Timer
+	stopped   bool
+}
+
+// request asks for name; apply makes the change (it runs outside the lock).
+func (n *previewNameThrottle) request(name string, apply func(string)) {
+	n.mu.Lock()
+	if n.stopped {
+		n.mu.Unlock()
 		return
 	}
+	now := time.Now()
+	if wait := n.interval - now.Sub(n.last); wait > 0 || n.timer != nil {
+		n.pending = &name
+		if n.timer == nil {
+			n.timer = time.AfterFunc(wait, func() { n.flush(apply) })
+		}
+		n.mu.Unlock()
+		return
+	}
+	n.last = now
+	n.mu.Unlock()
+	apply(name)
+}
+
+func (n *previewNameThrottle) flush(apply func(string)) {
+	n.mu.Lock()
+	n.timer = nil
+	pending := n.pending
+	n.pending = nil
+	if n.stopped || pending == nil {
+		n.mu.Unlock()
+		return
+	}
+	n.last = time.Now()
+	n.mu.Unlock()
+	apply(*pending)
+}
+
+func (n *previewNameThrottle) stop() {
+	n.mu.Lock()
+	n.stopped = true
+	n.pending = nil
+	if n.timer != nil {
+		n.timer.Stop()
+		n.timer = nil
+	}
+	n.mu.Unlock()
+}
+
+type previewViewerRequest struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+	Cols uint32 `json:"cols"`
+	Rows uint32 `json:"rows"`
+}
+
+func (h *previewViewerHandler) handle(ctx context.Context, messageType websocket.MessageType, data []byte) {
+	switch messageType {
+	case websocket.MessageBinary:
+		if h.writable {
+			h.input(ctx, data)
+		}
+	case websocket.MessageText:
+		h.request(ctx, data)
+	}
+}
+
+func (h *previewViewerHandler) input(ctx context.Context, data []byte) {
+	viewer, ok := h.s.spectator.PreviewViewer(h.grant.SessionID, h.guest)
+	if !ok {
+		// The viewer's subscription is gone (kicked or ending): its remaining input must not retake control.
+		return
+	}
+	h.grant.ViewerName = previewViewerDisplayName(viewer)
 	grant, err := h.s.previews.RevalidatePreviewInput(ctx, h.grant)
 	if err != nil {
 		h.rejectInput(err)
 		return
 	}
 	h.grant = grant
+	if h.relay {
+		h.relayInput(data)
+		return
+	}
+	reply := previewControlFrame{Type: "control", Reply: true}
 	switch err := h.s.spectator.WriteGuest(ctx, grant.SessionID, h.guest, data, previewGuestLease); {
 	case err == nil:
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "guest", LeaseUntil: time.Now().Add(previewGuestLease).UnixMilli()})
+		reply.State, reply.LeaseUntil = "guest", time.Now().Add(previewGuestLease).UnixMilli()
 	case errors.Is(err, session.ErrGuestControlOwner):
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "owner"})
+		reply.State = "owner"
 	case errors.Is(err, session.ErrGuestControlBusy):
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "busy"})
+		reply.State = "busy"
+	case errors.Is(err, session.ErrGuestControlRevoked):
+		reply.State = "revoked"
 	}
-	// Other write failures (tab closed/disconnected/guest control unsupported) are silently discarded: the output channel
-	// will soon give a termination frame or recover via reconnect; there is no extra feedback frame type.
+	if reply.State != "" {
+		h.queue.pushJSON(reply)
+		h.s.spectator.ResyncViewer(grant.SessionID, h.guest, reply.State)
+	}
+	// Other write failures need no reply: the output channel ends with the frame that explains them. ErrGuestNoView
+	// means the viewer's subscription is gone, by a kick (a kicked frame follows) or the tab ending (an ended frame);
+	// tab closed or disconnected end or recover the stream the same way.
+}
+
+func (h *previewViewerHandler) request(ctx context.Context, data []byte) {
+	if len(data) > previewViewerFrameLimit {
+		return
+	}
+	var request previewViewerRequest
+	if err := json.Unmarshal(data, &request); err != nil {
+		return
+	}
+	switch request.Type {
+	case "name":
+		h.names.request(request.Name, h.applyName)
+	case "fit_me":
+		if !h.writable || !h.stillWritable(ctx) {
+			return
+		}
+		if h.relay {
+			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_me", ViewerID: h.grant.ViewerID, Cols: request.Cols, Rows: request.Rows}, true)
+			return
+		}
+		// Refused unless this viewer holds control; the session's control frame reports whether the PTY follows it.
+		_ = h.s.spectator.FitGuest(ctx, h.grant.SessionID, h.guest, request.Cols, request.Rows)
+	case "fit_host":
+		if !h.writable {
+			return
+		}
+		if h.relay {
+			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_host", ViewerID: h.grant.ViewerID}, true)
+			return
+		}
+		_ = h.s.spectator.FitGuestHost(h.grant.SessionID, h.guest)
+	}
+}
+
+// applyName sets the viewer's display name; it may run on the name throttle's timer, so it reads only fields that
+// never change after the handler is built.
+func (h *previewViewerHandler) applyName(requested string) {
+	name, err := h.s.spectator.SetViewerName(h.names.sessionID, h.guest, requested)
+	if err == nil && h.relay {
+		h.s.relays.rename(h.names.sessionID, h.names.viewerID, name)
+	}
+}
+
+// stillWritable re-reads the link: a link revoked, expired or shrunk to read-only no longer sizes the PTY.
+func (h *previewViewerHandler) stillWritable(ctx context.Context) bool {
+	grant, err := h.s.previews.RevalidatePreview(ctx, h.grant)
+	if err != nil {
+		return false
+	}
+	h.grant = grant
+	return grant.Permission.AllowsWrite()
+}
+
+// previewViewerDisplayName is the name a viewer goes by in audits: the name it set, or "#N" by its join order.
+func previewViewerDisplayName(viewer session.PreviewViewer) string {
+	if viewer.Name != "" {
+		return viewer.Name
+	}
+	return "#" + strconv.Itoa(viewer.Ordinal)
 }
 
 // rejectInput maps input-side authorization rejections to non-terminal error frames (connection stays open): revoked/expired share
 // the termination frame's code and text as the output side, read-only degradation yields read_only; invalid links and DB/internal
 // errors stay silent, leaking no internal details and never misreporting read_only. CodeForbidden outside the sentinels means
 // read-only degradation - the only non-sentinel forbidden error from RevalidatePreviewInput.
-func (h *previewInputHandler) rejectInput(err error) {
+func (h *previewViewerHandler) rejectInput(err error) {
 	var frame previewErrorFrame
 	switch {
 	case errors.Is(err, sharing.ErrPreviewRevoked):
 		frame = previewErrorFrame{Type: "error", Code: "revoked", Message: "分享链接已撤销"}
+		h.notifyRelayLink("revoked")
 	case errors.Is(err, sharing.ErrPreviewExpired):
 		frame = previewErrorFrame{Type: "error", Code: "expired", Message: "分享链接已过期"}
+		h.notifyRelayLink("expired")
 	case errors.Is(err, sharing.ErrPreviewInvalid):
 		return
 	case ipc.NormalizeError(err).Code == ipc.CodeForbidden:
@@ -392,6 +630,14 @@ func (h *previewInputHandler) rejectInput(err error) {
 		return
 	}
 	h.queue.pushJSON(frame)
+}
+
+// notifyRelayLink tells the desktop feeding a relayed shell that this viewer's link ended, so it stops taking input
+// for it before its own checks notice.
+func (h *previewViewerHandler) notifyRelayLink(kind string) {
+	if h.relay {
+		h.s.relays.send(h.grant.SessionID, relayLinkFrame{Type: kind, LinkID: h.grant.ShareID}, false)
+	}
 }
 
 func (s *Server) failSharePreview(conn *websocket.Conn, err error) {

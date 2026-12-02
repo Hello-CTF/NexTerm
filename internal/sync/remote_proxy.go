@@ -218,9 +218,9 @@ func (p *RemoteProxy) RemoteSessionDelete(ctx context.Context, id string) (Remot
 	return RemoteOK{OK: err == nil}, err
 }
 
-func (p *RemoteProxy) CreatePreviewLink(ctx context.Context, sessionID string, ttlMS int64) (*RemotePreviewLinkCreate, error) {
+func (p *RemoteProxy) CreatePreviewLink(ctx context.Context, sessionID string, ttlMS int64, write bool) (*RemotePreviewLinkCreate, error) {
 	return remoteGet(ctx, p, func(ctx context.Context, client *remoteClient) (*RemotePreviewLinkCreate, error) {
-		return client.CreatePreviewLink(ctx, sessionID, ttlMS)
+		return client.CreatePreviewLink(ctx, sessionID, ttlMS, write)
 	})
 }
 

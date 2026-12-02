@@ -198,6 +198,8 @@ type auditPayload struct {
 	Outcome    string `json:"outcome"`
 	Reason     string `json:"reason,omitempty"`
 	Permission string `json:"permission,omitempty"`
+	ViewerID   string `json:"viewer_id,omitempty"`
+	ViewerName string `json:"viewer_name,omitempty"`
 }
 
 func (s *Service) audit(ctx context.Context, kind string, payload auditPayload) error {

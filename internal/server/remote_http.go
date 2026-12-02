@@ -66,13 +66,15 @@ func (s *Server) serveRemoteSessionCreate(w http.ResponseWriter, r *http.Request
 		writeAccountFailure(w, err)
 		return
 	}
+	// input advertises relayed control: the desktop may dial the feed with ?input=1 (remote_relay.go).
 	writeAccountJSON(w, http.StatusOK, map[string]any{
-		"session_id": info.ID, "cols": info.Cols, "rows": info.Rows,
+		"session_id": info.ID, "cols": info.Cols, "rows": info.Rows, "input": s.remoteRelay != nil,
 	})
 }
 
-// remoteFeedControlFrame is the only text frame form on the feed WS (control frame); output data goes in binary
-// frames, with bytes entering the terminal model verbatim, consistent with hub internal binary output frames.
+// remoteFeedControlFrame is the text frame form of the feeder's own control frames (end/resize); output data goes in
+// binary frames, with bytes entering the terminal model verbatim, consistent with hub internal binary output frames.
+// An input feed also sends relay frames addressed to viewers (remote_relay.go).
 type remoteFeedControlFrame struct {
 	Type     string `json:"type"`
 	ExitCode *int   `json:"exit_code"`
@@ -82,8 +84,10 @@ type remoteFeedControlFrame struct {
 
 // serveRemoteSessionFeed handles GET /share/remote-sessions/{id}/feed (WS): the desktop pushes local terminal output
 // into the remote shell. Only the shell's creator may feed, and only one active feed connection is allowed per shell.
-// The connection is one-way: the server only reads and never pushes (except the error frame before termination); a disconnect
-// keeps the shell and can reattach to resume feeding, and the end control frame closes the write direction per process-exit semantics (snapshot preserved).
+// Without ?input=1 the connection is one-way: the server only reads and never pushes (except the error frame before
+// termination). With it, on a server that relays control, the shell is marked for relayed control and the server also
+// writes the relay frames of remote_relay.go. A disconnect keeps the shell and can reattach to resume feeding, and the
+// end control frame closes the write direction per process-exit semantics (snapshot preserved).
 func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) {
 	identity := accountIdentityFrom(r.Context())
 	tabID := r.PathValue("id")
@@ -131,6 +135,13 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "该端点需要 WebSocket 升级"))
 		return
 	}
+	relay := s.remoteRelay != nil && r.URL.Query().Get("input") == "1"
+	if relay {
+		if err := s.remoteRelay.SetRelayControl(tabID); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
 	conn, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Terminal, nil))
 	if err != nil {
 		return
@@ -143,12 +154,27 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 	}
 	defer release()
 	defer s.superviseAccountSocket(ctx, conn, r, identity, revoked)()
-	s.pumpRemoteFeed(ctx, conn, tabID)
+	if relay {
+		feed := newRelayFeed()
+		writerCtx, stopWriter := context.WithCancel(ctx)
+		writerDone := make(chan struct{})
+		go func() {
+			defer close(writerDone)
+			feed.run(writerCtx, conn)
+		}()
+		s.relays.attachFeed(tabID, feed)
+		defer func() {
+			s.relays.detachFeed(tabID, feed)
+			stopWriter()
+			<-writerDone
+		}()
+	}
+	s.pumpRemoteFeed(ctx, conn, tabID, relay)
 }
 
 // pumpRemoteFeed is the feed read loop: binary frames are output data (fed to the shell verbatim), text frames are control
-// frames (end/resize); any read error disconnects (the shell is kept), and protocol errors deliver an error frame before closing.
-func (s *Server) pumpRemoteFeed(ctx context.Context, conn *websocket.Conn, tabID string) {
+// frames (end/resize, plus relay frames on an input feed); any read error disconnects (the shell is kept), and protocol errors deliver an error frame before closing.
+func (s *Server) pumpRemoteFeed(ctx context.Context, conn *websocket.Conn, tabID string, relay bool) {
 	for {
 		kind, data, err := conn.Read(ctx)
 		if err != nil {
@@ -180,6 +206,9 @@ func (s *Server) pumpRemoteFeed(ctx context.Context, conn *websocket.Conn, tabID
 					return
 				}
 			default:
+				if relay && s.handleRelayFeedFrame(tabID, frame.Type, data) {
+					continue
+				}
 				s.failRemoteFeedWith(conn, "bad_param", "未知控制帧类型")
 				return
 			}

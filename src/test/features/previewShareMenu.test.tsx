@@ -31,8 +31,15 @@ function queueResponses(...payloads: unknown[]): Array<Record<string, unknown>> 
 
 import { setCsrfToken } from "../../ipc/authApi";
 
+function urlField(view: MountedView): HTMLInputElement | null {
+  return view.container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]');
+}
+
+let mounted: MountedView | undefined;
+
 async function mountMenu(): Promise<MountedView> {
   const view = mount(createElement(PreviewShareMenu, { tabId: TAB_ID, sessionName: "prod" }));
+  mounted = view;
   await flush();
   clickButton(view.container, "预览链接");
   await flush();
@@ -46,6 +53,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (mounted?.container.isConnected) mounted.unmount();
+  mounted = undefined;
   vi.unstubAllGlobals();
 });
 
@@ -62,7 +71,8 @@ describe("PreviewShareMenu", () => {
     clickButton(view.container, "创建链接");
     await flush();
     expect(bodies[0]).toMatchObject({ session_id: TAB_ID });
-    expect(view.container.textContent).toContain(`${window.location.origin}/share/preview/one-shot-token`);
+    expect(urlField(view)?.value).toBe(`${window.location.origin}/share/preview/one-shot-token`);
+    expect(urlField(view)?.readOnly).toBe(true);
   });
 
   it("lists active previews for the tab and revokes them", async () => {
@@ -82,7 +92,7 @@ describe("PreviewShareMenu", () => {
     expect(view.container.textContent).toContain("进行中的预览");
     expect(view.container.textContent).not.toContain("one-shot-token");
     const revokeCallsBefore = mocks.fetch.mock.calls.filter((call) => String(call[0]).includes("/revoke")).length;
-    clickButton(view.container, "撤销");
+    clickButton(view.container, "撤销链接");
     await flush();
     const revokeCalls = mocks.fetch.mock.calls.filter((call) => String(call[0]).includes("/revoke"));
     expect(revokeCalls.length).toBe(revokeCallsBefore + 1);
@@ -113,6 +123,74 @@ describe("PreviewShareMenu", () => {
     clickButton(view.container, "创建链接");
     await flush();
     expect(view.container.textContent).toContain("terminal does not belong to this user");
-    expect(view.container.textContent).not.toContain("/share/preview/");
+    expect(urlField(view)).toBeNull();
+  });
+
+  it("exposes the panel as a dialog and reflects it on the trigger", async () => {
+    queueResponses({ links: [] });
+    const view = await mountMenu();
+    const trigger = view.container.querySelector<HTMLButtonElement>("button[title='创建预览链接']")!;
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const dialog = view.container.querySelector('[role="dialog"]');
+    expect(dialog?.getAttribute("aria-label")).toBe("创建预览链接");
+    expect(trigger.getAttribute("aria-controls")).toBe(dialog?.id);
+    clickButton(view.container, "预览链接");
+    await flush();
+    expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    view.unmount();
+  });
+
+  it("shows the full session name as a tooltip in the intro", async () => {
+    queueResponses({ links: [] });
+    const longName = "a-very-long-session-name-that-would-not-fit-in-the-panel";
+    const view = mount(createElement(PreviewShareMenu, { tabId: TAB_ID, sessionName: longName }));
+    await flush();
+    clickButton(view.container, "预览链接");
+    await flush();
+    const name = view.container.querySelector(`[role="dialog"] [title="${longName}"]`);
+    expect(name?.textContent).toBe(longName);
+    view.unmount();
+  });
+
+  it("closes on Escape, but an Escape that closes the TTL list leaves the panel open", async () => {
+    queueResponses({ links: [] });
+    const view = await mountMenu();
+    const select = view.container.querySelector<HTMLButtonElement>('button[aria-label="预览链接有效期"]')!;
+    act(() => {
+      select.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    expect(select.getAttribute("aria-expanded")).toBe("true");
+    act(() => {
+      select.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(select.getAttribute("aria-expanded")).toBe("false");
+    expect(view.container.querySelector('[role="dialog"]')).not.toBeNull();
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+    view.unmount();
+  });
+
+  it("announces the copy result in a live region beside the copy button", async () => {
+    queueResponses(
+      { links: [] },
+      { id: "lnk-1", session_id: TAB_ID, token: "copy-token", created_at: 1, expires_at: Date.now() + 3_600_000 },
+      { links: [] },
+    );
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const view = await mountMenu();
+    clickButton(view.container, "创建链接");
+    await flush();
+    const copyButton = clickButton(view.container, "复制链接");
+    await flush();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/share/preview/copy-token`);
+    const live = copyButton.closest("div")?.parentElement?.querySelector('[aria-live="polite"]');
+    expect(live?.textContent).toBe("链接已复制");
+    view.unmount();
+    Reflect.deleteProperty(navigator, "clipboard");
   });
 });

@@ -26,6 +26,9 @@ type spectateSnapshot struct {
 type SpectateOptions struct {
 	ClientID  string
 	ChannelID string
+	// ViewerID marks a preview-link viewer (preview_viewers.go): the channel is listed among the tab's viewers and
+	// receives resize, control and presence frames. Empty for other spectators such as the desktop relay.
+	ViewerID string
 }
 
 // AttachSpectator subscribes to a tab's output read-only: inside the feed lock the current screen snapshot is written to the
@@ -138,9 +141,15 @@ func (m *Manager) AttachSpectator(ctx context.Context, tabID string, options Spe
 	}
 	co := newOutCoalescer(func() { m.flushSubscriberOutput(tab.ID, options.ChannelID) })
 	m.nextAttachmentId++
+	var viewer *previewViewerState
+	if options.ViewerID != "" {
+		tab.viewerSeq++
+		// The snapshot carried its size; a different PTY size is announced right after.
+		viewer = &previewViewerState{id: options.ViewerID, ordinal: tab.viewerSeq, cols: uint32(max(frame.Cols, 0)), rows: uint32(max(frame.Rows, 0))}
+	}
 	tab.subscribers[options.ChannelID] = subscriber{
 		client: clientID(options.ClientID), producer: producer, co: co, attachmentId: m.nextAttachmentId,
-		episodeFloor: -1, floorHighWater: -1, spectator: true,
+		episodeFloor: -1, floorHighWater: -1, spectator: true, viewer: viewer,
 	}
 	m.attachSubscriberOutput(tab, options.ChannelID, incarnation, producer, co)
 	info := tab.infoLocked()
@@ -149,6 +158,10 @@ func (m *Manager) AttachSpectator(ctx context.Context, tabID string, options Spe
 	m.mu.Unlock()
 	attached = true
 	m.emit(attachCtx, TopicTerminalControl, event)
+	if viewer != nil {
+		// Still under the feed gate: the viewer learns the size, control and presence before any live output.
+		m.syncViewersFeedLocked(tab)
+	}
 	return info, nil
 }
 

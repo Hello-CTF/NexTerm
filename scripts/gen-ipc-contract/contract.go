@@ -162,9 +162,11 @@ var contractScopes = []scopeSpec{
 	{name: "terminal", commands: []string{
 		"terminal_attach",
 		"terminal_broadcast_prepare",
+		"terminal_guest_take_back",
 		"terminal_history_read",
 		"terminal_rename_tab",
 		"terminal_take_size",
+		"terminal_viewer_kick",
 		"terminal_write",
 	}},
 	{name: "terminal-stream", commands: []string{"terminal_pause", "terminal_recover", "terminal_resume", "terminal_stream_ack"}},
