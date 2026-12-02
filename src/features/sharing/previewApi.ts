@@ -64,8 +64,10 @@ export interface PreviewReady {
 }
 
 // guest: this viewer holds input control; owner: no guest does (the sharer's terminal); busy: another viewer does;
-// revoked: the sharer took control back and guests may type again at until.
-export type PreviewControlState = "guest" | "owner" | "busy" | "revoked";
+// revoked: the sharer took control back and guests may type again at until; offline (replies only): the input reached
+// nobody, because the sharer's desktop relaying the terminal cannot take it now (reason too_large: the input exceeded
+// the relay's frame cap).
+export type PreviewControlState = "guest" | "owner" | "busy" | "revoked" | "offline";
 
 export interface PreviewViewerEntry {
   id: string;
@@ -83,6 +85,7 @@ export interface PreviewControl {
   fit?: boolean;
   until?: number;
   leaseUntil?: number;
+  reason?: string;
 }
 
 // PreviewSnapshot is the first frame of the subscription channel: the current screen's plain text lines and cursor position, without scroll
@@ -128,7 +131,7 @@ export interface PreviewHandlers {
 }
 
 function parseControlState(value: unknown): PreviewControlState | null {
-  return value === "guest" || value === "owner" || value === "busy" || value === "revoked" ? value : null;
+  return value === "guest" || value === "owner" || value === "busy" || value === "revoked" || value === "offline" ? value : null;
 }
 
 function parseViewer(value: unknown): PreviewViewerEntry | null {
@@ -248,6 +251,7 @@ export class PreviewConnection {
         ...(raw.fit === true ? { fit: true } : {}),
         ...(typeof raw.until === "number" ? { until: raw.until } : {}),
         ...(typeof raw.lease_until === "number" ? { leaseUntil: raw.lease_until } : {}),
+        ...(typeof raw.reason === "string" && raw.reason ? { reason: raw.reason } : {}),
       });
     } else if (raw.type === "resize") {
       const cols = positiveInt(raw.cols);

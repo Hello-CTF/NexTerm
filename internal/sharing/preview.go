@@ -245,6 +245,15 @@ func (s *Service) RevalidatePreviewInput(ctx context.Context, grant *PreviewGran
 	return refreshed, nil
 }
 
+// FlushPreviewInputAudit writes the input audits a departing viewer's aggregation window still holds back; the preview
+// server calls it when the viewer's connection ends. A viewer without held-back events writes nothing.
+func (s *Service) FlushPreviewInputAudit(ctx context.Context, grant *PreviewGrant) error {
+	if grant == nil {
+		return nil
+	}
+	return s.flushInputAudit(ctx, auditKindPreviewInput, grant.SessionID, grant.ViewerID)
+}
+
 // RevokePreviewLink revokes a preview link; the owner may do this, and repeated revocation
 // does not error. Every decision is recorded in an audit entry carrying the share_id.
 func (s *Service) RevokePreviewLink(ctx context.Context, identity *account.Identity, linkID string) error {

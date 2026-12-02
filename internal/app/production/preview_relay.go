@@ -116,9 +116,11 @@ type previewRelay struct {
 	gen      atomic.Uint64
 	lostGen  atomic.Uint64
 	linkGone atomic.Bool
-	// viewers maps the relayed viewers registered on the local tab: server viewer ID -> guest client.
+	// viewers maps the relayed viewers registered on the local tab: server viewer ID -> guest client. kicked holds the
+	// viewer IDs the owner kicked until the server reports them gone (preview_relay_control.go).
 	viewersMu sync.Mutex
 	viewers   map[string]string
+	kicked    map[string]struct{}
 	once      sync.Once
 	// done closes once run has finished cleanup (shell deleted), so a create replacing this relay can wait for it.
 	done chan struct{}
@@ -464,7 +466,8 @@ func (r *previewRelay) pump(m *previewRelayManager, feed previewRelayFeed) {
 			// Text frames queued for the feed (control and presence for relayed viewers, kicks) go out first; a feed
 			// whose read loop failed is redialed even when no output would notice it.
 			lost := r.lostGen.Load() == r.gen.Load()
-			for payload := r.outbox.pop(); payload != nil && !lost; payload = r.outbox.pop() {
+			// lost is checked before each pop, so no frame is taken off the queue only to be discarded.
+			for payload := r.popUnlessLost(lost); payload != nil; payload = r.popUnlessLost(lost) {
 				writeCtx, cancel := context.WithTimeout(r.ctx, previewRelayWriteTimeout)
 				lost = feed.Write(writeCtx, websocket.MessageText, payload) != nil
 				cancel()
@@ -522,7 +525,7 @@ func (r *previewRelay) pump(m *previewRelayManager, feed previewRelayFeed) {
 }
 
 // reconnect replaces a failed feed: it closes it, stops its read loop, releases every relayed viewer (nobody can reach
-// them; the server replays its viewers on the new feed) and redials. It returns nil when the redial budget runs out.
+// them; the server replays its viewers on the new feed), redials and resends the kicks the server may have missed. It returns nil when the redial budget runs out.
 // A feed that dies right after it was dialed waits out previewRelayRedialMin first, so a server that accepts and at once
 // closes the feed is not redialed in a tight loop.
 func (r *previewRelay) reconnect(m *previewRelayManager, feed previewRelayFeed, cols, rows uint32) previewRelayFeed {
@@ -543,8 +546,16 @@ func (r *previewRelay) reconnect(m *previewRelayManager, feed previewRelayFeed, 
 	r.feed = feed
 	if feed != nil {
 		r.attachFeed(m, feed)
+		r.resendKicks()
 	}
 	return feed
+}
+
+func (r *previewRelay) popUnlessLost(lost bool) []byte {
+	if lost {
+		return nil
+	}
+	return r.outbox.pop()
 }
 
 // attachFeed starts the read loop of a newly dialed feed.

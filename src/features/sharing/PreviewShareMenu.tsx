@@ -10,7 +10,7 @@
 // report canWrite); against an older server the checkbox is disabled with a hint and links stay read-only. On mobile the relay
 // runs only while the app is in the foreground, which a hint states.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   createPreviewLink,
   listPreviewLinks,
@@ -49,18 +49,60 @@ function previewPermission(link: PreviewLinkView): "read" | "read_write" {
 }
 
 const PANEL_MARGIN = 12;
+const PANEL_GAP = 4;
+const PANEL_WIDTH = 320;
+const PANEL_MAX_HEIGHT = 448;
+const PANEL_MIN_HEIGHT = 120;
 
-// panelPlacement keeps the wide-pane panel inside the toolbar's box: it opens under the button and shifts left only
-// when it would run past the toolbar's right edge. When the root is static (narrow or collapsed toolbar, see
-// mobile-terminal-ai.css), the toolbar is the containing block and the CSS classes place the panel instead.
-function panelPlacement(root: HTMLElement, panel: HTMLElement): CSSProperties {
-  const bounds = root.parentElement?.getBoundingClientRect();
-  if (!bounds || window.getComputedStyle(root).position === "static") return {};
-  const rootRect = root.getBoundingClientRect();
-  const width = Math.min(panel.offsetWidth || 320, Math.max(0, bounds.width - PANEL_MARGIN * 2));
-  const maxLeft = bounds.right - PANEL_MARGIN - width - rootRect.left;
-  const minLeft = bounds.left + PANEL_MARGIN - rootRect.left;
-  return { left: Math.max(minLeft, Math.min(0, maxLeft)), maxWidth: bounds.width - PANEL_MARGIN * 2 };
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+// panelBox is where the panel goes, in viewport coordinates: under the trigger, or under the toolbar when the
+// trigger is hidden (narrow or collapsed toolbar, entry through the overflow menu), inside the terminal pane and the
+// viewport less PANEL_MARGIN. A wide pane keeps the panel at its natural width, shifted left only as far as needed; a
+// narrow one stretches it across the pane. It returns null when nothing has a layout (hidden pane, jsdom).
+function panelBox(pane: Box, toolbar: Box, trigger: Box | null, viewport: { width: number; height: number }): Box | null {
+  const left = Math.max(pane.left, 0) + PANEL_MARGIN;
+  const right = Math.min(pane.right, viewport.width) - PANEL_MARGIN;
+  const bottom = Math.min(pane.bottom, viewport.height) - PANEL_MARGIN;
+  if (right <= left) return null;
+  const width = Math.min(PANEL_WIDTH, right - left);
+  const anchor = trigger ?? toolbar;
+  const top = Math.max(anchor.bottom, toolbar.top) + PANEL_GAP;
+  const start = trigger ? Math.max(left, Math.min(trigger.left, right - width)) : left;
+  const end = trigger ? start + width : right;
+  const height = Math.max(PANEL_MIN_HEIGHT, Math.min(PANEL_MAX_HEIGHT, bottom - top));
+  return { left: start, top, right: end, bottom: top + height };
+}
+
+function visibleRect(element: Element | null | undefined): DOMRect | null {
+  const rect = element?.getBoundingClientRect();
+  return rect && rect.width > 0 && rect.height > 0 ? rect : null;
+}
+
+// placePanel positions the fixed panel at panelBox. The toolbar scrolls horizontally on narrow panes, which would clip
+// an absolutely positioned panel, so the panel is fixed; its containing block is the viewport or, where the pane's
+// container query applies layout containment, the pane, so the offset is read back from where the panel landed.
+function placePanel(root: HTMLElement, panel: HTMLElement, trigger: HTMLElement | null): void {
+  const toolbar = root.closest(".nx-toolbar") ?? root.parentElement;
+  const paneRect = visibleRect(root.closest(".nx-pane") ?? toolbar?.parentElement);
+  const toolbarRect = visibleRect(toolbar);
+  if (!paneRect || !toolbarRect) return;
+  const box = panelBox(paneRect, toolbarRect, visibleRect(trigger), { width: window.innerWidth, height: window.innerHeight });
+  if (!box) return;
+  const style = panel.style;
+  style.width = `${box.right - box.left}px`;
+  style.maxWidth = "none";
+  style.maxHeight = `${box.bottom - box.top}px`;
+  const appliedLeft = Number.parseFloat(style.left) || 0;
+  const appliedTop = Number.parseFloat(style.top) || 0;
+  const landed = panel.getBoundingClientRect();
+  style.left = `${box.left - (landed.left - appliedLeft)}px`;
+  style.top = `${box.top - (landed.top - appliedTop)}px`;
 }
 
 const NAME_SLOT = "\u0000";
@@ -93,7 +135,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [placement, setPlacement] = useState<CSSProperties>({});
   const panelId = useId();
   const introId = useId();
 
@@ -178,16 +219,18 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
-      if (rootRef.current && panelRef.current) setPlacement(panelPlacement(rootRef.current, panelRef.current));
+      if (rootRef.current && panelRef.current) placePanel(rootRef.current, panelRef.current, triggerRef.current);
     };
     place();
     panelRef.current?.focus({ preventScroll: true });
     window.addEventListener("resize", place);
-    const toolbar = rootRef.current?.parentElement;
-    const observer = toolbar && typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
-    if (toolbar) observer?.observe(toolbar);
+    window.addEventListener("scroll", place, true);
+    const pane = rootRef.current?.closest(".nx-pane") ?? rootRef.current?.parentElement;
+    const observer = pane && typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (pane) observer?.observe(pane);
     return () => {
       window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
       observer?.disconnect();
     };
   }, [open]);
@@ -285,8 +328,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
           aria-label={t("创建预览链接")}
           aria-describedby={introId}
           tabIndex={-1}
-          style={placement}
-          className="absolute left-0 top-full z-30 mt-1 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none @max-[560px]:inset-x-3 @max-[560px]:w-auto @max-[560px]:max-w-none"
+          className="fixed left-0 top-0 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none"
         >
           <p id={introId} className="min-w-0 text-xs text-neutral-300">
             {introAfter === undefined ? (
@@ -380,7 +422,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                         className="rounded-md px-2 py-0.5 max-sm:min-h-9 text-red-400 hover:bg-neutral-800"
                         onClick={() => void revoke(link.id)}
                       >
-                        {t("撤销")}
+                        {t("撤销链接")}
                       </button>
                     </span>
                   </div>

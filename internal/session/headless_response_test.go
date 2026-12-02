@@ -86,6 +86,7 @@ func TestOwnerViewAnswersWhileGuestControls(t *testing.T) {
 	if err := manager.DetachChannel("cmd-channel"); err != nil {
 		t.Fatal(err)
 	}
+	attachGuestView(t, manager, tab.ID, "preview-share1")
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Minute); err != nil {
 		t.Fatal(err)
 	}

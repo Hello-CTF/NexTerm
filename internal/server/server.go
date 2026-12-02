@@ -149,6 +149,8 @@ type Server struct {
 	previewResolve *account.LoginThrottle
 	// previewRevalidateInterval is the authorization recheck interval for preview connections; tests may lower it.
 	previewRevalidateInterval time.Duration
+	// previewNameInterval throttles a preview viewer's display-name changes; tests may lower it.
+	previewNameInterval time.Duration
 	// accountSocketRevalidateNanos is how often (nanoseconds, 0 for the default) account WebSockets recheck their login session; tests may lower it.
 	accountSocketRevalidateNanos atomic.Int64
 	// sessionRecheck merges the periodic rechecks of the sockets of one login session; sessionCheckFn replaces the
@@ -330,6 +332,7 @@ func New(config Config) (*Server, error) {
 		previews: config.Previews, spectator: config.Spectator,
 		previewResolve:            account.NewLoginThrottle(),
 		previewRevalidateInterval: defaultPreviewRevalidateInterval,
+		previewNameInterval:       previewNameInterval,
 		db:                        config.DB,
 		accountConnections:        config.AccountConnections,
 		remoteDesktop:             config.RemoteDesktop,

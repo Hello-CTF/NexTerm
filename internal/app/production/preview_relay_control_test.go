@@ -346,3 +346,120 @@ func relayViewerListed(sessions *session.Manager, tabID, viewerID string) bool {
 	_, ok := sessions.PreviewViewer(tabID, "preview-link-1-"+viewerID)
 	return ok
 }
+
+func activeRelay(t *testing.T, manager *previewRelayManager, tabID string) *previewRelay {
+	t.Helper()
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	relay := manager.relays[tabID]
+	if relay == nil {
+		t.Fatal("no active relay")
+	}
+	return relay
+}
+
+// newRedialRelay is a writable relay whose feed redials from first to second.
+func newRedialRelay(t *testing.T) (*previewRelayManager, *session.Manager, session.TabInfo, *relayTestFeed, *relayTestFeed) {
+	t.Helper()
+	manager, sessions, remote, _ := newRelayTestRigWithClock(t)
+	remote.input = true
+	first, second := newRelayTestFeed(1<<30), newRelayTestFeed(1<<30)
+	dialed := make(chan struct{}, 2)
+	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) {
+		dialed <- struct{}{}
+		if len(dialed) == 1 {
+			return first, nil
+		}
+		return second, nil
+	}
+	tab := openRelayTestTab(t, sessions)
+	if _, err := manager.Create(context.Background(), tab.ID, 3_600_000, true); err != nil {
+		t.Fatal(err)
+	}
+	return manager, sessions, tab, first, second
+}
+
+func isRelayKick(viewerID string) func(map[string]any) bool {
+	return func(frame map[string]any) bool { return frame["type"] == "kick" && frame["viewer_id"] == viewerID }
+}
+
+// TestPreviewRelayKickSurvivesRedial pins that a kick is never lost to a feed drop: the relay resends it on the new
+// feed, and a replayed join for the kicked viewer is refused with the kick again instead of re-admitting it.
+func TestPreviewRelayKickSurvivesRedial(t *testing.T) {
+	_, sessions, tab, first, second := newRedialRelay(t)
+	joinRelayViewer(t, first, "v1", 1)
+	if err := sessions.KickViewer(tab.ID, "v1"); err != nil {
+		t.Fatal(err)
+	}
+	awaitFeedText(t, first, 0, isRelayKick("v1"))
+
+	_ = first.CloseNow()
+	at, _ := awaitFeedText(t, second, 0, isRelayKick("v1"))
+	second.serve(t, map[string]any{"type": "viewer_join", "viewer_id": "v1", "name": "guest", "ordinal": 1})
+	awaitFeedText(t, second, at+1, isRelayKick("v1"))
+	if relayViewerListed(sessions, tab.ID, "v1") {
+		t.Fatal("a replayed join re-admitted the kicked viewer")
+	}
+}
+
+// TestPreviewRelayOverflowForcesResync pins that a frame the outbox cannot take is not dropped silently: the feed is
+// redialed, and the viewers the server replays are registered afresh, so their control and presence are sent again.
+func TestPreviewRelayOverflowForcesResync(t *testing.T) {
+	manager, sessions, tab, first, second := newRedialRelay(t)
+	joinRelayViewer(t, first, "v1", 1)
+	relay := activeRelay(t, manager, tab.ID)
+	relay.queue(relay.gen.Load(), make([]byte, previewRelayOutboxBytes+1))
+	joinRelayViewer(t, second, "v1", 1)
+	awaitFeedText(t, second, 0, isRelayControl("v1", "owner", false))
+	if !relayViewerListed(sessions, tab.ID, "v1") {
+		t.Fatal("replayed viewer not registered after the resync")
+	}
+}
+
+// TestRelayOutboxLanes pins the outbox bound: a frame past it is refused, and kicks queue apart, go out first and
+// survive the clear of a dropped feed.
+func TestRelayOutboxLanes(t *testing.T) {
+	var outbox relayOutbox
+	if !outbox.push([]byte("control")) {
+		t.Fatal("a small frame was refused")
+	}
+	if outbox.push(make([]byte, previewRelayOutboxBytes)) {
+		t.Fatal("a frame past the bound was queued")
+	}
+	outbox.pushPriority([]byte("kick"))
+	if got := string(outbox.pop()); got != "kick" {
+		t.Fatalf("first frame = %q, want the kick", got)
+	}
+	outbox.pushPriority([]byte("kick-2"))
+	outbox.clear()
+	if got := string(outbox.pop()); got != "kick-2" {
+		t.Fatalf("after clear = %q, want the kick kept", got)
+	}
+	if got := outbox.pop(); got != nil {
+		t.Fatalf("after clear = %q, want nothing else", got)
+	}
+}
+
+// TestPreviewRelayAnswersUnreachableInput pins that relayed input reaching no local arbitration is answered: input from
+// a viewer the relay never registered, and input from a viewer the tab already removed while the relay still maps it
+// (a kick racing its input), get an offline reply and take no control.
+func TestPreviewRelayAnswersUnreachableInput(t *testing.T) {
+	manager, sessions, _, _, feed, tab, _ := newControlRelay(t, true)
+	observer := observeRelayTab(t, sessions, tab.ID)
+	feed.serve(t, relayInputFrame("link-1", "ghost", "echo bad-ghost\n"))
+	awaitFeedText(t, feed, 0, isRelayControl("ghost", "offline", true))
+
+	relay := activeRelay(t, manager, tab.ID)
+	relay.viewersMu.Lock()
+	relay.viewers["v2"] = "preview-link-1-v2"
+	relay.viewersMu.Unlock()
+	feed.serve(t, relayInputFrame("link-1", "v2", "echo bad-removed\n"))
+	awaitFeedText(t, feed, 0, isRelayControl("v2", "offline", true))
+	if info := mustRelayTab(t, sessions, tab.ID); info.GuestControl != "" {
+		t.Fatalf("guest control = %q after input from a removed viewer", info.GuestControl)
+	}
+
+	joinRelayViewer(t, feed, "v1", 1)
+	feed.serve(t, relayInputFrame("link-1", "v1", "echo good-one\n"))
+	observer.await(t, "good-one", "bad-ghost", "bad-removed")
+}

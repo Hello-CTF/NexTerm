@@ -22,15 +22,17 @@ import (
 // Server -> desktop text frames: hello{input}, viewer_join{viewer_id,name,ordinal}, viewer_leave{viewer_id},
 // viewer_name{viewer_id,name}, input{link_id,viewer_id,data(base64)}, fit_me{viewer_id,cols,rows},
 // fit_host{viewer_id}, revoked{link_id}, expired{link_id}. Desktop -> server, besides end/resize:
-// control{viewer_id,state,holder,fit,until,reply,lease_until}, presence{viewer_id,viewers}, kick{viewer_id}.
+// control{viewer_id,state,holder,fit,until,reply,lease_until,reason}, presence{viewer_id,viewers}, kick{viewer_id}.
+// A control reply with state offline tells the viewer its input reached no desktop arbitration.
 // A desktop that did not declare input gets no frames (an old desktop never reads the feed), and an old server
 // never advertises input, so the desktop never sends it the new frames.
 
 const (
 	// relayInputMax caps one viewer input frame forwarded to the desktop, which enforces the same cap.
 	relayInputMax = 64 << 10
-	// relayFeedOutboxBytes bounds the frames queued for one feed; a feed that falls this far behind drops frames
-	// rather than blocking viewers.
+	// relayFeedOutboxBytes bounds the frames queued for one feed. A feed that falls this far behind never blocks
+	// viewers: viewer input and sizing past it are refused (input with an offline reply), and a roster or link frame
+	// that does not fit closes the feed, whose redial replays the roster.
 	relayFeedOutboxBytes  = 4 << 20
 	relayFeedWriteTimeout = 10 * time.Second
 )
@@ -61,11 +63,13 @@ type relayViewer struct {
 	queue   *previewSendQueue
 }
 
-// relayFeed is the outbox of one input-capable feed connection, drained by its writer goroutine.
+// relayFeed is the outbox of one input-capable feed connection, drained by its writer goroutine. broken records a
+// roster or link frame that did not fit: the writer then closes the connection instead of writing a roster with a gap.
 type relayFeed struct {
 	mu     sync.Mutex
 	frames [][]byte
 	bytes  int
+	broken bool
 	wake   chan struct{}
 }
 
@@ -73,36 +77,55 @@ func newRelayFeed() *relayFeed {
 	return &relayFeed{wake: make(chan struct{}, 1)}
 }
 
-func (f *relayFeed) push(frame any) bool {
+// push queues a frame. A droppable frame (viewer input or sizing) that does not fit is refused; any other frame that
+// does not fit breaks the feed, so it is never lost silently: the closed feed's redial replays the roster. It reports
+// whether the frame was queued.
+func (f *relayFeed) push(frame any, droppable bool) bool {
 	payload, err := json.Marshal(frame)
 	if err != nil {
 		return false
 	}
 	f.mu.Lock()
-	if f.bytes+len(payload) > relayFeedOutboxBytes {
+	if f.broken {
 		f.mu.Unlock()
+		return false
+	}
+	if f.bytes+len(payload) > relayFeedOutboxBytes {
+		if !droppable {
+			f.broken = true
+			f.frames, f.bytes = nil, 0
+			f.mu.Unlock()
+			f.signal()
+		} else {
+			f.mu.Unlock()
+		}
 		return false
 	}
 	f.frames = append(f.frames, payload)
 	f.bytes += len(payload)
 	f.mu.Unlock()
+	f.signal()
+	return true
+}
+
+func (f *relayFeed) signal() {
 	select {
 	case f.wake <- struct{}{}:
 	default:
 	}
-	return true
 }
 
-func (f *relayFeed) take() [][]byte {
+func (f *relayFeed) take() ([][]byte, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	frames := f.frames
 	f.frames = nil
 	f.bytes = 0
-	return frames
+	return frames, f.broken
 }
 
-// run writes queued frames to the feed until ctx ends; a failed write closes the connection, which ends its read loop.
+// run writes queued frames to the feed until ctx ends; a failed write or a broken outbox closes the connection, which
+// ends its read loop.
 func (f *relayFeed) run(ctx context.Context, conn *websocket.Conn) {
 	for {
 		select {
@@ -110,7 +133,12 @@ func (f *relayFeed) run(ctx context.Context, conn *websocket.Conn) {
 			return
 		case <-f.wake:
 		}
-		for _, payload := range f.take() {
+		frames, broken := f.take()
+		if broken {
+			_ = conn.CloseNow()
+			return
+		}
+		for _, payload := range frames {
 			writeCtx, cancel := context.WithTimeout(ctx, relayFeedWriteTimeout)
 			err := conn.Write(writeCtx, websocket.MessageText, payload)
 			cancel()
@@ -155,12 +183,13 @@ type relayLinkFrame struct {
 }
 
 // relayControlFrame is a control frame as the viewer receives it: the session's push shape (state, holder, fit,
-// until) or stage B's write reply (reply, lease_until), both produced by the desktop.
+// until) or stage B's write reply (reply, lease_until, reason), both produced by the desktop.
 type relayControlFrame struct {
 	Type       string                 `json:"type"`
 	State      string                 `json:"state"`
 	Reply      bool                   `json:"reply,omitempty"`
 	LeaseUntil int64                  `json:"lease_until,omitempty"`
+	Reason     string                 `json:"reason,omitempty"`
 	Holder     *session.PreviewViewer `json:"holder,omitempty"`
 	Fit        bool                   `json:"fit,omitempty"`
 	Until      int64                  `json:"until,omitempty"`
@@ -207,9 +236,9 @@ func (r *remoteRelays) attachFeed(shellID string, feed *relayFeed) {
 	defer r.mu.Unlock()
 	shell := r.shellLocked(shellID, true)
 	shell.feed = feed
-	feed.push(relayHelloFrame{Type: "hello", Input: true})
+	feed.push(relayHelloFrame{Type: "hello", Input: true}, false)
 	for _, viewer := range shell.viewers {
-		feed.push(relayViewerJoinFrame{Type: "viewer_join", ViewerID: viewer.id, Name: viewer.name, Ordinal: viewer.ordinal})
+		feed.push(relayViewerJoinFrame{Type: "viewer_join", ViewerID: viewer.id, Name: viewer.name, Ordinal: viewer.ordinal}, false)
 	}
 }
 
@@ -239,7 +268,7 @@ func (r *remoteRelays) joinViewer(shellID string, viewer *relayViewer) {
 	shell := r.shellLocked(shellID, true)
 	shell.viewers[viewer.id] = viewer
 	if shell.feed != nil {
-		shell.feed.push(relayViewerJoinFrame{Type: "viewer_join", ViewerID: viewer.id, Name: viewer.name, Ordinal: viewer.ordinal})
+		shell.feed.push(relayViewerJoinFrame{Type: "viewer_join", ViewerID: viewer.id, Name: viewer.name, Ordinal: viewer.ordinal}, false)
 	}
 }
 
@@ -252,7 +281,7 @@ func (r *remoteRelays) leaveViewer(shellID, viewerID string) {
 	}
 	delete(shell.viewers, viewerID)
 	if shell.feed != nil {
-		shell.feed.push(relayViewerFrame{Type: "viewer_leave", ViewerID: viewerID})
+		shell.feed.push(relayViewerFrame{Type: "viewer_leave", ViewerID: viewerID}, false)
 	}
 	r.forgetLocked(shellID, shell)
 }
@@ -267,19 +296,20 @@ func (r *remoteRelays) rename(shellID, viewerID, name string) {
 	}
 	shell.viewers[viewerID].name = name
 	if shell.feed != nil {
-		shell.feed.push(relayViewerFrame{Type: "viewer_name", ViewerID: viewerID, Name: name})
+		shell.feed.push(relayViewerFrame{Type: "viewer_name", ViewerID: viewerID, Name: name}, false)
 	}
 }
 
-// send queues a frame to the shell's feed; it reports false when no input feed is attached or the outbox is full.
-func (r *remoteRelays) send(shellID string, frame any) bool {
+// send queues a frame to the shell's feed (droppable as relayFeed.push); it reports false when no input feed is
+// attached or the frame was not queued.
+func (r *remoteRelays) send(shellID string, frame any, droppable bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	shell := r.shellLocked(shellID, false)
 	if shell == nil || shell.feed == nil {
 		return false
 	}
-	return shell.feed.push(frame)
+	return shell.feed.push(frame, droppable)
 }
 
 // notifyLink tells the feeds whose viewers watch through linkID that the link ended (revoked or expired).
@@ -292,7 +322,7 @@ func (r *remoteRelays) notifyLink(kind, linkID string) {
 		}
 		for _, viewer := range shell.viewers {
 			if viewer.linkID == linkID {
-				shell.feed.push(relayLinkFrame{Type: kind, LinkID: linkID})
+				shell.feed.push(relayLinkFrame{Type: kind, LinkID: linkID}, false)
 				break
 			}
 		}
@@ -306,10 +336,18 @@ func (r *remoteRelays) route(shellID string, frame relayFeedFrame) {
 	case "control":
 		switch frame.State {
 		case "guest", "busy", "revoked", "owner":
+		case "offline":
+			// Only as a reply: the desktop could not take this viewer's input.
+			if !frame.Reply {
+				return
+			}
 		default:
 			return
 		}
 		control := frame.relayControlFrame
+		if control.Reason != "" && control.Reason != relayReasonTooLarge {
+			control.Reason = ""
+		}
 		if control.Holder != nil {
 			holder := sanitizeRelayViewer(*control.Holder)
 			control.Holder = &holder
@@ -367,13 +405,21 @@ func (s *Server) handleRelayFeedFrame(tabID string, frameType string, data []byt
 	return true
 }
 
-// relayInput forwards a viewer's admitted input to the desktop. Oversized input is dropped: the desktop refuses it too.
+// relayReasonTooLarge is the offline reply's reason for input over the relay's frame cap.
+const relayReasonTooLarge = "too_large"
+
+// relayInput forwards a viewer's admitted input to the desktop. Input that goes nowhere is answered with an offline
+// reply, so the viewer sees it was not delivered: oversized input (the desktop refuses it too), no input feed attached,
+// or a feed too far behind to queue it.
 func (h *previewViewerHandler) relayInput(data []byte) {
 	if len(data) > relayInputMax {
+		h.queue.pushJSON(previewControlFrame{Type: "control", State: "offline", Reply: true, Reason: relayReasonTooLarge})
 		return
 	}
-	h.s.relays.send(h.grant.SessionID, relayInputFrame{
+	if !h.s.relays.send(h.grant.SessionID, relayInputFrame{
 		Type: "input", LinkID: h.grant.ShareID, ViewerID: h.grant.ViewerID,
 		Data: base64.StdEncoding.EncodeToString(data),
-	})
+	}, true) {
+		h.queue.pushJSON(previewControlFrame{Type: "control", State: "offline", Reply: true})
+	}
 }

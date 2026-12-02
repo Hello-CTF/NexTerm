@@ -14,6 +14,8 @@ import (
 //   - owner input takes control back at once (noteInputLocked), and a guest
 //     may type again once the owner has not typed for guestOwnerHold.
 //     Automatic replies of the owner's emulator are not owner input;
+//   - only a guest that watches the tab (a preview spectator or a relayed viewer) may write: a kicked or departed
+//     viewer is refused with ErrGuestNoView, decided under tab.mu with the takeover;
 //   - one guest holds control at a time. Its lease is renewed by each of its
 //     writes; another guest gets ErrGuestControlBusy until the lease lapses,
 //     the holder disconnects or releases, and then takes control over;
@@ -41,6 +43,9 @@ var (
 	ErrGuestControlRevoked = errors.New("guest control: taken back by owner")
 	// ErrGuestNotInControl rejects a size request from a guest that does not hold control.
 	ErrGuestNotInControl = errors.New("guest control: guest does not hold control")
+	// ErrGuestNoView rejects a guest write from a client that no longer watches the tab (kicked, gone, or never
+	// attached): input still in flight from a viewer the owner removed must not take control.
+	ErrGuestNoView = errors.New("guest control: guest has no preview view")
 )
 
 const (
@@ -75,6 +80,10 @@ func (m *Manager) WriteGuest(ctx context.Context, tabID, guest string, data []by
 		return ErrUnsupported
 	}
 	guestID := clientID(guest)
+	if !tab.guestViewLocked(guestID) {
+		tab.mu.Unlock()
+		return ErrGuestNoView
+	}
 	now := m.now()
 	if now.Before(tab.guestBlockedUntil) {
 		tab.mu.Unlock()
@@ -149,7 +158,8 @@ func (m *Manager) ReleaseGuest(tabID, guest string) error {
 }
 
 // TakeBackGuest is the owner's explicit take-back: the controlling guest, if any, loses control (and the PTY size
-// returns to the owner), and every guest is refused for guestTakeBackCooldown.
+// returns to the owner), and every guest is refused for guestTakeBackCooldown. A tab guests cannot type into (not
+// PTY-backed and not a relay-controlled shell) returns ErrUnsupported and announces nothing.
 func (m *Manager) TakeBackGuest(tabID string) error {
 	tab, err := m.Tab(tabID)
 	if err != nil {
@@ -159,6 +169,10 @@ func (m *Manager) TakeBackGuest(tabID string) error {
 	if tab.closed || tab.destroying {
 		tab.mu.Unlock()
 		return ErrTabClosed
+	}
+	if !ptyBacked(tab.session.asset.Kind) && !tab.relayControl {
+		tab.mu.Unlock()
+		return ErrUnsupported
 	}
 	tab.revokeGuestLocked()
 	tab.guestBlockedUntil = m.now().Add(guestTakeBackCooldown)

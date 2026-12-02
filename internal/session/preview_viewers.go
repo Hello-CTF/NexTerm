@@ -173,7 +173,9 @@ func (t *Tab) viewerControlFrameLocked(client string, nowMilli int64) previewCon
 }
 
 // scheduleViewerSync announces the control and presence state to a tab's viewers from a goroutine: control events are
-// emitted where the feed gate may be held. Syncs requested while one is pending share it.
+// emitted where the feed gate may be held. Syncs requested while one is pending share it, including while it waits
+// for the feed gate: the pending flag clears only once the gate is held, before the state is read under tab.mu, so a
+// change after the clear schedules a new sync and a change before it is in the state this one reads.
 func (m *Manager) scheduleViewerSync(tabID string) {
 	tab, err := m.Tab(tabID)
 	if err != nil {
@@ -182,17 +184,17 @@ func (m *Manager) scheduleViewerSync(tabID string) {
 	if tab.viewerSyncPending.Swap(true) {
 		return
 	}
-	if !m.startGoroutine(func() {
-		tab.viewerSyncPending.Store(false)
-		m.syncViewers(context.Background(), tab)
-	}) {
+	if !m.startGoroutine(func() { m.syncViewers(context.Background(), tab) }) {
 		tab.viewerSyncPending.Store(false)
 	}
 }
 
-// syncViewers announces changed viewer frames; it takes the feed gate.
+// syncViewers announces changed viewer frames; it takes the feed gate and clears the pending flag, also when the
+// gate cannot be taken (tab closed), so a later sync is never suppressed.
 func (m *Manager) syncViewers(ctx context.Context, tab *Tab) {
-	if err := tab.lockFeed(ctx); err != nil {
+	err := tab.lockFeed(ctx)
+	tab.viewerSyncPending.Store(false)
+	if err != nil {
 		return
 	}
 	defer tab.unlockFeed()
@@ -293,6 +295,33 @@ func (m *Manager) SetViewerName(tabID, client, name string) (string, error) {
 		m.emit(context.Background(), TopicTerminalControl, event)
 	}
 	return name, nil
+}
+
+// ResyncViewer follows a write reply: when the reply told the viewer a control state other than the one last
+// announced to it, the announced frame is forgotten and a sync scheduled, so the viewer gets the current state after
+// the reply. Without it a short-lived change (a takeover the owner undid before the sync ran) leaves the viewer on the
+// reply's state, since the sync finds nothing changed. Callers queue the reply first.
+func (m *Manager) ResyncViewer(tabID, client, replied string) {
+	tab, err := m.Tab(tabID)
+	if err != nil {
+		return
+	}
+	tab.mu.Lock()
+	viewer := tab.viewerLocked(clientID(client))
+	stale := false
+	if viewer != nil {
+		var announced struct {
+			State string `json:"state"`
+		}
+		_ = json.Unmarshal([]byte(viewer.control), &announced)
+		if stale = announced.State != replied; stale {
+			viewer.control = ""
+		}
+	}
+	tab.mu.Unlock()
+	if stale {
+		m.scheduleViewerSync(tabID)
+	}
 }
 
 // PreviewViewer returns the identity of a preview viewer by its spectator client ID.

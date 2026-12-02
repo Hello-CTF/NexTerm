@@ -2669,7 +2669,7 @@ export function TerminalPane({
   };
 
   return (
-    <div ref={paneRef} className={`nx-pane nx-terminal-pane bg-term @container/term${productionClassification?.production ? " nx-pane-production" : ""}`}>
+    <div ref={paneRef} className={`nx-pane nx-terminal-pane bg-term @container/term ${productionClassification?.production ? "nx-pane-production" : ""}`}>
       <div ref={toolbarRef} className={`nx-toolbar nx-term-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`}>
         <span className="nx-toolbar-title" title={title}>{title}</span>
         <span

@@ -499,6 +499,55 @@ func TestPreviewInputAuditNamesViewer(t *testing.T) {
 	}
 }
 
+// A viewer that leaves inside its aggregation window keeps its count: flushing the window when its connection ends
+// writes the held-back events as one row, once, and the viewer's other windows and other viewers are untouched.
+func TestPreviewInputAuditFlushedWhenViewerLeaves(t *testing.T) {
+	fixture := newServiceFixture(t)
+	owner := fixture.createUser(t, "alice")
+	_, token, err := fixture.service.CreatePreviewLink(context.Background(), fixture.identity(owner), ids.New(), true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := fixture.service.ResolvePreview(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaving, staying := *grant, *grant
+	leaving.ViewerID, staying.ViewerID = "viewer-leaving", "viewer-staying"
+	for range 4 {
+		if _, err := fixture.service.RevalidatePreviewInput(context.Background(), &leaving); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if _, err := fixture.service.RevalidatePreviewInput(context.Background(), &staying); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fixture.service.FlushPreviewInputAudit(context.Background(), &leaving); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.service.FlushPreviewInputAudit(context.Background(), &leaving); err != nil {
+		t.Fatal(err)
+	}
+	rows := fixture.auditRows(t, auditKindPreviewInput)
+	var flushed []map[string]any
+	for _, row := range rows {
+		if row["viewer_id"] == "viewer-leaving" {
+			flushed = append(flushed, row)
+		}
+	}
+	if len(flushed) != 2 || flushed[1]["outcome"] != "allow" {
+		t.Fatalf("leaving viewer's audits = %+v, want its first row and one flushed row", flushed)
+	}
+	if suppressed, _ := flushed[1]["suppressed"].(float64); suppressed != 3 {
+		t.Fatalf("flushed row suppressed = %v, want 3 (%+v)", flushed[1]["suppressed"], flushed[1])
+	}
+	if len(rows) != 3 {
+		t.Fatalf("input audits = %+v, want the staying viewer's window left open", rows)
+	}
+}
+
 // An out-of-protocol permission level in the database (dirty data/manual edit) is always treated as read-only: parsing and revalidation normalize to
 // read, the input enforcement point denies, and an unknown level is never delivered or allowed to write.
 func TestPreviewUnknownDBPermissionFailsSafe(t *testing.T) {

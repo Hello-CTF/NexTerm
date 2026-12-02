@@ -31,8 +31,11 @@ const (
 	previewGuestLease = 3 * time.Second
 	// previewViewerFrameLimit bounds a viewer's JSON text frame (name/fit_me/fit_host); larger frames are dropped.
 	previewViewerFrameLimit = 4 << 10
-	// previewNameInterval throttles display-name changes: each one reaches the owner and every viewer.
+	// previewNameInterval throttles display-name changes: each one reaches the owner and every viewer. A change inside
+	// the interval is kept and applied when it ends, the latest one winning.
 	previewNameInterval = time.Second
+	// previewAuditFlushTimeout bounds writing a departing viewer's held-back input audit.
+	previewAuditFlushTimeout = 5 * time.Second
 )
 
 // PreviewSpectator is the preview's minimal dependency on the session Manager: subscribing to tab output, ownership lookup,
@@ -49,6 +52,7 @@ type PreviewSpectator interface {
 	SetViewerName(string, string, string) (string, error)
 	PreviewViewer(string, string) (session.PreviewViewer, bool)
 	ViewerKicked(string, string) bool
+	ResyncViewer(string, string, string)
 }
 
 type previewLinkView struct {
@@ -169,13 +173,15 @@ type previewErrorFrame struct {
 }
 
 // previewControlFrame is the server's reply to one guest write, marked reply: guest carries the lease expiry (epoch
-// ms); owner/busy/revoked report why the input was refused. The session also pushes control frames, without reply, on
+// ms); owner/busy/revoked report why the input was refused; offline that a relayed input reached no desktop (reason
+// too_large: it exceeded the relay's frame cap). The session also pushes control frames, without reply, on
 // every change of control (internal/session/preview_viewers.go), which carry the holder.
 type previewControlFrame struct {
 	Type       string `json:"type"`
 	State      string `json:"state"`
 	Reply      bool   `json:"reply"`
 	LeaseUntil int64  `json:"lease_until,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 // serveSharePreview handles GET /share/preview/{token}: plain browser navigation is served the existing SPA
@@ -230,6 +236,14 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 		viewerID := ids.New()
 		client := "preview-" + grant.ShareID + "-" + viewerID
 		grant.ViewerID = viewerID
+		// Viewer IDs are never reused: the input audits this viewer's aggregation window holds back are written when it
+		// goes, on a context that outlives the request.
+		auditGrant := *grant
+		defer func() {
+			flushCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), previewAuditFlushTimeout)
+			defer cancel()
+			_ = s.previews.FlushPreviewInputAudit(flushCtx, &auditGrant)
+		}()
 		info, err := s.spectator.AttachSpectator(ctx, grant.SessionID, session.SpectateOptions{
 			ChannelID: channelID,
 			ClientID:  client,
@@ -251,7 +265,11 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 		queue := &previewSendQueue{}
 		// The handler runs on the read goroutine and keeps its own copy of the grant: the pump revalidates the original.
 		handlerGrant := *grant
-		viewer := &previewViewerHandler{s: s, grant: &handlerGrant, guest: client, queue: queue, writable: grant.Permission.AllowsWrite()}
+		viewer := &previewViewerHandler{
+			s: s, grant: &handlerGrant, guest: client, queue: queue, writable: grant.Permission.AllowsWrite(),
+			names: previewNameThrottle{interval: s.previewNameInterval, sessionID: grant.SessionID, viewerID: viewerID},
+		}
+		defer viewer.names.stop()
 		if s.isRelayShell(grant.SessionID) {
 			// The desktop feeding the shell arbitrates control: it learns of the viewer and answers its input.
 			viewer.relay = true
@@ -412,8 +430,68 @@ type previewViewerHandler struct {
 	queue    *previewSendQueue
 	writable bool
 	// relay routes input and sizing to the desktop feeding a relayed shell instead of arbitrating them here.
-	relay    bool
-	lastName time.Time
+	relay bool
+	names previewNameThrottle
+}
+
+// previewNameThrottle applies a viewer's display-name changes at most once per interval. A change inside the interval
+// is kept, the latest one winning, and applied by a timer when the interval ends; stop drops a pending change when the
+// connection ends. It runs on the read goroutine and the timer's, so it holds its own lock and only plain strings.
+type previewNameThrottle struct {
+	interval  time.Duration
+	sessionID string
+	viewerID  string
+	mu        sync.Mutex
+	last      time.Time
+	pending   *string
+	timer     *time.Timer
+	stopped   bool
+}
+
+// request asks for name; apply makes the change (it runs outside the lock).
+func (n *previewNameThrottle) request(name string, apply func(string)) {
+	n.mu.Lock()
+	if n.stopped {
+		n.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	if wait := n.interval - now.Sub(n.last); wait > 0 || n.timer != nil {
+		n.pending = &name
+		if n.timer == nil {
+			n.timer = time.AfterFunc(wait, func() { n.flush(apply) })
+		}
+		n.mu.Unlock()
+		return
+	}
+	n.last = now
+	n.mu.Unlock()
+	apply(name)
+}
+
+func (n *previewNameThrottle) flush(apply func(string)) {
+	n.mu.Lock()
+	n.timer = nil
+	pending := n.pending
+	n.pending = nil
+	if n.stopped || pending == nil {
+		n.mu.Unlock()
+		return
+	}
+	n.last = time.Now()
+	n.mu.Unlock()
+	apply(*pending)
+}
+
+func (n *previewNameThrottle) stop() {
+	n.mu.Lock()
+	n.stopped = true
+	n.pending = nil
+	if n.timer != nil {
+		n.timer.Stop()
+		n.timer = nil
+	}
+	n.mu.Unlock()
 }
 
 type previewViewerRequest struct {
@@ -451,18 +529,24 @@ func (h *previewViewerHandler) input(ctx context.Context, data []byte) {
 		h.relayInput(data)
 		return
 	}
+	reply := previewControlFrame{Type: "control", Reply: true}
 	switch err := h.s.spectator.WriteGuest(ctx, grant.SessionID, h.guest, data, previewGuestLease); {
 	case err == nil:
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "guest", Reply: true, LeaseUntil: time.Now().Add(previewGuestLease).UnixMilli()})
+		reply.State, reply.LeaseUntil = "guest", time.Now().Add(previewGuestLease).UnixMilli()
 	case errors.Is(err, session.ErrGuestControlOwner):
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "owner", Reply: true})
+		reply.State = "owner"
 	case errors.Is(err, session.ErrGuestControlBusy):
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "busy", Reply: true})
+		reply.State = "busy"
 	case errors.Is(err, session.ErrGuestControlRevoked):
-		h.queue.pushJSON(previewControlFrame{Type: "control", State: "revoked", Reply: true})
+		reply.State = "revoked"
 	}
-	// Other write failures (tab closed/disconnected/guest control unsupported) are silently discarded: the output channel
-	// will soon give a termination frame or recover via reconnect; there is no extra feedback frame type.
+	if reply.State != "" {
+		h.queue.pushJSON(reply)
+		h.s.spectator.ResyncViewer(grant.SessionID, h.guest, reply.State)
+	}
+	// Other write failures need no reply: the output channel ends with the frame that explains them. ErrGuestNoView
+	// means the viewer's subscription is gone, by a kick (a kicked frame follows) or the tab ending (an ended frame);
+	// tab closed or disconnected end or recover the stream the same way.
 }
 
 func (h *previewViewerHandler) request(ctx context.Context, data []byte) {
@@ -475,21 +559,13 @@ func (h *previewViewerHandler) request(ctx context.Context, data []byte) {
 	}
 	switch request.Type {
 	case "name":
-		now := time.Now()
-		if now.Sub(h.lastName) < previewNameInterval {
-			return
-		}
-		h.lastName = now
-		name, err := h.s.spectator.SetViewerName(h.grant.SessionID, h.guest, request.Name)
-		if err == nil && h.relay {
-			h.s.relays.rename(h.grant.SessionID, h.grant.ViewerID, name)
-		}
+		h.names.request(request.Name, h.applyName)
 	case "fit_me":
 		if !h.writable || !h.stillWritable(ctx) {
 			return
 		}
 		if h.relay {
-			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_me", ViewerID: h.grant.ViewerID, Cols: request.Cols, Rows: request.Rows})
+			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_me", ViewerID: h.grant.ViewerID, Cols: request.Cols, Rows: request.Rows}, true)
 			return
 		}
 		// Refused unless this viewer holds control; the session's control frame reports whether the PTY follows it.
@@ -499,10 +575,19 @@ func (h *previewViewerHandler) request(ctx context.Context, data []byte) {
 			return
 		}
 		if h.relay {
-			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_host", ViewerID: h.grant.ViewerID})
+			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_host", ViewerID: h.grant.ViewerID}, true)
 			return
 		}
 		_ = h.s.spectator.FitGuestHost(h.grant.SessionID, h.guest)
+	}
+}
+
+// applyName sets the viewer's display name; it may run on the name throttle's timer, so it reads only fields that
+// never change after the handler is built.
+func (h *previewViewerHandler) applyName(requested string) {
+	name, err := h.s.spectator.SetViewerName(h.names.sessionID, h.guest, requested)
+	if err == nil && h.relay {
+		h.s.relays.rename(h.names.sessionID, h.names.viewerID, name)
 	}
 }
 
@@ -551,7 +636,7 @@ func (h *previewViewerHandler) rejectInput(err error) {
 // for it before its own checks notice.
 func (h *previewViewerHandler) notifyRelayLink(kind string) {
 	if h.relay {
-		h.s.relays.send(h.grant.SessionID, relayLinkFrame{Type: kind, LinkID: h.grant.ShareID})
+		h.s.relays.send(h.grant.SessionID, relayLinkFrame{Type: kind, LinkID: h.grant.ShareID}, false)
 	}
 }
 

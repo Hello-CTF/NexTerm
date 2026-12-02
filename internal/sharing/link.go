@@ -94,6 +94,23 @@ func (s *Service) auditInputAggregated(ctx context.Context, kind string, payload
 	}
 }
 
+// flushInputAudit ends one viewer's aggregation window, writing the events it held back (suppressed > 0) as one row.
+// Viewer IDs are never reused, so a window left open when its viewer goes would otherwise lose its count.
+func (s *Service) flushInputAudit(ctx context.Context, kind, sessionID, viewerID string) error {
+	if sessionID == "" || viewerID == "" {
+		return nil
+	}
+	key := kind + "|" + sessionID + "|" + viewerID
+	linkInputAudits.mu.Lock()
+	state := linkInputAudits.windows[key]
+	delete(linkInputAudits.windows, key)
+	linkInputAudits.mu.Unlock()
+	if state == nil || state.suppressed == 0 {
+		return nil
+	}
+	return s.auditInput(ctx, kind, linkInputAuditPayload{auditPayload: state.payload, Suppressed: state.suppressed})
+}
+
 func (s *Service) auditInput(ctx context.Context, kind string, payload linkInputAuditPayload) error {
 	return s.writeAudit(ctx, kind, payload)
 }

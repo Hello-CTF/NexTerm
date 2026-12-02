@@ -434,3 +434,23 @@ func TestGuestOwnerControlsCheckTabOwnership(t *testing.T) {
 		t.Fatal("viewer still attached after the owner's kick")
 	}
 }
+
+// TestResyncViewerAfterStaleReply pins the reply/announcement interplay: a takeover the owner undoes before the viewer
+// sync runs leaves nothing changed for the sync, so a viewer told "guest" by its write reply would keep that state.
+// ResyncViewer, given the state a reply told, makes the next sync announce the current state again when they differ,
+// and leaves a matching reply alone.
+func TestResyncViewerAfterStaleReply(t *testing.T) {
+	manager, _, tab := openViewerTestTab(t)
+	viewer := attachTestViewer(t, manager, tab, "va")
+	awaitViewerFrame(t, viewer, "control", func(f viewerTestFrame) bool { return f.State == "owner" })
+
+	manager.ResyncViewer(tab.ID, "preview-share-va", "owner")
+	tab.mu.Lock()
+	announced := tab.viewerLocked("preview-share-va").control
+	tab.mu.Unlock()
+	if announced == "" {
+		t.Fatal("a reply matching the announced state forgot it")
+	}
+	manager.ResyncViewer(tab.ID, "preview-share-va", "guest")
+	awaitViewerFrame(t, viewer, "control", func(f viewerTestFrame) bool { return f.State == "owner" })
+}

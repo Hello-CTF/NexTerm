@@ -81,9 +81,10 @@ function formatExpiry(expiresAt: number): string | null {
   return t("有效期至 {toLocaleString}", { toLocaleString: date.toLocaleString() });
 }
 
-// ViewerControl is who controls the terminal as this viewer sees it; revoked lasts until until (Unix ms).
+// ViewerControl is who controls the terminal as this viewer sees it; revoked lasts until until (Unix ms). offline only
+// ever comes as a reply and never becomes the shown state.
 interface ViewerControl {
-  state: PreviewControlState;
+  state: Exclude<PreviewControlState, "offline">;
   holder?: PreviewViewerEntry;
   fit: boolean;
   until?: number;
@@ -120,6 +121,8 @@ function replyHint(control: PreviewControl): string | null {
         : t("另一位访客正在控制终端，对方停止输入后可接手");
     case "revoked":
       return t("分享者已收回控制，稍后可再次输入");
+    case "offline":
+      return control.reason === "too_large" ? t("输入过大，未发送给分享者") : t("分享者的桌面暂时无法接收输入，请稍后再试");
     default:
       return null;
   }
@@ -195,14 +198,23 @@ export function PublicPreviewApp({ token }: { token: string }) {
           const hint = replyHint(update);
           if (hint) showInputHint(hint);
         }
-        if (update.state !== "guest") wantFitRef.current = false;
-        setControl((current) => ({
-          state: update.state,
-          holder: update.holder ?? (update.reply && update.state === current.state ? current.holder : undefined),
-          // A reply carries no fit; it keeps the state the session last pushed.
-          fit: update.reply ? update.state === "guest" && current.fit : update.fit === true,
-          ...(update.until !== undefined ? { until: update.until } : {}),
-        }));
+        // An undelivered input says nothing about who controls the terminal.
+        if (update.state === "offline") return;
+        const state = update.state;
+        if (state !== "guest") wantFitRef.current = false;
+        setControl((current) => {
+          // A reply repeating the current state carries neither holder nor until: it keeps what the session pushed,
+          // so a revoked state still ends when its cooldown runs out (the session does not announce that end).
+          const same = update.reply === true && state === current.state;
+          const until = update.until ?? (same ? current.until : undefined);
+          return {
+            state,
+            holder: update.holder ?? (same ? current.holder : undefined),
+            // A reply carries no fit; it keeps the state the session last pushed.
+            fit: update.reply ? state === "guest" && current.fit : update.fit === true,
+            ...(until !== undefined ? { until } : {}),
+          };
+        });
       },
       onError: (failure) => {
         if (failure.code === "read_only") {

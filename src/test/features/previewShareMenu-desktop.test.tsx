@@ -201,11 +201,11 @@ describe("PreviewShareMenu desktop dispatch", () => {
     });
     const container = mountMenu();
     await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
-    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销");
+    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接");
     expect(revokes).toHaveLength(1);
     expect(mocks.active).toHaveBeenCalledWith("tab-1");
 
-    clickButton(container, "撤销");
+    clickButton(container, "撤销链接");
     await flushUntil(() => mocks.revokePreviewLink.mock.calls.length === 1);
     expect(mocks.revokePreviewLink).toHaveBeenCalledWith("l-1");
     await flushUntil(() => mocks.previewLinks.mock.calls.length >= 2);

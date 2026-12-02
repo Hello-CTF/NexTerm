@@ -98,6 +98,7 @@ func TestRemoteRelayRoutesFrames(t *testing.T) {
 	}
 
 	writePreviewInput(t, viewer, strings.Repeat("x", relayInputMax+1))
+	awaitPreviewFrame(t, viewer, "control", func(frame map[string]any) bool { return frame["state"] == "offline" }, 10*time.Second)
 	writePreviewInput(t, viewer, "ls\n")
 	input := awaitFeedFrame(t, r.feed, "input", nil)
 	data, _ := base64.StdEncoding.DecodeString(input["data"].(string))
@@ -238,5 +239,64 @@ func TestRemoteRelayOldDesktopStaysReadOnly(t *testing.T) {
 			t.Fatalf("plain feed got %v, want only the bad_param error", decoded)
 		}
 		return
+	}
+}
+
+// TestRemoteRelayUndeliveredInputIsAnswered pins that relayed input which reaches no desktop stays visible to the
+// viewer: oversized input and input while no input feed is attached are answered with an offline reply, and a
+// desktop's own offline reply reaches the viewer it names.
+func TestRemoteRelayUndeliveredInputIsAnswered(t *testing.T) {
+	r := newRelayFixture(t)
+	viewer, viewerID := dialPreviewReady(t, r.previewFixture, r.token)
+	awaitFeedFrame(t, r.feed, "viewer_join", nil)
+
+	writePreviewInput(t, viewer, strings.Repeat("x", relayInputMax+1))
+	awaitPreviewFrame(t, viewer, "control", func(frame map[string]any) bool {
+		return frame["state"] == "offline" && frame["reply"] == true && frame["reason"] == relayReasonTooLarge
+	}, 10*time.Second)
+
+	writeFeedJSON(t, r.feed, map[string]any{"type": "control", "viewer_id": viewerID, "state": "offline", "reply": true, "reason": "bogus"})
+	routed := awaitPreviewFrame(t, viewer, "control", func(frame map[string]any) bool { return frame["state"] == "offline" }, 10*time.Second)
+	if routed["reply"] != true || routed["reason"] != nil {
+		t.Fatalf("routed offline reply = %v, want a reply without an unknown reason", routed)
+	}
+
+	_ = r.feed.Close(websocket.StatusNormalClosure, "")
+	awaitPreviewFrame(t, viewer, "control", func(frame map[string]any) bool { return frame["state"] == "owner" }, 10*time.Second)
+	writePreviewInput(t, viewer, "ls\n")
+	offline := awaitPreviewFrame(t, viewer, "control", func(frame map[string]any) bool { return frame["state"] == "offline" }, 10*time.Second)
+	if offline["reply"] != true || offline["reason"] != nil {
+		t.Fatalf("offline reply without a feed = %v", offline)
+	}
+}
+
+// TestRelayFeedOverflow pins the feed outbox bound: viewer input past it is refused (its viewer gets an offline reply
+// from relayInput), while a roster or link frame that does not fit is never dropped silently: it breaks the feed, whose
+// writer then closes the connection so the desktop redials and gets the roster again.
+func TestRelayFeedOverflow(t *testing.T) {
+	feed := newRelayFeed()
+	big := relayInputFrame{Type: "input", Data: strings.Repeat("x", 60<<10)}
+	queued := 0
+	for feed.push(big, true) {
+		queued++
+	}
+	if queued == 0 {
+		t.Fatal("no input frame fit an empty outbox")
+	}
+	if frames, broken := feed.take(); len(frames) != queued || broken {
+		t.Fatalf("take = %d frames broken=%v, want %d queued and a healthy feed", len(frames), broken, queued)
+	}
+	for feed.push(big, true) {
+	}
+	for feed.push(relayInputFrame{Type: "input"}, true) {
+	}
+	if feed.push(relayViewerFrame{Type: "viewer_leave", ViewerID: strings.Repeat("v", 100)}, false) {
+		t.Fatal("a leave frame was queued past the bound")
+	}
+	if feed.push(relayViewerFrame{Type: "viewer_join", ViewerID: "v2"}, false) {
+		t.Fatal("a broken feed queued another frame")
+	}
+	if frames, broken := feed.take(); !broken || len(frames) != 0 {
+		t.Fatalf("take after overflow = %d frames broken=%v, want a broken, emptied feed", len(frames), broken)
 	}
 }

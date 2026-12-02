@@ -991,6 +991,115 @@ func TestSharePreviewViewerName(t *testing.T) {
 	}, 10*time.Second)
 }
 
+// TestSharePreviewViewerNameKeepsLatest pins the name throttle: changes inside the interval are not dropped, the latest
+// one is applied when the interval ends.
+func TestSharePreviewViewerNameKeepsLatest(t *testing.T) {
+	f := newPreviewFixture(t)
+	f.server.previewNameInterval = 200 * time.Millisecond
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID := f.openTab(t, aliceID)
+	_, token := createPreviewViaAPI(t, f, alice, tabID)
+	conn, viewerID := dialPreviewReady(t, f, token)
+
+	for _, name := range []string{"Ann", "Bea", "Cid"} {
+		writePreviewText(t, conn, `{"type":"name","name":"`+name+`"}`)
+	}
+	awaitPreviewFrame(t, conn, "presence", func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		if len(viewers) != 1 {
+			return false
+		}
+		viewer, _ := viewers[0].(map[string]any)
+		return viewer["id"] == viewerID && viewer["name"] == "Cid"
+	}, 10*time.Second)
+}
+
+// staleViewSpectator reports every viewer as attached, as a PreviewViewer check made just before a kick does.
+type staleViewSpectator struct{ *session.Manager }
+
+func (staleViewSpectator) PreviewViewer(string, string) (session.PreviewViewer, bool) {
+	return session.PreviewViewer{ID: "stale", Ordinal: 1}, true
+}
+
+// TestSharePreviewKickedViewerInputTakesNoControl pins the race between a viewer's input and the owner's kick: input
+// that passed the handler's viewer check before the kick is refused by the session and takes no control.
+func TestSharePreviewKickedViewerInputTakesNoControl(t *testing.T) {
+	f := newPreviewFixture(t, func(config *Config) {
+		config.Spectator = staleViewSpectator{config.Spectator.(*session.Manager)}
+	})
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID, ownerChannel := f.openTabWithChannel(t, aliceID)
+	if err := f.manager.DetachChannel(ownerChannel); err != nil {
+		t.Fatal(err)
+	}
+	_, token := createPreviewWithWrite(t, f, alice, tabID, true)
+	grant, err := f.previews.ResolvePreview(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant.ViewerID = "kicked-viewer"
+	client := "preview-" + grant.ShareID + "-" + grant.ViewerID
+	if _, err := f.manager.AttachSpectator(context.Background(), tabID, session.SpectateOptions{ChannelID: "kicked-channel", ClientID: client, ViewerID: grant.ViewerID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.KickViewer(tabID, grant.ViewerID); err != nil {
+		t.Fatal(err)
+	}
+	queue := &previewSendQueue{}
+	handler := &previewViewerHandler{s: f.server, grant: grant, guest: client, queue: queue, writable: true}
+	handler.input(context.Background(), []byte("x"))
+	if guest := previewTabGuestControl(t, f, tabID); guest != "" {
+		t.Fatalf("guest control after a kicked viewer's input = %q, want none", guest)
+	}
+	for payload := queue.pop(); payload != nil; payload = queue.pop() {
+		if strings.Contains(string(payload), `"guest"`) {
+			t.Fatalf("kicked viewer got %s", payload)
+		}
+	}
+}
+
+// TestSharePreviewInputAuditFlushedOnDisconnect pins that a viewer leaving inside its input audit window keeps its
+// count: the row written when its connection ends carries the inputs the window held back.
+func TestSharePreviewInputAuditFlushedOnDisconnect(t *testing.T) {
+	f := newPreviewFixture(t)
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID := f.openTab(t, aliceID)
+	_, token := createPreviewWithWrite(t, f, alice, tabID, true)
+	conn, viewerID := dialPreviewReady(t, f, token)
+	const inputs = 5
+	for range inputs {
+		writePreviewInput(t, conn, "x")
+		awaitPreviewControl(t, conn, 10*time.Second)
+	}
+	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		rows, err := f.db.QueryContext(context.Background(), "SELECT payload_json FROM audit_log WHERE kind = 'share_preview_input'")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var payload string
+			if err := rows.Scan(&payload); err != nil {
+				t.Fatal(err)
+			}
+			var decoded map[string]any
+			if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if decoded["viewer_id"] == viewerID && decoded["suppressed"] == float64(inputs-1) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 func writePreviewText(t *testing.T, conn *websocket.Conn, data string) {
 	t.Helper()
 	if err := conn.Write(context.Background(), websocket.MessageText, []byte(data)); err != nil {

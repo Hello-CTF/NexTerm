@@ -379,6 +379,42 @@ describe("PublicPreviewApp", () => {
     expect(fitToggle(view)).toBeNull();
   });
 
+  it("ends a take-back at its cooldown even after a refused input repeats it without until", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const view = await mountViewer();
+      const socket = await goLive("read_write");
+      socket.emitText({ type: "control", state: "revoked", until: Date.now() + 30_000 });
+      await flush();
+      // The write reply carries the state only; the session never announces the end of the cooldown.
+      socket.emitText({ type: "control", state: "revoked", reply: true });
+      await flush();
+      expect(badgeText(view)).toBe("分享者已收回控制");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_001);
+      });
+      expect(badgeText(view)).toBe("分享者控制中");
+      expect(view.container.querySelector("[data-preview-banner]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explains input the sharer's desktop could not take without changing who controls", async () => {
+    const view = await mountViewer();
+    const socket = await goLive("read_write");
+    socket.emitText({ type: "control", state: "busy", holder: { id: "other", name: "Bob", ordinal: 2 } });
+    await flush();
+    socket.emitText({ type: "control", state: "offline", reply: true });
+    await flush();
+    expect(view.container.textContent).toContain("分享者的桌面暂时无法接收输入，请稍后再试");
+    expect(badgeText(view)).toBe("Bob 控制中");
+    socket.emitText({ type: "control", state: "offline", reply: true, reason: "too_large" });
+    await flush();
+    expect(view.container.textContent).toContain("输入过大，未发送给分享者");
+    expect(badgeText(view)).toBe("Bob 控制中");
+  });
+
   it("renders the host's PTY size instead of fitting the window, and follows resize frames after earlier output", async () => {
     await mountViewer();
     const socket = lastSocket();

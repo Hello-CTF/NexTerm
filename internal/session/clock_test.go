@@ -108,6 +108,7 @@ func TestInjectedClockControlsGuestLease(t *testing.T) {
 	if _, err := manager.AttachSpectator(context.Background(), tab.ID, SpectateOptions{ClientID: "preview-a", ChannelID: "clock-spec-a"}); err != nil {
 		t.Fatal(err)
 	}
+	attachGuestView(t, manager, tab.ID, "preview-b")
 	if err := manager.WriteGuest(context.Background(), tab.ID, "preview-a", []byte("a"), time.Hour); err != nil {
 		t.Fatal(err)
 	}

@@ -42,6 +42,17 @@ func openGuestArbitrationTab(t *testing.T, manager *Manager, session *Session) *
 	return tab
 }
 
+// attachGuestView gives client the lightest preview view, a relayed viewer, since WriteGuest refuses a guest that
+// watches nothing. A relayed viewer adds no subscriber, so the owner's size and answering are unaffected.
+func attachGuestView(t *testing.T, manager *Manager, tabID string, clients ...string) {
+	t.Helper()
+	for _, client := range clients {
+		if err := manager.AttachRelayViewer(context.Background(), tabID, RelayViewerOptions{ClientID: client, ViewerID: client, Sink: func([]byte) {}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func guestLeaseState(tab *Tab) (string, time.Time) {
 	tab.mu.Lock()
 	defer tab.mu.Unlock()
@@ -85,6 +96,7 @@ func TestWriteGuestTakesControlAndWrites(t *testing.T) {
 	}
 	tab := openGuestArbitrationTab(t, manager, connected)
 	channel := connector.transport(0).channel(0)
+	attachGuestView(t, manager, tab.ID, "preview-share1")
 
 	drainControlEvents(events)
 	before := time.Now()
@@ -146,6 +158,7 @@ func TestWriteGuestOwnerAttached(t *testing.T) {
 	}
 	tab := openTestTab(t, manager, connected, "owner-client", "owner-1")
 	channel := connector.transport(0).channel(0)
+	attachGuestView(t, manager, tab.ID, "preview-share1")
 
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Minute); err != nil {
 		t.Fatalf("WriteGuest with an idle owner attached = %v", err)
@@ -175,6 +188,7 @@ func TestWriteGuestGuestBusyUntilLeaseExpiry(t *testing.T) {
 	if _, err := manager.AttachSpectator(ctx, tab.ID, SpectateOptions{ClientID: "preview-a", ChannelID: "spec-a"}); err != nil {
 		t.Fatal(err)
 	}
+	attachGuestView(t, manager, tab.ID, "preview-b")
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-a", []byte("a\n"), time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +231,7 @@ func TestWriteGuestOwnerInputPreempts(t *testing.T) {
 	}
 	tab := openTestTab(t, manager, connected, "owner-client", "owner-1")
 	channel := connector.transport(0).channel(0)
+	attachGuestView(t, manager, tab.ID, "preview-share1")
 
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Hour); err != nil {
 		t.Fatal(err)
@@ -261,6 +276,7 @@ func TestReleaseGuest(t *testing.T) {
 		t.Fatal(err)
 	}
 	tab := openGuestArbitrationTab(t, manager, connected)
+	attachGuestView(t, manager, tab.ID, "preview-a", "preview-b")
 
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-a", []byte("a\n"), time.Hour); err != nil {
 		t.Fatal(err)
@@ -327,11 +343,86 @@ func TestWriteGuestDisconnectCleanup(t *testing.T) {
 	if lease, _ := guestLeaseState(tab); lease != "" {
 		t.Fatalf("guest control after disconnect = %q, want empty", lease)
 	}
+	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("x"), time.Hour); !errors.Is(err, ErrGuestNoView) {
+		t.Fatalf("write from the guest that left = %v, want ErrGuestNoView", err)
+	}
+	attachGuestView(t, manager, tab.ID, "preview-other")
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-other", []byte("y"), time.Hour); err != nil {
 		t.Fatalf("other guest after the holder left = %v", err)
 	}
 	if info := tab.Info(); info.GuestControl != "preview-other" {
 		t.Fatalf("guest control = %q, want preview-other", info.GuestControl)
+	}
+}
+
+// TestWriteGuestRefusesGuestWithoutView pins that only a watching guest types: a client that never attached a view,
+// and a viewer the owner kicked (spectator or relayed) whose input is still in flight, are refused with
+// ErrGuestNoView, take no control and write nothing.
+func TestWriteGuestRefusesGuestWithoutView(t *testing.T) {
+	manager, connector := newGuestControlManager(t, nil)
+	ctx := context.Background()
+	connected, err := manager.Connect(ctx, Asset{ID: "guest-noview", Kind: KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := openGuestArbitrationTab(t, manager, connected)
+	channel := connector.transport(0).channel(0)
+
+	if err := manager.WriteGuest(ctx, tab.ID, "preview-stranger", []byte("x"), time.Hour); !errors.Is(err, ErrGuestNoView) {
+		t.Fatalf("write without a view = %v, want ErrGuestNoView", err)
+	}
+	if _, err := manager.AttachSpectator(ctx, tab.ID, SpectateOptions{ClientID: "preview-share-sv", ChannelID: "spec-sv", ViewerID: "sv"}); err != nil {
+		t.Fatal(err)
+	}
+	attachGuestView(t, manager, tab.ID, "preview-link-rv")
+	for _, kick := range []struct{ viewerID, client string }{{"sv", "preview-share-sv"}, {"preview-link-rv", "preview-link-rv"}} {
+		if err := manager.KickViewer(tab.ID, kick.viewerID); err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.WriteGuest(ctx, tab.ID, kick.client, []byte("x"), time.Hour); !errors.Is(err, ErrGuestNoView) {
+			t.Fatalf("write from kicked viewer %s = %v, want ErrGuestNoView", kick.viewerID, err)
+		}
+	}
+	if info := tab.Info(); info.GuestControl != "" {
+		t.Fatalf("guest control = %q, want none", info.GuestControl)
+	}
+	if got := channel.written(); len(got) != 0 {
+		t.Fatalf("refused writes reached the pty: %q", got)
+	}
+}
+
+// TestTakeBackGuestUnsupportedTab pins that a take-back on a tab guests cannot type into is refused and announces
+// nothing: a WinRM tab and a remote shell whose feeder does not arbitrate control return ErrUnsupported, while a
+// relay-controlled shell accepts it.
+func TestTakeBackGuestUnsupportedTab(t *testing.T) {
+	events := make(chan ControlEvent, 64)
+	manager, _ := newGuestControlManager(t, events)
+	ctx := context.Background()
+	connected, err := manager.Connect(ctx, Asset{ID: "takeback-winrm", Kind: KindWinRM})
+	if err != nil {
+		t.Fatal(err)
+	}
+	winrm := openTestTab(t, manager, connected, "owner-client", "owner-1")
+	remote, err := manager.RegisterRemoteSession(ctx, RemoteSessionOptions{OwnerID: "user-1", Title: "relay", Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drainControlEvents(events)
+	for _, tabID := range []string{winrm.ID, remote.ID} {
+		if err := manager.TakeBackGuest(tabID); !errors.Is(err, ErrUnsupported) {
+			t.Fatalf("take-back on %s = %v, want ErrUnsupported", tabID, err)
+		}
+	}
+	select {
+	case event := <-events:
+		t.Fatalf("refused take-back announced %+v", event)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := manager.SetRelayControl(remote.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.TakeBackGuest(remote.ID); err != nil {
+		t.Fatalf("take-back on a relay-controlled shell = %v", err)
 	}
 }
 
@@ -396,6 +487,7 @@ func TestWriteGuestConcurrentArbitration(t *testing.T) {
 	var wg sync.WaitGroup
 	for index := 0; index < 4; index++ {
 		guest := fmt.Sprintf("preview-%d", index)
+		attachGuestView(t, manager, tab.ID, guest)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
