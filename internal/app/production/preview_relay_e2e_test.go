@@ -218,7 +218,150 @@ func TestPreviewRelayEndToEnd(t *testing.T) {
 			break
 		}
 	}
-	if active := production.Services.previewRelay.Active(tab.ID); active.SessionID != "" {
+	if active := production.Services.previewRelay.Active(context.Background(), tab.ID); active.SessionID != "" {
 		t.Fatalf("active after exit = %+v", active)
 	}
+}
+
+// readRelayE2ETextUntil reads frames until a text frame matching the condition appears, returning it; output frames
+// are appended to output.
+func readRelayE2ETextUntil(t *testing.T, conn *websocket.Conn, output *strings.Builder, match func(map[string]any) bool) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		kind, payload := readRelayE2EFrame(t, conn)
+		if kind == websocket.MessageBinary {
+			output.WriteString(string(payload))
+			continue
+		}
+		var frame map[string]any
+		if err := json.Unmarshal(payload, &frame); err != nil {
+			t.Fatalf("frame json: %v", err)
+		}
+		if frame["type"] == "error" {
+			t.Fatalf("viewer got error frame %v", frame)
+		}
+		if match(frame) {
+			return frame
+		}
+	}
+	t.Fatal("viewer never saw the expected frame")
+	return nil
+}
+
+// TestPreviewRelayEndToEndInput pins relayed control through a real server: a writable link is created through the
+// relay, the viewer appears among the desktop tab's viewers, its keystrokes reach the local PTY, the desktop's guest
+// reply comes back to it, and the owner's take-back and kick through the terminal IPC reach it as a revoked control frame
+// and a kicked termination.
+func TestPreviewRelayEndToEndInput(t *testing.T) {
+	httpServer, _ := newPreviewRelayE2EServer(t)
+	production := newUpdateTestProduction(t, true, nil)
+	production.Services.previewRelay.pollInterval = 20 * time.Millisecond
+	response := dispatchHostKeyTest(t, production, "sync_link_set",
+		`{"args":{"url":"`+httpServer.URL+`","username":"alice","password":"alice-pw-123"}}`)
+	requireStoreTestResponse(t, response, &struct{}{})
+
+	sessions := production.Services.Sessions
+	connected, err := sessions.Connect(context.Background(), session.Asset{ID: "e2e-input-" + ids.New(), Kind: session.KindLocal, Name: "e2e-host"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := sessions.OpenTab(context.Background(), session.OpenTabOptions{
+		SessionID: connected.ID, ClientID: "owner", ChannelID: "owner-" + ids.New(), Cols: 80, Rows: 24,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response = dispatchHostKeyTest(t, production, "preview_share_create", `{"args":{"tabId":"`+tab.ID+`","ttlMs":3600000,"write":true}}`)
+	var created struct {
+		Token    string `json:"token"`
+		Write    bool   `json:"write"`
+		CanWrite bool   `json:"canWrite"`
+	}
+	requireStoreTestResponse(t, response, &created)
+	if !created.Write || !created.CanWrite {
+		t.Fatalf("created = %+v, want a writable link", created)
+	}
+
+	viewer := dialRelayE2EViewer(t, httpServer.URL, created.Token)
+	ready := readRelayE2EText(t, viewer)
+	viewerID, _ := ready["viewer_id"].(string)
+	if ready["type"] != "ready" || ready["permission"] != "read_write" || viewerID == "" {
+		t.Fatalf("ready = %v", ready)
+	}
+	var output strings.Builder
+	// The desktop registered the viewer once its own presence frame comes back through the server.
+	readRelayE2ETextUntil(t, viewer, &output, func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		return frame["type"] == "presence" && len(viewers) == 1
+	})
+	if listed, ok := sessions.PreviewViewer(tab.ID, "preview-"+relayLinkID(t, production, tab.ID)+"-"+viewerID); !ok || listed.ID != viewerID {
+		t.Fatalf("desktop tab viewer = %+v %v", listed, ok)
+	}
+
+	marker := "e2e-typed-" + ids.New()
+	if err := viewer.Write(context.Background(), websocket.MessageBinary, []byte("echo "+marker+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	reply := readRelayE2ETextUntil(t, viewer, &output, func(frame map[string]any) bool { return frame["type"] == "control" && frame["reply"] == true })
+	if reply["state"] != "guest" {
+		t.Fatalf("reply = %v, want guest", reply)
+	}
+	for !strings.Contains(output.String(), marker+"\r\n") {
+		kind, payload := readRelayE2EFrame(t, viewer)
+		if kind == websocket.MessageBinary {
+			output.Write(payload)
+		}
+	}
+	tabState, err := sessions.Tab(tab.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if guest := tabState.Info().GuestControl; !strings.HasSuffix(guest, "-"+viewerID) {
+		t.Fatalf("desktop guest control = %q, want the viewer", guest)
+	}
+
+	// The owner badge's controls go through the terminal IPC, which must accept the desktop tab of a relayed viewer.
+	if response := dispatchHostKeyTest(t, production, "terminal_guest_take_back", `{"tabId":"`+tab.ID+`"}`); !response.OK {
+		t.Fatalf("take back = %+v", response.Error)
+	}
+	revoked := readRelayE2ETextUntil(t, viewer, &output, func(frame map[string]any) bool {
+		return frame["type"] == "control" && frame["state"] == "revoked"
+	})
+	if until, _ := revoked["until"].(float64); until <= 0 {
+		t.Fatalf("revoked frame = %v, want until", revoked)
+	}
+	if response := dispatchHostKeyTest(t, production, "terminal_viewer_kick", `{"tabId":"`+tab.ID+`","viewerId":"`+viewerID+`"}`); !response.OK {
+		t.Fatalf("kick = %+v", response.Error)
+	}
+	for {
+		kind, payload := readRelayE2EFrame(t, viewer)
+		if kind != websocket.MessageText {
+			continue
+		}
+		var frame map[string]any
+		if err := json.Unmarshal(payload, &frame); err != nil {
+			t.Fatal(err)
+		}
+		if frame["type"] == "error" {
+			if frame["code"] != "kicked" {
+				t.Fatalf("terminal frame = %v, want kicked", frame)
+			}
+			break
+		}
+	}
+}
+
+// relayLinkID reads the link ID of the tab's active relay.
+func relayLinkID(t *testing.T, production *Production, tabID string) string {
+	t.Helper()
+	relay := production.Services.previewRelay
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	active := relay.relays[tabID]
+	if active == nil {
+		t.Fatal("no active relay")
+	}
+	return active.linkID
 }

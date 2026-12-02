@@ -100,9 +100,10 @@ func (s *Server) servePreviewLinkCreate(w http.ResponseWriter, r *http.Request) 
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "终端不属于该用户"))
 		return
 	}
-	// A remote session shell (desktop-relayed) has no input path yet: WriteGuest returns ErrUnsupported, so a read_write
-	// link would advertise control and silently drop every keystroke. Refuse it until relay control lands and lifts this.
-	if request.Write && s.isRemoteSessionTab(request.SessionID) {
+	// A remote session shell (desktop-relayed) has an input path only when its feeder declared it (remote_relay.go):
+	// for any other shell WriteGuest returns ErrUnsupported, so a read_write link would advertise control and silently
+	// drop every keystroke.
+	if request.Write && s.isRemoteSessionTab(request.SessionID) && !s.isRelayShell(request.SessionID) {
 		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "远程会话暂不支持可写预览"))
 		return
 	}
@@ -144,6 +145,8 @@ func (s *Server) servePreviewLinkRevoke(w http.ResponseWriter, r *http.Request) 
 		writeAccountFailure(w, err)
 		return
 	}
+	// A desktop relaying the link's shell stops taking input for it now rather than at its next link check.
+	s.relays.notifyLink("revoked", r.PathValue("id"))
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -249,6 +252,15 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 		// The handler runs on the read goroutine and keeps its own copy of the grant: the pump revalidates the original.
 		handlerGrant := *grant
 		viewer := &previewViewerHandler{s: s, grant: &handlerGrant, guest: client, queue: queue, writable: grant.Permission.AllowsWrite()}
+		if s.isRelayShell(grant.SessionID) {
+			// The desktop feeding the shell arbitrates control: it learns of the viewer and answers its input.
+			viewer.relay = true
+			identity, _ := s.spectator.PreviewViewer(grant.SessionID, client)
+			s.relays.joinViewer(grant.SessionID, &relayViewer{
+				id: viewerID, linkID: grant.ShareID, name: identity.Name, ordinal: identity.Ordinal, queue: queue,
+			})
+			defer s.relays.leaveViewer(grant.SessionID, viewerID)
+		}
 		if viewer.writable {
 			defer func() { _ = s.spectator.ReleaseGuest(grant.SessionID, client) }()
 		}
@@ -399,6 +411,8 @@ type previewViewerHandler struct {
 	guest    string
 	queue    *previewSendQueue
 	writable bool
+	// relay routes input and sizing to the desktop feeding a relayed shell instead of arbitrating them here.
+	relay    bool
 	lastName time.Time
 }
 
@@ -433,6 +447,10 @@ func (h *previewViewerHandler) input(ctx context.Context, data []byte) {
 		return
 	}
 	h.grant = grant
+	if h.relay {
+		h.relayInput(data)
+		return
+	}
 	switch err := h.s.spectator.WriteGuest(ctx, grant.SessionID, h.guest, data, previewGuestLease); {
 	case err == nil:
 		h.queue.pushJSON(previewControlFrame{Type: "control", State: "guest", Reply: true, LeaseUntil: time.Now().Add(previewGuestLease).UnixMilli()})
@@ -462,15 +480,26 @@ func (h *previewViewerHandler) request(ctx context.Context, data []byte) {
 			return
 		}
 		h.lastName = now
-		_, _ = h.s.spectator.SetViewerName(h.grant.SessionID, h.guest, request.Name)
+		name, err := h.s.spectator.SetViewerName(h.grant.SessionID, h.guest, request.Name)
+		if err == nil && h.relay {
+			h.s.relays.rename(h.grant.SessionID, h.grant.ViewerID, name)
+		}
 	case "fit_me":
 		if !h.writable || !h.stillWritable(ctx) {
+			return
+		}
+		if h.relay {
+			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_me", ViewerID: h.grant.ViewerID, Cols: request.Cols, Rows: request.Rows})
 			return
 		}
 		// Refused unless this viewer holds control; the session's control frame reports whether the PTY follows it.
 		_ = h.s.spectator.FitGuest(ctx, h.grant.SessionID, h.guest, request.Cols, request.Rows)
 	case "fit_host":
 		if !h.writable {
+			return
+		}
+		if h.relay {
+			h.s.relays.send(h.grant.SessionID, relayViewerFrame{Type: "fit_host", ViewerID: h.grant.ViewerID})
 			return
 		}
 		_ = h.s.spectator.FitGuestHost(h.grant.SessionID, h.guest)
@@ -504,8 +533,10 @@ func (h *previewViewerHandler) rejectInput(err error) {
 	switch {
 	case errors.Is(err, sharing.ErrPreviewRevoked):
 		frame = previewErrorFrame{Type: "error", Code: "revoked", Message: "分享链接已撤销"}
+		h.notifyRelayLink("revoked")
 	case errors.Is(err, sharing.ErrPreviewExpired):
 		frame = previewErrorFrame{Type: "error", Code: "expired", Message: "分享链接已过期"}
+		h.notifyRelayLink("expired")
 	case errors.Is(err, sharing.ErrPreviewInvalid):
 		return
 	case ipc.NormalizeError(err).Code == ipc.CodeForbidden:
@@ -514,6 +545,14 @@ func (h *previewViewerHandler) rejectInput(err error) {
 		return
 	}
 	h.queue.pushJSON(frame)
+}
+
+// notifyRelayLink tells the desktop feeding a relayed shell that this viewer's link ended, so it stops taking input
+// for it before its own checks notice.
+func (h *previewViewerHandler) notifyRelayLink(kind string) {
+	if h.relay {
+		h.s.relays.send(h.grant.SessionID, relayLinkFrame{Type: kind, LinkID: h.grant.ShareID})
+	}
 }
 
 func (s *Server) failSharePreview(conn *websocket.Conn, err error) {

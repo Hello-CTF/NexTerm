@@ -27,6 +27,7 @@ type remoteSessionFixture struct {
 	created       map[string]any
 	previewCreate map[string]any
 	deleted       []string
+	feedQueries   []string
 	sawFeedCSRF   atomic.Bool
 	sawFeedCookie atomic.Bool
 }
@@ -65,7 +66,7 @@ func (f *remoteSessionFixture) serveRemoteSessionCreate(w http.ResponseWriter, r
 	f.mu.Lock()
 	f.created = request
 	f.mu.Unlock()
-	writeSyncJSON(w, http.StatusOK, map[string]any{"session_id": "shell-1", "cols": 100, "rows": 40})
+	writeSyncJSON(w, http.StatusOK, map[string]any{"session_id": "shell-1", "cols": 100, "rows": 40, "input": true})
 }
 
 func (f *remoteSessionFixture) serveRemoteSessionDelete(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +86,7 @@ func (f *remoteSessionFixture) servePreviewCreate(w http.ResponseWriter, r *http
 	f.previewCreate = request
 	f.mu.Unlock()
 	writeSyncJSON(w, http.StatusOK, map[string]any{
-		"id": "plink-1", "owner_id": "u-1", "session_id": "shell-1",
+		"id": "plink-1", "owner_id": "u-1", "session_id": "shell-1", "permission": "read",
 		"created_at": 1, "expires_at": 2, "token": "tok-abc",
 	})
 }
@@ -97,6 +98,9 @@ func (f *remoteSessionFixture) serveFeed(w http.ResponseWriter, r *http.Request)
 	if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
 		f.sawFeedCookie.Store(true)
 	}
+	f.mu.Lock()
+	f.feedQueries = append(f.feedQueries, r.URL.RawQuery)
+	f.mu.Unlock()
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -129,7 +133,7 @@ func TestRemoteSessionTypedMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shell.SessionID != "shell-1" || shell.Cols != 100 || shell.Rows != 40 {
+	if shell.SessionID != "shell-1" || shell.Cols != 100 || shell.Rows != 40 || !shell.Input {
 		t.Fatalf("shell = %+v", shell)
 	}
 	if got := fixture.created["title"]; got != "web-01" {
@@ -142,18 +146,28 @@ func TestRemoteSessionTypedMethods(t *testing.T) {
 		t.Fatalf("create cols = %v", got)
 	}
 
-	link, err := remote.CreatePreviewLink(ctx, shell.SessionID, 60_000)
+	link, err := remote.CreatePreviewLink(ctx, shell.SessionID, 60_000, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if link.Token != "tok-abc" || link.ID != "plink-1" || link.SessionID != "shell-1" || link.ExpiresAt != 2 {
+	if link.Token != "tok-abc" || link.ID != "plink-1" || link.SessionID != "shell-1" || link.ExpiresAt != 2 || link.Permission != "read" {
 		t.Fatalf("link = %+v", link)
+	}
+	// A read-only create omits write, so servers that predate it accept the request unchanged.
+	if _, present := fixture.previewCreate["write"]; present {
+		t.Fatalf("read-only preview create sent write: %v", fixture.previewCreate)
 	}
 	if got := fixture.previewCreate["session_id"]; got != "shell-1" {
 		t.Fatalf("preview session_id = %v", got)
 	}
 	if got := fixture.previewCreate["ttl_ms"]; got != float64(60_000) {
 		t.Fatalf("preview ttl_ms = %v", got)
+	}
+	if _, err := remote.CreatePreviewLink(ctx, shell.SessionID, 60_000, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := fixture.previewCreate["write"]; got != true {
+		t.Fatalf("writable preview create write = %v, want true", got)
 	}
 
 	if _, err := remote.RemoteSessionDelete(ctx, "shell-1"); err != nil {
@@ -185,7 +199,7 @@ func TestRemoteSessionFeedDialRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1")
+	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,6 +220,18 @@ func TestRemoteSessionFeedDialRoundTrip(t *testing.T) {
 	if got := fixture.logins.Load(); got != 1 {
 		t.Fatalf("logins = %d, want 1 (cached session reused)", got)
 	}
+	// An input feeder declares itself in the query; a plain dial carries none.
+	inputConn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = inputConn.CloseNow()
+	fixture.mu.Lock()
+	queries := append([]string(nil), fixture.feedQueries...)
+	fixture.mu.Unlock()
+	if len(queries) != 2 || queries[0] != "" || queries[1] != "input=1" {
+		t.Fatalf("feed queries = %q, want [\"\" \"input=1\"]", queries)
+	}
 }
 
 // TestRemoteSessionFeedDialReLoginAfterRevoke: after the server revokes the session, the first dial with the cached cookie gets a 401,
@@ -221,7 +247,7 @@ func TestRemoteSessionFeedDialReLoginAfterRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1")
+	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +276,7 @@ func TestRemoteSessionFeedDialEmptyID(t *testing.T) {
 	if _, err := instance.service.LinkSet(context.Background(), linkPatch(fixture.URL, "alice", "alice-pw-123")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), ""); err == nil {
+	if _, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "", false); err == nil {
 		t.Fatal("empty session id must fail")
 	}
 }

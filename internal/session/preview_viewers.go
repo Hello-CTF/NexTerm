@@ -119,6 +119,9 @@ func (t *Tab) previewViewersLocked() []PreviewViewer {
 		seen[subscriber.client] = true
 		entries = append(entries, entry{order: subscriber.attachmentId, viewer: subscriber.viewer.public(subscriber.client == t.guestControl)})
 	}
+	for client, viewer := range t.relayViewers {
+		entries = append(entries, entry{order: viewer.order, viewer: viewer.state.public(client == t.guestControl)})
+	}
 	if len(entries) == 0 {
 		return nil
 	}
@@ -139,6 +142,9 @@ func (t *Tab) viewerLocked(client string) *previewViewerState {
 		if subscriber.client == client && subscriber.viewer != nil {
 			return subscriber.viewer
 		}
+	}
+	if viewer := t.relayViewers[client]; viewer != nil {
+		return viewer.state
 	}
 	return nil
 }
@@ -206,6 +212,10 @@ func (m *Manager) syncViewersFeedLocked(tab *Tab) {
 	var sends []pending
 	var presence []byte
 	nowMilli := m.now().UnixMilli()
+	if len(tab.relayViewers) > 0 {
+		presence, _ = json.Marshal(previewPresenceFrame{Type: previewPresenceType, Viewers: tab.previewViewersLocked()})
+	}
+	relaySends := tab.relayViewerFramesLocked(nowMilli, presence)
 	for channelID, subscriber := range tab.subscribers {
 		viewer := subscriber.viewer
 		if viewer == nil {
@@ -220,13 +230,16 @@ func (m *Manager) syncViewersFeedLocked(tab *Tab) {
 			frame, _ := json.Marshal(previewResizeFrame{Type: previewResizeType, Cols: tab.cols, Rows: tab.rows})
 			frames = append(frames, frame)
 		}
-		if control, _ := json.Marshal(tab.viewerControlFrameLocked(subscriber.client, nowMilli)); string(control) != viewer.control {
-			viewer.control = string(control)
-			frames = append(frames, control)
-		}
-		if string(presence) != viewer.presence {
-			viewer.presence = string(presence)
-			frames = append(frames, presence)
+		// A relayed shell's feeder sends its viewers their control and presence frames.
+		if !tab.relayControl {
+			if control, _ := json.Marshal(tab.viewerControlFrameLocked(subscriber.client, nowMilli)); string(control) != viewer.control {
+				viewer.control = string(control)
+				frames = append(frames, control)
+			}
+			if string(presence) != viewer.presence {
+				viewer.presence = string(presence)
+				frames = append(frames, presence)
+			}
 		}
 		if len(frames) > 0 {
 			sends = append(sends, pending{channelID: channelID, co: subscriber.co, paused: subscriber.paused, frames: frames})
@@ -234,6 +247,11 @@ func (m *Manager) syncViewersFeedLocked(tab *Tab) {
 	}
 	fanout := tab.fanout
 	tab.mu.Unlock()
+	for _, send := range relaySends {
+		for _, frame := range send.frames {
+			send.sink(frame)
+		}
+	}
 	if fanout == nil {
 		return
 	}
@@ -301,6 +319,13 @@ func (m *Manager) KickViewer(tabID, viewerID string) error {
 		return err
 	}
 	tab.mu.Lock()
+	if kicked, ok := tab.kickRelayViewerLocked(viewerID); ok {
+		event := tab.controlEventLocked()
+		tab.mu.Unlock()
+		m.emit(context.Background(), TopicTerminalControl, event)
+		kicked()
+		return nil
+	}
 	client := ""
 	for _, subscriber := range tab.subscribers {
 		if subscriber.viewer != nil && subscriber.viewer.id == viewerID {

@@ -1,12 +1,14 @@
 // Preview link creation entry (session/terminal share menu): creates an anonymously openable preview link for the current terminal tab.
-// Read-only by default: viewers see the current screen and subsequent live output but cannot input; on WEB, an "allow control" checkbox
+// Read-only by default: viewers see the current screen and subsequent live output but cannot input; an "allow control" checkbox
 // grants viewers input permission (write is sent with the create request). Links expire and can be revoked.
 // This is a different entry from host shares (host_share, between logged-in accounts) and device public links. The token is held only
 // at creation success to assemble the public URL - never logged, persisted, or put into web storage.
 // Data sources switch by TRANSPORT: WEB talks to previewApi directly (server-hosted tab with the same id); desktop goes through the
 // remote relay - create via preview_share_create (remote shell + link + output relay), the list filters remoteSharingApi.previewLinks by the
 // current tab's active relay shell id, and revoke likewise goes remote.
-// Previews created by the desktop relay do not support control: the checkbox is disabled and permanently read-only.
+// Desktop relay links support control only when the account's server relays it back (preview_share_active / the create result
+// report canWrite); against an older server the checkbox is disabled with a hint and links stay read-only. On mobile the relay
+// runs only while the app is in the foreground, which a hint states.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
@@ -17,6 +19,7 @@ import {
   type PreviewLinkView,
 } from "./previewApi";
 import { WEB } from "../../ipc/env";
+import { isMobileShell } from "../../app/shell";
 import { remotePreviewApi, remoteSharingApi } from "../../ipc/remoteApi";
 import { describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
@@ -77,6 +80,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const [open, setOpen] = useState(false);
   const [ttlMs, setTtlMs] = useState(PREVIEW_TTL_OPTIONS[1].ms);
   const [allowWrite, setAllowWrite] = useState(false);
+  // Desktop: whether the account's server relays control; unknown counts as capable until a create or the active query says otherwise.
+  const [relayCanWrite, setRelayCanWrite] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
@@ -111,8 +116,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
       } else {
         // Desktop: links hang off remote shells; query the current tab's active relay shell id first, then filter.
         const active = await remotePreviewApi.active(tabId);
+        if (epoch !== epochRef.current || unmountedRef.current) return;
+        setRelayCanWrite(active.canWrite !== false);
         if (!active.sessionId) {
-          if (epoch !== epochRef.current || unmountedRef.current) return;
           setLinks([]);
           return;
         }
@@ -205,9 +211,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         if (epoch !== epochRef.current || unmountedRef.current) return;
         setCreatedUrl(previewPublicUrl(link.token));
       } else {
-        // Previews created by the desktop relay do not support control; the create signature stays (tabId, ttlMs).
-        const created = await remotePreviewApi.create(tabId, ttlMs);
+        const created = await remotePreviewApi.create(tabId, ttlMs, allowWrite && relayCanWrite);
         if (epoch !== epochRef.current || unmountedRef.current) return;
+        setRelayCanWrite(created.canWrite !== false);
         setCreatedUrl(created.url);
       }
       setAllowWrite(false);
@@ -218,7 +224,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     } finally {
       if (epoch === epochRef.current && !unmountedRef.current) setCreating(false);
     }
-  }, [creating, tabId, ttlMs, allowWrite, refresh]);
+  }, [creating, tabId, ttlMs, allowWrite, relayCanWrite, refresh]);
 
   const revoke = useCallback(
     async (id: string) => {
@@ -253,6 +259,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const intro = t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: NAME_SLOT });
   const [introBefore, introAfter] = intro.split(NAME_SLOT);
   const displayName = sessionName || t("当前终端");
+  const writeUnsupported = !WEB && !relayCanWrite;
 
   return (
     <div ref={rootRef} className="relative inline-block">
@@ -315,14 +322,15 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
             <label className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-300">
               <input
                 type="checkbox"
-                checked={allowWrite}
-                disabled={!WEB}
+                checked={allowWrite && !writeUnsupported}
+                disabled={writeUnsupported}
                 onChange={(event) => setAllowWrite(event.target.checked)}
               />
               {t("允许控制")}
             </label>
-            {!WEB && <span className="min-w-0 text-xs text-neutral-500">{t("通过桌面版创建的预览暂不支持远程控制")}</span>}
+            {writeUnsupported && <span className="min-w-0 text-xs text-neutral-500">{t("通过桌面版创建的预览暂不支持远程控制")}</span>}
           </div>
+          {!WEB && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("在手机上，预览链接仅在应用位于前台时可用")}</p>}
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
           {createdUrl && (
             <div className="mt-2 min-w-0 rounded-md border border-green-500/20 bg-green-500/10 p-2">

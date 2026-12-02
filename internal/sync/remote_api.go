@@ -130,6 +130,7 @@ type RemotePreviewLink struct {
 	ID             string `json:"id"`
 	OwnerID        string `json:"owner_id"`
 	SessionID      string `json:"session_id"`
+	Permission     string `json:"permission,omitempty"`
 	CreatedAt      int64  `json:"created_at"`
 	ExpiresAt      int64  `json:"expires_at"`
 	RevokedAt      int64  `json:"revoked_at,omitempty"`
@@ -153,6 +154,8 @@ type RemoteSession struct {
 	SessionID string `json:"session_id"`
 	Cols      uint32 `json:"cols"`
 	Rows      uint32 `json:"rows"`
+	// Input reports that the server relays viewer control to a feed dialed with input; older servers omit it.
+	Input bool `json:"input,omitempty"`
 }
 
 type RemoteAccountDevice struct {
@@ -326,8 +329,12 @@ func (c *remoteClient) RemoteSessionDelete(ctx context.Context, id string) error
 	return c.api(ctx, http.MethodDelete, "/share/remote-sessions/"+url.PathEscape(id), nil, nil)
 }
 
-func (c *remoteClient) CreatePreviewLink(ctx context.Context, sessionID string, ttlMS int64) (*RemotePreviewLinkCreate, error) {
+// CreatePreviewLink sends write only when set, so read-only creates keep the request older servers accept.
+func (c *remoteClient) CreatePreviewLink(ctx context.Context, sessionID string, ttlMS int64, write bool) (*RemotePreviewLinkCreate, error) {
 	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS}
+	if write {
+		payload["write"] = true
+	}
 	var view RemotePreviewLinkCreate
 	if err := c.api(ctx, http.MethodPost, "/share/previews", payload, &view); err != nil {
 		return nil, err

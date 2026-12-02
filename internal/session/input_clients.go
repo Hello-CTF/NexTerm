@@ -185,6 +185,9 @@ func (t *Tab) releaseDetachedInputLocked() {
 	for _, subscriber := range t.subscribers {
 		attached[subscriber.client] = true
 	}
+	for client := range t.relayViewers {
+		attached[client] = true
+	}
 	for client := range t.inputOrder {
 		if !attached[client] {
 			delete(t.inputOrder, client)
@@ -196,7 +199,7 @@ func (t *Tab) releaseDetachedInputLocked() {
 	if t.sizeOwner == "" || t.sizeOwner == remoteSizeOwner || t.clientAttachedLocked(t.sizeOwner) {
 		return
 	}
-	if t.sizeOwner == t.guestControl && t.spectatorAttachedLocked(t.sizeOwner) {
+	if t.sizeOwner == t.guestControl && t.guestViewLocked(t.sizeOwner) {
 		// The controlling guest sizes the PTY from its preview view.
 		return
 	}

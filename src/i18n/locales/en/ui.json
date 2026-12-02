@@ -2355,6 +2355,7 @@
   "在当前终端执行": "Run in the current terminal",
   "在当前终端执行时，填写了等待输出的步骤会等终端出现该文本后再发送：第一步从当前屏幕开始匹配，之后匹配上一步发送后的输出（包括终端回显的上一步命令本身）；超时或取消会停止执行并提示。正则使用 RE2 语法和多行模式，不支持前后断言和反向引用。多主机执行逐步等待命令结束，不使用等待条件。": "When run in the current terminal, a step with a wait condition is sent only after that text appears in the terminal: the first step matches from the current screen, later steps match the output after the previous step was sent (including the terminal's echo of that command); a timeout or cancel stops the run with a notice. Regexes use RE2 syntax in multiline mode and do not support lookaround or backreferences. Multi-host runs wait for each command to finish and do not use wait conditions.",
   "在所有未单独设置模式的主机上": "On every host without its own mode",
+  "在手机上，预览链接仅在应用位于前台时可用": "On mobile, the preview link works only while the app is in the foreground",
   "在按键条中显示「{title}」": "Show \"{title}\" in the key bar",
   "在文件夹中显示": "Show in folder",
   "在文件夹中显示 {name}": "Show {name} in folder",

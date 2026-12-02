@@ -169,12 +169,18 @@ type Tab struct {
 	viewerSeq         int
 	kicked            map[string]struct{}
 	viewerSyncPending atomic.Bool
-	hidden            bool
-	exited            bool
-	closed            bool
-	destroying        bool
-	title             string
-	titleCustom       bool
+	// relayViewers are the viewers of a preview link relayed from this
+	// desktop tab through a server shell (relay_viewers.go), keyed by client.
+	// relayControl marks a server shell whose feeder arbitrates control
+	// itself: its viewers get only resize frames from this manager.
+	relayViewers map[string]*relayViewer
+	relayControl bool
+	hidden       bool
+	exited       bool
+	closed       bool
+	destroying   bool
+	title        string
+	titleCustom  bool
 	// titleChangedAt is the client-supplied time (Unix ms) of the last explicit
 	// title decision (a rename or a clear); zero when unknown.
 	titleChangedAt int64

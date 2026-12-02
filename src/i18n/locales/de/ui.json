@@ -2349,6 +2349,7 @@
   "在当前终端执行": "Im aktuellen Terminal ausführen",
   "在当前终端执行时，填写了等待输出的步骤会等终端出现该文本后再发送：第一步从当前屏幕开始匹配，之后匹配上一步发送后的输出（包括终端回显的上一步命令本身）；超时或取消会停止执行并提示。正则使用 RE2 语法和多行模式，不支持前后断言和反向引用。多主机执行逐步等待命令结束，不使用等待条件。": "Bei der Ausführung im aktuellen Terminal wird ein Schritt mit Wartebedingung erst gesendet, wenn dieser Text im Terminal erscheint: Der erste Schritt vergleicht ab dem aktuellen Bildschirm, spätere Schritte die Ausgabe nach dem Senden des vorherigen Schritts (einschließlich des vom Terminal zurückgegebenen Befehls selbst); Zeitüberschreitung oder Abbruch beendet die Ausführung mit einem Hinweis. Reguläre Ausdrücke verwenden RE2-Syntax im Mehrzeilenmodus und unterstützen keine Lookarounds oder Rückverweise. Ausführungen auf mehreren Hosts warten auf das Ende jedes Befehls und verwenden keine Wartebedingungen.",
   "在所有未单独设置模式的主机上": "Auf allen Hosts ohne eigenen Modus",
+  "在手机上，预览链接仅在应用位于前台时可用": "Auf Mobilgeräten funktioniert der Vorschaulink nur, solange die App im Vordergrund ist",
   "在按键条中显示「{title}」": "„{title}“ in der Tastenleiste anzeigen",
   "在文件夹中显示": "Im Ordner anzeigen",
   "在文件夹中显示 {name}": "{name} im Ordner anzeigen",

@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 // Desktop preview links: PreviewShareMenu dispatches by TRANSPORT - creation goes through the preview_share_create
 // relay (showing the backend-assembled url), list/revoke go through remoteSharingApi filtered by the shell id of the
-// active relay of the current tab; the "allow control" checkbox is disabled on desktop (previews created by the desktop
-// relay do not support control in the first phase), the creation signature stays (tabId, ttlMs); the login-gating hook
-// of the TerminalPane entry returns false on logged-out desktop (hiding the entry).
+// active relay of the current tab; the "allow control" checkbox follows the relay's canWrite (the server relays control
+// since stage C1; this replaced the earlier pin that the checkbox is always disabled on desktop) and its value is sent as
+// write; mobile adds a foreground hint; the login-gating hook of the TerminalPane entry returns false on logged-out desktop
+// (hiding the entry).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
-import { clickButton, flush, flushUntil, mountWithClient, type MountedView } from "./reactTestUtils";
+import { clickButton, flush, flushMacrotask, flushUntil, mountWithClient, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
@@ -16,7 +17,13 @@ const mocks = vi.hoisted(() => {
     active: vi.fn(),
     previewLinks: vi.fn(),
     revokePreviewLink: vi.fn(),
+    mobile: false,
   };
+});
+
+vi.mock("../../app/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../app/platform")>();
+  return { ...actual, isMobile: () => mocks.mobile };
 });
 
 vi.mock("../../ipc/commands", async (importOriginal) => {
@@ -69,8 +76,10 @@ beforeEach(() => {
     token: "tok-1",
     url: "https://sync.example.com/share/preview/tok-1",
     sessionId: "shell-1",
+    write: false,
+    canWrite: true,
   });
-  mocks.active.mockResolvedValue({ sessionId: "shell-1" });
+  mocks.active.mockResolvedValue({ sessionId: "shell-1", canWrite: true });
   mocks.previewLinks.mockResolvedValue({ links: [] });
   mocks.revokePreviewLink.mockResolvedValue({ ok: true });
 });
@@ -78,8 +87,34 @@ beforeEach(() => {
 afterEach(() => {
   mounted?.unmount();
   mounted = undefined;
+  mocks.mobile = false;
   vi.clearAllMocks();
 });
+
+// settle waits until the menu has listed links `times` times (once on open, again after each create) and the
+// resulting updates have rendered, so no list update lands after the test.
+async function settle(times = 1): Promise<void> {
+  await flushUntil(() => mocks.previewLinks.mock.calls.length >= times);
+  await flush();
+}
+
+// createLink clicks 「创建链接」 inside one async act, so the create call's continuation renders within it.
+async function createLink(container: HTMLElement): Promise<void> {
+  const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === "创建链接");
+  expect(button).toBeDefined();
+  await act(async () => {
+    button!.click();
+    await flushMacrotask();
+  });
+}
+
+function allowControlCheckbox(container: HTMLElement): HTMLInputElement {
+  const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((candidate) =>
+    candidate.closest("label")?.textContent?.includes("允许控制"),
+  );
+  expect(checkbox).toBeDefined();
+  return checkbox!;
+}
 
 function mountMenu(): HTMLDivElement {
   mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
@@ -90,25 +125,69 @@ function mountMenu(): HTMLDivElement {
 describe("PreviewShareMenu desktop dispatch", () => {
   it("creates through the preview_share_create relay and displays the backend-assembled URL", async () => {
     const container = mountMenu();
-    await flushUntil(() => container.querySelector('button[aria-label="预览链接有效期"]') !== null);
-    clickButton(container, "创建链接");
+    await settle();
+    await createLink(container);
     await flushUntil(
       () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === "https://sync.example.com/share/preview/tok-1",
     );
-    expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000);
+    expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, false);
+    await settle(2);
   });
 
-  it("disables the allow-control checkbox and explains that control is unsupported", async () => {
+  it("sends write when control is allowed and the server relays it", async () => {
     const container = mountMenu();
-    await flushUntil(() => mocks.active.mock.calls.length >= 1);
+    await settle();
+    const checkbox = allowControlCheckbox(container);
+    expect(checkbox.disabled).toBe(false);
+    expect(container.textContent).not.toContain("通过桌面版创建的预览暂不支持远程控制");
+    act(() => checkbox.click());
+    await createLink(container);
+    expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
+    await settle(2);
+  });
+
+  it("disables the allow-control checkbox with the hint when the server cannot relay control", async () => {
+    mocks.active.mockResolvedValue({ sessionId: "shell-1", canWrite: false });
+    const container = mountMenu();
+    await flushUntil(() => container.textContent?.includes("通过桌面版创建的预览暂不支持远程控制") === true);
+    await settle();
+    const checkbox = allowControlCheckbox(container);
+    expect(checkbox.disabled).toBe(true);
+    expect(checkbox.checked).toBe(false);
+  });
+
+  it("disables control once a create shows the server cannot relay it", async () => {
+    mocks.create.mockResolvedValue({
+      token: "tok-1",
+      url: "https://sync.example.com/share/preview/tok-1",
+      sessionId: "shell-1",
+      write: false,
+      canWrite: false,
+    });
+    const container = mountMenu();
+    await settle();
+    // The list refresh after the create fails, so only the create result can disable control.
+    mocks.active.mockRejectedValue(new Error("offline"));
+    act(() => allowControlCheckbox(container).click());
+    await createLink(container);
+    await flushUntil(() => container.textContent?.includes("通过桌面版创建的预览暂不支持远程控制") === true);
+    expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
+    expect(allowControlCheckbox(container).disabled).toBe(true);
+    await flushUntil(() => mocks.active.mock.calls.length >= 2);
     await flush();
-    const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((candidate) =>
-      candidate.closest("label")?.textContent?.includes("允许控制"),
-    );
-    expect(checkbox).toBeDefined();
-    expect(checkbox!.disabled).toBe(true);
-    expect(checkbox!.checked).toBe(false);
-    expect(container.textContent).toContain("通过桌面版创建的预览暂不支持远程控制");
+  });
+
+  it("tells mobile users that relay links work only in the foreground", async () => {
+    mocks.mobile = true;
+    const container = mountMenu();
+    await settle();
+    expect(container.textContent).toContain("在手机上，预览链接仅在应用位于前台时可用");
+  });
+
+  it("does not show the foreground hint on desktop computers", async () => {
+    const container = mountMenu();
+    await settle();
+    expect(container.textContent).not.toContain("在手机上，预览链接仅在应用位于前台时可用");
   });
 
   it("filters the list by the active relay shell ID for the current tab and revokes through remoteSharingApi", async () => {

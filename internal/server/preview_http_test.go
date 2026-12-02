@@ -201,8 +201,9 @@ func TestPreviewManagementEndpoints(t *testing.T) {
 	}
 }
 
-// TestPreviewLinkCreateRefusesWriteOnRemoteShell pins that a desktop-relayed remote shell only accepts read-only links:
-// write:true is refused with bad_param and creates no link, while write:false on the same shell still succeeds.
+// TestPreviewLinkCreateRefusesWriteOnRemoteShell pins that a desktop-relayed remote shell whose feeder never declared
+// input (remote_relay.go) only accepts read-only links: write:true is refused with bad_param and creates no link, while
+// write:false on the same shell still succeeds. A shell with an input feed accepts write (newRelayFixture).
 func TestPreviewLinkCreateRefusesWriteOnRemoteShell(t *testing.T) {
 	f := newPreviewFixture(t)
 	f.createUser(t, "alice")

@@ -27,8 +27,10 @@ import (
 //     another guest's takeover, the size returns to the owner's most
 //     recently active client. Viewers without control never size the PTY.
 //
-// The API takes the guest's client ID and assumes no transport. KindRemote
-// shells and other non-PTY tabs return ErrUnsupported.
+// The API takes the guest's client ID and assumes no transport: a guest
+// watches through a spectator channel or as a relayed viewer
+// (relay_viewers.go). KindRemote shells and other non-PTY tabs return
+// ErrUnsupported.
 
 var (
 	// ErrGuestControlOwner rejects a guest write: the owner typed within guestOwnerHold.
@@ -194,7 +196,7 @@ func (m *Manager) FitGuest(ctx context.Context, tabID, guest string, cols, rows 
 		tab.mu.Unlock()
 		return ErrUnsupported
 	}
-	if tab.guestControl != guestID || !tab.spectatorAttachedLocked(guestID) {
+	if tab.guestControl != guestID || !tab.guestViewLocked(guestID) {
 		tab.mu.Unlock()
 		return ErrGuestNotInControl
 	}
@@ -276,6 +278,12 @@ func (t *Tab) spectatorAttachedLocked(client string) bool {
 		}
 	}
 	return false
+}
+
+// guestViewLocked reports that client watches the tab as a preview viewer, through a spectator channel or relayed
+// from a desktop tab. The caller holds t.mu.
+func (t *Tab) guestViewLocked(client string) bool {
+	return t.relayViewers[client] != nil || t.spectatorAttachedLocked(client)
 }
 
 func (t *Tab) guestBlockedUntilLocked() int64 {
