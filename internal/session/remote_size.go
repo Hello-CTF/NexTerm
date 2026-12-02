@@ -80,6 +80,9 @@ func (m *Manager) applyRemoteSize(ctx context.Context, tab *Tab, generation uint
 		event = tab.controlEventLocked()
 	}
 	tab.mu.Unlock()
+	if resized {
+		m.syncViewersFeedLocked(tab)
+	}
 	tab.unlockFeed()
 	if changed {
 		m.emit(context.Background(), TopicTerminalControl, event)

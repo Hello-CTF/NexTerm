@@ -23,21 +23,43 @@ import (
 	"github.com/coder/websocket"
 )
 
+// relayTestClock is the manual clock shared by the fake remote (link expiry) and the manager (expiry judgement).
+type relayTestClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *relayTestClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *relayTestClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
+}
+
 // relayTestRemote is the in-memory implementation of previewRelayRemote: it records shell creation/link creation/deletion,
-// and feed dialing is injected by tests via dialFeed with scripted fake connections.
+// and feed dialing is injected by tests via dialFeed with scripted fake connections. Shell ids come from a monotonic
+// counter so a replacement shell never reuses a deleted shell's id (and token).
 type relayTestRemote struct {
 	mu         sync.Mutex
+	clock      *relayTestClock
 	shells     map[string]bool
+	shellSeq   int
 	deleted    []string
-	links      int
+	links      []syncservice.RemotePreviewLink
 	base       string
 	createErr  error
 	previewErr error
+	listErr    error
 	deleteSig  chan string
 }
 
-func newRelayTestRemote() *relayTestRemote {
-	return &relayTestRemote{shells: map[string]bool{}, base: "http://relay.test", deleteSig: make(chan string, 16)}
+func newRelayTestRemote(clock *relayTestClock) *relayTestRemote {
+	return &relayTestRemote{clock: clock, shells: map[string]bool{}, base: "http://relay.test", deleteSig: make(chan string, 16)}
 }
 
 func (r *relayTestRemote) RemoteSessionCreate(_ context.Context, _ string, _ string, cols, rows uint32) (*syncservice.RemoteSession, error) {
@@ -46,22 +68,57 @@ func (r *relayTestRemote) RemoteSessionCreate(_ context.Context, _ string, _ str
 	if r.createErr != nil {
 		return nil, r.createErr
 	}
-	id := fmt.Sprintf("shell-%d", len(r.shells)+1)
+	r.shellSeq++
+	id := fmt.Sprintf("shell-%d", r.shellSeq)
 	r.shells[id] = true
 	return &syncservice.RemoteSession{SessionID: id, Cols: cols, Rows: rows}, nil
 }
 
-func (r *relayTestRemote) CreatePreviewLink(_ context.Context, sessionID string, _ int64) (*syncservice.RemotePreviewLinkCreate, error) {
+func (r *relayTestRemote) CreatePreviewLink(_ context.Context, sessionID string, ttlMS int64) (*syncservice.RemotePreviewLinkCreate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.previewErr != nil {
 		return nil, r.previewErr
 	}
-	r.links++
-	return &syncservice.RemotePreviewLinkCreate{
-		RemotePreviewLink: syncservice.RemotePreviewLink{ID: fmt.Sprintf("link-%d", r.links), SessionID: sessionID},
-		Token:             "tok-" + sessionID,
-	}, nil
+	now := r.clock.Now()
+	link := syncservice.RemotePreviewLink{
+		ID: fmt.Sprintf("link-%d", len(r.links)+1), SessionID: sessionID,
+		CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(time.Duration(ttlMS) * time.Millisecond).UnixMilli(),
+	}
+	r.links = append(r.links, link)
+	return &syncservice.RemotePreviewLinkCreate{RemotePreviewLink: link, Token: "tok-" + sessionID}, nil
+}
+
+func (r *relayTestRemote) ListPreviewLinks(context.Context) (*syncservice.RemotePreviewLinks, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.listErr != nil {
+		return nil, r.listErr
+	}
+	return &syncservice.RemotePreviewLinks{Links: append([]syncservice.RemotePreviewLink(nil), r.links...)}, nil
+}
+
+// revoke marks a link revoked the way the server's revoke endpoint does: the row stays listed with revoked_at set.
+func (r *relayTestRemote) revoke(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for index := range r.links {
+		if r.links[index].ID == id {
+			r.links[index].RevokedAt = r.clock.Now().UnixMilli()
+		}
+	}
+}
+
+func (r *relayTestRemote) setListErr(err error) {
+	r.mu.Lock()
+	r.listErr = err
+	r.mu.Unlock()
+}
+
+func (r *relayTestRemote) linkCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.links)
 }
 
 func (r *relayTestRemote) RemoteSessionDelete(_ context.Context, id string) (syncservice.RemoteOK, error) {
@@ -216,20 +273,29 @@ func isEndFrame(write relayTestWrite) bool {
 // remote surface; dialFeed is injected by each test with a scripted connection.
 func newRelayTestRig(t *testing.T) (*previewRelayManager, *session.Manager, *relayTestRemote) {
 	t.Helper()
+	manager, sessions, remote, _ := newRelayTestRigWithClock(t)
+	return manager, sessions, remote
+}
+
+// newRelayTestRigWithClock also returns the manual clock that drives link expiry on both the fake server and the manager.
+func newRelayTestRigWithClock(t *testing.T) (*previewRelayManager, *session.Manager, *relayTestRemote, *relayTestClock) {
+	t.Helper()
 	connector := session.ConnectorFunc(func(_ context.Context, _ session.Asset, _ uint64) (base.Transport, error) {
 		return local.NewWithConfig(local.Config{Shell: "/bin/sh"}), nil
 	})
 	sessions := session.NewManager(session.Config{Connector: connector})
 	t.Cleanup(func() { _ = sessions.Close() })
-	remote := newRelayTestRemote()
+	clock := &relayTestClock{now: time.Unix(1_800_000_000, 0)}
+	remote := newRelayTestRemote(clock)
 	manager := newPreviewRelayManager(sessions, remote, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	manager.now = clock.Now
 	manager.pollInterval = 20 * time.Millisecond
 	manager.redialBudget = time.Second
 	if err := manager.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = manager.Shutdown(context.Background()) })
-	return manager, sessions, remote
+	return manager, sessions, remote, clock
 }
 
 func openRelayTestTab(t *testing.T, sessions *session.Manager) session.TabInfo {
@@ -299,7 +365,8 @@ func TestPreviewRelayLifecycle(t *testing.T) {
 }
 
 // TestPreviewRelayDuplicateCreate pins the duplicate-create semantics: a single tab has only one active relay at a time,
-// and repeated creates return the existing link directly without creating a new shell/link.
+// and a repeated create with the same TTL returns the live link directly without creating a new shell/link (also when the
+// link list cannot be read: a transient probe failure keeps the relay).
 func TestPreviewRelayDuplicateCreate(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
 	feed := newRelayTestFeed(1 << 30)
@@ -310,15 +377,135 @@ func TestPreviewRelayDuplicateCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := manager.Create(context.Background(), tab.ID, 60_000)
+	second, err := manager.Create(context.Background(), tab.ID, 3_600_000)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if *first != *second {
 		t.Fatalf("duplicate create = %+v, want %+v", second, first)
 	}
-	if remote.shellCount() != 1 || remote.links != 1 {
-		t.Fatalf("shells = %d links = %d, want 1/1", remote.shellCount(), remote.links)
+	remote.setListErr(errors.New("server unreachable"))
+	third, err := manager.Create(context.Background(), tab.ID, 3_600_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *first != *third {
+		t.Fatalf("create with failing link list = %+v, want %+v", third, first)
+	}
+	if remote.shellCount() != 1 || remote.linkCount() != 1 {
+		t.Fatalf("shells = %d links = %d, want 1/1", remote.shellCount(), remote.linkCount())
+	}
+}
+
+// waitRelayDeleted waits for the fake server to see the given shell deleted.
+func waitRelayDeleted(t *testing.T, remote *relayTestRemote, shellID string) {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case deleted := <-remote.deleteSig:
+			if deleted == shellID {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for remote session %s delete", shellID)
+		}
+	}
+}
+
+// assertRelayReplaced checks that create handed out a fresh link on a fresh shell, the old shell is gone, and the new relay is active.
+func assertRelayReplaced(t *testing.T, manager *previewRelayManager, remote *relayTestRemote, tabID string, old, fresh *previewShareCreateResult) {
+	t.Helper()
+	if fresh.Token == old.Token || fresh.URL == old.URL || fresh.SessionID == old.SessionID {
+		t.Fatalf("create after dead link = %+v, want a new link on a new shell (old %+v)", fresh, old)
+	}
+	waitRelayDeleted(t, remote, old.SessionID)
+	if active := manager.Active(tabID); active.SessionID != fresh.SessionID {
+		t.Fatalf("active = %+v, want %s", active, fresh.SessionID)
+	}
+	if remote.shellCount() != 1 {
+		t.Fatalf("live shells = %d, want 1", remote.shellCount())
+	}
+}
+
+// TestPreviewRelayCreateReplacesRevokedLink pins that a create after the link was revoked returns a new working link
+// instead of the dead cached one, and the old relay's shell is deleted.
+func TestPreviewRelayCreateReplacesRevokedLink(t *testing.T) {
+	manager, sessions, remote := newRelayTestRig(t)
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	tab := openRelayTestTab(t, sessions)
+	first, err := manager.Create(context.Background(), tab.ID, 3_600_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.revoke("link-1")
+	second, err := manager.Create(context.Background(), tab.ID, 3_600_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRelayReplaced(t, manager, remote, tab.ID, first, second)
+}
+
+// TestPreviewRelayCreateReplacesExpiredLink pins that a create after the link's expiry returns a new link.
+func TestPreviewRelayCreateReplacesExpiredLink(t *testing.T) {
+	manager, sessions, remote, clock := newRelayTestRigWithClock(t)
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	tab := openRelayTestTab(t, sessions)
+	first, err := manager.Create(context.Background(), tab.ID, 60_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(61 * time.Second)
+	second, err := manager.Create(context.Background(), tab.ID, 60_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRelayReplaced(t, manager, remote, tab.ID, first, second)
+}
+
+// TestPreviewRelayCreateReplacesOnTTLChange pins that a create asking for a different TTL gets a link issued for that TTL
+// rather than the cached link with the old expiry.
+func TestPreviewRelayCreateReplacesOnTTLChange(t *testing.T) {
+	manager, sessions, remote := newRelayTestRig(t)
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	tab := openRelayTestTab(t, sessions)
+	first, err := manager.Create(context.Background(), tab.ID, 3_600_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := manager.Create(context.Background(), tab.ID, 60_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRelayReplaced(t, manager, remote, tab.ID, first, second)
+}
+
+// TestPreviewRelayTearsDownOnDeadLink pins that a running relay retires itself (shell deleted, Active cleared) once its
+// link is revoked or has expired, without waiting for another create.
+func TestPreviewRelayTearsDownOnDeadLink(t *testing.T) {
+	for _, kill := range []struct {
+		name string
+		do   func(*relayTestRemote, *relayTestClock)
+	}{
+		{"revoked", func(remote *relayTestRemote, _ *relayTestClock) { remote.revoke("link-1") }},
+		{"expired", func(_ *relayTestRemote, clock *relayTestClock) { clock.Advance(61 * time.Second) }},
+	} {
+		t.Run(kill.name, func(t *testing.T) {
+			manager, sessions, remote, clock := newRelayTestRigWithClock(t)
+			manager.linkCheckInterval = 0
+			feed := newRelayTestFeed(1 << 30)
+			manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
+			tab := openRelayTestTab(t, sessions)
+			if _, err := manager.Create(context.Background(), tab.ID, 60_000); err != nil {
+				t.Fatal(err)
+			}
+			kill.do(remote, clock)
+			waitRelayDeleted(t, remote, "shell-1")
+			feed.waitWrite(t, 0, isEndFrame)
+			if active := manager.Active(tab.ID); active.SessionID != "" {
+				t.Fatalf("active after dead link = %+v", active)
+			}
+		})
 	}
 }
 

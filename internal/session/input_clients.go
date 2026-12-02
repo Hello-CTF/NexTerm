@@ -3,8 +3,6 @@ package session
 import (
 	"context"
 	"time"
-
-	"github.com/Hello-CTF/NexTerm/internal/terminalgrid"
 )
 
 // Multi-client input. Every client of the owning account may write to a tab;
@@ -31,9 +29,10 @@ import (
 // interactive client is attached. A client that attaches while nobody owns
 // the size takes it.
 //
-// Preview guests write through WriteGuest under their own lease rules: a
-// guest may take input control only while no owner client is attached, and
-// any owner input takes it back.
+// Preview guests write through WriteGuest under their own rules
+// (guest_control.go): a guest may type while owner clients are attached,
+// owner input takes control back, and the guest may type again once the
+// owner has been idle for guestOwnerHold.
 
 // sizeHandoffHold is how long the size owner keeps the PTY size after its
 // last input against input from another client.
@@ -49,7 +48,8 @@ func (t *Tab) LastInputClient() string {
 
 // noteInputLocked records input written by an owner client: it ranks the
 // client as the most recent input client, takes the PTY size when the hold
-// allows, and ends a preview guest's control. lastInputClient itself is set
+// allows, and ends a preview guest's control unless the input is an
+// automatic reply. lastInputClient itself is set
 // by noteInputClientLocked right before the input is written. A reply the
 // client's emulator wrote on its own (isTerminalReply) neither ranks the
 // client nor takes or keeps the size: a device nobody uses answers the
@@ -58,10 +58,11 @@ func (t *Tab) LastInputClient() string {
 // changed. The caller holds t.mu.
 func (t *Tab) noteInputLocked(client string, now time.Time, reply bool) bool {
 	changed := false
-	if t.guestControl != "" || t.guestLease != "" {
-		changed = t.guestControl != ""
-		t.guestControl = ""
-		t.clearGuestLeaseLocked()
+	if !reply {
+		// A reply the owner's emulator sent to a query the guest's program
+		// made is not the owner taking over.
+		t.ownerInputAt = now
+		changed = t.revokeGuestLocked()
 	}
 	if reply || !t.clientAttachedLocked(client) {
 		// A client without a view neither answers nor has a size.
@@ -178,8 +179,7 @@ func (t *Tab) answererLocked() string {
 // longer have a subscriber. A size owner without a view hands the size to
 // the most recently active remaining interactive client; with none left the
 // grid keeps the committed size until the next owner. A guest without its
-// preview subscription loses control while its lease stays until expiry.
-// The caller holds t.mu.
+// preview subscription loses control and its lease. The caller holds t.mu.
 func (t *Tab) releaseDetachedInputLocked() {
 	attached := make(map[string]bool, len(t.subscribers))
 	for _, subscriber := range t.subscribers {
@@ -191,29 +191,16 @@ func (t *Tab) releaseDetachedInputLocked() {
 		}
 	}
 	if t.guestControl != "" && !attached[t.guestControl] {
-		t.guestControl = ""
+		t.revokeGuestLocked()
 	}
 	if t.sizeOwner == "" || t.sizeOwner == remoteSizeOwner || t.clientAttachedLocked(t.sizeOwner) {
 		return
 	}
-	var next subscriber
-	found := false
-	for _, subscriber := range t.subscribers {
-		if subscriber.spectator {
-			continue
-		}
-		if !found || t.moreActiveLocked(subscriber, next) {
-			next, found = subscriber, true
-		}
-	}
-	if found {
-		t.takeSizeLocked(next.client, time.Time{})
+	if t.sizeOwner == t.guestControl && t.spectatorAttachedLocked(t.sizeOwner) {
+		// The controlling guest sizes the PTY from its preview view.
 		return
 	}
-	t.sizeOwner = ""
-	if t.grid != nil && !t.hidden {
-		_ = t.grid.SetMode(terminalgrid.ModeObserver)
-	}
+	t.restoreOwnerSizeLocked()
 }
 
 // resetInputLocked clears the input state of a closed tab. The caller holds
@@ -221,6 +208,7 @@ func (t *Tab) releaseDetachedInputLocked() {
 func (t *Tab) resetInputLocked() {
 	t.sizeOwner = ""
 	t.guestControl = ""
+	t.guestLeaseUntil = time.Time{}
 	t.inputOrder = nil
 }
 

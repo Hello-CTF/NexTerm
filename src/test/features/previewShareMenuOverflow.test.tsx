@@ -57,14 +57,15 @@ describe("PreviewShareMenu toolbar integration", () => {
     expect(container!.textContent).toContain("创建链接");
   });
 
-  it("keeps the standalone button on desktop only and anchors the panel to the viewport on narrow panes", async () => {
+  it("keeps the standalone button on desktop only and opens the panel as a dialog from the overflow menu", async () => {
     mocks.fetch.mockImplementation(async () => respond({ links: [] }));
     await render({ openRequest: 0 });
     const button = container!.querySelector("button[title='创建预览链接']")!;
     expect(button.className).toContain("@max-[560px]:hidden");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
     await render({ openRequest: 1 });
-    const panel = container!.querySelector("div.absolute")!;
-    expect(panel.className).toContain("@max-[560px]:fixed");
+    expect(container!.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("reports whether an active preview exists", async () => {

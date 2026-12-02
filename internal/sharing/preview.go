@@ -51,6 +51,10 @@ type PreviewGrant struct {
 	OwnerID    string     `json:"owner_id"`
 	Permission Permission `json:"permission"`
 	ExpiresAt  int64      `json:"expires_at"`
+	// ViewerID and ViewerName identify the connection holding the grant (set by the preview server, carried through
+	// revalidation) and name the requester in input audits. ViewerName is the viewer's untrusted display name.
+	ViewerID   string `json:"viewer_id,omitempty"`
+	ViewerName string `json:"viewer_name,omitempty"`
 }
 
 // previewPermission normalizes the stored permission level to the protocol's two levels: only a strict read_write
@@ -224,6 +228,8 @@ func (s *Service) RevalidatePreviewInput(ctx context.Context, grant *PreviewGran
 		payload.SessionID = grant.SessionID
 		payload.OwnerID = grant.OwnerID
 		payload.Permission = string(grant.Permission)
+		payload.ViewerID = grant.ViewerID
+		payload.ViewerName = grant.ViewerName
 	}
 	if err == nil {
 		payload.Outcome = "allow"

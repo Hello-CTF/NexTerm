@@ -301,9 +301,13 @@ type ControlEvent struct {
 	GridRevision uint64 `json:"gridRevision"`
 	SizeOwner    string `json:"sizeOwner,omitempty"`
 	GuestControl string `json:"guestControl,omitempty"`
-	Subscribers  int    `json:"subscribers"`
-	Viewers      int    `json:"viewers"`
-	Exited       bool   `json:"exited"`
+	// PreviewViewers lists the preview-link viewers watching the tab (spectate.go); GuestBlockedUntil (Unix ms) is
+	// when guests may type again after the owner took control back.
+	PreviewViewers    []PreviewViewer `json:"previewViewers,omitempty"`
+	GuestBlockedUntil int64           `json:"guestBlockedUntil,omitempty"`
+	Subscribers       int             `json:"subscribers"`
+	Viewers           int             `json:"viewers"`
+	Exited            bool            `json:"exited"`
 	// ExitConfirmed reports that the host proved the shell ended (exit status or a clean durable exit); DurableLost
 	// that the host no longer has the durable terminal. An exited tab with neither may still run on its host.
 	ExitConfirmed  bool   `json:"exitConfirmed,omitempty"`
@@ -322,6 +326,16 @@ type ControlEvent struct {
 	HistoryFrom      uint64 `json:"historyFrom,omitempty"`
 	HistoryBase      uint64 `json:"historyBase,omitempty"`
 	HistoryTruncated bool   `json:"historyTruncated,omitempty"`
+}
+
+// PreviewViewer is one anonymous preview-link viewer of a tab. ID is the server-assigned viewer ID, Name the display
+// name it chose (sanitized, untrusted; "" until it sets one, shown as "访客 <Ordinal>"), Ordinal numbers the tab's
+// viewers in join order, and Controlling marks the guest holding input control.
+type PreviewViewer struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Ordinal     int    `json:"ordinal"`
+	Controlling bool   `json:"controlling,omitempty"`
 }
 
 func (e ControlEvent) MarshalJSON() ([]byte, error) {

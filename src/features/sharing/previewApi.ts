@@ -53,15 +53,35 @@ export function previewPublicUrl(token: string): string {
 
 export interface PreviewReady {
   sessionId: string;
+  // This connection's server-assigned viewer ID.
+  viewerId: string;
   permission: PreviewPermission;
   expiresAt: number;
   leaseMs?: number;
+  // The PTY size the viewer renders (0 when unknown; the snapshot carries it too).
+  cols: number;
+  rows: number;
 }
 
-export type PreviewControlState = "guest" | "owner" | "busy";
+// guest: this viewer holds input control; owner: no guest does (the sharer's terminal); busy: another viewer does;
+// revoked: the sharer took control back and guests may type again at until.
+export type PreviewControlState = "guest" | "owner" | "busy" | "revoked";
+
+export interface PreviewViewerEntry {
+  id: string;
+  name?: string;
+  ordinal: number;
+  controlling?: boolean;
+}
 
 export interface PreviewControl {
   state: PreviewControlState;
+  // The server's answer to one input frame (the input was refused unless state is guest); otherwise a pushed change.
+  reply?: boolean;
+  holder?: PreviewViewerEntry;
+  // The PTY follows this viewer's window (state guest only).
+  fit?: boolean;
+  until?: number;
   leaseUntil?: number;
 }
 
@@ -102,6 +122,29 @@ export interface PreviewHandlers {
   onError: (failure: PreviewFailure) => void;
   onClose: (info: PreviewCloseInfo) => void;
   onControl?: (control: PreviewControl) => void;
+  // The PTY size changed; output after this frame is written for the new size.
+  onResize?: (size: { cols: number; rows: number }) => void;
+  onPresence?: (viewers: PreviewViewerEntry[]) => void;
+}
+
+function parseControlState(value: unknown): PreviewControlState | null {
+  return value === "guest" || value === "owner" || value === "busy" || value === "revoked" ? value : null;
+}
+
+function parseViewer(value: unknown): PreviewViewerEntry | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== "string" || !raw.id) return null;
+  return {
+    id: raw.id,
+    ordinal: typeof raw.ordinal === "number" ? raw.ordinal : 0,
+    ...(typeof raw.name === "string" && raw.name ? { name: raw.name } : {}),
+    ...(raw.controlling === true ? { controlling: true } : {}),
+  };
+}
+
+function positiveInt(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
 }
 
 export function previewWsUrl(token: string): string {
@@ -113,9 +156,9 @@ function parsePermission(value: unknown): PreviewPermission {
   return value === "read_write" ? "read_write" : "read";
 }
 
-// PreviewConnection is the preview WS client: downstream carries ready/snapshot/control/error
-// text frames and output binary frames; upstream input is binary frames (sendInput); whether input is allowed is decided by ready's
-// permission and the server control frame's lease state; both directions exist at the protocol layer.
+// PreviewConnection is the preview WS client: downstream carries ready/snapshot/resize/control/presence/error text frames
+// and output binary frames; upstream input is binary frames (sendInput) and requests are text frames (setName, fitMe,
+// fitHost); whether input is allowed is decided by ready's permission and the server's control frames.
 export class PreviewConnection {
   private readonly socket: WebSocket;
 
@@ -140,6 +183,25 @@ export class PreviewConnection {
     this.socket.send(typeof data === "string" ? new TextEncoder().encode(data) : (data as Uint8Array<ArrayBuffer>));
   }
 
+  // Requests are text frames: the display name (any link), and on writable links asking the PTY to follow this
+  // viewer's window or the sharer's again (honoured only while this viewer holds control).
+  setName(name: string): void {
+    this.sendRequest({ type: "name", name });
+  }
+
+  fitMe(cols: number, rows: number): void {
+    this.sendRequest({ type: "fit_me", cols, rows });
+  }
+
+  fitHost(): void {
+    this.sendRequest({ type: "fit_host" });
+  }
+
+  private sendRequest(request: Record<string, unknown>): void {
+    if (this.socket.readyState !== WebSocket.OPEN) return;
+    this.socket.send(JSON.stringify(request));
+  }
+
   close(): void {
     try {
       this.socket.close();
@@ -159,9 +221,12 @@ export class PreviewConnection {
     if (raw.type === "ready") {
       this.handlers.onReady({
         sessionId: typeof raw.session_id === "string" ? raw.session_id : "",
+        viewerId: typeof raw.viewer_id === "string" ? raw.viewer_id : "",
         permission: parsePermission(raw.permission),
         expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : 0,
         ...(typeof raw.lease_ms === "number" ? { leaseMs: raw.lease_ms } : {}),
+        cols: positiveInt(raw.cols),
+        rows: positiveInt(raw.rows),
       });
     } else if (raw.type === "snapshot") {
       this.handlers.onSnapshot({
@@ -172,10 +237,25 @@ export class PreviewConnection {
         rows: typeof raw.rows === "number" ? raw.rows : 0,
       });
     } else if (raw.type === "control") {
+      // An unknown state is dropped rather than read as control this viewer does not have.
+      const state = parseControlState(raw.state);
+      if (!state) return;
+      const holder = parseViewer(raw.holder);
       this.handlers.onControl?.({
-        state: raw.state === "owner" || raw.state === "busy" ? raw.state : "guest",
+        state,
+        ...(raw.reply === true ? { reply: true } : {}),
+        ...(holder ? { holder } : {}),
+        ...(raw.fit === true ? { fit: true } : {}),
+        ...(typeof raw.until === "number" ? { until: raw.until } : {}),
         ...(typeof raw.lease_until === "number" ? { leaseUntil: raw.lease_until } : {}),
       });
+    } else if (raw.type === "resize") {
+      const cols = positiveInt(raw.cols);
+      const rows = positiveInt(raw.rows);
+      if (cols > 0 && rows > 0) this.handlers.onResize?.({ cols, rows });
+    } else if (raw.type === "presence") {
+      const viewers = Array.isArray(raw.viewers) ? raw.viewers.map(parseViewer).filter((viewer) => viewer !== null) : [];
+      this.handlers.onPresence?.(viewers);
     } else if (raw.type === "error") {
       this.handlers.onError({
         code: typeof raw.code === "string" ? raw.code : "internal",

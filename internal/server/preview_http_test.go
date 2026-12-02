@@ -201,6 +201,31 @@ func TestPreviewManagementEndpoints(t *testing.T) {
 	}
 }
 
+// TestPreviewLinkCreateRefusesWriteOnRemoteShell pins that a desktop-relayed remote shell only accepts read-only links:
+// write:true is refused with bad_param and creates no link, while write:false on the same shell still succeeds.
+func TestPreviewLinkCreateRefusesWriteOnRemoteShell(t *testing.T) {
+	f := newPreviewFixture(t)
+	f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	id := createRemoteViaAPI(t, f, alice, "alice-terminal")
+
+	refused := f.call(t, http.MethodPost, "/share/previews", map[string]any{"session_id": id, "ttl_ms": 60_000, "write": true}, alice, alice.csrf, nil)
+	if refused.status != http.StatusBadRequest {
+		t.Fatalf("write create on remote shell status = %d body = %v, want 400", refused.status, refused.body)
+	}
+	if failure, _ := refused.body["error"].(map[string]any); failure["code"] != "bad_param" {
+		t.Fatalf("write create on remote shell error = %v, want bad_param", refused.body["error"])
+	}
+	if list := f.call(t, http.MethodGet, "/share/previews", nil, alice, "", nil); len(list.body["links"].([]any)) != 0 {
+		t.Fatalf("refused create left links = %v", list.body["links"])
+	}
+
+	call := f.call(t, http.MethodPost, "/share/previews", map[string]any{"session_id": id, "ttl_ms": 60_000}, alice, alice.csrf, nil)
+	if call.status != http.StatusOK || call.body["permission"] != "read" {
+		t.Fatalf("read-only create on remote shell = %d %v, want 200 read", call.status, call.body)
+	}
+}
+
 func TestSharePreviewPageServesSPA(t *testing.T) {
 	root := t.TempDir()
 	index := "<html><head><title>NexTerm</title></head><body>app</body></html>"
@@ -265,6 +290,21 @@ func readPreviewFrame(t *testing.T, conn *websocket.Conn, timeout time.Duration)
 	return previewTestFrame{kind: kind, data: data}
 }
 
+// readPreviewOutputFrame reads the next frame that is not a stream-state frame (isPreviewStateFrame).
+func readPreviewOutputFrame(t *testing.T, conn *websocket.Conn, timeout time.Duration) previewTestFrame {
+	t.Helper()
+	for {
+		frame := readPreviewFrame(t, conn, timeout)
+		if frame.kind == websocket.MessageText {
+			var decoded map[string]any
+			if err := json.Unmarshal(frame.data, &decoded); err == nil && isPreviewStateFrame(decoded) {
+				continue
+			}
+		}
+		return frame
+	}
+}
+
 func readPreviewJSON(t *testing.T, conn *websocket.Conn, timeout time.Duration) map[string]any {
 	t.Helper()
 	frame := readPreviewFrame(t, conn, timeout)
@@ -298,7 +338,7 @@ func expectPreviewErrorFrame(t *testing.T, conn *websocket.Conn, code, message s
 		if err := json.Unmarshal(frame.data, &decoded); err != nil {
 			t.Fatal(err)
 		}
-		if decoded["type"] == "ready" || decoded["type"] == "snapshot" {
+		if isPreviewStateFrame(decoded) {
 			continue
 		}
 		if decoded["type"] != "error" || decoded["code"] != code {
@@ -310,6 +350,19 @@ func expectPreviewErrorFrame(t *testing.T, conn *websocket.Conn, code, message s
 		return
 	}
 	t.Fatalf("no error frame with code %q within %s", code, timeout)
+}
+
+// isPreviewStateFrame reports the frames that describe the stream rather than answer a request: ready, snapshot, and
+// the resize, presence and control frames the session pushes on every change (a control frame answering an input
+// carries reply).
+func isPreviewStateFrame(decoded map[string]any) bool {
+	switch decoded["type"] {
+	case "ready", "snapshot", "resize", "presence":
+		return true
+	case "control":
+		return decoded["reply"] != true
+	}
+	return false
 }
 
 func dialPreviewViewer(t *testing.T, httpURL, token string) *websocket.Conn {
@@ -531,7 +584,7 @@ func awaitPreviewControl(t *testing.T, conn *websocket.Conn, timeout time.Durati
 		if err := json.Unmarshal(frame.data, &decoded); err != nil {
 			t.Fatal(err)
 		}
-		if decoded["type"] == "control" {
+		if decoded["type"] == "control" && decoded["reply"] == true {
 			return decoded
 		}
 		if decoded["type"] == "error" {
@@ -539,6 +592,34 @@ func awaitPreviewControl(t *testing.T, conn *websocket.Conn, timeout time.Durati
 		}
 	}
 	t.Fatal("no control frame before deadline")
+	return nil
+}
+
+// awaitPreviewFrame reads frames until a text frame of the type satisfies match (binary output is held for
+// expectPreviewBinaryMarker), returning the decoded frame.
+func awaitPreviewFrame(t *testing.T, conn *websocket.Conn, frameType string, match func(map[string]any) bool, timeout time.Duration) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		frame := readPreviewFrame(t, conn, timeout)
+		if frame.kind == websocket.MessageBinary {
+			held, _ := previewHeldOutput.Load(conn)
+			previous, _ := held.([]byte)
+			previewHeldOutput.Store(conn, append(previous, frame.data...))
+			continue
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal(frame.data, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if decoded["type"] == frameType && (match == nil || match(decoded)) {
+			return decoded
+		}
+		if decoded["type"] == "error" {
+			t.Fatalf("unexpected error frame while awaiting %s: %v", frameType, decoded)
+		}
+	}
+	t.Fatalf("no %s frame before deadline", frameType)
 	return nil
 }
 
@@ -618,6 +699,10 @@ func TestSharePreviewWriteInputReachesTerminal(t *testing.T) {
 	if ready["lease_ms"] != float64(3000) {
 		t.Fatalf("ready lease_ms = %v, want 3000", ready["lease_ms"])
 	}
+	viewerID, _ := ready["viewer_id"].(string)
+	if viewerID == "" || ready["cols"] != float64(80) || ready["rows"] != float64(24) {
+		t.Fatalf("ready frame = %v, want a viewer_id and the 80x24 PTY size", ready)
+	}
 	if snapshot := readPreviewJSON(t, conn, 10*time.Second); snapshot["type"] != "snapshot" {
 		t.Fatalf("second frame = %v, want snapshot", snapshot)
 	}
@@ -630,15 +715,31 @@ func TestSharePreviewWriteInputReachesTerminal(t *testing.T) {
 	if leaseUntil, ok := control["lease_until"].(float64); !ok || leaseUntil <= 0 {
 		t.Fatalf("guest control lease_until = %v, want positive epoch ms", control["lease_until"])
 	}
-	if guest := previewTabGuestControl(t, f, tabID); guest != "preview-"+linkID {
-		t.Fatalf("guest control = %q, want preview-%s", guest, linkID)
+	if guest := previewTabGuestControl(t, f, tabID); guest != "preview-"+linkID+"-"+viewerID {
+		t.Fatalf("guest control = %q, want preview-%s-%s", guest, linkID, viewerID)
 	}
 	expectPreviewBinaryMarker(t, conn, "guest-rw-42", "", 10*time.Second)
 }
 
-// TestSharePreviewWriteOwnerControls pins owner-held arbitration: while an owner client is attached,
-// guest input is turned back with ErrGuestControlOwner (owner control frame), bytes never reach the terminal,
-// and the connection and output are unaffected.
+// dialPreviewReady opens a viewer connection, reads its ready and snapshot frames and returns the viewer ID.
+func dialPreviewReady(t *testing.T, f *previewFixture, token string) (*websocket.Conn, string) {
+	t.Helper()
+	conn := dialPreviewViewer(t, f.http.URL, token)
+	ready := readPreviewJSON(t, conn, 10*time.Second)
+	viewerID, _ := ready["viewer_id"].(string)
+	if ready["type"] != "ready" || viewerID == "" {
+		t.Fatalf("ready frame = %v", ready)
+	}
+	if snapshot := readPreviewJSON(t, conn, 10*time.Second); snapshot["type"] != "snapshot" {
+		t.Fatalf("second frame = %v, want snapshot", snapshot)
+	}
+	return conn, viewerID
+}
+
+// TestSharePreviewWriteOwnerControls pins free input with the owner attached: guest input is admitted while the owner's
+// client stays attached without typing; owner input takes control back, and guest input right after it is turned back
+// with an owner reply and never reaches the terminal. The superseded version expected every guest write to be refused
+// while the owner was attached, so control never worked for a sharer with the tab open.
 func TestSharePreviewWriteOwnerControls(t *testing.T) {
 	f := newPreviewFixture(t)
 	aliceID := f.createUser(t, "alice")
@@ -646,26 +747,29 @@ func TestSharePreviewWriteOwnerControls(t *testing.T) {
 	tabID := f.openTab(t, aliceID)
 	_, token := createPreviewWithWrite(t, f, alice, tabID, true)
 
-	conn := dialPreviewViewer(t, f.http.URL, token)
-	readPreviewJSON(t, conn, 10*time.Second)
-	readPreviewJSON(t, conn, 10*time.Second)
+	conn, _ := dialPreviewReady(t, f, token)
+	writePreviewInput(t, conn, "echo guest-ow-1\r")
+	if control := awaitPreviewControl(t, conn, 10*time.Second); control["state"] != "guest" {
+		t.Fatalf("control frame = %v, want guest while the owner is attached but idle", control)
+	}
+	expectPreviewBinaryMarker(t, conn, "guest-ow-1", "", 10*time.Second)
 
-	writePreviewInput(t, conn, "echo denied-ow-1\r")
-	if control := awaitPreviewControl(t, conn, 10*time.Second); control["state"] != "owner" {
-		t.Fatalf("control frame = %v, want owner", control)
-	}
-	if guest := previewTabGuestControl(t, f, tabID); guest != "" {
-		t.Fatalf("guest control = %q while the owner is attached", guest)
-	}
 	if err := f.manager.Write(context.Background(), tabID, "owner", []byte("echo owner-flow-1\r")); err != nil {
 		t.Fatal(err)
+	}
+	if guest := previewTabGuestControl(t, f, tabID); guest != "" {
+		t.Fatalf("guest control = %q after owner input", guest)
+	}
+	awaitPreviewFrame(t, conn, "control", func(frame map[string]any) bool { return frame["state"] == "owner" }, 10*time.Second)
+	writePreviewInput(t, conn, "echo denied-ow-1\r")
+	if control := awaitPreviewControl(t, conn, 10*time.Second); control["state"] != "owner" {
+		t.Fatalf("control frame = %v, want owner right after owner input", control)
 	}
 	expectPreviewBinaryMarker(t, conn, "owner-flow-1", "denied-ow-1", 10*time.Second)
 }
 
-// TestSharePreviewWriteGuestBusy pins guest-to-guest arbitration feedback at the preview protocol: while another guest's
-// lease is still within the disconnect grace window (guest control cleaned up but lease not expired), guest input is
-// turned back with a busy control frame.
+// TestSharePreviewWriteGuestBusy pins guest-to-guest arbitration at the preview protocol: while one viewer holds control,
+// another viewer's input is turned back with a busy reply, and the pushed control frame names the holder.
 func TestSharePreviewWriteGuestBusy(t *testing.T) {
 	f := newPreviewFixture(t)
 	aliceID := f.createUser(t, "alice")
@@ -674,31 +778,20 @@ func TestSharePreviewWriteGuestBusy(t *testing.T) {
 	if err := f.manager.DetachChannel(ownerChannel); err != nil {
 		t.Fatal(err)
 	}
-	linkA, _ := createPreviewWithWrite(t, f, alice, tabID, true)
-	_, tokenB := createPreviewWithWrite(t, f, alice, tabID, true)
+	_, token := createPreviewWithWrite(t, f, alice, tabID, true)
 
-	// Guest A takes control via the manager and then drops its subscription channel: cleanup removes its control,
-	// and the lease is kept until expiry (disconnect grace).
-	if _, err := f.manager.AttachSpectator(context.Background(), tabID, session.SpectateOptions{
-		ClientID: "preview-" + linkA, ChannelID: "spec-a",
-	}); err != nil {
-		t.Fatal(err)
+	connA, viewerA := dialPreviewReady(t, f, token)
+	connB, _ := dialPreviewReady(t, f, token)
+	writePreviewInput(t, connA, "echo a-1\r")
+	if control := awaitPreviewControl(t, connA, 10*time.Second); control["state"] != "guest" {
+		t.Fatalf("guest A control = %v, want guest", control)
 	}
-	if err := f.manager.WriteGuest(context.Background(), tabID, "preview-"+linkA, []byte("a\r"), time.Hour); err != nil {
-		t.Fatal(err)
+	busy := awaitPreviewFrame(t, connB, "control", func(frame map[string]any) bool { return frame["state"] == "busy" }, 10*time.Second)
+	if holder, _ := busy["holder"].(map[string]any); holder["id"] != viewerA {
+		t.Fatalf("busy frame = %v, want holder %s", busy, viewerA)
 	}
-	if err := f.manager.DetachChannel("spec-a"); err != nil {
-		t.Fatal(err)
-	}
-	if guest := previewTabGuestControl(t, f, tabID); guest != "" {
-		t.Fatalf("precondition: guest control = %q, want empty", guest)
-	}
-
-	conn := dialPreviewViewer(t, f.http.URL, tokenB)
-	readPreviewJSON(t, conn, 10*time.Second)
-	readPreviewJSON(t, conn, 10*time.Second)
-	writePreviewInput(t, conn, "echo denied-b-1\r")
-	if control := awaitPreviewControl(t, conn, 10*time.Second); control["state"] != "busy" {
+	writePreviewInput(t, connB, "echo denied-b-1\r")
+	if control := awaitPreviewControl(t, connB, 10*time.Second); control["state"] != "busy" {
 		t.Fatalf("control frame = %v, want busy", control)
 	}
 }
@@ -748,15 +841,13 @@ func TestSharePreviewDisconnectReleasesGuest(t *testing.T) {
 	linkA, tokenA := createPreviewWithWrite(t, f, alice, tabID, true)
 	linkB, tokenB := createPreviewWithWrite(t, f, alice, tabID, true)
 
-	connA := dialPreviewViewer(t, f.http.URL, tokenA)
-	readPreviewJSON(t, connA, 10*time.Second)
-	readPreviewJSON(t, connA, 10*time.Second)
+	connA, viewerA := dialPreviewReady(t, f, tokenA)
 	writePreviewInput(t, connA, "x")
 	if control := awaitPreviewControl(t, connA, 10*time.Second); control["state"] != "guest" {
 		t.Fatalf("guest A control = %v, want guest", control)
 	}
-	if controller := previewTabGuestControl(t, f, tabID); controller != "preview-"+linkA {
-		t.Fatalf("guest control = %q, want preview-%s", controller, linkA)
+	if controller := previewTabGuestControl(t, f, tabID); controller != "preview-"+linkA+"-"+viewerA {
+		t.Fatalf("guest control = %q, want preview-%s-%s", controller, linkA, viewerA)
 	}
 	if err := connA.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatal(err)
@@ -767,15 +858,142 @@ func TestSharePreviewDisconnectReleasesGuest(t *testing.T) {
 		return err == nil && tab.Info().GuestControl == ""
 	})
 
-	connB := dialPreviewViewer(t, f.http.URL, tokenB)
-	readPreviewJSON(t, connB, 10*time.Second)
-	readPreviewJSON(t, connB, 10*time.Second)
+	connB, viewerB := dialPreviewReady(t, f, tokenB)
 	writePreviewInput(t, connB, "true\r")
 	if control := awaitPreviewControl(t, connB, 10*time.Second); control["state"] != "guest" {
 		t.Fatalf("guest B control = %v, want guest", control)
 	}
-	if controller := previewTabGuestControl(t, f, tabID); controller != "preview-"+linkB {
-		t.Fatalf("guest control = %q, want preview-%s", controller, linkB)
+	if controller := previewTabGuestControl(t, f, tabID); controller != "preview-"+linkB+"-"+viewerB {
+		t.Fatalf("guest control = %q, want preview-%s-%s", controller, linkB, viewerB)
+	}
+}
+
+// TestSharePreviewViewersOnOneLinkAreDistinct pins per-viewer identity on one link: each connection gets its own viewer
+// ID and presence entry, and one viewer disconnecting does not release the control another viewer holds.
+func TestSharePreviewViewersOnOneLinkAreDistinct(t *testing.T) {
+	f := newPreviewFixture(t)
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID := f.openTab(t, aliceID)
+	linkID, token := createPreviewWithWrite(t, f, alice, tabID, true)
+
+	connA, viewerA := dialPreviewReady(t, f, token)
+	connB, viewerB := dialPreviewReady(t, f, token)
+	if viewerA == viewerB {
+		t.Fatalf("two connections share viewer ID %q", viewerA)
+	}
+	awaitPreviewFrame(t, connA, "presence", func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		return len(viewers) == 2
+	}, 10*time.Second)
+
+	writePreviewInput(t, connA, "x")
+	if control := awaitPreviewControl(t, connA, 10*time.Second); control["state"] != "guest" {
+		t.Fatalf("guest A control = %v, want guest", control)
+	}
+	if err := connB.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Fatal(err)
+	}
+	awaitPreviewFrame(t, connA, "presence", func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		return len(viewers) == 1
+	}, 10*time.Second)
+	if controller := previewTabGuestControl(t, f, tabID); controller != "preview-"+linkID+"-"+viewerA {
+		t.Fatalf("guest control after B left = %q, want viewer A", controller)
+	}
+}
+
+// TestSharePreviewResizeAndFitMe pins the size protocol: a PTY resize reaches viewers as a resize frame; fit_me is
+// honoured only for the viewer holding control, and owner input gives the size back to the owner.
+func TestSharePreviewResizeAndFitMe(t *testing.T) {
+	f := newPreviewFixture(t)
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID := f.openTab(t, aliceID)
+	linkID, token := createPreviewWithWrite(t, f, alice, tabID, true)
+	connA, viewerA := dialPreviewReady(t, f, token)
+	connB, _ := dialPreviewReady(t, f, token)
+
+	if err := f.manager.Resize(context.Background(), tabID, "owner", 100, 30); err != nil {
+		t.Fatal(err)
+	}
+	awaitPreviewFrame(t, connB, "resize", func(frame map[string]any) bool { return frame["cols"] == float64(100) && frame["rows"] == float64(30) }, 10*time.Second)
+
+	writePreviewText(t, connB, `{"type":"fit_me","cols":50,"rows":20}`)
+	writePreviewInput(t, connA, "x")
+	if control := awaitPreviewControl(t, connA, 10*time.Second); control["state"] != "guest" {
+		t.Fatalf("guest A control = %v, want guest", control)
+	}
+	writePreviewText(t, connA, `{"type":"fit_me","cols":60,"rows":20}`)
+	awaitPreviewFrame(t, connA, "control", func(frame map[string]any) bool { return frame["state"] == "guest" && frame["fit"] == true }, 10*time.Second)
+	awaitPreviewFrame(t, connB, "resize", func(frame map[string]any) bool { return frame["cols"] == float64(60) }, 10*time.Second)
+	tab, err := f.manager.Tab(tabID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := tab.Info(); info.SizeOwner != "preview-"+linkID+"-"+viewerA || info.Cols != 60 || info.Rows != 20 {
+		t.Fatalf("after fit_me: size owner %q %dx%d", info.SizeOwner, info.Cols, info.Rows)
+	}
+
+	if err := f.manager.Write(context.Background(), tabID, "owner", []byte("true\r")); err != nil {
+		t.Fatal(err)
+	}
+	if info := tab.Info(); info.SizeOwner != "owner" || info.GuestControl != "" {
+		t.Fatalf("after owner input: size owner %q guest %q", info.SizeOwner, info.GuestControl)
+	}
+	awaitPreviewFrame(t, connA, "control", func(frame map[string]any) bool { return frame["state"] == "owner" }, 10*time.Second)
+}
+
+// TestSharePreviewKickedViewer pins the owner's kick at the preview protocol: the kicked viewer gets a kicked
+// termination and the other viewer stays.
+func TestSharePreviewKickedViewer(t *testing.T) {
+	f := newPreviewFixture(t)
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID := f.openTab(t, aliceID)
+	_, token := createPreviewViaAPI(t, f, alice, tabID)
+	connA, viewerA := dialPreviewReady(t, f, token)
+	connB, _ := dialPreviewReady(t, f, token)
+	awaitPreviewFrame(t, connB, "presence", func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		return len(viewers) == 2
+	}, 10*time.Second)
+
+	if err := f.manager.KickViewer(tabID, viewerA); err != nil {
+		t.Fatal(err)
+	}
+	expectPreviewError(t, connA, "kicked", 10*time.Second)
+	awaitPreviewFrame(t, connB, "presence", func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		return len(viewers) == 1
+	}, 10*time.Second)
+}
+
+// TestSharePreviewViewerName pins the name request: any viewer, read-only included, may set a display name, which
+// reaches the presence list sanitized.
+func TestSharePreviewViewerName(t *testing.T) {
+	f := newPreviewFixture(t)
+	aliceID := f.createUser(t, "alice")
+	alice := f.login(t, "alice", "password-alice")
+	tabID := f.openTab(t, aliceID)
+	_, token := createPreviewViaAPI(t, f, alice, tabID)
+	conn, viewerID := dialPreviewReady(t, f, token)
+
+	writePreviewText(t, conn, `{"type":"name","name":"  Bob\u0007 "}`)
+	awaitPreviewFrame(t, conn, "presence", func(frame map[string]any) bool {
+		viewers, _ := frame["viewers"].([]any)
+		if len(viewers) != 1 {
+			return false
+		}
+		viewer, _ := viewers[0].(map[string]any)
+		return viewer["id"] == viewerID && viewer["name"] == "Bob"
+	}, 10*time.Second)
+}
+
+func writePreviewText(t *testing.T, conn *websocket.Conn, data string) {
+	t.Helper()
+	if err := conn.Write(context.Background(), websocket.MessageText, []byte(data)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -810,9 +1028,9 @@ func TestSharePreviewRevokeTerminatesWritable(t *testing.T) {
 	})
 }
 
-// TestSharePreviewTextFrameDropped pins invalid upstream frame handling: text frames are not a contracted input type,
-// they are silently discarded with no error frame at all (not even read_only), and the connection stays open; subsequent
-// valid binary input is admitted normally.
+// TestSharePreviewTextFrameDropped pins invalid upstream frame handling: a text frame is a request, never input, and an
+// unknown request is silently discarded with no error frame at all (not even read_only); the connection stays open and
+// subsequent valid binary input is admitted normally.
 func TestSharePreviewTextFrameDropped(t *testing.T) {
 	f := newPreviewFixture(t)
 	aliceID := f.createUser(t, "alice")

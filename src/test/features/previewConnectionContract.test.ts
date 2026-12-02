@@ -100,14 +100,19 @@ describe("PreviewConnection contract", () => {
 
   it("parses the ready frame with the real permission and lease_ms", () => {
     const { socket, recorded } = connect("tok");
-    socket.emitText({ type: "ready", session_id: "s-42", permission: "read_write", expires_at: 1790000000000, lease_ms: 30000 });
-    expect(recorded.ready).toEqual([{ sessionId: "s-42", permission: "read_write", expiresAt: 1790000000000, leaseMs: 30000 }]);
+    socket.emitText({
+      type: "ready", session_id: "s-42", viewer_id: "v-1", permission: "read_write", expires_at: 1790000000000, lease_ms: 30000,
+      cols: 120, rows: 40,
+    });
+    expect(recorded.ready).toEqual([
+      { sessionId: "s-42", viewerId: "v-1", permission: "read_write", expiresAt: 1790000000000, leaseMs: 30000, cols: 120, rows: 40 },
+    ]);
   });
 
   it("omits leaseMs when the ready frame carries no lease_ms", () => {
     const { socket, recorded } = connect("tok");
     socket.emitText({ type: "ready", session_id: "s-1", permission: "read", expires_at: 1 });
-    expect(recorded.ready[0]).toEqual({ sessionId: "s-1", permission: "read", expiresAt: 1 });
+    expect(recorded.ready[0]).toEqual({ sessionId: "s-1", viewerId: "", permission: "read", expiresAt: 1, cols: 0, rows: 0 });
     expect(recorded.ready[0]?.leaseMs).toBeUndefined();
   });
 
@@ -150,10 +155,57 @@ describe("PreviewConnection contract", () => {
     expect(recorded.controls[1]?.leaseUntil).toBeUndefined();
   });
 
-  it("degrades an unknown control state to guest", () => {
+  // An unknown state used to read as "guest" (control this viewer does not have); it is dropped instead.
+  it("drops a control frame with an unknown state", () => {
     const { socket, recorded } = connect("tok");
     socket.emitText({ type: "control", state: "root" });
-    expect(recorded.controls[0]?.state).toBe("guest");
+    expect(recorded.controls).toEqual([]);
+  });
+
+  it("parses pushed control frames with the holder, fit and take-back deadline", () => {
+    const { socket, recorded } = connect("tok");
+    socket.emitText({ type: "control", state: "busy", holder: { id: "v-2", name: "Bob", ordinal: 2, controlling: true } });
+    socket.emitText({ type: "control", state: "guest", fit: true });
+    socket.emitText({ type: "control", state: "revoked", until: 1790000030000 });
+    socket.emitText({ type: "control", state: "owner", reply: true });
+    expect(recorded.controls).toEqual([
+      { state: "busy", holder: { id: "v-2", name: "Bob", ordinal: 2, controlling: true } },
+      { state: "guest", fit: true },
+      { state: "revoked", until: 1790000030000 },
+      { state: "owner", reply: true },
+    ]);
+  });
+
+  it("parses resize and presence frames", () => {
+    const resizes: Array<{ cols: number; rows: number }> = [];
+    const presence: unknown[] = [];
+    new PreviewConnection("tok", {
+      onReady: () => {},
+      onSnapshot: () => {},
+      onOutput: () => {},
+      onError: () => {},
+      onClose: () => {},
+      onResize: (size) => resizes.push(size),
+      onPresence: (viewers) => presence.push(viewers),
+    });
+    const socket = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+    socket.emitText({ type: "resize", cols: 100, rows: 30 });
+    socket.emitText({ type: "resize", cols: 0, rows: 30 });
+    socket.emitText({ type: "presence", viewers: [{ id: "v-1", ordinal: 1 }, { name: "no id" }, { id: "v-2", name: "Bob", ordinal: 2 }] });
+    expect(resizes).toEqual([{ cols: 100, rows: 30 }]);
+    expect(presence).toEqual([[{ id: "v-1", ordinal: 1 }, { id: "v-2", name: "Bob", ordinal: 2 }]]);
+  });
+
+  it("sends name and sizing requests as JSON text frames", () => {
+    const { socket, connection } = connect("tok");
+    connection.setName("Alice");
+    connection.fitMe(100, 25);
+    connection.fitHost();
+    expect(socket.sent.map((data) => JSON.parse(data as string) as unknown)).toEqual([
+      { type: "name", name: "Alice" },
+      { type: "fit_me", cols: 100, rows: 25 },
+      { type: "fit_host" },
+    ]);
   });
 
   it("tolerates control frames when no onControl handler is registered", () => {

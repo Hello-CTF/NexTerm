@@ -8,7 +8,7 @@
 // current tab's active relay shell id, and revoke likewise goes remote.
 // Previews created by the desktop relay do not support control: the checkbox is disabled and permanently read-only.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   createPreviewLink,
   listPreviewLinks,
@@ -45,6 +45,23 @@ function previewPermission(link: PreviewLinkView): "read" | "read_write" {
   return raw === "read_write" ? "read_write" : "read";
 }
 
+const PANEL_MARGIN = 12;
+
+// panelPlacement keeps the wide-pane panel inside the toolbar's box: it opens under the button and shifts left only
+// when it would run past the toolbar's right edge. When the root is static (narrow or collapsed toolbar, see
+// mobile-terminal-ai.css), the toolbar is the containing block and the CSS classes place the panel instead.
+function panelPlacement(root: HTMLElement, panel: HTMLElement): CSSProperties {
+  const bounds = root.parentElement?.getBoundingClientRect();
+  if (!bounds || window.getComputedStyle(root).position === "static") return {};
+  const rootRect = root.getBoundingClientRect();
+  const width = Math.min(panel.offsetWidth || 320, Math.max(0, bounds.width - PANEL_MARGIN * 2));
+  const maxLeft = bounds.right - PANEL_MARGIN - width - rootRect.left;
+  const minLeft = bounds.left + PANEL_MARGIN - rootRect.left;
+  return { left: Math.max(minLeft, Math.min(0, maxLeft)), maxWidth: bounds.width - PANEL_MARGIN * 2 };
+}
+
+const NAME_SLOT = "\u0000";
+
 interface PreviewShareMenuProps {
   tabId: string;
   sessionName?: string;
@@ -69,6 +86,11 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const unmountedRef = useRef(false);
   const copyHintTimerRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [placement, setPlacement] = useState<CSSProperties>({});
+  const panelId = useId();
+  const introId = useId();
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -132,9 +154,37 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) close();
     };
+    // Bubble phase on document, so a nested control that handles Escape itself (the TTL Select calls
+    // preventDefault) closes only itself, and Escape works even when focus stayed outside the panel.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      close();
+      triggerRef.current?.focus();
+    };
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, close]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (rootRef.current && panelRef.current) setPlacement(panelPlacement(rootRef.current, panelRef.current));
+    };
+    place();
+    panelRef.current?.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    const toolbar = rootRef.current?.parentElement;
+    const observer = toolbar && typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (toolbar) observer?.observe(toolbar);
+    return () => {
+      window.removeEventListener("resize", place);
+      observer?.disconnect();
+    };
+  }, [open]);
 
   const toggle = useCallback(() => {
     if (open) {
@@ -200,12 +250,20 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     }, 1500);
   }, []);
 
+  const intro = t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: NAME_SLOT });
+  const [introBefore, introAfter] = intro.split(NAME_SLOT);
+  const displayName = sessionName || t("当前终端");
+
   return (
     <div ref={rootRef} className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
         title={t("创建预览链接")}
         aria-label={t("预览链接")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs max-sm:min-h-10 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200 nx-term-collapsible @max-[560px]:hidden"
         onClick={toggle}
       >
@@ -213,11 +271,30 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         <span className="nx-term-btn-label">{t("预览链接")}</span>
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-80 max-w-[calc(100vw-1.5rem)] @max-[560px]:fixed @max-[560px]:inset-x-3 @max-[560px]:top-14 @max-[560px]:w-auto rounded-md border border-neutral-700 bg-neutral-900 p-3 shadow-xl">
-          <p className="text-xs text-neutral-300">
-            {t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: sessionName || t("当前终端") })}
+        <div
+          ref={panelRef}
+          id={panelId}
+          role="dialog"
+          aria-label={t("创建预览链接")}
+          aria-describedby={introId}
+          tabIndex={-1}
+          style={placement}
+          className="absolute left-0 top-full z-30 mt-1 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none @max-[560px]:inset-x-3 @max-[560px]:w-auto @max-[560px]:max-w-none"
+        >
+          <p id={introId} className="min-w-0 text-xs text-neutral-300">
+            {introAfter === undefined ? (
+              intro
+            ) : (
+              <>
+                {introBefore}
+                <span className="inline-block max-w-[12rem] truncate align-bottom font-medium text-neutral-100" title={displayName}>
+                  {displayName}
+                </span>
+                {introAfter}
+              </>
+            )}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
             <Select
               className="w-32 shrink-0"
               ariaLabel={t("预览链接有效期")}
@@ -234,8 +311,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               {creating ? t("正在创建…") : t("创建链接")}
             </button>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-neutral-300">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-300">
               <input
                 type="checkbox"
                 checked={allowWrite}
@@ -244,19 +321,32 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               />
               {t("允许控制")}
             </label>
-            {!WEB && <span className="text-xs text-neutral-500">{t("通过桌面版创建的预览暂不支持远程控制")}</span>}
+            {!WEB && <span className="min-w-0 text-xs text-neutral-500">{t("通过桌面版创建的预览暂不支持远程控制")}</span>}
           </div>
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
           {createdUrl && (
-            <div className="mt-2 rounded-md border border-green-500/20 bg-green-500/10 p-2">
-              <p className="break-all text-xs text-green-300">{createdUrl}</p>
-              <button
-                type="button"
-                className="mt-1 rounded-md bg-neutral-800 px-2 py-0.5 text-xs max-sm:min-h-9 text-neutral-200 hover:bg-neutral-700"
-                onClick={() => void copyUrl(createdUrl)}
-              >
-                {t("复制链接")}
-              </button>
+            <div className="mt-2 min-w-0 rounded-md border border-green-500/20 bg-green-500/10 p-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={createdUrl}
+                  aria-label={t("预览链接")}
+                  spellCheck={false}
+                  className="nx-input nx-input-sm w-full min-w-0 flex-1 truncate font-mono text-xs"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <button
+                  type="button"
+                  className="shrink-0 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs max-sm:min-h-9 text-neutral-200 hover:bg-neutral-700"
+                  onClick={() => void copyUrl(createdUrl)}
+                >
+                  {t("复制链接")}
+                </button>
+              </div>
+              <p aria-live="polite" className="mt-1 min-h-4 text-xs text-neutral-400">
+                {copyHint}
+              </p>
             </div>
           )}
           {links.length > 0 && (
@@ -265,9 +355,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               {links.map((link) => {
                 const permission = previewPermission(link);
                 return (
-                  <div key={link.id} className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="text-neutral-400">{t("有效期至 {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
-                    <span className="flex items-center gap-2">
+                  <div key={link.id} className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs">
+                    <span className="min-w-0 text-neutral-400">{t("有效期至 {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
+                    <span className="flex shrink-0 items-center gap-2">
                       <span
                         className={
                           permission === "read_write"
@@ -290,7 +380,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               })}
             </div>
           )}
-          {copyHint && <p className="mt-2 text-xs text-neutral-400">{copyHint}</p>}
         </div>
       )}
     </div>

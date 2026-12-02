@@ -45,14 +45,17 @@ func openGuestArbitrationTab(t *testing.T, manager *Manager, session *Session) *
 func guestLeaseState(tab *Tab) (string, time.Time) {
 	tab.mu.Lock()
 	defer tab.mu.Unlock()
-	return tab.guestLease, tab.guestLeaseUntil
+	if tab.guestControl == "" {
+		return "", tab.guestLeaseUntil
+	}
+	return tab.guestControl, tab.guestLeaseUntil
 }
 
 func forceExpireGuestLease(t *testing.T, tab *Tab) {
 	t.Helper()
 	tab.mu.Lock()
 	defer tab.mu.Unlock()
-	if tab.guestLease == "" {
+	if tab.guestControl == "" {
 		t.Fatal("precondition: no guest lease to expire")
 	}
 	tab.guestLeaseUntil = time.Now().Add(-time.Second)
@@ -130,9 +133,11 @@ func TestWriteGuestTakesControlAndWrites(t *testing.T) {
 	}
 }
 
-// TestWriteGuestOwnerActive pins owner-active arbitration: while an owner client is attached, a guest
-// write returns ErrGuestControlOwner, bytes do not reach the channel, and no lease is recorded.
-func TestWriteGuestOwnerActive(t *testing.T) {
+// TestWriteGuestOwnerAttached pins free input: an attached owner client that has not typed does not keep a guest
+// out, so the guest's write takes control and reaches the PTY; the size stays with the owner. It replaces
+// TestWriteGuestOwnerActive, which pinned the superseded rule that any attached owner client refused guests (the
+// sharer always has the tab open, so control never worked).
+func TestWriteGuestOwnerAttached(t *testing.T) {
 	manager, connector := newGuestControlManager(t, nil)
 	ctx := context.Background()
 	connected, err := manager.Connect(ctx, Asset{ID: "guest-owner", Kind: KindSSH})
@@ -142,24 +147,21 @@ func TestWriteGuestOwnerActive(t *testing.T) {
 	tab := openTestTab(t, manager, connected, "owner-client", "owner-1")
 	channel := connector.transport(0).channel(0)
 
-	err = manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Minute)
-	if !errors.Is(err, ErrGuestControlOwner) {
-		t.Fatalf("WriteGuest = %v, want ErrGuestControlOwner", err)
+	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Minute); err != nil {
+		t.Fatalf("WriteGuest with an idle owner attached = %v", err)
 	}
-	if got := channel.written(); len(got) != 0 {
-		t.Fatalf("rejected write reached pty: %q", got)
+	if got := string(channel.written()); got != "ls\n" {
+		t.Fatalf("pty input = %q, want %q", got, "ls\n")
 	}
-	if lease, _ := guestLeaseState(tab); lease != "" {
-		t.Fatalf("rejected write recorded lease %q", lease)
-	}
-	if info := tab.Info(); info.GuestControl != "" || info.SizeOwner != "owner-client" {
-		t.Fatalf("guest control = %q size owner = %q, want none and owner-client", info.GuestControl, info.SizeOwner)
+	if info := tab.Info(); info.GuestControl != "preview-share1" || info.SizeOwner != "owner-client" {
+		t.Fatalf("guest control = %q size owner = %q, want preview-share1 and owner-client", info.GuestControl, info.SizeOwner)
 	}
 }
 
-// TestWriteGuestGuestBusyUntilLeaseExpiry pins guest-to-guest arbitration: the controlling guest turns away
-// other guests (ErrGuestControlOwner); after its disconnect its control is cleaned up but the lease
-// remains, so other guests get ErrGuestControlBusy; once the lease expires and is lazily cleared, they can take over immediately.
+// TestWriteGuestGuestBusyUntilLeaseExpiry pins guest-to-guest arbitration: while the controlling guest's lease
+// runs, another guest gets ErrGuestControlBusy and its bytes never reach the PTY; once the lease lapses the other
+// guest takes control over. The superseded version expected ErrGuestControlOwner here and kept guests out for as
+// long as the holder stayed connected.
 func TestWriteGuestGuestBusyUntilLeaseExpiry(t *testing.T) {
 	manager, connector := newGuestControlManager(t, nil)
 	ctx := context.Background()
@@ -177,19 +179,8 @@ func TestWriteGuestGuestBusyUntilLeaseExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = manager.WriteGuest(ctx, tab.ID, "preview-b", []byte("b\n"), time.Hour)
-	if !errors.Is(err, ErrGuestControlOwner) {
-		t.Fatalf("write while guest controls = %v, want ErrGuestControlOwner", err)
-	}
-
-	if err := manager.DetachChannel("spec-a"); err != nil {
-		t.Fatal(err)
-	}
-	if info := tab.Info(); info.GuestControl != "" {
-		t.Fatalf("guest control after guest disconnect = %q, want empty", info.GuestControl)
-	}
-	err = manager.WriteGuest(ctx, tab.ID, "preview-b", []byte("b\n"), time.Hour)
 	if !errors.Is(err, ErrGuestControlBusy) {
-		t.Fatalf("write during another guest lease = %v, want ErrGuestControlBusy", err)
+		t.Fatalf("write while another guest controls = %v, want ErrGuestControlBusy", err)
 	}
 	if got := string(channel.written()); got != "a\n" {
 		t.Fatalf("rejected write reached pty: %q", got)
@@ -202,35 +193,40 @@ func TestWriteGuestGuestBusyUntilLeaseExpiry(t *testing.T) {
 	if info := tab.Info(); info.GuestControl != "preview-b" {
 		t.Fatalf("guest control = %q, want preview-b", info.GuestControl)
 	}
-	if lease, _ := guestLeaseState(tab); lease != "preview-b" {
-		t.Fatalf("lease = %q, want preview-b", lease)
-	}
 	if got := string(channel.written()); got != "a\nb\n" {
 		t.Fatalf("pty input = %q, want %q", got, "a\nb\n")
 	}
+	if err := manager.WriteGuest(ctx, tab.ID, "preview-a", []byte("a\n"), time.Hour); !errors.Is(err, ErrGuestControlBusy) {
+		t.Fatalf("previous holder after takeover = %v, want ErrGuestControlBusy", err)
+	}
 }
 
-// TestWriteGuestOwnerInputPreempts pins the owner taking input back: an owner attaching does not take a
-// controlling guest's control, but owner input ends it and its lease at once, and a further guest write
-// gets ErrGuestControlOwner while the owner stays attached.
+// TestWriteGuestOwnerInputPreempts pins the owner taking input back: owner input ends a controlling guest's control
+// and lease at once, the guest is refused with ErrGuestControlOwner while the owner typed within guestOwnerHold, and
+// may type again once the owner has been idle for the hold. An automatic reply from the owner's emulator is not
+// owner input and does not preempt.
 func TestWriteGuestOwnerInputPreempts(t *testing.T) {
-	manager, connector := newGuestControlManager(t, nil)
+	clock := newSessionTestClock()
+	connector := newFakeConnector()
+	manager := NewManager(Config{Connector: connector, Terminals: newFakeTerminalFactory(), Now: clock.Now})
+	t.Cleanup(func() { _ = manager.Close() })
 	ctx := context.Background()
 	connected, err := manager.Connect(ctx, Asset{ID: "guest-preempt", Kind: KindSSH})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tab := openGuestArbitrationTab(t, manager, connected)
+	tab := openTestTab(t, manager, connected, "owner-client", "owner-1")
 	channel := connector.transport(0).channel(0)
 
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.AttachTab(ctx, tab.ID, AttachOptions{ClientID: "owner-client", ChannelID: "owner-2"}); err != nil {
+	// A cursor position report the owner's terminal answered for the guest's program.
+	if err := manager.Write(ctx, tab.ID, "owner-client", []byte("\x1b[5;1R")); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("pwd\n"), time.Hour); err != nil {
-		t.Fatalf("controlling guest after owner attach = %v", err)
+	if info := tab.Info(); info.GuestControl != "preview-share1" {
+		t.Fatalf("an automatic reply took control from the guest: %q", info.GuestControl)
 	}
 	if err := manager.Write(ctx, tab.ID, "owner-client", []byte("id\n")); err != nil {
 		t.Fatal(err)
@@ -241,12 +237,16 @@ func TestWriteGuestOwnerInputPreempts(t *testing.T) {
 	if lease, _ := guestLeaseState(tab); lease != "" {
 		t.Fatalf("owner input left guest lease %q", lease)
 	}
-	err = manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("ls\n"), time.Hour)
+	err = manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("denied\n"), time.Hour)
 	if !errors.Is(err, ErrGuestControlOwner) {
-		t.Fatalf("WriteGuest after owner input = %v, want ErrGuestControlOwner", err)
+		t.Fatalf("WriteGuest right after owner input = %v, want ErrGuestControlOwner", err)
 	}
-	if got := string(channel.written()); got != "ls\npwd\nid\n" {
-		t.Fatalf("pty input = %q, want %q", got, "ls\npwd\nid\n")
+	clock.Advance(guestOwnerHold)
+	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("pwd\n"), time.Hour); err != nil {
+		t.Fatalf("WriteGuest after the owner hold = %v", err)
+	}
+	if got := string(channel.written()); got != "ls\n\x1b[5;1Rid\npwd\n" {
+		t.Fatalf("pty input = %q", got)
 	}
 }
 
@@ -303,9 +303,9 @@ func TestReleaseGuest(t *testing.T) {
 	}
 }
 
-// TestWriteGuestDisconnectCleanup pins the disconnect interaction: when a guest's subscription channel drops, orphan cleanup
-// removes guest control but keeps the lease (reconnect grace), the same guest can resume immediately, other guests are blocked
-// by busy, and after ReleaseGuest explicitly clears the lease other guests can write immediately.
+// TestWriteGuestDisconnectCleanup pins the disconnect interaction: when the controlling guest's subscription drops,
+// its control and lease end, so another guest takes control at once. Each preview connection has its own guest ID,
+// so the superseded reconnect grace (the lease outliving the subscription) only kept other guests out.
 func TestWriteGuestDisconnectCleanup(t *testing.T) {
 	manager, _ := newGuestControlManager(t, nil)
 	ctx := context.Background()
@@ -324,40 +324,11 @@ func TestWriteGuestDisconnectCleanup(t *testing.T) {
 	if err := manager.DetachChannel("spec-1"); err != nil {
 		t.Fatal(err)
 	}
-	if info := tab.Info(); info.GuestControl != "" {
-		t.Fatalf("guest control after disconnect = %q, want empty", info.GuestControl)
-	}
-	if lease, _ := guestLeaseState(tab); lease != "preview-share1" {
-		t.Fatalf("lease after disconnect = %q, want preview-share1 (grace window)", lease)
-	}
-
-	// The same guest resumes control within the grace window.
-	if err := manager.WriteGuest(ctx, tab.ID, "preview-share1", []byte("x"), time.Hour); err != nil {
-		t.Fatal(err)
-	}
-	if info := tab.Info(); info.GuestControl != "preview-share1" {
-		t.Fatalf("guest control after resume = %q", info.GuestControl)
-	}
-
-	// After another disconnect, an explicit lease release lets other guests take over immediately.
-	if _, err := manager.AttachSpectator(ctx, tab.ID, SpectateOptions{ClientID: "preview-share1", ChannelID: "spec-2"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.DetachChannel("spec-2"); err != nil {
-		t.Fatal(err)
-	}
-	err = manager.WriteGuest(ctx, tab.ID, "preview-other", []byte("y"), time.Hour)
-	if !errors.Is(err, ErrGuestControlBusy) {
-		t.Fatalf("other guest during grace window = %v, want ErrGuestControlBusy", err)
-	}
-	if err := manager.ReleaseGuest(tab.ID, "preview-share1"); err != nil {
-		t.Fatal(err)
-	}
 	if lease, _ := guestLeaseState(tab); lease != "" {
-		t.Fatalf("ReleaseGuest left lease %q", lease)
+		t.Fatalf("guest control after disconnect = %q, want empty", lease)
 	}
 	if err := manager.WriteGuest(ctx, tab.ID, "preview-other", []byte("y"), time.Hour); err != nil {
-		t.Fatal(err)
+		t.Fatalf("other guest after the holder left = %v", err)
 	}
 	if info := tab.Info(); info.GuestControl != "preview-other" {
 		t.Fatalf("guest control = %q, want preview-other", info.GuestControl)

@@ -555,9 +555,11 @@ func TestSessionTerminalVerticalContracts(t *testing.T) {
 		{name: "session_release_idle", scope: "session", stream: "none", output: "boolean"},
 		{name: "terminal_attach", scope: "terminal", channel: true, stream: "binary", output: "AttachedTabDTO"},
 		{name: "terminal_broadcast_prepare", scope: "terminal", nested: true, stream: "none", output: "unknown"},
+		{name: "terminal_guest_take_back", scope: "terminal", stream: "none", output: "unknown"},
 		{name: "terminal_history_read", scope: "terminal", stream: "none", output: "TerminalHistoryDTO"},
 		{name: "terminal_rename_tab", scope: "terminal", stream: "none", output: "AttachedTabDTO"},
 		{name: "terminal_take_size", scope: "terminal", stream: "none", output: "unknown"},
+		{name: "terminal_viewer_kick", scope: "terminal", stream: "none", output: "unknown"},
 		{name: "terminal_write", scope: "terminal", nested: true, stream: "none", output: "unknown"},
 	}
 	selected := make(map[string]bool, len(tests))

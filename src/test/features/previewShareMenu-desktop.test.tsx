@@ -92,7 +92,9 @@ describe("PreviewShareMenu desktop dispatch", () => {
     const container = mountMenu();
     await flushUntil(() => container.querySelector('button[aria-label="预览链接有效期"]') !== null);
     clickButton(container, "创建链接");
-    await flushUntil(() => container.textContent?.includes("https://sync.example.com/share/preview/tok-1") === true);
+    await flushUntil(
+      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === "https://sync.example.com/share/preview/tok-1",
+    );
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000);
   });
 

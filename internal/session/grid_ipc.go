@@ -10,6 +10,10 @@ const (
 	CommandTerminalResize      = "terminal_resize"
 	CommandTerminalResizeFlush = "terminal_resize_flush"
 	CommandTerminalTakeSize    = "terminal_take_size"
+	// CommandTerminalGuestTakeBack and CommandTerminalViewerKick are the owner's preview-guest controls
+	// (guest_control.go, preview_viewers.go).
+	CommandTerminalGuestTakeBack = "terminal_guest_take_back"
+	CommandTerminalViewerKick    = "terminal_viewer_kick"
 )
 
 type terminalResizeArgs struct {

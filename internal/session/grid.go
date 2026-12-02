@@ -49,11 +49,12 @@ func (m *Manager) applyGrid(ctx context.Context, tab *Tab, channel *channelHandl
 		}
 
 		tab.mu.Lock()
-		defer tab.mu.Unlock()
 		if !tab.gridCurrentLocked(ctx, channel, generation) {
+			tab.mu.Unlock()
 			return ErrStaleGeneration
 		}
 		if err := tab.terminal.Resize(desired.Cols, desired.Rows); err != nil {
+			tab.mu.Unlock()
 			return err
 		}
 		changed = tab.cols != uint32(desired.Cols) || tab.rows != uint32(desired.Rows)
@@ -61,6 +62,11 @@ func (m *Manager) applyGrid(ctx context.Context, tab *Tab, channel *channelHandl
 		if changed {
 			tab.gridRevision++
 			event = tab.controlEventLocked()
+		}
+		tab.mu.Unlock()
+		if changed {
+			// Preview viewers render the new size from the next byte on.
+			m.syncViewersFeedLocked(tab)
 		}
 		return nil
 	}()

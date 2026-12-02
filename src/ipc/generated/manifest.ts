@@ -2916,6 +2916,14 @@ export const ipcContractManifest = {
       channel: false,
       stream: "none",
     },
+    "terminal_guest_take_back": {
+      scope: "terminal",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.terminalGuestTakeBackRequest", ts: "TerminalGuestTakeBackRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "terminal_helper_offline": {
       scope: "helper",
       nested: false,
@@ -3049,6 +3057,14 @@ export const ipcContractManifest = {
       channel: false,
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.terminalTakeSizeRequest", ts: "TerminalTakeSizeRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "terminal_viewer_kick": {
+      scope: "terminal",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.terminalViewerKickRequest", ts: "TerminalViewerKickRequest" },
       output: { go: "any", ts: "unknown" },
     },
     "terminal_write": {
@@ -4856,6 +4872,10 @@ export interface IPCCommandTypeMap {
     input: contractTypes.TerminalBroadcastPrepareRequest;
     output: unknown;
   };
+  "terminal_guest_take_back": {
+    input: contractTypes.TerminalGuestTakeBackRequest;
+    output: unknown;
+  };
   "terminal_helper_offline": {
     input: contractTypes.HelperOfflineRequest;
     output: contractTypes.HelperOperationDTO;
@@ -4894,6 +4914,10 @@ export interface IPCCommandTypeMap {
   };
   "terminal_take_size": {
     input: contractTypes.TerminalTakeSizeRequest;
+    output: unknown;
+  };
+  "terminal_viewer_kick": {
+    input: contractTypes.TerminalViewerKickRequest;
     output: unknown;
   };
   "terminal_write": {

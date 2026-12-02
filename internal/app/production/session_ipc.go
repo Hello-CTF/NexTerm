@@ -276,6 +276,15 @@ type terminalTakeSizeRequest struct {
 	ClientID string `json:"clientId"`
 }
 
+type terminalGuestTakeBackRequest struct {
+	TabID string `json:"tabId"`
+}
+
+type terminalViewerKickRequest struct {
+	TabID    string `json:"tabId"`
+	ViewerID string `json:"viewerId"`
+}
+
 type terminalResizeRequest struct {
 	TabID    string `json:"tabId"`
 	ClientID string `json:"clientId"`
@@ -849,6 +858,18 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 				ctx = productionSessionRequestContext(ctx)
 				client := gridRequestClient(call.ClientID, input.ClientID)
 				return nil, terminalIPCError(s.sessions.TakeSizeFor(ctx, input.TabID, client))
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, session.CommandTerminalGuestTakeBack, func(ctx context.Context, _ *ipc.Call, input terminalGuestTakeBackRequest) (any, error) {
+				ctx = productionSessionRequestContext(ctx)
+				return nil, terminalIPCError(s.sessions.TakeBackGuestFor(ctx, input.TabID))
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, session.CommandTerminalViewerKick, func(ctx context.Context, _ *ipc.Call, input terminalViewerKickRequest) (any, error) {
+				ctx = productionSessionRequestContext(ctx)
+				return nil, terminalIPCError(s.sessions.KickViewerFor(ctx, input.TabID, input.ViewerID))
 			})
 		},
 		func() error {

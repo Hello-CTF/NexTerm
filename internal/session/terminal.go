@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,7 +93,12 @@ func controlMergeable(prev, next ControlEvent) bool {
 		return false
 	}
 	prev.Version, prev.Title = next.Version, next.Title
-	return prev == next
+	return sameControlEvent(prev, next)
+}
+
+// sameControlEvent compares two control events field by field, the viewer list included.
+func sameControlEvent(a, b ControlEvent) bool {
+	return reflect.DeepEqual(a, b)
 }
 
 // emitCoalescedControl is the drain-side entry for publishing a dequeued control event; it must only run on the drain goroutine.
@@ -214,7 +220,7 @@ func recordingControlOrderForEvent(event ControlEvent) *recordingControlQueue {
 		queue.mu.Lock()
 		pending, ok := queue.pending[event.Version]
 		queue.mu.Unlock()
-		if ok && pending.event == event {
+		if ok && sameControlEvent(pending.event, event) {
 			return queue
 		}
 	}

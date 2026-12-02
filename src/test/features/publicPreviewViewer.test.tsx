@@ -2,7 +2,7 @@
 
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, flush, clickButton, type MountedView } from "./reactTestUtils";
+import { mount, flush, click, clickButton, setInputValue, type MountedView } from "./reactTestUtils";
 import { PublicPreviewApp } from "../../features/sharing/PublicPreviewApp";
 
 const harness = vi.hoisted(() => ({
@@ -13,7 +13,21 @@ const harness = vi.hoisted(() => ({
     selectionCallbacks: Array<() => void>;
     selection: string;
     disposed: boolean;
+    options: Record<string, unknown>;
+    textarea: HTMLTextAreaElement | undefined;
+    // Every write and resize in order, as the terminal applied them.
+    log: string[];
+    resizes: Array<[number, number]>;
   }>,
+}));
+
+// The window's terminal geometry: 800x400 px at 8x16 px cells fits 100x25 at the normal font size.
+vi.mock("../../features/terminal/terminalGeometry", () => ({
+  measureTerminalGeometry: () => ({
+    viewport: { widthPx: 800, heightPx: 400 },
+    metrics: { widthPx: 8, heightPx: 16 },
+    grid: { cols: 100, rows: 25 },
+  }),
 }));
 
 vi.mock("@xterm/xterm", () => ({
@@ -28,11 +42,27 @@ vi.mock("@xterm/xterm", () => ({
       selectionCallbacks: Array<() => void>;
       selection: string;
       disposed: boolean;
+      options: Record<string, unknown>;
+      textarea: HTMLTextAreaElement | undefined;
+      log: string[];
+      resizes: Array<[number, number]>;
     };
+    textarea: HTMLTextAreaElement | undefined;
 
     constructor(options: Record<string, unknown>) {
       this.options = options;
-      this.state = { writes: [], resets: 0, dataCallbacks: [], selectionCallbacks: [], selection: "", disposed: false };
+      this.state = {
+        writes: [],
+        resets: 0,
+        dataCallbacks: [],
+        selectionCallbacks: [],
+        selection: "",
+        disposed: false,
+        options,
+        textarea: undefined,
+        log: [],
+        resizes: [],
+      };
       harness.terminals.push(this.state);
     }
 
@@ -40,11 +70,26 @@ vi.mock("@xterm/xterm", () => ({
       const viewport = document.createElement("div");
       viewport.className = "xterm-viewport";
       element.append(viewport);
+      this.textarea = document.createElement("textarea");
+      this.textarea.className = "xterm-helper-textarea";
+      element.append(this.textarea);
+      this.state.textarea = this.textarea;
     }
 
     loadAddon() {}
-    write(data: unknown) {
-      this.state.writes.push(data);
+    // Writes apply in order; a callback runs once its data is written (empty writes only sequence callbacks).
+    write(data: unknown, callback?: () => void) {
+      if (!(data instanceof Uint8Array && data.length === 0)) {
+        this.state.writes.push(data);
+        this.state.log.push(`write:${typeof data === "string" ? data : new TextDecoder().decode(data as Uint8Array)}`);
+      }
+      callback?.();
+    }
+    resize(cols: number, rows: number) {
+      this.cols = cols;
+      this.rows = rows;
+      this.state.resizes.push([cols, rows]);
+      this.state.log.push(`resize:${cols}x${rows}`);
     }
     writeln(data: unknown) {
       this.state.writes.push(data);
@@ -129,7 +174,7 @@ class FakeWebSocket {
 const TOKEN = "test-preview-token";
 
 function readyFrame(permission: "read" | "read_write" = "read") {
-  return { type: "ready", session_id: "tab-1", permission, expires_at: 1790000000000 };
+  return { type: "ready", session_id: "tab-1", viewer_id: "me", permission, expires_at: 1790000000000, cols: 80, rows: 24 };
 }
 
 function snapshotFrame() {
@@ -179,7 +224,16 @@ function decodeWrite(write: unknown): string {
   return new TextDecoder().decode(write as Uint8Array);
 }
 
+function sentRequests(socket: FakeWebSocket): Array<Record<string, unknown>> {
+  return socket.sent.filter((data): data is string => typeof data === "string").map((data) => JSON.parse(data) as Record<string, unknown>);
+}
+
+function fitToggle(view: MountedView): HTMLButtonElement | null {
+  return view.container.querySelector<HTMLButtonElement>("[data-preview-fit-toggle]");
+}
+
 beforeEach(() => {
+  window.localStorage.clear();
   FakeWebSocket.instances = [];
   harness.terminals = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
@@ -237,57 +291,175 @@ describe("PublicPreviewApp", () => {
     expect(lastSocket().sent).toEqual([]);
   });
 
-  it("read_write shows the controllable badge and sends keystrokes as binary frames", async () => {
+  it("read permission: the terminal takes no input, does not blink and does not raise the soft keyboard", async () => {
+    await mountViewer();
+    await goLive();
+    const terminal = lastTerminal();
+    expect(terminal.options.disableStdin).toBe(true);
+    expect(terminal.options.cursorBlink).toBe(false);
+    expect(terminal.textarea?.getAttribute("inputmode")).toBe("none");
+  });
+
+  it("read_write: the terminal accepts input once the ready frame grants it", async () => {
+    await mountViewer();
+    const terminal = lastTerminal();
+    expect(terminal.options.disableStdin).toBe(true);
+    await goLive("read_write");
+    expect(terminal.options.disableStdin).toBe(false);
+    expect(terminal.options.cursorBlink).toBe(true);
+    expect(terminal.textarea?.hasAttribute("inputmode")).toBe(false);
+  });
+
+  it("read_write shows who controls and sends keystrokes as binary frames", async () => {
     const view = await mountViewer();
     const socket = await goLive("read_write");
-    expect(badgeText(view)).toBe("可控制");
+    expect(badgeText(view)).toBe("分享者控制中");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
     expect(typeof socket.sent[0]).not.toBe("string");
     expect(new TextDecoder().decode(socket.sent[0] as Uint8Array)).toBe("ls\r");
+    socket.emitText({ type: "control", state: "guest" });
+    await flush();
+    expect(badgeText(view)).toBe("你正在控制");
   });
 
-  it("shows a persistent hint while the sharer controls but still forwards input", async () => {
+  it("explains a refused input while the sharer types and keeps forwarding input", async () => {
     const view = await mountViewer();
     const socket = await goLive("read_write");
-    socket.emitText({ type: "control", state: "owner", lease_until: 1790000060000 });
+    socket.emitText({ type: "control", state: "owner", reply: true });
     await flush();
     expect(badgeText(view)).toBe("分享者控制中");
-    expect(view.container.textContent).toContain("分享者正在控制终端，控制权归还前仅可观看");
+    expect(view.container.textContent).toContain("分享者正在输入，请稍后再试");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
   });
 
-  it("shows a persistent hint while another guest controls but still forwards input", async () => {
+  it("names the guest in control and still forwards input", async () => {
     const view = await mountViewer();
     const socket = await goLive("read_write");
-    socket.emitText({ type: "control", state: "busy" });
+    socket.emitText({ type: "control", state: "busy", holder: { id: "other", ordinal: 2 } });
     await flush();
-    expect(badgeText(view)).toBe("另一访客控制中");
-    expect(view.container.textContent).toContain("另一位访客正在控制终端，控制权归还前仅可观看");
+    expect(badgeText(view)).toBe("访客 2 控制中");
+    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("访客 2 正在控制终端，对方停止输入后可接手");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
   });
 
-  it("keeps forwarding input after busy and restores the controllable badge on guest control", async () => {
+  it("keeps forwarding input after busy and shows control once this viewer holds it", async () => {
     const view = await mountViewer();
     const socket = await goLive("read_write");
-    socket.emitText({ type: "control", state: "busy" });
+    socket.emitText({ type: "control", state: "busy", holder: { id: "other", name: "Bob", ordinal: 2 } });
     await flush();
-    expect(badgeText(view)).toBe("另一访客控制中");
+    expect(badgeText(view)).toBe("Bob 控制中");
     lastTerminal().dataCallbacks.forEach((callback) => callback("a"));
     await flush();
     expect(socket.sent).toHaveLength(1);
-    socket.emitText({ type: "control", state: "guest" });
+    socket.emitText({ type: "control", state: "guest", holder: { id: "me", ordinal: 1, controlling: true } });
     await flush();
-    expect(badgeText(view)).toBe("可控制");
-    expect(view.container.textContent).not.toContain("控制权归还前");
+    expect(badgeText(view)).toBe("你正在控制");
+    expect(view.container.querySelector("[data-preview-banner]")).toBeNull();
     lastTerminal().dataCallbacks.forEach((callback) => callback("b"));
     await flush();
     expect(socket.sent).toHaveLength(2);
+  });
+
+  it("shows a take-back and never reads an unknown control state as control", async () => {
+    const view = await mountViewer();
+    const socket = await goLive("read_write");
+    socket.emitText({ type: "control", state: "revoked", until: Date.now() + 60_000 });
+    await flush();
+    expect(badgeText(view)).toBe("分享者已收回控制");
+    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("分享者已收回控制，稍后可再次输入");
+    socket.emitText({ type: "control", state: "mystery" });
+    await flush();
+    expect(badgeText(view)).toBe("分享者已收回控制");
+    expect(fitToggle(view)).toBeNull();
+  });
+
+  it("renders the host's PTY size instead of fitting the window, and follows resize frames after earlier output", async () => {
+    await mountViewer();
+    const socket = lastSocket();
+    socket.emitText({ ...readyFrame(), cols: 120, rows: 40 });
+    socket.emitText({ ...snapshotFrame(), cols: 120, rows: 40 });
+    await flush();
+    const terminal = lastTerminal();
+    expect(terminal.resizes).toEqual([[120, 40]]);
+    socket.emitBinary(new TextEncoder().encode("wide-output"));
+    socket.emitText({ type: "resize", cols: 90, rows: 30 });
+    socket.emitBinary(new TextEncoder().encode("narrow-output"));
+    await flush();
+    expect(terminal.log.slice(-3)).toEqual(["write:wide-output", "resize:90x30", "write:narrow-output"]);
+  });
+
+  it("offers the window-size toggle only while this viewer controls", async () => {
+    const view = await mountViewer();
+    const socket = await goLive("read_write");
+    expect(fitToggle(view)).toBeNull();
+    socket.emitText({ type: "control", state: "guest" });
+    await flush();
+    expect(fitToggle(view)?.textContent).toBe("按我的窗口大小");
+    click(fitToggle(view)!);
+    await flush();
+    expect(sentRequests(socket)).toContainEqual({ type: "fit_me", cols: 100, rows: 25 });
+
+    socket.emitText({ type: "control", state: "guest", fit: true });
+    await flush();
+    expect(fitToggle(view)?.textContent).toBe("恢复分享者大小");
+    click(fitToggle(view)!);
+    await flush();
+    expect(sentRequests(socket)).toContainEqual({ type: "fit_host" });
+
+    socket.emitText({ type: "control", state: "owner" });
+    await flush();
+    expect(fitToggle(view)).toBeNull();
+  });
+
+  it("read permission: never offers the window-size toggle", async () => {
+    const view = await mountViewer();
+    const socket = await goLive("read");
+    socket.emitText({ type: "control", state: "guest" });
+    await flush();
+    expect(fitToggle(view)).toBeNull();
+  });
+
+  it("shows who watches and keeps the chosen name for the next visit", async () => {
+    const view = await mountViewer();
+    const socket = await goLive();
+    socket.emitText({ type: "presence", viewers: [{ id: "me", ordinal: 1 }, { id: "other", name: "Bob", ordinal: 2 }] });
+    await flush();
+    const presence = view.container.querySelector("[data-preview-presence]");
+    expect(presence?.textContent).toBe("2 人在看");
+    expect(presence?.getAttribute("title")).toBe("访客 1（你）\nBob");
+
+    const input = view.container.querySelector<HTMLInputElement>("[data-preview-name]")!;
+    setInputValue(input, "  Alice ");
+    act(() => {
+      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    await flush();
+    expect(sentRequests(socket)).toContainEqual({ type: "name", name: "Alice" });
+    expect(window.localStorage.getItem("nexterm.preview.viewerName")).toBe("Alice");
+
+    socket.emitClose(1006, "", false);
+    await flush();
+    clickButton(view.container, "重新连接");
+    await flush();
+    const next = lastSocket();
+    next.emitText(readyFrame());
+    await flush();
+    expect(sentRequests(next)).toContainEqual({ type: "name", name: "Alice" });
+  });
+
+  it("maps a kicked error frame to plain copy without retry", async () => {
+    const view = await mountViewer();
+    await goLive();
+    lastSocket().emitText({ type: "error", code: "kicked", message: "kicked" });
+    await flush();
+    expect(view.container.textContent).toContain("你已被移出预览");
+    expect(view.container.querySelector("main button")).toBeNull();
   });
 
   it("shows a one-shot warning for read_only errors without leaving live", async () => {
@@ -296,7 +468,7 @@ describe("PublicPreviewApp", () => {
     socket.emitText({ type: "error", code: "read_only", message: "control is currently unavailable" });
     await flush();
     expect(view.container.textContent).toContain("control is currently unavailable");
-    expect(badgeText(view)).toBe("可控制");
+    expect(badgeText(view)).toBe("分享者控制中");
     const terminal = lastTerminal();
     socket.emitBinary(new TextEncoder().encode("still-live"));
     await flush();

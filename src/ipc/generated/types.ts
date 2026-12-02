@@ -3593,6 +3593,10 @@ export type TerminalBroadcastWriteOptions = {
   productionConfirmation?: BroadcastProductionConfirmation | null;
 };
 
+export type TerminalGuestTakeBackRequest = {
+  tabId: string;
+};
+
 export type TerminalHistoryDTO = {
   start: number;
   end: number;
@@ -3644,6 +3648,11 @@ export type TerminalStreamAckRequest = {
 export type TerminalTakeSizeRequest = {
   tabId: string;
   clientId: string;
+};
+
+export type TerminalViewerKickRequest = {
+  tabId: string;
+  viewerId: string;
 };
 
 export type TerminalWriteRequest = {

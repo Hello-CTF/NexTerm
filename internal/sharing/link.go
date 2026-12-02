@@ -54,7 +54,8 @@ func (s *Service) auditInputAggregated(ctx context.Context, kind string, payload
 	if key == "" {
 		return s.auditInput(ctx, kind, linkInputAuditPayload{auditPayload: payload})
 	}
-	key = kind + "|" + key
+	// Each preview viewer is its own requester: one viewer's input must not be folded into another's entry.
+	key = kind + "|" + key + "|" + payload.ViewerID
 	now := s.now()
 	linkInputAudits.mu.Lock()
 	state := linkInputAudits.windows[key]

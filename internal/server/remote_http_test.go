@@ -155,7 +155,7 @@ func TestRemoteFeedPreviewEndToEnd(t *testing.T) {
 	if err := conn.Write(context.Background(), websocket.MessageBinary, []byte("increment-7\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	frame := readPreviewFrame(t, viewer, 10*time.Second)
+	frame := readPreviewOutputFrame(t, viewer, 10*time.Second)
 	if frame.kind != websocket.MessageBinary || string(frame.data) != "increment-7\r\n" {
 		t.Fatalf("live frame = kind %v %q", frame.kind, frame.data)
 	}
@@ -170,7 +170,7 @@ func TestRemoteFeedPreviewEndToEnd(t *testing.T) {
 	if err := reconnected.Write(context.Background(), websocket.MessageBinary, []byte("after-reconnect\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	frame = readPreviewFrame(t, viewer, 10*time.Second)
+	frame = readPreviewOutputFrame(t, viewer, 10*time.Second)
 	if frame.kind != websocket.MessageBinary || string(frame.data) != "after-reconnect\r\n" {
 		t.Fatalf("post-reconnect frame = kind %v %q", frame.kind, frame.data)
 	}

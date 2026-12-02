@@ -69,6 +69,9 @@ type subscriber struct {
 	// inputPassive is the input-owner state last announced to this answering
 	// subscriber (input_owner.go); a new attachment starts active.
 	inputPassive bool
+	// viewer is set on a preview-link viewer's spectator channel: its
+	// identity and the frames last announced to it (preview_viewers.go).
+	viewer *previewViewerState
 }
 
 const streamAnchorType = "nexterm.stream-anchor"
@@ -150,18 +153,28 @@ type Tab struct {
 	sizeOwner       string
 	sizeOwnerInput  time.Time
 	sizeOwned       bool
-	// guestControl is the preview guest holding input control.
-	guestControl string
-	// guestLease/guestLeaseUntil record the preview guest control lease holder and expiry:
-	// after guest control is removed by cleanup on disconnect, the lease is kept until expiry (disconnect grace) and lazily cleared.
-	guestLease      string
-	guestLeaseUntil time.Time
-	hidden          bool
-	exited          bool
-	closed          bool
-	destroying      bool
-	title           string
-	titleCustom     bool
+	// Preview guest control (guest_control.go): guestControl is the guest
+	// holding input control and guestLeaseUntil when its lease ends without
+	// further input, after which another guest may take control.
+	// ownerInputAt is the latest owner input that was not an automatic
+	// reply; guests wait guestOwnerHold after it. guestBlockedUntil is when
+	// guests may type again after the owner took control back.
+	guestControl      string
+	guestLeaseUntil   time.Time
+	ownerInputAt      time.Time
+	guestBlockedUntil time.Time
+	// viewerSeq numbers preview viewers for their default names; kicked
+	// holds the clients the owner removed, until the preview server asks
+	// (ViewerKicked). viewerSyncPending coalesces viewer frame syncs.
+	viewerSeq         int
+	kicked            map[string]struct{}
+	viewerSyncPending atomic.Bool
+	hidden            bool
+	exited            bool
+	closed            bool
+	destroying        bool
+	title             string
+	titleCustom       bool
 	// titleChangedAt is the client-supplied time (Unix ms) of the last explicit
 	// title decision (a rename or a clear); zero when unknown.
 	titleChangedAt int64
@@ -330,7 +343,8 @@ func (t *Tab) controlEventLocked() ControlEvent {
 	t.persistVersionFloorLocked()
 	event := ControlEvent{
 		TabID: t.ID, Cols: info.Cols, Rows: info.Rows, GridRevision: info.GridRevision,
-		SizeOwner: info.SizeOwner, GuestControl: info.GuestControl, Subscribers: info.Subscribers,
+		SizeOwner: info.SizeOwner, GuestControl: info.GuestControl, PreviewViewers: t.previewViewersLocked(),
+		GuestBlockedUntil: t.guestBlockedUntilLocked(), Subscribers: info.Subscribers,
 		Viewers: info.Viewers, Exited: info.Exited, ExitConfirmed: t.exitConfirmed, DurableLost: t.durableLost, Version: t.eventVersion, Cwd: t.cwd, Durable: info.Durable,
 		Title: t.title, TitleCustom: t.titleCustom, TitleChangedAt: t.titleChangedAt,
 		HistoryFrom: t.historyFrom, HistoryBase: t.historyBase, HistoryTruncated: t.historyTruncated,

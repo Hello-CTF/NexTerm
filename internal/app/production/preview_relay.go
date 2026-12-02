@@ -24,7 +24,10 @@ import (
 // the end control frame and DELETEs the shell. A disconnected feed redials with backoff to resume feeding
 // (the shell is kept server-side), and exhausting the redial budget finishes the relay. Only one active relay is
 // allowed per tab at a time; repeated creates return the existing link held in memory (the token is not persisted
-// and is only available while the relay lives).
+// and is only available while the relay lives) while that link is still live and was issued with the same TTL. A
+// revoked, expired or vanished link retires its relay, both when a create finds it and from the relay's own checks,
+// because the feed WS knows nothing about link state: expiry is judged on the manager clock and revocation through
+// the preview link list.
 
 const (
 	// previewRelayPollInterval is the idle heartbeat: the spectator channel carries no control events,
@@ -38,6 +41,10 @@ const (
 	previewRelayWriteTimeout = 10 * time.Second
 	previewRelayEndTimeout   = 3 * time.Second
 	previewRelayStopTimeout  = 10 * time.Second
+	// previewRelayLinkCheckInterval throttles the running relay's link list probe; it matches the server's preview
+	// revalidate interval, the delay with which revocation reaches viewers anyway.
+	previewRelayLinkCheckInterval = 10 * time.Second
+	previewRelayLinkCheckTimeout  = 5 * time.Second
 )
 
 // previewRelayEndFrame is the control frame for the feeder actively finishing: the server closes the shell's write
@@ -48,6 +55,7 @@ var previewRelayEndFrame = []byte(`{"type":"end"}`)
 type previewRelayRemote interface {
 	RemoteSessionCreate(ctx context.Context, title, assetID string, cols, rows uint32) (*syncservice.RemoteSession, error)
 	CreatePreviewLink(ctx context.Context, sessionID string, ttlMS int64) (*syncservice.RemotePreviewLinkCreate, error)
+	ListPreviewLinks(ctx context.Context) (*syncservice.RemotePreviewLinks, error)
 	RemoteSessionDelete(ctx context.Context, id string) (syncservice.RemoteOK, error)
 	RemoteSessionFeedDial(ctx context.Context, sessionID string) (*websocket.Conn, error)
 	ServerBaseURL(ctx context.Context) (string, error)
@@ -72,8 +80,12 @@ type previewRelay struct {
 	tabID     string
 	channelID string
 	shellID   string
+	linkID    string
 	token     string
 	url       string
+	// expiresAt is the link's expiry in epoch ms as the server reported it (0 = unknown); ttlMS is the requested TTL.
+	expiresAt int64
+	ttlMS     int64
 	username  string
 	base      string
 	cols      uint32
@@ -85,6 +97,8 @@ type previewRelay struct {
 	// writes it, and finish is called by run's defer in the same goroutine, so no locking is needed.
 	feed previewRelayFeed
 	once sync.Once
+	// done closes once run has finished cleanup (shell deleted), so a create replacing this relay can wait for it.
+	done chan struct{}
 }
 
 func (r *previewRelay) result() *previewShareCreateResult {
@@ -98,8 +112,10 @@ type previewRelayManager struct {
 	dialFeed   previewRelayFeedDial
 	logger     *slog.Logger
 
-	pollInterval time.Duration
-	redialBudget time.Duration
+	pollInterval      time.Duration
+	redialBudget      time.Duration
+	linkCheckInterval time.Duration
+	now               func() time.Time
 
 	mu     sync.Mutex
 	ctx    context.Context
@@ -116,6 +132,7 @@ func newPreviewRelayManager(sessions *session.Manager, remote previewRelayRemote
 	manager := &previewRelayManager{
 		sessions: sessions, remote: remote, syncStatus: syncStatus, logger: logger,
 		pollInterval: previewRelayPollInterval, redialBudget: previewRelayRedialBudget,
+		linkCheckInterval: previewRelayLinkCheckInterval, now: time.Now,
 		relays: make(map[string]*previewRelay),
 	}
 	if remote != nil {
@@ -142,7 +159,10 @@ func (m *previewRelayManager) Start(ctx context.Context) error {
 
 // Create builds a read-only preview for a local tab: register the remote shell -> create the preview link -> dial the feed ->
 // subscribe to local output and start the relay. Any step failing recycles in order (the shell is always deleted, and the
-// preview link expires naturally via TTL); if the tab already has an active relay, the existing link is returned directly.
+// preview link expires naturally via TTL). If the tab already has an active relay, its link is returned while it is live
+// and was issued for the same TTL; otherwise the old relay is stopped (its shell deleted) and a fresh one is built.
+// A different TTL replaces the link rather than reusing it: the result carries no expiry, so reuse would hand back a
+// link that lives longer (or shorter) than requested; the cost is that viewers of the old link are disconnected.
 func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS int64) (*previewShareCreateResult, error) {
 	if m.sessions == nil || m.remote == nil || m.dialFeed == nil {
 		return nil, ipc.NewError(ipc.CodeUnsupported, "只读预览仅在桌面端可用")
@@ -157,11 +177,18 @@ func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS in
 	}
 
 	m.mu.Lock()
-	if existing := m.relays[tabID]; existing != nil {
-		result := existing.result()
-		m.mu.Unlock()
-		return result, nil
+	existing := m.relays[tabID]
+	m.mu.Unlock()
+	if existing != nil {
+		if existing.ttlMS == ttlMS && !m.linkEnded(ctx, existing) {
+			return existing.result(), nil
+		}
+		if err := m.retire(ctx, existing); err != nil {
+			return nil, err
+		}
 	}
+
+	m.mu.Lock()
 	if m.closed || m.ctx == nil {
 		m.mu.Unlock()
 		return nil, ipc.NewError(ipc.CodeDisconnected, "预览中继服务未就绪")
@@ -213,10 +240,11 @@ func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS in
 	relayCtx, cancel := context.WithCancel(m.ctx)
 	relay := &previewRelay{
 		tabID: tabID, channelID: ids.New(), shellID: shell.SessionID,
+		linkID: link.ID, expiresAt: link.ExpiresAt, ttlMS: ttlMS,
 		token: link.Token, url: base + "/share/preview/" + link.Token,
 		username: username, base: base,
 		cols: info.Cols, rows: info.Rows,
-		ctx: relayCtx, cancel: cancel,
+		ctx: relayCtx, cancel: cancel, done: make(chan struct{}),
 	}
 	// Subscribe to local output: the first snapshot frame is not forwarded (the shell produces its own snapshot for its viewers); only incremental binary frames are pushed.
 	if _, err := m.sessions.AttachSpectator(relayCtx, tabID, session.SpectateOptions{
@@ -262,6 +290,56 @@ func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS in
 	return relay.result(), nil
 }
 
+// retire stops a relay whose link is dead or must be replaced and waits for its cleanup (end frame + shell delete).
+// Removing it from the map first keeps the later race check in Create from handing back the dying relay.
+func (m *previewRelayManager) retire(ctx context.Context, r *previewRelay) error {
+	m.mu.Lock()
+	if m.relays[r.tabID] == r {
+		delete(m.relays, r.tabID)
+	}
+	m.mu.Unlock()
+	r.cancel()
+	select {
+	case <-r.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// linkExpired judges expiry on the manager clock; an unknown expiry (0) never counts as expired.
+func (m *previewRelayManager) linkExpired(expiresAt int64) bool {
+	return expiresAt > 0 && m.now().UnixMilli() >= expiresAt
+}
+
+// linkEnded reports whether the relay's link is expired, revoked, or gone from the owner's link list (the server never
+// purges link rows, so a missing row means the link is invalid). A failed list call is transient and keeps the relay,
+// the same stance accountIntact takes; a relay without a link id skips the list probe.
+func (m *previewRelayManager) linkEnded(ctx context.Context, r *previewRelay) bool {
+	if m.linkExpired(r.expiresAt) {
+		return true
+	}
+	if r.linkID == "" {
+		return false
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, previewRelayLinkCheckTimeout)
+	defer cancel()
+	links, err := m.remote.ListPreviewLinks(checkCtx)
+	if err != nil {
+		m.logger.Debug("preview relay: list preview links failed", "tab", r.tabID, "error", err)
+		return false
+	}
+	if links == nil {
+		return false
+	}
+	for _, link := range links.Links {
+		if link.ID == r.linkID {
+			return link.RevokedAt != 0 || m.linkExpired(link.ExpiresAt)
+		}
+	}
+	return true
+}
+
 // Active returns the remote shell id of the tab's currently active relay (the desktop menu filters "in-progress previews" by it);
 // empty when there is no active relay.
 func (m *previewRelayManager) Active(tabID string) previewShareActiveResult {
@@ -298,6 +376,7 @@ func (m *previewRelayManager) Shutdown(ctx context.Context) error {
 // the feed is unrecoverable; exit always goes through finish for cleanup (end frame + shell delete + unsubscribe).
 func (r *previewRelay) run(m *previewRelayManager, feed previewRelayFeed) {
 	defer m.wg.Done()
+	defer close(r.done)
 	defer r.cancel()
 	r.feed = feed
 	defer func() { m.finish(r, r.feed) }()
@@ -307,11 +386,23 @@ func (r *previewRelay) run(m *previewRelayManager, feed previewRelayFeed) {
 func (r *previewRelay) pump(m *previewRelayManager, feed previewRelayFeed) {
 	cols, rows := r.cols, r.rows
 	var pending *hub.Frame
+	lastLinkCheck := m.now()
 	for {
 		if r.ctx.Err() != nil {
 			return
 		}
 		if pending == nil {
+			// Nobody can watch through a revoked or expired link, so the relay retires itself: expiry is checked on every
+			// pass (steady output may never leave the frame loop idle), the list probe at most once per linkCheckInterval.
+			if m.linkExpired(r.expiresAt) {
+				return
+			}
+			if now := m.now(); now.Sub(lastLinkCheck) >= m.linkCheckInterval {
+				lastLinkCheck = now
+				if m.linkEnded(r.ctx, r) {
+					return
+				}
+			}
 			frameCtx, cancel := context.WithTimeout(r.ctx, m.pollInterval)
 			frame, err := r.receiver.Next(frameCtx)
 			cancel()
