@@ -110,6 +110,20 @@ async function listAssets(releaseId) {
   return response.json();
 }
 
+// A POST that times out or returns 5xx can still store the asset, and the asset list lags behind the upload, so the
+// retry's 422 may name an asset the first listing does not show yet: poll a few times before giving up on it.
+const maxConflictRecoveries = 3;
+const conflictListAttempts = 5;
+
+async function findConflictingAsset(releaseId, name) {
+  for (let attempt = 1; attempt <= conflictListAttempts; attempt += 1) {
+    const conflict = (await listAssets(releaseId)).find((asset) => asset.name === name);
+    if (conflict) return conflict;
+    if (attempt < conflictListAttempts) await sleep(backoffDelay(attempt, null));
+  }
+  return null;
+}
+
 async function deleteAsset(assetId) {
   const { response } = await sendWithRetry(`${apiBase}/repos/${repository}/releases/assets/${assetId}`, { method: "DELETE" });
   if (response.status !== 204 && response.status !== 404) throw new Error(`delete asset ${assetId}: HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
@@ -209,7 +223,7 @@ const results = await runPool(expectedNames, options.concurrency, async (name) =
   try {
     const bytes = fs.readFileSync(path.join(directory, name));
     const target = `${uploadBase}?name=${encodeURIComponent(name)}`;
-    let recoveredConflict = false;
+    let conflictRecoveries = 0;
     for (;;) {
       const { response, attempts: used } = await sendWithRetry(target, {
         method: "POST",
@@ -222,9 +236,9 @@ const results = await runPool(expectedNames, options.concurrency, async (name) =
         console.warn(`release-upload: uploaded ${name} bytes=${bytes.length} attempts=${attempts} seconds=${seconds.toFixed(2)}`);
         return { name, ok: true, bytes: bytes.length, attempts, seconds };
       }
-      if (response.status === 422 && !recoveredConflict) {
-        recoveredConflict = true;
-        const conflict = (await listAssets(release.id)).find((asset) => asset.name === name);
+      if (response.status === 422 && conflictRecoveries < maxConflictRecoveries) {
+        conflictRecoveries += 1;
+        const conflict = await findConflictingAsset(release.id, name);
         if (conflict) {
           await deleteAsset(conflict.id);
           console.warn(`release-upload: deleted conflicting asset ${name} (${conflict.id}) after 422`);
