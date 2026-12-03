@@ -39,6 +39,7 @@ vi.mock("../ui/dialogs", async (importOriginal) => {
 
 import { UpdateCard } from "../features/settings/UpdateCard";
 import { UpdateBanner } from "../app/UpdateBanner";
+import { onSettingsSection } from "../features/settings/settingsNavigation";
 import { effectiveReleaseChannel, useUpdateStore } from "../app/useUpdate";
 
 function makeStatus(patch: Partial<UpdateStatusDto> = {}): UpdateStatusDto {
@@ -224,5 +225,24 @@ describe("UpdateBanner RC marker", () => {
     resetStore(makeStatus({ available: true, version: "1.4.0" }));
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: () => {} }));
     expect(document.body.textContent).not.toContain("RC");
+  });
+});
+
+describe("UpdateBanner view update", () => {
+  it("opens settings at the software update section", () => {
+    resetStore(makeStatus({ available: true, version: "1.4.0" }));
+    const openSettings = vi.fn();
+    const sections: string[] = [];
+    const stop = onSettingsSection((id) => sections.push(id));
+    try {
+      mounted = mount(createElement(UpdateBanner, { onOpenSettings: openSettings }));
+      const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "查看更新");
+      if (!button) throw new Error("view update button not found");
+      click(button);
+      expect(openSettings).toHaveBeenCalledTimes(1);
+      expect(sections).toEqual(["settings-update"]);
+    } finally {
+      stop();
+    }
   });
 });

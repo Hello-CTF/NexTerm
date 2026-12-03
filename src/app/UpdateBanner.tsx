@@ -6,6 +6,7 @@ import { useUi } from "./store";
 import { useUpdate } from "./useUpdate";
 import { installPhaseLabel, RESTART_NOTE, restartErrorText } from "./updateText";
 import { t } from "../i18n";
+import { showSettingsSection } from "../features/settings/settingsNavigation";
 
 const BANNER_CLASS =
   "nx-banner flex min-h-[30px] shrink-0 items-center gap-2 border-b border-neutral-800/60 bg-neutral-900 px-3 text-xs text-neutral-300";
@@ -92,7 +93,10 @@ export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void })
       <button
         type="button"
         className="nx-btn nx-btn-success nx-btn-sm shrink-0"
-        onClick={onOpenSettings}
+        onClick={() => {
+          onOpenSettings();
+          showSettingsSection("settings-update");
+        }}
       >
         {t("查看更新")}
       </button>
