@@ -226,14 +226,21 @@ describe("WorkspaceConnectionBar", () => {
     });
   });
 
-  it("does not stack on a terminal pane that shows its own dead-session overlay", () => {
+  // The pane of a terminal only waits for the host; the bar is the one place to reconnect it, whatever tab is active.
+  it("stays the reconnect surface while the active terminal waits for its host", () => {
     const dead = { ...termTab, dead: true } as AppTab;
     useUi.setState({ sessions: [session("disconnected")] });
     renderBar(workspace([dead]), dead);
-    expect(bar()).toBeNull();
-    mounted?.unmount();
+    expect(bar()?.getAttribute("data-state")).toBe("disconnected");
+    expect(bar()?.textContent).toContain("重新连接");
+  });
+
+  it("says the host is connecting while the first connection is dialed", () => {
+    useUi.setState({ sessions: [session("connecting")] });
     renderBar(workspace([termTab]), termTab);
-    expect(bar()).not.toBeNull();
+    expect(bar()?.getAttribute("data-state")).toBe("connecting");
+    expect(bar()?.textContent).toContain("正在连接 prod-host");
+    expect(bar()?.querySelector("button")).toBeNull();
   });
 });
 

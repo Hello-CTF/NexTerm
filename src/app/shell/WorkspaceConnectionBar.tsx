@@ -18,9 +18,9 @@ import { reconnectDialing, reconnectingText, RETRY_DIALING_LABEL, RETRY_NOW_LABE
 import { t } from "../../i18n";
 
 // WorkspaceConnectionBar is the workspace-level connection notice: it follows the host session of the active
-// workspace whatever tab is open, and is the only reconnect surface when the workspace has no terminal.
-// While the active tab is a terminal that shows its own "该终端已失效" overlay (tab.dead), the pane already
-// offers a reconnect for the same host, so the bar steps aside instead of stacking a second one.
+// workspace whatever tab is open, and is the only reconnect surface for the host. While the host is not connected
+// it always shows, whatever the active tab is: terminal panes only say they wait for the host and never offer a
+// reconnect of their own.
 export function WorkspaceConnectionBar({
   ws,
   activeTab,
@@ -60,6 +60,7 @@ export function WorkspaceConnectionBar({
     try {
       const outcome = await reattachLostTabs(tabIds);
       const { pushToast } = useUi.getState();
+      if (outcome.waiting > 0) pushToast("info", t("主机未连接，请先重新连接再接管"));
       if (outcome.failed > 0) pushToast("error", t("{failed} 个终端未能重新接管：{value}", { failed: outcome.failed, value: outcome.error ?? t("未知错误") }));
     } finally {
       setBusy(false);
@@ -69,6 +70,19 @@ export function WorkspaceConnectionBar({
     if (!ws.sessionId) return;
     useUi.getState().addTab({ id: `background-${ws.id}`, kind: "background", title: t("后台会话"), sessionId: ws.sessionId, closable: true });
   };
+  if (state === "connecting") {
+    return (
+      <div
+        role="status"
+        data-testid="workspace-connection-bar"
+        data-state={state}
+        className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--nx-border)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_55%,var(--nx-bg-pane))] py-1 pr-1 pl-2.5 text-xs text-[var(--nx-fg)] pointer-coarse:py-1.5"
+      >
+        <IconRefresh size={12} className="shrink-0 animate-spin text-[var(--nx-fg-tertiary)]" aria-hidden="true" />
+        <span className="min-w-[min(12rem,70%)] flex-1 break-words">{t("正在连接 {name}", { name: ws.title })}</span>
+      </div>
+    );
+  }
   if (state !== "disconnected" && state !== "failed" && state !== "reconnecting" && !suspect) {
     // The host session is up, but durable terminals may have lost their attachment (the stream stopped without proof
     // the process ended). They stay recoverable from the host, so say so and offer to take them back.
@@ -103,8 +117,6 @@ export function WorkspaceConnectionBar({
       </div>
     );
   }
-  if (activeTab?.kind === "terminal" && activeTab.dead === true) return null;
-
   const reason = session?.error?.trim();
   const reconnect = async () => {
     if (busy) return;

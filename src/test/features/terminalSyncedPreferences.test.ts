@@ -17,6 +17,7 @@ import {
   type QuickCommand,
 } from "../../features/terminal/quickCommands";
 import { flushMacrotask } from "./reactTestUtils";
+import { isSessionMuted, MUTED_SESSIONS_PREFERENCE_KEY, reconcileMutedSessions, setSessionMuted } from "../../app/mutedSessions";
 
 const LEGACY_KEY_BAR = "nexterm.terminalKeys.v1";
 
@@ -258,5 +259,89 @@ describe("quick commands preference", () => {
         null,
       ]),
     ).toEqual([{ label: "ok", text: "ls", appendEnter: true }]);
+  });
+});
+
+describe("muted sessions preference", () => {
+  const A = "a".repeat(32);
+  const B = "b".repeat(32);
+  const C = "c".repeat(32);
+  const D = "01JCZ8Q4V7M3N5P6R8S9T0VWXY";
+  const DEVICE_KEY = "nexterm.mutedSessions.v1";
+
+  // The app starts again: the account view of the previous run is gone, only this device's storage is left.
+  async function restartDeviceOnly() {
+    const kept = { ...localStorage };
+    registerAccountPreferenceStore(null);
+    localStorage.clear();
+    for (const [name, value] of Object.entries(kept)) localStorage.setItem(name, value);
+    await signIn(memoryStore({}, { deviceOnly: true }));
+  }
+
+  it("keeps showing the account's mutes while the account view cannot load yet", async () => {
+    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A, D] });
+    await signIn(store);
+    expect(isSessionMuted(D)).toBe(true);
+
+    await restartDeviceOnly();
+    expect(isSessionMuted(A)).toBe(true);
+    expect(isSessionMuted(D)).toBe(true);
+
+    // The account view loads: nothing was changed on this device, so nothing is written.
+    await signIn(store);
+    expect(store.puts).toEqual([]);
+    expect(isSessionMuted(D)).toBe(true);
+  });
+
+  it("forgets the account's mutes when the account signs out", async () => {
+    await signIn(memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] }));
+    expect(isSessionMuted(A)).toBe(true);
+    registerAccountPreferenceStore(null);
+    expect(isSessionMuted(A)).toBe(false);
+    await signIn(memoryStore({}, { deviceOnly: true }));
+    expect(isSessionMuted(A)).toBe(false);
+  });
+
+  it("replays a mute and an unmute made before the account view loaded without undoing other devices", async () => {
+    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A, B] });
+    await signIn(store);
+    await restartDeviceOnly();
+
+    await setSessionMuted(D, true);
+    await setSessionMuted(B, false);
+    expect(store.puts).toEqual([]);
+    expect(isSessionMuted(D)).toBe(true);
+    expect(isSessionMuted(B)).toBe(false);
+
+    // Meanwhile another device unmuted A and muted C.
+    store.data[MUTED_SESSIONS_PREFERENCE_KEY] = [B, C];
+    await signIn(store);
+
+    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([C, D]);
+    expect(localStorage.getItem(DEVICE_KEY)).toBeNull();
+    expect(isSessionMuted(A)).toBe(false);
+    expect(isSessionMuted(B)).toBe(false);
+    expect(isSessionMuted(C)).toBe(true);
+    expect(isSessionMuted(D)).toBe(true);
+
+    // The next start shows the reconciled list.
+    await restartDeviceOnly();
+    expect(isSessionMuted(C)).toBe(true);
+    expect(isSessionMuted(D)).toBe(true);
+  });
+
+  it("applies a mute to the account's current list, not to the one loaded earlier", async () => {
+    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    await signIn(store);
+    store.data[MUTED_SESSIONS_PREFERENCE_KEY] = [A, B];
+
+    await setSessionMuted(C, true);
+    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([A, B, C]);
+    expect(isSessionMuted(B)).toBe(true);
+  });
+
+  it("adds a device list from before the account as a whole", () => {
+    expect(reconcileMutedSessions([A], [B, A], null)).toEqual([A, B]);
+    expect(reconcileMutedSessions([A, B], [A], [A, B])).toEqual([A]);
   });
 });

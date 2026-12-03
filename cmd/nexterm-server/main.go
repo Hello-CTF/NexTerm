@@ -338,6 +338,8 @@ func run(args []string) int {
 	}
 	var fleetService *fleetserver.Service
 	var previewService *sharing.Service
+	// deviceTerminals serves device preview links from durable terminals the server holds; set with the device connector.
+	var deviceTerminals server.DeviceTerminalHolder
 	if application.Services.Store != nil && accounts != nil && !invocation.SyncOnly {
 		fleetService, err = fleetserver.New(fleetserver.Config{
 			DB:       application.Services.Store.GORM(),
@@ -367,6 +369,7 @@ func run(args []string) int {
 		// surface: each (re)connect validates owner/revocation/terminal switch and
 		// writes a terminal_open audit; bridge and state digest come straight from
 		// the registry.
+		deviceTerminals = production.NewDeviceTerminalHolder(application.Services.Sessions)
 		application.Services.SetDeviceConnector(&production.DeviceConnectorConfig{
 			Dial:     fleetService.RequestDeviceBridgePurpose,
 			Platform: fleetService.DevicePlatform,
@@ -455,6 +458,7 @@ func run(args []string) int {
 		Fleet:                 fleetService,
 		Previews:              previewService,
 		Spectator:             application.Services.Sessions,
+		DeviceTerminals:       deviceTerminals,
 		DB:                    healthDB,
 		AccountConnections:    accountConnectionClosersFor(application.Services, fleetService),
 		RemoteDesktop:         remoteDesktopServer(application.Services.RemoteDesktop),

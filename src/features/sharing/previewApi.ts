@@ -21,6 +21,8 @@ export interface PreviewLinkView {
   expires_at: number;
   revoked_at?: number;
   last_accessed_at?: number;
+  // Set on a link to a durable device terminal the server holds itself; session_id is then the durable (tab) id.
+  device_id?: string;
 }
 
 export interface PreviewLinkCreateResponse extends PreviewLinkView {

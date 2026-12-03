@@ -40,6 +40,7 @@ import {
   subscribeAppearancePrefs,
   type ResolvedTerminalTheme,
 } from "../../app/preferences";
+import { isRecoverableAttachCode } from "./attachRecovery";
 import { activeXtermTheme, TERMINAL_FONT_STACKS } from "./xtermTheme";
 import { CommandBlockManager, type CommandBlock } from "./commandBlocks";
 import { commandShortcutActive } from "./commandShortcuts";
@@ -297,6 +298,9 @@ export function XtermView(props: XtermViewProps) {
   const cancelTrzszRef = useRef<(() => void) | null>(null);
   const reattachRef = useRef<(() => void) | null>(null);
   const previousSessionConnected = useRef(props.sessionConnected === true);
+  // false only while the host session is known not to be connected: attaching then would only fail.
+  const sessionConnectedRef = useRef(props.sessionConnected);
+  sessionConnectedRef.current = props.sessionConnected;
   const onBlocksRef = useRef(props.onBlocks);
   const onStickyBlockRef = useRef(props.onStickyBlock);
   const onHandleRef = useRef(props.onHandle);
@@ -1352,6 +1356,8 @@ export function XtermView(props: XtermViewProps) {
     let attaching = false;
     const doAttach = async () => {
       if (disposed || kernelTabId || attaching) return;
+      // A host that is not connected cannot attach anything; the attach runs when the session connects.
+      if (sessionConnectedRef.current === false) return;
       const resume = props.forceRegular ? undefined : resumeTabId;
       const dimensions = coordinator.desiredGrid();
       if (!resume && !dimensions) return;
@@ -1501,7 +1507,10 @@ export function XtermView(props: XtermViewProps) {
         onAttachRef.current?.(id);
       } catch (e) {
         const code = (e as { code?: string } | null)?.code;
-        if (code === "not_found") {
+        if (resume && !containerId && isRecoverableAttachCode(code)) {
+          // The pane restores this terminal itself and shows how; a line per attempt would only fill the screen.
+          if (!disposed) onAttachFailedRef.current?.(code as string);
+        } else if (code === "not_found") {
           if (!disposed) onAttachFailedRef.current?.(code);
           streamWriter.writeLocalText(tr("\r\n\u001b[33m[连接已失效] 该终端所属的连接已在服务端删除\u001b[0m\n"));
         } else {
@@ -1582,9 +1591,8 @@ export function XtermView(props: XtermViewProps) {
             onAttachFailedRef.current?.("interrupted");
             return;
           }
-          if ((e as { code?: string } | null)?.code === "not_found") {
-            onAttachFailedRef.current?.("not_found");
-          }
+          // Every failure is reported: the pane decides whether to wait for the host or restore the terminal.
+          onAttachFailedRef.current?.((e as { code?: string } | null)?.code ?? "internal");
         } finally {
           reattaching = false;
           // Synchronous replay can fill the FIFO and detach again before
@@ -1594,7 +1602,12 @@ export function XtermView(props: XtermViewProps) {
         }
       })();
     };
-    reattachRef.current = reattachOnReopen;
+    // On a host reconnect: resume the attached terminal, or make the first attach that waited for the host.
+    const attachOnConnect = () => {
+      if (kernelTabId) reattachOnReopen();
+      else void doAttach();
+    };
+    reattachRef.current = attachOnConnect;
     const offReopen = onChannelReopen(channel, reattachOnReopen);
 
     const attachTimer = window.setTimeout(() => {
@@ -1803,7 +1816,7 @@ export function XtermView(props: XtermViewProps) {
       coordinator.close();
       gridRef.current = null;
       onGeometryRef.current = null;
-      if (reattachRef.current === reattachOnReopen) reattachRef.current = null;
+      if (reattachRef.current === attachOnConnect) reattachRef.current = null;
       offReopen();
       window.clearTimeout(attachTimer);
       if (windowResizeTimer !== null) window.clearTimeout(windowResizeTimer);

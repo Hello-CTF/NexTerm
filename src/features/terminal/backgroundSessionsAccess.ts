@@ -421,16 +421,24 @@ export async function takeOverBackgroundTab(
 export interface ReattachOutcome {
   taken: number;
   failed: number;
+  // Terminals left alone because their host is not connected: nothing failed, they are taken back after it is.
+  waiting: number;
   // The first failure reason, for a toast.
   error?: string;
 }
 
+// A host that just reconnected may not list a running terminal yet; one miss is asked again after this delay.
+export const REATTACH_RELIST_DELAY_MS = 1500;
+
+type DurableListing = Awaited<ReturnType<typeof terminalApi.listDurable>>;
+
 // reattachLostTabs takes the open durable tabs that lost their attachment (tab ids of the store) back over: the
 // host's durable listing confirms each process still runs, the stale tab is closed by detaching (never killing),
-// and the same terminal is opened again through the background-session takeover. A terminal the host no longer
-// lists is marked lost and left alone.
+// and the same terminal is opened again through the background-session takeover. Only a listing that reports the
+// terminal dead marks it lost: a terminal the host does not list (even after asking again) is left as it is, since
+// a helper still starting lists nothing. Tabs of a host that is not connected wait and count as waiting.
 export async function reattachLostTabs(storeTabIds: string[]): Promise<ReattachOutcome> {
-  const outcome: ReattachOutcome = { taken: 0, failed: 0 };
+  const outcome: ReattachOutcome = { taken: 0, failed: 0, waiting: 0 };
   const fail = (message: string) => {
     outcome.failed += 1;
     outcome.error ??= message;
@@ -438,29 +446,47 @@ export async function reattachLostTabs(storeTabIds: string[]): Promise<ReattachO
   const targets = storeTabIds
     .map((id) => findTab(id)?.tab)
     .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab?.tabId && tab.sessionId));
-  const listings = new Map<string, Awaited<ReturnType<typeof terminalApi.listDurable>> | Error>();
+  const listings = new Map<string, DurableListing | Error | null>();
+  const list = async (sessionId: string): Promise<DurableListing | Error> => {
+    try {
+      return await terminalApi.listDurable(sessionId);
+    } catch (e) {
+      return new Error(describeError(e));
+    }
+  };
   for (const sessionId of new Set(targets.map((tab) => tab.sessionId as string))) {
     const session = useUi.getState().sessions.find((item) => item.id === sessionId);
     if (!session || session.status !== "connected") {
-      listings.set(sessionId, new Error(tr("主机未连接，请先重新连接再接管")));
+      listings.set(sessionId, null);
       continue;
     }
-    try {
-      listings.set(sessionId, await terminalApi.listDurable(sessionId));
-    } catch (e) {
-      listings.set(sessionId, new Error(describeError(e)));
+    let listing = await list(sessionId);
+    const missing = (current: DurableListing | Error) =>
+      !(current instanceof Error) && targets.some((tab) => tab.sessionId === sessionId && !current.some((item) => item.id === tab.tabId));
+    if (missing(listing)) {
+      await new Promise((resolve) => setTimeout(resolve, REATTACH_RELIST_DELAY_MS));
+      listing = await list(sessionId);
     }
+    listings.set(sessionId, listing);
   }
   for (const tab of targets) {
     const listing = listings.get(tab.sessionId as string);
-    if (!listing || listing instanceof Error) {
-      fail(listing?.message ?? tr("主机未连接，请先重新连接再接管"));
+    if (listing === null || listing === undefined) {
+      outcome.waiting += 1;
+      continue;
+    }
+    if (listing instanceof Error) {
+      fail(listing.message);
       continue;
     }
     const descriptor = listing.find((item) => item.id === tab.tabId);
-    if (!descriptor || descriptor.dead) {
+    if (descriptor?.dead) {
       useUi.getState().updateTab(tab.id, { durableLost: true });
-      fail(tr("主机上已找不到该终端，进程可能已结束"));
+      fail(tr("该终端的进程已在主机上结束"));
+      continue;
+    }
+    if (!descriptor) {
+      fail(tr("主机暂未列出该终端，请稍后重试"));
       continue;
     }
     const session = useUi.getState().sessions.find((item) => item.id === tab.sessionId);

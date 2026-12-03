@@ -33,9 +33,11 @@ var (
 // tab in the server-side session Manager (session_id is the tab ID); whoever holds the link anonymously opens a view and sees the current screen and subsequent
 // live output; read-only by default, input is allowed only when write is explicitly enabled at creation.
 type PreviewLink struct {
-	ID             string
-	OwnerID        string
-	SessionID      string
+	ID        string
+	OwnerID   string
+	SessionID string
+	// DeviceID marks a link to a durable device terminal the server holds itself (SessionID is the durable ID).
+	DeviceID       string
 	Permission     Permission
 	CreatedAt      int64
 	ExpiresAt      int64
@@ -48,6 +50,7 @@ type PreviewLink struct {
 type PreviewGrant struct {
 	ShareID    string     `json:"share_id"`
 	SessionID  string     `json:"session_id"`
+	DeviceID   string     `json:"device_id,omitempty"`
 	OwnerID    string     `json:"owner_id"`
 	Permission Permission `json:"permission"`
 	ExpiresAt  int64      `json:"expires_at"`
@@ -71,6 +74,20 @@ func previewPermission(raw string) Permission {
 // Tab ownership and existence are verified by the caller (the HTTP route). The link row and the create audit commit in the same
 // transaction: an audit write failure rolls back everything, leaving no anonymous link without an audit.
 func (s *Service) CreatePreviewLink(ctx context.Context, identity *account.Identity, sessionID string, write bool, ttl time.Duration) (*PreviewLink, string, error) {
+	return s.createPreviewLink(ctx, identity, "", sessionID, write, ttl)
+}
+
+// CreateDevicePreviewLink is CreatePreviewLink for durable terminal durableID of device deviceID, which the server
+// holds itself (the caller verified the device and the tab): the link remembers the device so the server can attach
+// to the terminal again when a viewer arrives after a restart.
+func (s *Service) CreateDevicePreviewLink(ctx context.Context, identity *account.Identity, deviceID, durableID string, write bool, ttl time.Duration) (*PreviewLink, string, error) {
+	if deviceID == "" {
+		return nil, "", ipc.BadParam(errors.New("设备 ID 不能为空"))
+	}
+	return s.createPreviewLink(ctx, identity, deviceID, durableID, write, ttl)
+}
+
+func (s *Service) createPreviewLink(ctx context.Context, identity *account.Identity, deviceID, sessionID string, write bool, ttl time.Duration) (*PreviewLink, string, error) {
 	if sessionID == "" {
 		return nil, "", ipc.BadParam(errors.New("会话 ID 不能为空"))
 	}
@@ -88,12 +105,13 @@ func (s *Service) CreatePreviewLink(ctx context.Context, identity *account.Ident
 		ID:         ids.New(),
 		OwnerID:    identity.UserID,
 		SessionID:  sessionID,
+		DeviceID:   deviceID,
 		Permission: permission,
 		CreatedAt:  now,
 		ExpiresAt:  now + ttl.Milliseconds(),
 	}
 	row := store.SharePreviewLink{
-		ID: link.ID, OwnerID: link.OwnerID, SessionID: link.SessionID,
+		ID: link.ID, OwnerID: link.OwnerID, SessionID: link.SessionID, DeviceID: link.DeviceID,
 		TokenHash: hashSecret(token), Permission: string(link.Permission), CreatedAt: link.CreatedAt, ExpiresAt: link.ExpiresAt,
 	}
 	payload := auditPayload{
@@ -140,7 +158,7 @@ func (s *Service) ResolvePreview(ctx context.Context, token string) (*PreviewGra
 		return nil, dbError(err)
 	}
 	link := PreviewLink{
-		ID: row.ID, OwnerID: row.OwnerID, SessionID: row.SessionID,
+		ID: row.ID, OwnerID: row.OwnerID, SessionID: row.SessionID, DeviceID: row.DeviceID,
 		Permission: previewPermission(row.Permission), ExpiresAt: row.ExpiresAt,
 	}
 	deny := func(reason string, err error) (*PreviewGrant, error) {
@@ -170,6 +188,7 @@ func (s *Service) ResolvePreview(ctx context.Context, token string) (*PreviewGra
 	return &PreviewGrant{
 		ShareID:    link.ID,
 		SessionID:  link.SessionID,
+		DeviceID:   link.DeviceID,
 		OwnerID:    link.OwnerID,
 		Permission: link.Permission,
 		ExpiresAt:  link.ExpiresAt,
@@ -300,7 +319,7 @@ func (s *Service) ListPreviewLinks(ctx context.Context, identity *account.Identi
 	links := make([]*PreviewLink, 0, len(rows))
 	for _, row := range rows {
 		link := &PreviewLink{
-			ID: row.ID, OwnerID: row.OwnerID, SessionID: row.SessionID,
+			ID: row.ID, OwnerID: row.OwnerID, SessionID: row.SessionID, DeviceID: row.DeviceID,
 			Permission: previewPermission(row.Permission),
 			CreatedAt:  row.CreatedAt, ExpiresAt: row.ExpiresAt,
 		}

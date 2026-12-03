@@ -16,6 +16,15 @@ export interface SyncedPreferenceOptions<T> {
   /** Returns the value, or null when the stored value is not usable. */
   parse: (value: unknown) => T | null;
   fallback: () => T;
+  /**
+   * Opt-in for values that must not vanish while the account view is not loaded (a locked vault, a desktop whose
+   * sync session is not restored yet). The last value the account confirmed is kept on the device and shown in that
+   * window, and a value saved in that window is reconciled with the account view once it loads:
+   * reconcile(account, saved, base) gets the account value, the value saved on this device, and the confirmed value
+   * the device showed when it was saved (null for a device value from before the account), and returns the value to
+   * store.
+   */
+  reconcile?: (account: T, saved: T, base: T | null) => T;
 }
 
 export interface SyncedPreference<T> {
@@ -24,6 +33,11 @@ export interface SyncedPreference<T> {
   set(value: T): Promise<void>;
   /** Returns to the default: on the device the stored value is removed; an account stores the server default (or the builtin fallback) explicitly. */
   reset(): Promise<void>;
+  /**
+   * Applies change to the newest value: with an account it reads the account's current value first, so an edit made
+   * on another device since the last refresh is kept. Updates run one after another.
+   */
+  update(change: (current: T) => T): Promise<void>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -37,7 +51,9 @@ export interface SyncedPreference<T> {
  * next account load.
  */
 export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): SyncedPreference<T> {
-  const { key, localKey, parse, fallback } = options;
+  const { key, localKey, parse, fallback, reconcile } = options;
+  // The account-confirmed copy, kept apart from localKey so it is never imported as a device value.
+  const mirrorKey = `${localKey}.account`;
   const listeners = new Set<() => void>();
   let snapshot: T | undefined;
   let snapshotSignature = "";
@@ -54,6 +70,25 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
       return raw === null ? null : parse(JSON.parse(raw));
     } catch {
       return null;
+    }
+  };
+
+  const readMirror = (): T | null => {
+    if (!reconcile) return null;
+    try {
+      const raw = localStorage.getItem(mirrorKey);
+      return raw === null ? null : parse(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  };
+
+  const writeMirror = (value: unknown | undefined) => {
+    if (!reconcile) return;
+    try {
+      if (value === undefined) localStorage.removeItem(mirrorKey);
+      else localStorage.setItem(mirrorKey, JSON.stringify(value));
+    } catch {
     }
   };
 
@@ -74,6 +109,10 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     }
     const local = readLocal();
     if (local !== null) return local;
+    if (getAccountPreferenceStore() && !accountPreferencesReady()) {
+      const mirrored = readMirror();
+      if (mirrored !== null) return mirrored;
+    }
     const defaults = getAccountDefaults();
     if (key in defaults) {
       const value = parse(defaults[key]);
@@ -102,7 +141,10 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
   const maybeImport = () => {
     const store = getAccountPreferenceStore();
     if (!store || !accountPreferencesReady() || importStore === store) return;
-    if (key in getAccountOverrides()) return;
+    if (key in getAccountOverrides()) {
+      maybeReconcile(store);
+      return;
+    }
     const local = readLocal();
     if (local === null) return;
     importStore = store;
@@ -111,6 +153,7 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
         if (getAccountPreferenceStore() !== store) return;
         if (!(key in getAccountOverrides())) patchAccountOverrideCache({ [key]: local }, []);
         removeLocal();
+        writeMirror(local);
         notify();
       },
       () => {
@@ -119,6 +162,46 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
       },
     );
   };
+
+  // A value saved while the account view was not loaded meets the account value here; the device copy goes once the
+  // reconciled value is stored, and stays (still shown, retried on the next load) when that write fails.
+  const maybeReconcile = (store: AccountPreferenceStore) => {
+    if (!reconcile) return;
+    const saved = readLocal();
+    if (saved === null) return;
+    const account = parse(getAccountOverrides()[key]);
+    if (account === null) return;
+    const next = reconcile(account, saved, readMirror());
+    if (JSON.stringify(next) === JSON.stringify(account)) {
+      removeLocal();
+      writeMirror(account);
+      notify();
+      return;
+    }
+    importStore = store;
+    const settled = () => {
+      if (importStore === store) importStore = null;
+    };
+    set(next).then(settled, settled);
+  };
+
+  // The mirror follows the confirmed account value: never a value still being written, never while a device value
+  // waits to be reconciled (the mirror is its base then).
+  const syncMirror = () => {
+    if (!reconcile) return;
+    const store = getAccountPreferenceStore();
+    if (!store) {
+      // Signed out: the copy belonged to that account.
+      if (lastStore !== null) writeMirror(undefined);
+      lastStore = null;
+      return;
+    }
+    lastStore = store;
+    if (!accountPreferencesReady() || pendingWrites > 0 || readLocal() !== null) return;
+    const overrides = getAccountOverrides();
+    writeMirror(key in overrides && parse(overrides[key]) !== null ? overrides[key] : undefined);
+  };
+  let lastStore: AccountPreferenceStore | null = getAccountPreferenceStore();
 
   const set = async (value: T): Promise<void> => {
     const store = getAccountPreferenceStore();
@@ -167,6 +250,28 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     if (latestFailed && seq === confirmedSeq) showConfirmed();
     // The account now holds the value, so a device copy left from before the account is no longer needed.
     removeLocal();
+    if (pendingWrites === 0 && !latestFailed) writeMirror(value);
+  };
+
+  let updates: Promise<unknown> = Promise.resolve();
+  const update = (change: (current: T) => T): Promise<void> => {
+    const run = async () => {
+      const store = getAccountPreferenceStore();
+      if (!store || !accountPreferencesReady()) return set(change(get()));
+      let current = get();
+      try {
+        const view = await store.getView();
+        if (view.deviceOnly !== true && getAccountPreferenceStore() === store && key in view.overrides) {
+          current = parse(view.overrides[key]) ?? current;
+        }
+      } catch {
+        // The cached value is the best known one; the write itself reports a store that cannot be reached.
+      }
+      return set(change(current));
+    };
+    const next = updates.then(run, run);
+    updates = next.catch(() => undefined);
+    return next;
   };
 
   // Resetting an account saves the effective default explicitly (so an unimported device copy elsewhere cannot
@@ -193,6 +298,7 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
   subscribeAccountOverrides(() => {
     notify();
     maybeImport();
+    syncMirror();
   });
   maybeImport();
 
@@ -200,6 +306,7 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     get,
     set,
     reset,
+    update,
     subscribe,
   };
 }

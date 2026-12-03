@@ -301,5 +301,17 @@ func (t *Tab) guestViewLocked(client string) bool {
 }
 
 func (t *Tab) guestBlockedUntilLocked() int64 {
-	return unixMilliOrZero(t.guestBlockedUntil)
+	blocked := unixMilliOrZero(t.guestBlockedUntil)
+	if t.mirror != nil {
+		blocked = max(blocked, t.mirror.blockedUntil)
+	}
+	return blocked
+}
+
+// guestControlLocked is the guest holding control: this tab's own, or the mirrored server tab's. The caller holds t.mu.
+func (t *Tab) guestControlLocked() string {
+	if t.guestControl == "" && t.mirror != nil {
+		return t.mirror.guestControl
+	}
+	return t.guestControl
 }

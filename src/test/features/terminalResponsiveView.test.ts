@@ -856,6 +856,7 @@ describe("XtermView stream anchors", () => {
   it("single-flights connected and channel reattach with the original tab and resume anchor", async () => {
     const onAttach = vi.fn();
     const onAttachInfo = vi.fn();
+    await show(props({ sessionConnected: true, onAttach, onAttachInfo }));
     await show(props({ sessionConnected: false, onAttach, onAttachInfo }));
     const channel = harness.channels[0];
     act(() => {
@@ -883,6 +884,18 @@ describe("XtermView stream anchors", () => {
     expect(harness.attachTab).toHaveBeenCalledTimes(1);
     expect(onAttach).toHaveBeenNthCalledWith(2, "tab-new");
     expect(onAttachInfo).toHaveBeenLastCalledWith(expect.objectContaining({ tabId: "tab-new", exited: false }));
+  });
+
+  it("makes the first attach only once the host session is connected", async () => {
+    const onAttach = vi.fn();
+    await show(props({ sessionConnected: false, onAttach }));
+    await flushWork();
+    expect(harness.attach).not.toHaveBeenCalled();
+
+    await show(props({ sessionConnected: true, onAttach }));
+    await flushWork();
+    expect(harness.attach).toHaveBeenCalledTimes(1);
+    expect(onAttach).toHaveBeenCalledWith("tab-new");
   });
 
   it("does not invent a resume target on connected before any tab has attached", async () => {
@@ -1003,5 +1016,38 @@ describe("XtermView stream anchors", () => {
 
     expect(harness.attachTab).toHaveBeenCalledTimes(1);
     expect(onAttachFailed).toHaveBeenCalledWith("not_found");
+  });
+
+  // The pane decides what a failed resume means (wait for the host, retry by id), so every code reaches it.
+  it("reports every failed resume of an attached terminal", async () => {
+    const onAttachFailed = vi.fn();
+    await show(props({ onAttachFailed }));
+    harness.attachTab.mockClear().mockRejectedValue({ code: "disconnected" });
+
+    harness.reopen?.();
+    await flushWork();
+
+    expect(onAttachFailed).toHaveBeenCalledWith("disconnected");
+  });
+
+  it.each([
+    { code: "timeout", shown: false },
+    { code: "bad_param", shown: true },
+  ])("writes a failed restore ($code) to the scrollback only when the pane does not retry it", async ({ code, shown }) => {
+    const onAttachFailed = vi.fn();
+    let reject: ((error: unknown) => void) | undefined;
+    harness.attachTab.mockClear().mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+    await show(props({ resumeTabId: "tab-existing", onAttachFailed }));
+    const term = harness.terminals[0];
+    const written: string[] = [];
+    term.write = (data, callback) => {
+      written.push(typeof data === "string" ? data : new TextDecoder().decode(data as Uint8Array));
+      callback?.();
+    };
+    reject?.({ code, message: "helper busy" });
+    await flushWork();
+
+    expect(onAttachFailed).toHaveBeenCalledWith(code);
+    expect(written.join("").includes("连接失败")).toBe(shown);
   });
 });

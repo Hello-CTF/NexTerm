@@ -1129,7 +1129,7 @@ func (m *Manager) releaseDurableTabElsewhere(ctx context.Context, tabID, session
 	tab.session.mu.Unlock()
 	tab.mu.Lock()
 	durableTab := tab.durable != nil && !tab.closed && !tab.destroying
-	watched := len(tab.subscribers) > 0
+	watched := tab.keptLocked()
 	tab.mu.Unlock()
 	if !allowed || !durableTab {
 		return ErrTabExists
@@ -1158,7 +1158,7 @@ func (m *Manager) reclaimStaleLocalTab(ctx context.Context, tabID string) {
 	allowed := sessionOwnerAllowed(tab.session, userIDFromContext(ctx)) || m.requestOpenAccess(ctx)
 	tab.session.mu.Unlock()
 	tab.mu.Lock()
-	stale := tab.durable != nil && len(tab.subscribers) == 0 && !tab.closed && !tab.destroying &&
+	stale := tab.durable != nil && !tab.keptLocked() && !tab.closed && !tab.destroying &&
 		(tab.exited && !tab.exitConfirmed || status == StatusFailed || status == StatusDisconnected)
 	tab.mu.Unlock()
 	if stale && allowed {

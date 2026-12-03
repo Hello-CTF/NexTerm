@@ -38,7 +38,8 @@ import {
 import { dismissInboxGuidance, resetInboxGuidanceForTest } from "../../features/inbox/firstRunGuidance";
 import { resetNotificationPrefsForTest, setNotificationPrefs } from "../../features/inbox/notificationPrefs";
 import { awarenessBadge, aggregateAttention } from "../../app/sessionAwarenessStore";
-import { setSessionMuted } from "../../app/mutedSessions";
+import { MUTED_SESSIONS_PREFERENCE_KEY, setSessionMuted } from "../../app/mutedSessions";
+import { registerAccountPreferenceStore, type AccountPreferenceView } from "../../app/preferences";
 import { createBrowserNotifier, type SystemNotificationInput, type SystemNotifier } from "../../features/inbox/systemNotifications";
 import type { NotificationClickEvent } from "../../ipc/events";
 
@@ -326,6 +327,41 @@ describe("muted sessions", () => {
     expect(notifier.removed).toEqual([`attention:${QUIET}`]);
     await grace();
     expect(notifier.shown.map((n) => n.tabId)).toEqual([QUIET]);
+  });
+
+  describe("at startup", () => {
+    afterEach(() => registerAccountPreferenceStore(null));
+
+    it("waits for the account's mute list before notifying", async () => {
+      let resolveView: (view: AccountPreferenceView) => void = () => {};
+      registerAccountPreferenceStore({
+        getView: () => new Promise<AccountPreferenceView>((resolve) => (resolveView = resolve)),
+        putOverrides: async () => {},
+        deleteOverrides: async () => {},
+      });
+      live(attention({ tabId: QUIET }));
+      await grace();
+      expect(notifier.shown).toEqual([]);
+      resolveView({ defaults: {}, overrides: { [MUTED_SESSIONS_PREFERENCE_KEY]: [QUIET] } });
+      await vi.advanceTimersByTimeAsync(0);
+      await grace();
+      expect(notifier.shown).toEqual([]);
+      expect(toasts).toEqual([]);
+    });
+
+    it("keeps a session muted while the account view cannot load, from the copy kept on the device", async () => {
+      localStorage.setItem("nexterm.mutedSessions.v1.account", JSON.stringify([QUIET]));
+      registerAccountPreferenceStore({
+        getView: async () => ({ defaults: {}, overrides: {}, deviceOnly: true }),
+        putOverrides: async () => {},
+        deleteOverrides: async () => {},
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      live(attention({ tabId: QUIET }));
+      live(attention({ tabId: LOUD }));
+      await grace();
+      expect(notifier.shown.map((n) => n.tabId)).toEqual([LOUD]);
+    });
   });
 
   it("keeps running and unknown states visible for a muted session", async () => {

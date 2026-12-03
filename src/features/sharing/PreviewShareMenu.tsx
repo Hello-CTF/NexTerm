@@ -9,6 +9,10 @@
 // Desktop relay links support control only when the account's server relays it back (preview_share_active / the create result
 // report canWrite); against an older server the checkbox is disabled with a hint and links stay read-only. On mobile the relay
 // runs only while the app is in the foreground, which a hint states.
+// A durable device terminal is linked in "device" mode when the server supports it: the server holds the terminal itself,
+// so the link outlives this desktop; its links carry the tab id as session id. The menu says so instead of the
+// foreground hint only once the tab has a device link; before that, a create may still fall back to the relay, so
+// neither hint is shown. Links found after a restart are listed with revoke only: their token was shown once, at creation.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -20,7 +24,7 @@ import {
 } from "./previewApi";
 import { WEB } from "../../ipc/env";
 import { isMobileShell } from "../../app/shell";
-import { remotePreviewApi, remoteSharingApi } from "../../ipc/remoteApi";
+import { remotePreviewApi, remoteSharingApi, type PreviewShareMode } from "../../ipc/remoteApi";
 import { describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
 import { Select } from "../../ui/Select";
@@ -37,9 +41,14 @@ const PREVIEW_TTL_OPTIONS = [
   { label: t("7 天"), ms: 7 * 24 * 60 * 60_000 },
 ];
 
-function activePreviews(links: PreviewLinkView[], tabId: string): PreviewLinkView[] {
+function activePreviews(links: PreviewLinkView[], sessionId: string, deviceTabId?: string): PreviewLinkView[] {
   const now = Date.now();
-  return links.filter((link) => link.session_id === tabId && !link.revoked_at && link.expires_at > now);
+  return links.filter(
+    (link) =>
+      (link.session_id === sessionId || (deviceTabId !== undefined && Boolean(link.device_id) && link.session_id === deviceTabId)) &&
+      !link.revoked_at &&
+      link.expires_at > now,
+  );
 }
 
 // Active links may carry a permission field (read/read_write); missing or unknown values are always displayed as read-only.
@@ -124,6 +133,10 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const [allowWrite, setAllowWrite] = useState(false);
   // Desktop: whether the account's server relays control; unknown counts as capable until a create or the active query says otherwise.
   const [relayCanWrite, setRelayCanWrite] = useState(true);
+  // Desktop: how the tab's links are served, from the active query or the last create.
+  const [mode, setMode] = useState<PreviewShareMode>("relay");
+  // Desktop: the tab is a device terminal with no relay active, so a new link may or may not outlive this desktop.
+  const [deviceCapable, setDeviceCapable] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
@@ -159,13 +172,20 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         const active = await remotePreviewApi.active(tabId);
         if (epoch !== epochRef.current || unmountedRef.current) return;
         setRelayCanWrite(active.canWrite !== false);
+        setMode(active.mode === "device" ? "device" : "relay");
+        setDeviceCapable(active.sessionId === tabId);
         if (!active.sessionId) {
           setLinks([]);
           return;
         }
         const result = await remoteSharingApi.previewLinks();
         if (epoch !== epochRef.current || unmountedRef.current) return;
-        setLinks(activePreviews(result.links ?? [], active.sessionId));
+        // Device links of the tab stay listed while a fallback relay is the active one.
+        const listed = activePreviews(result.links ?? [], active.sessionId, tabId);
+        setLinks(listed);
+        // A live device link listed for the tab, with no relay active, means its links are device links even before
+        // the backend's owner channel for it has started.
+        if (active.sessionId === tabId && listed.some((link) => Boolean(link.device_id))) setMode("device");
       }
     } catch {
       // A list failure does not break the create entry; the next panel open retries.
@@ -257,6 +277,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         const created = await remotePreviewApi.create(tabId, ttlMs, allowWrite && relayCanWrite);
         if (epoch !== epochRef.current || unmountedRef.current) return;
         setRelayCanWrite(created.canWrite !== false);
+        setMode(created.mode === "device" ? "device" : "relay");
         setCreatedUrl(created.url);
       }
       setAllowWrite(false);
@@ -303,6 +324,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const [introBefore, introAfter] = intro.split(NAME_SLOT);
   const displayName = sessionName || t("当前终端");
   const writeUnsupported = !WEB && !relayCanWrite;
+  const deviceMode = !WEB && mode === "device";
+  const deviceWritable = deviceMode && ((allowWrite && !writeUnsupported) || links.some((link) => previewPermission(link) === "read_write"));
 
   return (
     <div ref={rootRef} className="relative inline-block">
@@ -372,7 +395,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
             </label>
             {writeUnsupported && <span className="min-w-0 text-xs text-neutral-500">{t("所连接的服务器版本过旧，暂不支持远程控制")}</span>}
           </div>
-          {!WEB && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("在手机上，预览链接仅在应用位于前台时可用")}</p>}
+          {deviceMode && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("该终端由设备托管：关闭桌面后链接仍可使用")}</p>}
+          {deviceWritable && <p className="mt-1 min-w-0 text-xs text-neutral-500">{t("无人在场时访客可直接输入")}</p>}
+          {!WEB && !deviceMode && !deviceCapable && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("在手机上，预览链接仅在应用位于前台时可用")}</p>}
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
           {createdUrl && (
             <div className="mt-2 min-w-0 rounded-md border border-green-500/20 bg-green-500/10 p-2">

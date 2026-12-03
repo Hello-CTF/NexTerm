@@ -30,6 +30,7 @@ func newSharePreviewLink(db *gorm.DB, opts ...gen.DOOption) sharePreviewLink {
 	_sharePreviewLink.ID = field.NewString(tableName, "id")
 	_sharePreviewLink.OwnerID = field.NewString(tableName, "owner_id")
 	_sharePreviewLink.SessionID = field.NewString(tableName, "session_id")
+	_sharePreviewLink.DeviceID = field.NewString(tableName, "device_id")
 	_sharePreviewLink.TokenHash = field.NewString(tableName, "token_hash")
 	_sharePreviewLink.Permission = field.NewString(tableName, "permission")
 	_sharePreviewLink.CreatedAt = field.NewInt64(tableName, "created_at")
@@ -54,6 +55,7 @@ type sharePreviewLink struct {
 	ID             field.String
 	OwnerID        field.String
 	SessionID      field.String
+	DeviceID       field.String
 	TokenHash      field.String
 	Permission     field.String
 	CreatedAt      field.Int64
@@ -80,6 +82,7 @@ func (s *sharePreviewLink) updateTableName(table string) *sharePreviewLink {
 	s.ID = field.NewString(table, "id")
 	s.OwnerID = field.NewString(table, "owner_id")
 	s.SessionID = field.NewString(table, "session_id")
+	s.DeviceID = field.NewString(table, "device_id")
 	s.TokenHash = field.NewString(table, "token_hash")
 	s.Permission = field.NewString(table, "permission")
 	s.CreatedAt = field.NewInt64(table, "created_at")
@@ -114,10 +117,11 @@ func (s *sharePreviewLink) GetFieldByName(fieldName string) (field.OrderExpr, bo
 }
 
 func (s *sharePreviewLink) fillFieldMap() {
-	s.fieldMap = make(map[string]field.Expr, 10)
+	s.fieldMap = make(map[string]field.Expr, 11)
 	s.fieldMap["id"] = s.ID
 	s.fieldMap["owner_id"] = s.OwnerID
 	s.fieldMap["session_id"] = s.SessionID
+	s.fieldMap["device_id"] = s.DeviceID
 	s.fieldMap["token_hash"] = s.TokenHash
 	s.fieldMap["permission"] = s.Permission
 	s.fieldMap["created_at"] = s.CreatedAt

@@ -534,6 +534,18 @@ describe("PublicPreviewApp", () => {
     expect(view.container.textContent).toContain("预览链接已撤销");
   });
 
+  it("maps an offline error frame to retryable copy", async () => {
+    const view = await mountViewer();
+    await goLive();
+    lastSocket().emitText({ type: "error", code: "offline", message: "设备当前不可达，请稍后重试" });
+    await flush();
+    expect(view.container.textContent).toContain("设备暂时不可达");
+    expect(view.container.textContent).toContain("托管该终端的设备当前无法连接，请稍后重试。");
+    clickButton(view.container, "重新连接");
+    await flush();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
   it("maps an ended error frame to ended copy", async () => {
     const view = await mountViewer();
     await goLive();

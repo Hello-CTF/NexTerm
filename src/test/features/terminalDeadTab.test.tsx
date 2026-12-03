@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   helperUpdate: vi.fn(),
   helperOffline: vi.fn(),
   promptText: vi.fn(),
+  listDurable: vi.fn(),
+  assetGet: vi.fn(),
 }));
 
 vi.mock("../../app/platform", () => ({
@@ -34,7 +36,7 @@ vi.mock("../../app/platform", () => ({
 }));
 
 vi.mock("../../ipc/commands", () => ({
-  assetApi: { knownHostAccept: mocks.knownHostAccept },
+  assetApi: { knownHostAccept: mocks.knownHostAccept, get: mocks.assetGet },
   dbApi: {},
   vaultApi: {},
   sessionApi: {
@@ -47,6 +49,7 @@ vi.mock("../../ipc/commands", () => ({
   },
   terminalApi: {
     listLive: mocks.listLive,
+    listDurable: mocks.listDurable,
     write: mocks.write,
     closeTab: mocks.closeTab,
     helperOperation: mocks.helperOperation,
@@ -110,6 +113,7 @@ vi.mock("../../features/terminal/XtermView", async () => {
 });
 
 import { TerminalPane } from "../../features/terminal/TerminalPane";
+import { ATTACH_CONFIRM_DELAY_MS, ATTACH_RETRY_DELAYS_MS } from "../../features/terminal/attachRecovery";
 import { createHelperOperationState } from "../../features/terminal/helperOperationState";
 import { assetConnectionProblemKey, useUi, type AppTab } from "../../app/store";
 
@@ -194,10 +198,36 @@ function succeedAttach(id = "kernel-1"): void {
   });
 }
 
+// The pane's restore panel: retrying, exhausted or ended (data-phase), absent while the host is not connected.
+function recoveryPanel(): HTMLElement | null {
+  return mounted?.container.querySelector<HTMLElement>('[data-testid="terminal-recovery"]') ?? null;
+}
+
 function overlay(): HTMLElement | null {
-  return [...(mounted?.container.querySelectorAll("span") ?? [])].find(
-    (candidate) => candidate.textContent?.trim() === "该终端已失效",
-  ) ?? null;
+  const panel = recoveryPanel();
+  return panel && panel.dataset.phase !== "retrying" ? panel : null;
+}
+
+function hostWait(): string | null {
+  return mounted?.container.querySelector('[data-testid="terminal-host-wait"]')?.textContent ?? null;
+}
+
+function setSessionStatus(status: "connected" | "connecting" | "reconnecting" | "disconnected" | "failed"): void {
+  act(() => {
+    useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, status })) }));
+  });
+}
+
+// Fails every automatic restore attempt until the pane gives up.
+async function exhaustRestore(code = "disconnected", failedAlready = 0): Promise<void> {
+  for (const delay of ATTACH_RETRY_DELAYS_MS.slice(failedAlready)) {
+    failAttach(code);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(delay);
+    });
+  }
+  failAttach(code);
+  await flush();
 }
 
 async function openTerminalMenu(): Promise<void> {
@@ -285,50 +315,80 @@ describe("terminal dead-tab overlay", () => {
     });
     mocks.knownHostAccept.mockResolvedValue(undefined);
     mocks.ask.mockResolvedValue(false);
+    mocks.listDurable.mockResolvedValue([{ id: "kernel-1", dead: false, cols: 80, rows: 24 }]);
+    mocks.assetGet.mockResolvedValue({ id: "asset-1", name: "web-01" });
   });
 
   afterEach(() => {
     mounted?.unmount();
     mounted = undefined;
+    vi.useRealTimers();
   });
 
-  it("marks the tab dead and shows the reconnect overlay on not_found", async () => {
-    seedTab();
+  // The host is not connected: the pane only waits (the workspace bar reconnects), and a failed attach in that state
+  // says nothing about the terminal.
+  it("waits for a disconnected host without a terminal reconnect or a dead mark", async () => {
+    seedTab({ durable: true });
     mounted = mountPane();
     await flush();
+    expect(harness.props?.sessionConnected).toBe(false);
 
     failAttach("not_found");
+    await flush();
 
-    await waitFor(() => expect(overlay()).not.toBeNull());
-    expect(storeTab()?.dead).toBe(true);
+    expect(recoveryPanel()).toBeNull();
+    expect(hostWait()).toContain("主机连接已断开。持久终端仍在主机上运行");
+    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.includes("重新连接"))).toBe(false);
+    expect(storeTab()?.dead).not.toBe(true);
     expect(storeTab()?.tabId).toBe("kernel-1");
+    expect(mocks.connect).not.toHaveBeenCalled();
+
+    setSessionStatus("reconnecting");
+    expect(hostWait()).toContain("主机重新连接中，连上后自动恢复此终端");
+    setSessionStatus("connected");
+    expect(hostWait()).toBeNull();
+    expect(harness.props?.sessionConnected).toBe(true);
+    expect(harness.props?.resumeTabId).toBe("kernel-1");
   });
 
   it.each([
     { kind: "ssh", expected: ["kernel-1", "detach", "s1"] },
     { kind: "device", expected: ["kernel-1", "detach", "s1"] },
-    { kind: "local", expected: ["kernel-1", undefined] },
-  ])("uses the safe default close path for an attach-dead $kind terminal", async ({ kind, expected }) => {
+    { kind: "local", expected: ["kernel-1", "detach"] },
+  ])("detaches a $kind terminal closed while it is being restored", async ({ kind, expected }) => {
     seedTab({}, { assetId: kind === "device" ? "device/d-1" : "asset-1", assetKind: kind });
+    setSessionStatus("connected");
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
+    failAttach("disconnected");
+    await waitFor(() => expect(recoveryPanel()?.dataset.phase).toBe("retrying"));
 
-    clickButton(mounted.container, "关闭标签页");
+    clickButton(mounted.container, "关闭标签页（转入后台）");
 
     await waitFor(() => expect(mocks.closeTab).toHaveBeenCalledWith(...expected));
+    expect(mocks.closeTab).not.toHaveBeenCalledWith("kernel-1", "kill", expect.anything());
     expect(storeTab()).toBeUndefined();
   });
 
-  it("opens a genuinely new ordinary shell only after an explicit restore-failure choice", async () => {
+  it("opens a genuinely new ordinary shell only after the restore gave up and the user chose it", async () => {
+    vi.useFakeTimers();
     seedTab();
+    setSessionStatus("connected");
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
+    failAttach("disconnected");
+    await flush();
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("未能恢复原持久终端"))).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
+    });
+
+    await exhaustRestore("disconnected", 1);
+    expect(overlay()?.dataset.phase).toBe("exhausted");
+    expect(overlay()?.textContent).toContain("暂时无法恢复此终端");
 
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
+    await flush();
     const notice = useUi.getState().toasts.find((toast) => toast.text.includes("未能恢复原持久终端"));
     expect(notice?.action?.label).toBe("查看选项");
     act(() => notice?.action?.onSelect());
@@ -352,10 +412,11 @@ describe("terminal dead-tab overlay", () => {
     seedTab();
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
+    setSessionStatus("connected");
+    failAttach("disconnected");
+    await waitFor(() => expect(recoveryPanel()).not.toBeNull());
 
-    clickButton(mounted.container, "关闭标签页");
+    clickButton(mounted.container, "关闭标签页（转入后台）");
 
     await waitFor(() => expect(storeTab()).toBeUndefined());
     expect(toastTexts()).toContain("远端持久终端可能仍在运行");
@@ -366,10 +427,11 @@ describe("terminal dead-tab overlay", () => {
     seedTab();
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
+    setSessionStatus("connected");
+    failAttach("disconnected");
+    await waitFor(() => expect(recoveryPanel()).not.toBeNull());
 
-    clickButton(mounted.container, "关闭标签页");
+    clickButton(mounted.container, "关闭标签页（转入后台）");
 
     await waitFor(() => expect(storeTab()).toBeUndefined());
     expect(toastTexts()).toContain("远端持久终端可能仍在运行");
@@ -425,33 +487,208 @@ describe("terminal dead-tab overlay", () => {
     expect(storeTab()?.dead).not.toBe(true);
   });
 
-  it("reconnects with the workspace asset and resumes the old terminal id first", async () => {
-    seedTab();
+  it("restores the same terminal by id while the host is connected, without connecting the host", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true });
+    setSessionStatus("connected");
+    mounted = mountPane();
+    await flush();
+
+    failAttach("disconnected");
+    await flush();
+    expect(recoveryPanel()?.dataset.phase).toBe("retrying");
+    expect(recoveryPanel()?.getAttribute("role")).toBe("status");
+    expect(recoveryPanel()?.textContent).toContain("正在恢复终端（第 1 次，1 秒后重试）");
+    const firstView = harness.props;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
+    });
+    expect(harness.props).not.toBe(firstView);
+    expect(harness.props?.resumeTabId).toBe("kernel-1");
+    expect(recoveryPanel()?.textContent).toContain("正在恢复终端…");
+
+    succeedAttach();
+    await flush();
+    expect(recoveryPanel()).toBeNull();
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(mocks.reconnect).not.toHaveBeenCalled();
+    expect(storeTab()?.dead).toBe(false);
+    expect(storeTab()?.durableLost).toBeUndefined();
+    expect(storeTab()?.tabId).toBe("kernel-1");
+  });
+
+  it("retries at once from 立即重试 and stops while the host reconnects", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true });
+    setSessionStatus("connected");
+    mounted = mountPane();
+    await flush();
+    failAttach("timeout");
+    await flush();
+    const before = harness.props;
+
+    clickButton(mounted.container, "立即重试");
+    await flush();
+    expect(harness.props).not.toBe(before);
+    expect(harness.props?.resumeTabId).toBe("kernel-1");
+
+    failAttach("timeout");
+    await flush();
+    expect(recoveryPanel()?.dataset.phase).toBe("retrying");
+    setSessionStatus("reconnecting");
+    expect(recoveryPanel()).toBeNull();
+    const waiting = harness.props;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    // No attempt runs while the host is away; the view attaches by itself once it is back.
+    expect(harness.props).toBe(waiting);
+    setSessionStatus("connected");
+    expect(recoveryPanel()).toBeNull();
+    expect(harness.props?.sessionConnected).toBe(true);
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
+  it("says the terminal ended only when the host reports it dead", async () => {
+    seedTab({ durable: true });
+    setSessionStatus("connected");
+    mocks.listDurable.mockResolvedValue([{ id: "kernel-1", dead: true, cols: 80, rows: 24 }]);
     mounted = mountPane();
     await flush();
     failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
 
-    clickButton(mounted.container, "重新连接");
+    await waitFor(() => expect(overlay()?.dataset.phase).toBe("ended"));
+    expect(overlay()?.textContent).toContain("终端进程已结束");
+    expect(overlay()?.textContent).toContain("主机上已找不到该终端，进程已结束");
+    expect(storeTab()).toMatchObject({ exited: true, exitConfirmed: true });
+    expect(mounted.container.textContent).not.toContain("立即重试");
+  });
 
+  it("asks the host again about a terminal it does not list, and never calls a miss an ended process", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true });
+    setSessionStatus("connected");
+    mocks.listDurable.mockResolvedValue([{ id: "other", dead: false, cols: 80, rows: 24 }]);
+    mounted = mountPane();
     await flush();
-    succeedAttach();
-    await waitFor(() => expect(overlay()).toBeNull());
-    expect(mocks.connect).toHaveBeenCalledWith("asset-1");
-    expect(storeTab()?.dead).toBe(false);
-    expect(storeTab()?.sessionId).toBe("s2");
-    await waitFor(() => expect(harness.props?.resumeTabId).toBe("kernel-1"));
+
+    failAttach("not_found");
+    await flush();
+    expect(recoveryPanel()?.dataset.phase).toBe("retrying");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_CONFIRM_DELAY_MS);
+    });
+    expect(harness.props?.resumeTabId).toBe("kernel-1");
+    failAttach("not_found");
+    await flush();
+    expect(overlay()?.dataset.phase).toBe("exhausted");
+    expect(overlay()?.textContent).toContain("主机上已找不到该终端，进程可能已结束");
+    expect(overlay()?.textContent).toContain("立即重试");
+    expect(storeTab()?.exitConfirmed).toBeUndefined();
+    expect(mocks.listDurable).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps restoring a remote terminal while the host's helper lists nothing yet", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true });
+    setSessionStatus("connected");
+    mocks.listDurable.mockResolvedValue([]);
+    mounted = mountPane();
+    await flush();
+
+    for (const delay of ATTACH_RETRY_DELAYS_MS.slice(0, 2)) {
+      failAttach("not_found");
+      await flush();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delay);
+      });
+    }
+
+    expect(recoveryPanel()?.dataset.phase).toBe("retrying");
+    expect(storeTab()?.exited).not.toBe(true);
     expect(storeTab()?.tabId).toBe("kernel-1");
-    expect(toastTexts()).not.toContain("已重新连接");
+  });
+
+  it("stops retrying when an attempt fails for a reason that needs the user", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true });
+    setSessionStatus("connected");
+    mounted = mountPane();
+    await flush();
+    failAttach("timeout");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
+    });
+    expect(recoveryPanel()?.textContent).toContain("正在恢复终端…");
+
+    failAttach("durable_unrecoverable");
+    await flush();
+
+    expect(overlay()?.dataset.phase).toBe("exhausted");
+    const button = [...(overlay()?.querySelectorAll("button") ?? [])].find((candidate) => candidate.textContent?.includes("立即重试"));
+    expect(button?.disabled).toBe(false);
+    const view = harness.props;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(harness.props).toBe(view);
+  });
+
+  it("keeps restoring a local terminal while the local helper lists nothing", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true }, { assetId: "asset-1", assetKind: "local" });
+    setSessionStatus("connected");
+    mocks.listDurable.mockResolvedValue([]);
+    mounted = mountPane();
+    await flush();
+
+    failAttach("not_found");
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
+    });
+    failAttach("not_found");
+    await flush();
+
+    expect(recoveryPanel()?.dataset.phase).toBe("retrying");
+    expect(storeTab()?.tabId).toBe("kernel-1");
+    expect(toastTexts()).not.toContain("原终端已不存在");
+  });
+
+  it("opens a new local terminal once the local helper confirms the old one is gone", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true }, { assetId: "asset-1", assetKind: "local" });
+    setSessionStatus("connected");
+    mocks.listDurable.mockResolvedValue([{ id: "other", dead: false, cols: 80, rows: 24 }]);
+    mounted = mountPane();
+    await flush();
+
+    failAttach("not_found");
+    await flush();
+    expect(storeTab()?.tabId).toBe("kernel-1");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_CONFIRM_DELAY_MS);
+    });
+    failAttach("not_found");
+    await flush();
+
+    expect(storeTab()?.tabId).toBeUndefined();
+    expect(harness.props?.resumeTabId).toBeUndefined();
+    expect(recoveryPanel()).toBeNull();
+    expect(toastTexts()).toContain("原终端已不存在，已为你打开新终端");
   });
 
   it("retries a restored tab when the initial session list arrives after the layout", async () => {
     seedTab();
-    useUi.setState({ sessions: [] });
+    useUi.setState({ sessions: [], sessionResyncCompleted: false });
     mounted = mountPane();
     await flush();
     failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
+    await flush();
+    expect(recoveryPanel()).toBeNull();
+    expect(hostWait()).toContain("等待主机连接");
     act(() => {
       useUi.getState().setSessions([{
         id: "s1", assetId: "asset-1", name: "web-01", kind: "ssh",
@@ -463,6 +700,24 @@ describe("terminal dead-tab overlay", () => {
     expect(harness.props?.resumeTabId).toBe("kernel-1");
     expect(storeTab()?.tabId).toBe("kernel-1");
     expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
+  it("calls a host whose session record is gone disconnected once the session list has loaded", async () => {
+    seedTab({ durable: true });
+    useUi.setState({ sessions: [], sessionResyncCompleted: false });
+    mounted = mountPane();
+    await flush();
+    failAttach("not_found");
+    await flush();
+    act(() => {
+      useUi.setState({ sessions: [], sessionResyncCompleted: true });
+    });
+
+    expect(hostWait()).toContain("主机连接已断开。持久终端仍在主机上运行");
+    expect(hostWait()).not.toContain("等待主机连接");
+    expect(mounted.container.querySelector('[data-testid="terminal-host-wait"] .animate-spin')).toBeNull();
+    expect(recoveryPanel()).toBeNull();
+    expect(storeTab()?.dead).not.toBe(true);
   });
 
   it("follows a second backend tab id across a layout identity change without creating a third id", async () => {
@@ -519,51 +774,43 @@ describe("terminal dead-tab overlay", () => {
     expect(harness.props?.resumeTabId).toBeUndefined();
   });
 
-  it("reconnects a dead device terminal through the fleet device path", async () => {
+  it("reconnects a device whose session record is gone through the fleet device path from the menu", async () => {
     seedTab({}, { assetId: "device/d-1", assetKind: "device", title: "build-box" });
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
 
-    clickButton(mounted.container, "重新连接");
+    await openTerminalMenu();
+    await clickMenuItem("重新连接");
 
-    await flush();
-    succeedAttach();
-    await waitFor(() => expect(overlay()).toBeNull());
+    await waitFor(() => expect(storeTab()?.sessionId).toBe("s-dev"));
     expect(mocks.connectDevice).toHaveBeenCalledWith("d-1", "build-box");
     expect(mocks.connectDevice).toHaveBeenCalledTimes(1);
     expect(mocks.connect).not.toHaveBeenCalled();
     expect(mocks.ask).not.toHaveBeenCalled();
-    expect(storeTab()?.sessionId).toBe("s-dev");
-    expect(storeTab()?.dead).toBe(false);
-    expect(toastTexts()).not.toContain("已重新连接");
+    expect(storeTab()?.tabId).toBe("kernel-1");
   });
 
-  it("keeps the original remote terminal identity when recovery still reports not found", async () => {
-    seedTab();
+  it("keeps the original remote terminal identity while the host still lists it", async () => {
+    vi.useFakeTimers();
+    seedTab({ durable: true });
+    setSessionStatus("connected");
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
-
-    clickButton(mounted.container, "重新连接");
-    await flush();
-    await waitFor(() => expect(harness.props?.resumeTabId).toBe("kernel-1"));
 
     failAttach("not_found");
-
-    await waitFor(() => expect(overlay()).not.toBeNull());
-    expect(harness.props?.resumeTabId).toBe("kernel-1");
-    expect(mocks.connect).toHaveBeenCalledTimes(1);
-    expect(storeTab()?.dead).toBe(true);
-    expect(storeTab()?.tabId).toBe("kernel-1");
-    expect(toastTexts()).not.toContain("正在恢复原终端");
-
-    clickButton(mounted.container, "重新连接");
     await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
+    });
     expect(harness.props?.resumeTabId).toBe("kernel-1");
+    failAttach("not_found");
+    await flush();
+
+    expect(recoveryPanel()?.dataset.phase).toBe("retrying");
+    expect(mocks.connect).not.toHaveBeenCalled();
     expect(storeTab()?.tabId).toBe("kernel-1");
+    expect(storeTab()?.exited).not.toBe(true);
   });
 
   it("marks a missing container exec as ended and offers an explicit new process", async () => {
@@ -602,10 +849,9 @@ describe("terminal dead-tab overlay", () => {
 
   it("does not open a fresh terminal when the host key confirmation is cancelled", async () => {
     seedTab();
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
     mocks.connect.mockRejectedValue({
       code: "host_key_pending",
       message: "unknown SSH host key for 127.0.0.1:22",
@@ -618,28 +864,23 @@ describe("terminal dead-tab overlay", () => {
       },
     });
 
-    clickButton(mounted.container, "重新连接");
+    await openTerminalMenu();
+    await clickMenuItem("重新连接");
 
     await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
     expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("首次连接 127.0.0.1:22");
     await waitFor(() => expect(toastTexts()).toContain("已取消重新连接"));
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
-
-    failAttach("not_found");
-    await flush();
-
     expect(storeTab()?.tabId).toBe("kernel-1");
-    expect(storeTab()?.dead).toBe(true);
-    expect(overlay()).not.toBeNull();
+    expect(storeTab()?.sessionId).toBe("s1");
   });
 
   it("never auto-trusts a changed host key during reconnect", async () => {
     seedTab();
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
     mocks.connect.mockRejectedValue({
       code: "host_key_pending",
       message: "主机密钥已变更",
@@ -653,14 +894,14 @@ describe("terminal dead-tab overlay", () => {
       },
     });
 
-    clickButton(mounted.container, "重新连接");
+    await openTerminalMenu();
+    await clickMenuItem("重新连接");
 
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
     await flush();
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
-    expect(overlay()).not.toBeNull();
-    expect(storeTab()?.dead).toBe(true);
+    expect(storeTab()?.sessionId).toBe("s1");
   });
 
   it("discards helper metadata returned by an old session after reconnect", async () => {
@@ -1033,6 +1274,8 @@ describe("terminal dead-tab context menu reconnect", () => {
     });
     mocks.knownHostAccept.mockResolvedValue(undefined);
     mocks.ask.mockResolvedValue(false);
+    mocks.assetGet.mockResolvedValue({ id: "asset-1", name: "web-01" });
+    mocks.listDurable.mockResolvedValue([{ id: "kernel-1", dead: false, cols: 80, rows: 24 }]);
   });
 
   afterEach(() => {
@@ -1042,10 +1285,9 @@ describe("terminal dead-tab context menu reconnect", () => {
 
   it("offers the fresh host connect instead of StartReconnect and reuses the tab", async () => {
     seedTab();
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
 
     await openTerminalMenu();
     expect(menuLabels().filter((t) => t.includes("重新连接"))).toHaveLength(1);
@@ -1053,14 +1295,15 @@ describe("terminal dead-tab context menu reconnect", () => {
     await clickMenuItem("重新连接");
 
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1"));
+    await waitFor(() => expect(storeTab()?.sessionId).toBe("s2"));
     succeedAttach();
-    await waitFor(() => expect(overlay()).toBeNull());
+    await flush();
     expect(mocks.reconnect).not.toHaveBeenCalled();
     const st = useUi.getState();
     expect(st.workspaces).toHaveLength(1);
     expect(st.workspaces[0]?.panes[0]?.tabs).toHaveLength(1);
-    expect(storeTab()?.sessionId).toBe("s2");
     expect(storeTab()?.dead).toBe(false);
+    expect(storeTab()?.tabId).toBe("kernel-1");
     expect(toastTexts()).not.toContain("已重新连接");
   });
 
@@ -1091,11 +1334,13 @@ describe("terminal dead-tab context menu reconnect", () => {
     expect(useUi.getState().sessions.find((s) => s.id === "s1")?.status).toBe("connected");
     expect(toastTexts()).not.toContain("已重新连接");
 
+    // A terminal the reconnected host does not attach yet is restored by id, not declared lost.
     failAttach("not_found");
 
-    await waitFor(() => expect(overlay()).not.toBeNull());
+    await waitFor(() => expect(recoveryPanel()?.dataset.phase).toBe("retrying"));
     expect(harness.props?.resumeTabId).toBe("kernel-1");
     expect(storeTab()?.tabId).toBe("kernel-1");
+    expect(storeTab()?.exited).not.toBe(true);
   });
 
   it("records a current-session reconnect failure and clears it after retry", async () => {
@@ -1133,10 +1378,9 @@ describe("terminal dead-tab context menu reconnect", () => {
 
   it("cancelling the changed host key confirmation neither trusts nor retries", async () => {
     seedTab();
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
     mocks.connect.mockRejectedValue(CHANGED_HOST_KEY);
 
     await openTerminalMenu();
@@ -1147,16 +1391,14 @@ describe("terminal dead-tab context menu reconnect", () => {
     await waitFor(() => expect(toastTexts()).toContain("已取消重新连接"));
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
-    expect(storeTab()?.dead).toBe(true);
-    expect(overlay()).not.toBeNull();
+    expect(storeTab()?.sessionId).toBe("s1");
   });
 
   it("accepting the changed host key trusts it and recovers the same tab", async () => {
     seedTab();
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
     mocks.connect.mockRejectedValueOnce(CHANGED_HOST_KEY);
     mocks.ask.mockResolvedValue(true);
 
@@ -1167,20 +1409,20 @@ describe("terminal dead-tab context menu reconnect", () => {
     expect(toastTexts()).not.toContain("已重新连接");
     expect(mocks.knownHostAccept).toHaveBeenCalledWith("127.0.0.1", 22, "ssh-ed25519", "SHA256:new", "ZmFrZS1kZWFkLXRhYi1rZXk=");
     expect(mocks.connect).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(storeTab()?.sessionId).toBe("s2"));
     const st = useUi.getState();
     expect(st.workspaces).toHaveLength(1);
     expect(st.workspaces[0]?.panes[0]?.tabs).toHaveLength(1);
-    expect(storeTab()?.sessionId).toBe("s2");
     succeedAttach();
     await waitFor(() => expect(storeTab()?.dead).toBe(false));
+    expect(storeTab()?.tabId).toBe("kernel-1");
   });
 
-  it("keeps the tab dead and reports the error when the fresh connect fails", async () => {
+  it("keeps the tab and reports the error when the fresh connect fails", async () => {
     seedTab();
+    useUi.setState({ sessions: [] });
     mounted = mountPane();
     await flush();
-    failAttach("not_found");
-    await waitFor(() => expect(overlay()).not.toBeNull());
     mocks.connect.mockRejectedValue(new Error("dial tcp 127.0.0.1:22: connect: connection refused"));
 
     await openTerminalMenu();
@@ -1188,8 +1430,8 @@ describe("terminal dead-tab context menu reconnect", () => {
 
     await waitFor(() => expect(toastTexts()).toContain("重新连接失败"));
     expect(mocks.reconnect).not.toHaveBeenCalled();
-    expect(storeTab()?.dead).toBe(true);
-    expect(overlay()).not.toBeNull();
+    expect(storeTab()?.sessionId).toBe("s1");
+    expect(storeTab()?.tabId).toBe("kernel-1");
   });
 
   it("drops the StartReconnect item when the session was deleted without a dead tab", async () => {

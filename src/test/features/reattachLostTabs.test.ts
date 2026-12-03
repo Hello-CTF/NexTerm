@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listDurable: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   });
 });
 
-import { reattachLostTabs } from "../../features/terminal/backgroundSessionsAccess";
+import { REATTACH_RELIST_DELAY_MS, reattachLostTabs } from "../../features/terminal/backgroundSessionsAccess";
 import { useUi, type AppTab, type SessionRuntimeInfo, type Workspace } from "../../app/store";
 
 const session = (status: SessionRuntimeInfo["status"]): SessionRuntimeInfo =>
@@ -37,30 +37,58 @@ beforeEach(() => {
   mocks.closeTab.mockResolvedValue(undefined);
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("reattachLostTabs", () => {
   it("detaches the stale tab and opens the same host terminal again", async () => {
     seed("connected");
     mocks.listDurable.mockResolvedValue([{ id: "k1", dead: false, cols: 80, rows: 24 }]);
     const outcome = await reattachLostTabs(["t1"]);
-    expect(outcome).toEqual({ taken: 1, failed: 0 });
+    expect(outcome).toEqual({ taken: 1, failed: 0, waiting: 0 });
     expect(mocks.closeTab).toHaveBeenCalledWith("k1", "detach", "s1");
     expect(tabs().map((tab) => [tab.kind, tab.tabId, tab.exited])).toEqual([["terminal", "k1", undefined]]);
   });
 
-  it("marks the terminal lost and keeps the tab when the host no longer lists it", async () => {
+  // A host that just reconnected may not list a running terminal yet: a miss is not proof the process ended.
+  it("asks again after a miss and takes the terminal over once the host lists it", async () => {
+    vi.useFakeTimers();
+    seed("connected");
+    mocks.listDurable.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: "k1", dead: false, cols: 80, rows: 24 }]);
+    const pending = reattachLostTabs(["t1"]);
+    await vi.advanceTimersByTimeAsync(REATTACH_RELIST_DELAY_MS);
+    const outcome = await pending;
+    expect(outcome).toMatchObject({ taken: 1, failed: 0 });
+    expect(mocks.listDurable).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the tab recoverable when the host still does not list it", async () => {
+    vi.useFakeTimers();
     seed("connected");
     mocks.listDurable.mockResolvedValue([]);
+    const pending = reattachLostTabs(["t1"]);
+    await vi.advanceTimersByTimeAsync(REATTACH_RELIST_DELAY_MS);
+    const outcome = await pending;
+    expect(outcome.failed).toBe(1);
+    expect(outcome.error).toContain("主机暂未列出该终端");
+    expect(mocks.closeTab).not.toHaveBeenCalled();
+    expect(tabs()[0].durableLost).toBeUndefined();
+  });
+
+  it("marks the terminal lost only when the host reports it dead", async () => {
+    seed("connected");
+    mocks.listDurable.mockResolvedValue([{ id: "k1", dead: true, cols: 80, rows: 24 }]);
     const outcome = await reattachLostTabs(["t1"]);
     expect(outcome.failed).toBe(1);
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(tabs()[0]).toMatchObject({ id: "t1", durableLost: true });
   });
 
-  it("changes nothing while the host is not connected", async () => {
+  it("waits while the host is not connected instead of failing", async () => {
     seed("disconnected");
     const outcome = await reattachLostTabs(["t1"]);
-    expect(outcome.failed).toBe(1);
-    expect(outcome.error).toContain("主机未连接");
+    expect(outcome).toEqual({ taken: 0, failed: 0, waiting: 1 });
     expect(mocks.listDurable).not.toHaveBeenCalled();
     expect(tabs()).toHaveLength(1);
   });

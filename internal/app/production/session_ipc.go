@@ -44,10 +44,18 @@ type terminalCommandService struct {
 	databases    databaseLoginTester
 	// localHelper is set when local terminals run through the local helper.
 	localHelper *localhelper.Service
+	// previewOwners forwards take-back and kicks to the server-held tab behind a device preview link; nil without one.
+	previewOwners previewOwnerRouter
 
 	mu         sync.Mutex
 	dockerTabs map[string]*dockerTabInfo
 	sinks      map[string]ipc.BinaryStream
+}
+
+// previewOwnerRouter is the owner channel surface of device preview links; *previewRelayManager implements it.
+type previewOwnerRouter interface {
+	OwnerTakeBack(tabID string) bool
+	OwnerKick(tabID, viewerID string) bool
 }
 
 // databaseLoginTester opens and closes a stored database asset without registering the handle.
@@ -863,13 +871,23 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 		func() error {
 			return ipc.Register(dispatcher, session.CommandTerminalGuestTakeBack, func(ctx context.Context, _ *ipc.Call, input terminalGuestTakeBackRequest) (any, error) {
 				ctx = productionSessionRequestContext(ctx)
-				return nil, terminalIPCError(s.sessions.TakeBackGuestFor(ctx, input.TabID))
+				err := s.sessions.TakeBackGuestFor(ctx, input.TabID)
+				// The server-held tab of a device link has guests of its own: the take-back goes there too.
+				if (err == nil || errors.Is(err, session.ErrUnsupported)) && s.previewOwners != nil && s.previewOwners.OwnerTakeBack(input.TabID) {
+					return nil, nil
+				}
+				return nil, terminalIPCError(err)
 			})
 		},
 		func() error {
 			return ipc.Register(dispatcher, session.CommandTerminalViewerKick, func(ctx context.Context, _ *ipc.Call, input terminalViewerKickRequest) (any, error) {
 				ctx = productionSessionRequestContext(ctx)
-				return nil, terminalIPCError(s.sessions.KickViewerFor(ctx, input.TabID, input.ViewerID))
+				err := s.sessions.KickViewerFor(ctx, input.TabID, input.ViewerID)
+				// A viewer unknown locally may be one of the server-held tab's viewers, mirrored onto this tab.
+				if errors.Is(err, session.ErrInvalidOptions) && s.previewOwners != nil && s.previewOwners.OwnerKick(input.TabID, input.ViewerID) {
+					return nil, nil
+				}
+				return nil, terminalIPCError(err)
 			})
 		},
 		func() error {

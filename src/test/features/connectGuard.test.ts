@@ -769,7 +769,7 @@ describe("closing a workspace whose host dropped", () => {
 
   afterEach(() => setTerminalCloseAction("ask"));
 
-  it("closes locally when the kill cannot reach the host, says why, and reopens with a fresh connection", async () => {
+  it("only detaches when asked to kill while the host is down, says why, and reopens with a fresh connection", async () => {
     setTerminalCloseAction("kill");
     seedDroppedHost();
     mocks.closeTab.mockImplementation((_tabId: string, mode?: string) =>
@@ -777,8 +777,9 @@ describe("closing a workspace whose host dropped", () => {
 
     expect(await useUi.getState().closeWorkspace("ws-1")).toBe(true);
 
-    expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "kill", "s1");
-    expect(mocks.closeTab).toHaveBeenLastCalledWith("kernel-t1", "detach", "s1");
+    // The kill is not attempted while the host is down: the persistent terminal is only detached.
+    expect(mocks.closeTab).toHaveBeenCalledTimes(1);
+    expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s1");
     expect(useUi.getState().workspaces).toEqual([]);
     const toasts = mocks.toast.mock.calls.map((call) => String(call[1])).join("\n");
     expect(toasts).toContain("已关闭「dev-m4」");

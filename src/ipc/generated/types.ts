@@ -2346,6 +2346,7 @@ export type PreviewShareActiveRequest = {
 export type PreviewShareActiveResult = {
   sessionId?: string;
   canWrite: boolean;
+  mode: string;
 };
 
 export type PreviewShareCreateRequest = {
@@ -2360,6 +2361,7 @@ export type PreviewShareCreateResult = {
   sessionId: string;
   write: boolean;
   canWrite: boolean;
+  mode: string;
 };
 
 export type ProbeRequest = {
@@ -2901,6 +2903,7 @@ export type RemotePreviewLink = {
   expires_at: number;
   revoked_at?: number;
   last_accessed_at?: number;
+  device_id?: string;
 };
 
 export type RemotePreviewLinks = {
