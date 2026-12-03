@@ -97,10 +97,12 @@ describe("loading and choosing a language", () => {
     expect(t("保存")).toBe("保存");
   });
 
-  it("names the preview link revoke action apart from undo", async () => {
+  it("keeps revoke and undo apart", async () => {
     await initI18n("en");
     expect(t("撤销链接")).toBe("Revoke");
-    expect(t("撤销")).toBe("Undo");
+    expect(t("撤销")).toBe("Revoke");
+    expect(t("撤销恢复")).toBe("Undo");
+    expect(t("撤销编辑")).toBe("Undo");
     await initI18n("zh-CN");
   });
 

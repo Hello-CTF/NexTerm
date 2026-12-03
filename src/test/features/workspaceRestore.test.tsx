@@ -284,7 +284,7 @@ describe("previewed account layout", () => {
     seed([hostWorkspace("ws")]);
     mocks.layoutStatus = { pending: false, preview: true, count: 1 };
     const view = mountBanner();
-    clickButton(view.container, "撤销");
+    clickButton(view.container, "撤销恢复");
     expect(mocks.undoLayoutRestore).toHaveBeenCalledTimes(1);
     expect(mocks.finishLayoutRestore).not.toHaveBeenCalled();
   });

@@ -426,3 +426,31 @@ describe("XtermView input pipeline bytes", () => {
     expect(host && getComputedStyle(host).overflow).toBe("clip");
   });
 });
+
+describe("XtermView ordered input handle", () => {
+  it("sends input for its attached tab through the channel input path and declines other tabs", async () => {
+    const { sendChannelInput } = await import("../../ipc/events");
+    let handle: { writeInput?: (tabId: string, data: string) => boolean } | null = null;
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(createElement(XtermView, {
+        sessionId: "session",
+        tabId: "pending",
+        onData: (data: string) => sent.push(data),
+        onHandle: (next: typeof handle) => { handle = next; },
+      }));
+    });
+    await act(async () => {
+      await flushMacrotask();
+    });
+    vi.mocked(sendChannelInput).mockClear();
+    expect(handle!.writeInput?.("other-tab", "x")).toBe(false);
+    expect(handle!.writeInput?.("tab-1", "ls\r")).toBe(true);
+    const calls = vi.mocked(sendChannelInput).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toBe("tab-1");
+    expect(new TextDecoder().decode(calls[0][2])).toBe("ls\r");
+  });
+});
