@@ -15,6 +15,8 @@ const harness = vi.hoisted(() => ({
   ask: vi.fn(),
   keysBar: null as { onSend: (data: string) => void } | null,
   copyActive: false,
+  // When set, the mocked view offers the ordered input path and records what it carries.
+  orderedInput: null as [string, string][] | null,
 }));
 
 vi.mock("../app/platform", () => ({
@@ -108,6 +110,9 @@ vi.mock("../features/terminal/XtermView", async () => {
           paste: () => {},
           copyModeActive: () => harness.copyActive,
           dimensions: () => ({ cols: 80, rows: 24 }),
+          ...(harness.orderedInput
+            ? { writeInput: (tabId: string, data: string) => (harness.orderedInput?.push([tabId, data]), true) }
+            : {}),
         });
         const suffix = String(current.sessionId).replace(/\D/g, "") || "1";
         (current.onAttach as ((id: string) => void) | undefined)?.(`kernel-${suffix}`);
@@ -270,6 +275,7 @@ beforeEach(() => {
   harness.listSessions.mockImplementation(() => Promise.resolve(useUi.getState().sessions));
   harness.prepareBroadcast.mockResolvedValue(undefined);
   harness.copyActive = false;
+  harness.orderedInput = null;
   harness.write.mockResolvedValue(undefined);
   harness.ask.mockResolvedValue(true);
   seedWorkspace();
@@ -791,18 +797,19 @@ describe("broadcast input invalidation", () => {
     );
   });
 
-  it("keeps non-broadcast writes unserialized", async () => {
-    const gates = gateWrites();
+  it("sends non-broadcast input through the view's ordered input path", async () => {
+    harness.orderedInput = [];
     mounted = mountPane();
     await flush();
     sendInput("a");
     sendInput("b");
+    harness.keysBar?.onSend("\t");
     await flush();
-    expect(gatePairs(gates)).toEqual([
+    expect(harness.orderedInput).toEqual([
       ["kernel-1", "a"],
       ["kernel-1", "b"],
+      ["kernel-1", "\t"],
     ]);
-    await drainWrites(gates);
-    expect(gates).toHaveLength(2);
+    expect(harness.write).not.toHaveBeenCalled();
   });
 });

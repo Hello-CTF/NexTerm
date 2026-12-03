@@ -129,6 +129,11 @@ export interface TerminalHandle {
   bracketedPasteMode: () => boolean;
   /** Whether keyboard copy mode is active: it freezes input from every local source, but not broadcast from other terminals. */
   copyModeActive?: () => boolean;
+  /**
+   * Sends input to `tabId` in order with typed input: over the channel socket on the web, one write in flight per tab
+   * on desktop. False when the view is not attached to that tab, so the caller sends it itself.
+   */
+  writeInput?: (tabId: string, data: string) => boolean;
   dimensions: () => { cols: number; rows: number };
   // The link target (URL or OSC 8 target) under the pointer, if any.
   hoveredLink: () => string | null;
@@ -642,6 +647,11 @@ export function XtermView(props: XtermViewProps) {
       paste: pasteText,
       bracketedPasteMode: () => term.modes.bracketedPasteMode,
       copyModeActive: () => copyMode.isActive(),
+      writeInput: (tabId, data) => {
+        if (!tabId || tabId !== kernelTabId) return false;
+        writeTabInput(data);
+        return true;
+      },
       dimensions: () => ({ cols: term.cols, rows: term.rows }),
       hoveredLink: () => links.hovered(),
       openLink,

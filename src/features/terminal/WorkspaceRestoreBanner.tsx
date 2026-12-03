@@ -176,7 +176,7 @@ export function WorkspaceRestoreBanner() {
             disabled={running}
             onClick={undoLayoutRestore}
           >
-            {t("撤销")}
+            {t("撤销恢复")}
           </button>
         </div>
       </section>

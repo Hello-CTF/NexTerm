@@ -1064,7 +1064,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         <button
           className="nx-icon-btn nx-icon-btn-sm"
           title={t("撤销 ({value}+Z)", { value: modHint() })}
-          aria-label={t("撤销")}
+          aria-label={t("撤销编辑")}
           onClick={() => withView(undo)}
         >
           <IconUndo size={13} />

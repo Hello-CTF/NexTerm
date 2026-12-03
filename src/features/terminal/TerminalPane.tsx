@@ -879,6 +879,9 @@ export function TerminalPane({
         }
       }
       broadcastQueue.reset();
+      // Keystrokes and key-bar input share the view's ordered input path: separate concurrent writes could reach the
+      // server out of order. A typed command still waits for its own write, so it can report the outcome.
+      if (!opts?.fromCommand && handleRef.current?.writeInput?.(kernelTabId, text)) return "sent";
       try {
         await terminalApi.write(kernelTabId, new TextEncoder().encode(text));
         return "sent";
