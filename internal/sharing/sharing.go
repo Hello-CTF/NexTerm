@@ -177,6 +177,12 @@ func randomSecret(bytes int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
+// CheckLinkTTL reports whether a preview link create would accept ttl (zero takes the default).
+func CheckLinkTTL(ttl time.Duration) error {
+	_, err := normalizeTTL(ttl, defaultLinkTTL)
+	return err
+}
+
 func normalizeTTL(ttl, fallback time.Duration) (time.Duration, error) {
 	if ttl == 0 {
 		ttl = fallback

@@ -224,6 +224,12 @@ func (p *RemoteProxy) CreatePreviewLink(ctx context.Context, sessionID string, t
 	})
 }
 
+func (p *RemoteProxy) CreateDevicePreviewLink(ctx context.Context, sessionID string, ttlMS int64, write bool, deviceID, deviceName string) (*RemotePreviewLinkCreate, error) {
+	return remoteGet(ctx, p, func(ctx context.Context, client *remoteClient) (*RemotePreviewLinkCreate, error) {
+		return client.CreateDevicePreviewLink(ctx, sessionID, ttlMS, write, deviceID, deviceName)
+	})
+}
+
 // ServerBaseURL returns the canonical server address of the account connection for building public preview URLs;
 // it only reads the local link config and does not require an online session.
 func (p *RemoteProxy) ServerBaseURL(ctx context.Context) (string, error) {

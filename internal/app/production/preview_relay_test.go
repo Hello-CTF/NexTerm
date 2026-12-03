@@ -60,6 +60,20 @@ type relayTestRemote struct {
 	// no expiry, leaving the relay's local deadline as the only bound.
 	input      bool
 	zeroExpiry bool
+	// Device links: deviceErr fails device creates, deviceNoEcho answers without device_id; deviceCreates records the
+	// requests and revoked the links revoked through RevokePreviewLink.
+	deviceErr     error
+	deviceNoEcho  bool
+	deviceCreates []relayTestDeviceCreate
+	revoked       []string
+}
+
+type relayTestDeviceCreate struct {
+	sessionID string
+	deviceID  string
+	name      string
+	ttlMS     int64
+	write     bool
 }
 
 func newRelayTestRemote(clock *relayTestClock) *relayTestRemote {
@@ -147,6 +161,43 @@ func (r *relayTestRemote) RemoteSessionFeedDial(context.Context, string, bool) (
 
 func (r *relayTestRemote) ServerBaseURL(context.Context) (string, error) {
 	return r.base, nil
+}
+
+// CreateDevicePreviewLink fakes a server holding the device terminal: it lists a device link on the durable ID, or
+// fails with deviceErr, or (deviceNoEcho) answers like a server that ignored the device fields.
+func (r *relayTestRemote) CreateDevicePreviewLink(_ context.Context, sessionID string, ttlMS int64, write bool, deviceID, deviceName string) (*syncservice.RemotePreviewLinkCreate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.deviceCreates = append(r.deviceCreates, relayTestDeviceCreate{sessionID: sessionID, deviceID: deviceID, name: deviceName, ttlMS: ttlMS, write: write})
+	if r.deviceErr != nil {
+		return nil, r.deviceErr
+	}
+	now := r.clock.Now()
+	permission := "read"
+	if write {
+		permission = "read_write"
+	}
+	link := syncservice.RemotePreviewLink{
+		ID: fmt.Sprintf("link-%d", len(r.links)+1), SessionID: sessionID, Permission: permission,
+		CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(time.Duration(ttlMS) * time.Millisecond).UnixMilli(),
+	}
+	if !r.deviceNoEcho {
+		link.DeviceID = deviceID
+	}
+	r.links = append(r.links, link)
+	return &syncservice.RemotePreviewLinkCreate{RemotePreviewLink: link, Token: "tok-" + link.ID}, nil
+}
+
+func (r *relayTestRemote) RevokePreviewLink(_ context.Context, id string) (syncservice.RemoteOK, error) {
+	r.revoke(id)
+	r.mu.Lock()
+	r.revoked = append(r.revoked, id)
+	r.mu.Unlock()
+	return syncservice.RemoteOK{OK: true}, nil
+}
+
+func (r *relayTestRemote) PreviewDeviceOwnerDial(context.Context, string) (*websocket.Conn, error) {
+	return nil, errors.New("unit tests inject previewRelayManager.dialOwner")
 }
 
 func (r *relayTestRemote) shellCount() int {

@@ -59,6 +59,7 @@ type previewLinkView struct {
 	ID             string `json:"id"`
 	OwnerID        string `json:"owner_id"`
 	SessionID      string `json:"session_id"`
+	DeviceID       string `json:"device_id,omitempty"`
 	Permission     string `json:"permission"`
 	CreatedAt      int64  `json:"created_at"`
 	ExpiresAt      int64  `json:"expires_at"`
@@ -68,7 +69,7 @@ type previewLinkView struct {
 
 func newPreviewLinkView(link *sharing.PreviewLink) previewLinkView {
 	return previewLinkView{
-		ID: link.ID, OwnerID: link.OwnerID, SessionID: link.SessionID,
+		ID: link.ID, OwnerID: link.OwnerID, SessionID: link.SessionID, DeviceID: link.DeviceID,
 		Permission: string(link.Permission),
 		CreatedAt:  link.CreatedAt, ExpiresAt: link.ExpiresAt,
 		RevokedAt: link.RevokedAt, LastAccessedAt: link.LastAccessedAt,
@@ -79,6 +80,10 @@ type previewLinkCreateRequest struct {
 	SessionID string `json:"session_id"`
 	TTLMS     int64  `json:"ttl_ms"`
 	Write     bool   `json:"write"`
+	// DeviceID asks the server to hold durable terminal SessionID of this device itself (preview_device.go);
+	// DeviceName is the device's display name for the session the server opens.
+	DeviceID   string `json:"device_id,omitempty"`
+	DeviceName string `json:"device_name,omitempty"`
 }
 
 // servePreviewLinkCreate handles POST /share/previews: create a preview link for a server-hosted terminal tab,
@@ -91,6 +96,10 @@ func (s *Server) servePreviewLinkCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	identity := accountIdentityFrom(r.Context())
+	if request.DeviceID != "" {
+		s.createDevicePreviewLink(w, r, identity, request)
+		return
+	}
 	owner, err := s.spectator.TabOwner(request.SessionID)
 	switch {
 	case errors.Is(err, session.ErrTabNotFound):
@@ -151,6 +160,12 @@ func (s *Server) servePreviewLinkRevoke(w http.ResponseWriter, r *http.Request) 
 	}
 	// A desktop relaying the link's shell stops taking input for it now rather than at its next link check.
 	s.relays.notifyLink("revoked", r.PathValue("id"))
+	// A held device terminal is released once no live link names it.
+	if s.deviceTerminals != nil {
+		for _, link := range s.revokedDeviceLinks(r) {
+			s.releaseUnlinkedHold(context.WithoutCancel(r.Context()), link)
+		}
+	}
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -244,6 +259,10 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 			defer cancel()
 			_ = s.previews.FlushPreviewInputAudit(flushCtx, &auditGrant)
 		}()
+		if err := s.ensureDeviceLinkTab(ctx, grant); err != nil {
+			s.failSharePreview(conn, err)
+			return
+		}
 		info, err := s.spectator.AttachSpectator(ctx, grant.SessionID, session.SpectateOptions{
 			ChannelID: channelID,
 			ClientID:  client,
@@ -668,6 +687,8 @@ func previewTermination(err error) (string, string) {
 		return "not_found", "分享链接无效"
 	case errors.Is(err, session.ErrTabNotFound), errors.Is(err, session.ErrTabClosed):
 		return "not_found", "会话不存在或已关闭"
+	case errors.Is(err, session.ErrDisconnected), errors.Is(err, context.DeadlineExceeded):
+		return "offline", "设备当前不可达，请稍后重试"
 	case errors.Is(err, hub.ErrClosed), errors.Is(err, hub.ErrDetached):
 		return "ended", "分享已结束"
 	}

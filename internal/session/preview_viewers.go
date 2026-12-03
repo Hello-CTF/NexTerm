@@ -122,15 +122,19 @@ func (t *Tab) previewViewersLocked() []PreviewViewer {
 	for client, viewer := range t.relayViewers {
 		entries = append(entries, entry{order: viewer.order, viewer: viewer.state.public(client == t.guestControl)})
 	}
-	if len(entries) == 0 {
+	var mirrored []PreviewViewer
+	if t.mirror != nil {
+		mirrored = t.mirror.viewers
+	}
+	if len(entries) == 0 && len(mirrored) == 0 {
 		return nil
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].order < entries[j].order })
-	viewers := make([]PreviewViewer, len(entries))
-	for index, entry := range entries {
-		viewers[index] = entry.viewer
+	viewers := make([]PreviewViewer, 0, len(entries)+len(mirrored))
+	for _, entry := range entries {
+		viewers = append(viewers, entry.viewer)
 	}
-	return viewers
+	return append(viewers, mirrored...)
 }
 
 // viewerLocked returns the viewer state of client, nil when client has no viewer channel. The caller holds t.mu.

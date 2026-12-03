@@ -175,12 +175,16 @@ type Tab struct {
 	// itself: its viewers get only resize frames from this manager.
 	relayViewers map[string]*relayViewer
 	relayControl bool
-	hidden       bool
-	exited       bool
-	closed       bool
-	destroying   bool
-	title        string
-	titleCustom  bool
+	// holds counts holders pinning a durable tab with no client attached; mirror is the preview state of the
+	// server-held tab serving this tab's preview link (durable_hold.go).
+	holds       int
+	mirror      *mirroredPreview
+	hidden      bool
+	exited      bool
+	closed      bool
+	destroying  bool
+	title       string
+	titleCustom bool
 	// titleChangedAt is the client-supplied time (Unix ms) of the last explicit
 	// title decision (a rename or a clear); zero when unknown.
 	titleChangedAt int64
@@ -319,7 +323,7 @@ func (t *Tab) infoLocked() TabInfo {
 	}
 	return TabInfo{
 		ID: t.ID, SessionID: t.SessionID, Cols: t.cols, Rows: t.rows, GridRevision: t.gridRevision,
-		SizeOwner: t.sizeOwner, GuestControl: t.guestControl, Subscribers: len(t.subscribers), Viewers: len(viewers),
+		SizeOwner: t.sizeOwner, GuestControl: t.guestControlLocked(), Subscribers: len(t.subscribers), Viewers: len(viewers),
 		Exited: t.exited, Retainable: t.retainable || !t.ephemeral && !t.regularRemote, Ephemeral: t.ephemeral, Durable: t.durable != nil, Cwd: t.cwd, Encoding: t.encoding,
 		Title: t.title, TitleCustom: t.titleCustom, WindowTitle: t.dynamicTitle(), TitleChangedAt: t.titleChangedAt, Shell: t.shell, LastOutputAt: terminalLastOutputAt(t.terminal),
 		CreatedAt: unixMilliOrZero(t.createdAt), DetachedAt: t.detachedAtLocked(), DetachedSinceOpen: t.detachedSinceOpenLocked(),
@@ -1449,7 +1453,7 @@ func (m *Manager) releaseUnreachableDurable(tab *Tab) error {
 		return nil
 	}
 	tab.mu.Lock()
-	release := tab.durable != nil && len(tab.subscribers) == 0
+	release := tab.durable != nil && !tab.keptLocked()
 	tab.mu.Unlock()
 	if !release {
 		return nil
@@ -1783,11 +1787,13 @@ func (m *Manager) writeInputBatch(ctx context.Context, tab *Tab, batch []*queued
 	// output it causes follows the announcement; the input also ranks its
 	// client for answering and the PTY size (input_clients.go).
 	tab.mu.Lock()
-	ownerChanged, controlChanged := false, false
+	ownerChanged, controlChanged, ownerTyped := false, false, false
 	now := m.now()
 	for _, input := range accepted {
+		reply := isTerminalReply(input.data)
+		ownerTyped = ownerTyped || !reply
 		ownerChanged = tab.noteInputClientLocked(input.client) || ownerChanged
-		controlChanged = tab.noteInputLocked(clientID(input.client), now, isTerminalReply(input.data)) || controlChanged
+		controlChanged = tab.noteInputLocked(clientID(input.client), now, reply) || controlChanged
 	}
 	var control ControlEvent
 	if controlChanged {
@@ -1796,6 +1802,9 @@ func (m *Manager) writeInputBatch(ctx context.Context, tab *Tab, batch []*queued
 	tab.mu.Unlock()
 	if controlChanged {
 		m.emit(context.Background(), TopicTerminalControl, control)
+	}
+	if ownerTyped {
+		m.notifyOwnerInput(tab.ID)
 	}
 	if ownerChanged {
 		m.syncInputOwner(ctx, tab)

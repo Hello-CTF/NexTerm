@@ -807,7 +807,7 @@ func sessionWatchesDurable(session *Session) bool {
 	session.mu.Unlock()
 	for _, tab := range tabs {
 		tab.mu.Lock()
-		watched := tab.durable != nil && !tab.closed && !tab.destroying && !tab.durableLost && tab.hasInteractiveSubscriberLocked()
+		watched := tab.durable != nil && !tab.closed && !tab.destroying && !tab.durableLost && (tab.hasInteractiveSubscriberLocked() || tab.holds > 0)
 		tab.mu.Unlock()
 		if watched {
 			return true

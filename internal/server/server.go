@@ -92,8 +92,11 @@ type Config struct {
 	// are mounted under the account routes, and the public data plane is GET /share/preview/{token}. If Spectator also
 	// implements RemoteSessionRegistry (the *session.Manager injected in production does), the
 	// /share/remote-sessions remote session shell management surface is additionally mounted.
-	Previews           *sharing.Service
-	Spectator          PreviewSpectator
+	Previews  *sharing.Service
+	Spectator PreviewSpectator
+	// DeviceTerminals lets device preview links be served from a durable device terminal the server holds itself
+	// (preview_device.go); nil keeps every desktop link on the relay.
+	DeviceTerminals    DeviceTerminalHolder
 	DB                 DBHealthSource
 	AccountConnections AccountConnectionCloser
 	// RemoteDesktop mounts GET /ws/remotedesktop when set.
@@ -144,9 +147,13 @@ type Server struct {
 	remoteSessions RemoteSessionRegistry
 	// remoteRelay is set when the remote session registry can also relay viewer control to an input-capable
 	// feeder (remote_relay.go); relays holds those shells' feeds and viewers.
-	remoteRelay    RemoteRelayRegistry
-	relays         remoteRelays
-	previewResolve *account.LoginThrottle
+	remoteRelay RemoteRelayRegistry
+	relays      remoteRelays
+	// deviceTerminals and deviceHolds serve device preview links; stopSweep ends the hold sweep.
+	deviceTerminals DeviceTerminalHolder
+	deviceHolds     deviceHolds
+	stopSweep       context.CancelFunc
+	previewResolve  *account.LoginThrottle
 	// previewRevalidateInterval is the authorization recheck interval for preview connections; tests may lower it.
 	previewRevalidateInterval time.Duration
 	// previewNameInterval throttles a preview viewer's display-name changes; tests may lower it.
@@ -329,7 +336,7 @@ func New(config Config) (*Server, error) {
 		channelStats: config.ChannelStats, version: config.Version, vaultStatus: config.VaultStatus,
 		retention: config.Retention, logger: config.Logger, webSocket: config.WebSocket.withDefaults(),
 		audit: config.AuditFunc, fleet: config.Fleet, assetOwner: config.AssetOwnerFunc,
-		previews: config.Previews, spectator: config.Spectator,
+		previews: config.Previews, spectator: config.Spectator, deviceTerminals: config.DeviceTerminals,
 		previewResolve:            account.NewLoginThrottle(),
 		previewRevalidateInterval: defaultPreviewRevalidateInterval,
 		previewNameInterval:       previewNameInterval,
@@ -361,6 +368,18 @@ func New(config Config) (*Server, error) {
 	}
 	if config.Settings != nil {
 		s.preferences = account.NewPreferences(config.Settings)
+	}
+	if s.deviceTerminals != nil && s.previews != nil && s.spectator != nil {
+		sweepCtx, stop := context.WithCancel(context.Background())
+		swept := make(chan struct{})
+		s.stopSweep = func() {
+			stop()
+			<-swept
+		}
+		go func() {
+			defer close(swept)
+			s.sweepDeviceHolds(sweepCtx)
+		}()
 	}
 
 	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.routes(config))))
@@ -589,6 +608,10 @@ func (s *Server) Close() error {
 
 func (s *Server) CloseContext(ctx context.Context) error {
 	s.closeOnce.Do(func() {
+		if s.stopSweep != nil {
+			s.stopSweep()
+		}
+		s.closeDeviceHolds()
 		var fleetErr error
 		if s.fleet != nil {
 			fleetErr = s.fleet.Close()

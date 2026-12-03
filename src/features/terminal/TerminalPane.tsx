@@ -87,7 +87,8 @@ import {
 import { onEventsResync } from "../../ipc/webTransport";
 import { clientId, WEB } from "../../ipc/env";
 import { reattachLostTabs } from "./backgroundSessionsAccess";
-import { nextTabId, openTerminalTab, takePendingDirectory, sessionStatusText, isSessionSuspect, confirmSuspectReconnect, connectProgressText, reconnectLiveSession, reconnectDeadHost, requestCloseTab, useUi, fallbackTerminalReason, useKnownDurableReadiness, findTab, isUnconfirmedDurableExit, type AppTab, type BroadcastState, type Workspace } from "../../app/store";
+import { ATTACH_CONFIRM_DELAY_MS, ATTACH_RETRY_DELAYS_MS, isRecoverableAttachCode } from "./attachRecovery";
+import { nextTabId, openTerminalTab, takePendingDirectory, sessionStatusText, isSessionSuspect, confirmSuspectReconnect, connectProgressText, reconnectLiveSession, reconnectWorkspaceConnection, requestCloseTab, useUi, fallbackTerminalReason, useKnownDurableReadiness, findTab, isUnconfirmedDurableExit, type AppTab, type BroadcastState, type Workspace } from "../../app/store";
 import { applyRemoteTabTitleToView, reconcileBackendTabTitle, resetTerminalView } from "../../app/terminalViewStore";
 import { directoryCommandFor } from "../files/pathUtils";
 import { formatBinding, matchKeybinding, useKeybindings } from "../../app/keybindings";
@@ -179,11 +180,12 @@ function searchCountLabel(results: TerminalSearchResults): string {
   return `${results.resultIndex + 1}/${total}`;
 }
 
-function isStoreTabDead(id: string): boolean {
-  return useUi
-    .getState()
-    .workspaces.some((w) => w.panes.some((p) => p.tabs.some((t) => t.id === id && t.dead === true)));
-}
+type TerminalRecovery =
+  // nextAt is when the next attempt starts, null while one runs.
+  | { phase: "retrying"; attempt: number; nextAt: number | null }
+  // unlisted: the host's helper answered but did not list the terminal; that is not proof it ended.
+  | { phase: "exhausted"; unlisted?: boolean }
+  | { phase: "ended" };
 
 function findWorkspacePane(
   workspaces: Workspace[],
@@ -403,7 +405,15 @@ export function TerminalPane({
   const [streamBacklog, setStreamBacklog] = useState<TerminalStreamBacklog | null>(null);
   const [, setThrottleTick] = useState(0);
   const [switching, setSwitching] = useState(false);
-  const [attachDead, setAttachDead] = useState(false);
+  // How this pane restores its terminal while the host session is connected but the attach failed (see
+  // attachRecovery): retrying by the same terminal id, out of automatic attempts, or ended on proof from the host.
+  // While the host is not connected there is nothing to restore: the pane waits and the workspace bar reconnects.
+  const [recovery, setRecovery] = useState<TerminalRecovery | null>(null);
+  const recoveryRun = useRef({ attempt: 0, misses: 0, timer: null as number | null, generation: 0 });
+  // Set when this pane marked the terminal ended, so a later successful attach takes that mark back.
+  const endedByRecovery = useRef(false);
+  const attachDead = recovery?.phase === "exhausted" || recovery?.phase === "ended";
+  const [recoveryNow, setRecoveryNow] = useState(() => Date.now());
   const [execInterrupted, setExecInterrupted] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [epoch, setEpoch] = useState(0);
@@ -496,6 +506,7 @@ export function TerminalPane({
     setReattaching(true);
     try {
       const outcome = await reattachLostTabs([storeTabId]);
+      if (outcome.waiting > 0) useUi.getState().pushToast("info", tr("主机未连接，请先重新连接再接管"));
       if (outcome.failed > 0) useUi.getState().pushToast("error", tr("未能重新接管：{value}", { value: outcome.error ?? tr("未知错误") }));
     } finally {
       setReattaching(false);
@@ -522,6 +533,9 @@ export function TerminalPane({
   const localHelper = useLocalHelperStatus(sessionKind === "local" && !WEB);
   const sessionAssetId = useUi((s) => s.sessions.find((x) => x.id === sessionId)?.assetId);
   const sessionStatus = useUi((s) => s.sessions.find((x) => x.id === sessionId)?.status);
+  const sessionRecordSettled = useUi((s) =>
+    s.sessionResyncCompleted && !s.workspaces.find((w) => w.id === findWorkspacePane(s.workspaces, storeTabId)?.wsId)?.restorePending,
+  );
   const sessionLiveness = useUi((s) => s.sessions.find((x) => x.id === sessionId)?.liveness);
   const productionClassification = useAssetProductionClassification(sessionAssetId);
   const staleConfig = useUi((s) => s.sessions.find((x) => x.id === sessionId)?.staleConfig === true);
@@ -623,6 +637,23 @@ export function TerminalPane({
     sessionStatus === "connected" ||
     sessionStatus === "connecting" ||
     sessionStatus === "reconnecting";
+  // While the host is not connected the pane only says so: the workspace bar reconnects, and the view attaches (or
+  // resumes) the terminal by itself once the host is back.
+  // A session record that is gone counts as disconnected, as in the workspace bar, once the session list has loaded
+  // and the workspace is not still being restored; before that the record may simply not have arrived yet.
+  const hostWaiting = sessionStatus === "reconnecting" || sessionStatus === "connecting" ||
+    (sessionStatus === undefined && !sessionRecordSettled);
+  const hostWaitText = containerId || control?.exited || recovery?.phase === "ended" || sessionStatus === "connected"
+    ? null
+    : sessionStatus === "reconnecting"
+      ? tr("主机重新连接中，连上后自动恢复此终端")
+      : hostWaiting
+        ? tr("等待主机连接…")
+        : storeTabDurable === true
+          ? tr("主机连接已断开。持久终端仍在主机上运行，重新连接后可继续使用")
+          : storeTabDurable === false
+            ? tr("主机连接已断开，临时终端已随连接结束")
+            : tr("主机连接已断开，重新连接后恢复此终端");
   const blocksSupported = !effectiveWinrm;
   const bindings = useKeybindings();
   const searchBindingLabel = formatBinding(bindings.terminalSearch);
@@ -1386,14 +1417,63 @@ export function TerminalPane({
     [storeTabId, openLinkPanel],
   );
 
+  const sessionStatusRef = useRef(sessionStatus);
+  sessionStatusRef.current = sessionStatus;
+  const stopRecoveryTimer = useCallback(() => {
+    const run = recoveryRun.current;
+    run.generation += 1;
+    if (run.timer !== null) window.clearTimeout(run.timer);
+    run.timer = null;
+  }, []);
+  useEffect(() => stopRecoveryTimer, [stopRecoveryTimer]);
+
+  // Every change of the host session starts restoring afresh: leaving connected stops the attempts (the view attaches
+  // again by itself once the host is back), and each reconnect gets the full set of attempts. Only an ended terminal
+  // stays ended.
   const previousSessionStatus = useRef(sessionStatus);
+  const previousSessionId = useRef(sessionId);
   useEffect(() => {
     const previous = previousSessionStatus.current;
+    const sameSession = previousSessionId.current === sessionId;
     previousSessionStatus.current = sessionStatus;
-    if (previous === "connected" || sessionStatus !== "connected" || !attachDead || !resumeRef.current || forceRegular) return;
+    previousSessionId.current = sessionId;
+    if (sameSession && (previous === "connected") === (sessionStatus === "connected")) return;
+    stopRecoveryTimer();
+    recoveryRun.current.attempt = 0;
+    recoveryRun.current.misses = 0;
+    setRecovery((current) => (current?.phase === "ended" ? current : null));
+  }, [sessionId, sessionStatus, stopRecoveryTimer]);
+
+  useEffect(() => {
+    if (recovery?.phase !== "retrying" || recovery.nextAt === null) return;
+    setRecoveryNow(Date.now());
+    const timer = window.setInterval(() => setRecoveryNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [recovery]);
+
+  // restartAttach mounts a new view that attaches the same terminal id again; it never connects the host.
+  const restartAttach = useCallback((): boolean => {
+    const current = findStoreTab(useUi.getState().workspaces, storeTabId);
+    if (!current?.tabId) return false;
+    resumeRef.current = current.tabId;
+    resumeAttemptedRef.current = true;
+    setControl(null);
+    setRemoteGrid(null);
     setKernelTabId(null);
     setEpoch((value) => value + 1);
-  }, [sessionStatus, attachDead, storeTabId, forceRegular]);
+    return true;
+  }, [storeTabId]);
+
+  const retryAttachNow = useCallback(() => {
+    stopRecoveryTimer();
+    const run = recoveryRun.current;
+    if (recovery?.phase === "exhausted") {
+      run.attempt = 0;
+      run.misses = 0;
+    }
+    if (!restartAttach()) return;
+    setRecovery({ phase: "retrying", attempt: Math.max(1, run.attempt), nextAt: null });
+  }, [recovery, restartAttach, stopRecoveryTimer]);
 
   const markExecInterrupted = useCallback(() => {
     if (!containerId) return;
@@ -1434,6 +1514,8 @@ export function TerminalPane({
         return;
       }
       if (code === "tab_open_elsewhere") {
+        stopRecoveryTimer();
+        setRecovery(null);
         // The local session and this machine's device agent reach one helper, so another workspace already shows
         // this durable terminal. This tab never held it: drop its id so closing it cannot end or move that terminal.
         const st = useUi.getState();
@@ -1458,92 +1540,154 @@ export function TerminalPane({
         }
         return;
       }
-      if (code !== "not_found") {
-        if (ordinaryStarting) {
-          setOrdinaryStarting(false);
-          pushToast("error", tr("无法新建临时终端，原持久终端没有被改动。请稍后重试"));
-        }
-        return;
-      }
       const st = useUi.getState();
-      const tab = st.workspaces
-        .flatMap((w) => w.panes)
-        .flatMap((p) => p.tabs)
-        .find((t) => t.id === storeTabId);
+      const tab = findStoreTab(st.workspaces, storeTabId);
       const session = st.sessions.find((x) => x.id === tab?.sessionId);
       if (forceRegular) {
         setOrdinaryStarting(false);
+        if (code !== "not_found") {
+          if (ordinaryStarting) pushToast("error", tr("无法新建临时终端，原持久终端没有被改动。请稍后重试"));
+          return;
+        }
+        stopRecoveryTimer();
         st.updateTab(storeTabId, { dead: true });
         setKernelTabId(null);
-        setAttachDead(true);
+        setRecovery({ phase: "exhausted" });
         pushToast("error", tr("无法新建临时终端：连接已不存在，原持久终端没有被改动。请先重新连接"));
         return;
       }
-      if (!containerId && !effectiveWinrm && session?.kind !== "ssh" && session?.kind !== "device" && tab?.tabId !== undefined && session?.status === "connected") {
+      // The host is not connected (or its session record is not known yet): nothing can be restored now, the view
+      // attaches again once the host connects and the workspace bar offers the reconnect.
+      if (session?.status !== "connected") return;
+      // A new terminal that could not be opened has no id to restore; the view says why.
+      if (!tab?.tabId) return;
+      const run = recoveryRun.current;
+      const local = session.kind !== "ssh" && session.kind !== "device";
+      const replaceLocal = () => {
+        stopRecoveryTimer();
+        setRecovery(null);
         resumeAttemptedRef.current = false;
         resumeRef.current = undefined;
-        st.updateTab(storeTabId, { tabId: undefined });
-        setKernelTabId(null);
+        useUi.getState().updateTab(storeTabId, { tabId: undefined, dead: false });
         setEpoch((n) => n + 1);
         pushToast("info", tr("原终端已不存在，已为你打开新终端"));
+      };
+      // Only proof from the host ends a terminal: it reported the process dead, or a 临时终端 lost its connection.
+      const end = () => {
+        stopRecoveryTimer();
+        setRecovery({ phase: "ended" });
+        endedByRecovery.current = true;
+        useUi.getState().updateTab(storeTabId, { exited: true, exitConfirmed: true });
+      };
+      const exhaust = (unlisted = false) => {
+        stopRecoveryTimer();
+        setRecovery({ phase: "exhausted", unlisted });
+        useUi.getState().updateTab(storeTabId, { dead: true });
+        if (!local) useUi.getState().failHelperRestore(storeTabId, tr("原持久终端未能恢复，主机上的进程可能仍在运行"));
+      };
+      const schedule = (delay?: number) => {
+        run.attempt += 1;
+        if (run.attempt > ATTACH_RETRY_DELAYS_MS.length) {
+          exhaust();
+          return;
+        }
+        const wait = delay ?? ATTACH_RETRY_DELAYS_MS[run.attempt - 1];
+        if (run.timer !== null) window.clearTimeout(run.timer);
+        const attempt = run.attempt;
+        // dead: no live attachment, so every close path detaches and nothing reads it as running.
+        useUi.getState().updateTab(storeTabId, { dead: true });
+        setRecovery({ phase: "retrying", attempt, nextAt: Date.now() + wait });
+        run.timer = window.setTimeout(() => {
+          run.timer = null;
+          if (sessionStatusRef.current !== "connected") return;
+          if (restartAttach()) setRecovery({ phase: "retrying", attempt, nextAt: null });
+          else exhaust();
+        }, wait);
+      };
+      if (!isRecoverableAttachCode(code)) {
+        // Needs the user (an upgrade, a refused terminal): an automatic attempt that ends here stops, and the reason is
+        // in the terminal.
+        if (run.attempt > 0 || run.timer !== null) exhaust();
         return;
       }
-      st.updateTab(storeTabId, { dead: true });
-      if (session?.kind === "ssh" || session?.kind === "device") {
-        st.failHelperRestore(storeTabId, tr("原持久终端未能恢复，主机上的进程可能仍在运行"));
-      }
       setKernelTabId(null);
-      setAttachDead(true);
+      if (code !== "not_found") {
+        schedule();
+        return;
+      }
+      // not_found from a connected host: a 临时终端 cannot outlive its connection, so that is proof. A 持久终端 is asked
+      // about through the host's listing: reported dead, or missing from a listing twice in a row, it has ended. A
+      // listing that fails, or the local helper's empty listing (it lists nothing while it is not running), proves
+      // nothing and the terminal is retried.
+      if (tab.durable === false) {
+        if (local) replaceLocal();
+        else end();
+        return;
+      }
+      const generation = run.generation;
+      setRecovery({ phase: "retrying", attempt: Math.max(1, run.attempt), nextAt: null });
+      // The session record itself may be gone (not_found names a session as well as a terminal); a resync hands that
+      // case to the workspace bar.
+      void useUi.getState().resyncSessions({ silent: true });
+      void terminalApi.listDurable(session.id).then(
+        (listing) => listing,
+        () => null,
+      ).then((listing) => {
+        if (recoveryRun.current.generation !== generation) return;
+        if (sessionStatusRef.current !== "connected") return;
+        const descriptor = listing?.find((item) => item.id === tab.tabId);
+        if (descriptor?.dead) {
+          if (local) replaceLocal();
+          else end();
+          return;
+        }
+        // An empty listing proves nothing: the local helper lists nothing while it is not running, and a helper that
+        // was just deployed may not know its terminals yet.
+        const missing = listing !== null && !descriptor && listing.length > 0;
+        if (!missing) {
+          schedule();
+          return;
+        }
+        if (run.misses === 0) {
+          run.misses = 1;
+          schedule(ATTACH_CONFIRM_DELAY_MS);
+          return;
+        }
+        if (local) replaceLocal();
+        else exhaust(true);
+      });
     },
-    [storeTabId, containerId, effectiveWinrm, markExecInterrupted, pushToast, forceRegular, ordinaryStarting],
+    [storeTabId, containerId, markExecInterrupted, pushToast, forceRegular, ordinaryStarting, restartAttach, stopRecoveryTimer],
   );
 
-  const reconnectNow = useCallback(async () => {
-    const st = useUi.getState();
-    const ws = st.workspaces.find((w) =>
-      w.panes.some((p) => p.tabs.some((t) => t.id === storeTabId)),
-    );
-    if (!ws?.assetId) {
-      pushToast("error", tr("找不到该主机的资产信息，请在左侧资产树中手动连接"));
+  // Closing a terminal that is being restored never ends it: a 持久终端 goes to the background sessions (its process
+  // may well still run), and only an ended terminal or a 临时终端 takes the regular close.
+  const closeRecoveringTab = async () => {
+    stopRecoveryTimer();
+    const tab = findStoreTab(useUi.getState().workspaces, storeTabId);
+    if (recovery?.phase === "ended" || tab?.durable === false) {
+      await requestCloseTab(storeTabId);
       return;
     }
+    await useUi.getState().closeTab(storeTabId, "detach");
+  };
+
+  // reconnectHost reconnects the host session from the terminal menu: a session the backend still has is re-dialed in
+  // place, one it no longer has is replaced and the workspace's tabs move to the new session (which then restore their
+  // terminals by id).
+  const reconnectHost = useCallback(async () => {
+    const ws = findTab(storeTabId)?.ws;
+    if (!ws) return;
     if (reconnectBusyRef.current) return;
     reconnectBusyRef.current = true;
-    const assetId = ws.assetId;
     setReconnecting(true);
     try {
-      const s = await reconnectDeadHost(ws);
-      if (!s) {
-        pushToast("info", tr("已取消重新连接"));
-        return;
-      }
-      const list = useUi.getState().sessions;
-      useUi.getState().setSessions([...list.filter((x) => x.id !== s.id), s]);
-      const current = useUi
-        .getState()
-        .workspaces.flatMap((w) => w.panes)
-        .flatMap((p) => p.tabs)
-        .find((t) => t.id === storeTabId);
-      const resumeId = ws.assetKind === "ssh" || ws.assetKind === "device"
-        ? current?.tabId
-        : resumeAttemptedRef.current ? undefined : current?.tabId;
-      resumeAttemptedRef.current = resumeId !== undefined;
-      useUi.getState().updateTab(storeTabId, { sessionId: s.id, tabId: resumeId });
-      resumeRef.current = resumeId;
-      setControl(null);
-      setRemoteGrid(null);
-      setForceRegular(false);
-      setOrdinaryStarting(false);
-      setKernelTabId(null);
-      setEpoch((n) => n + 1);
-    } catch (e) {
-      pushToast("error", tr("重新连接失败：{value}。请检查网络后重试", { value: describeError(e) }));
+      await reconnectWorkspaceConnection(ws.id);
     } finally {
       reconnectBusyRef.current = false;
       setReconnecting(false);
-      useUi.getState().setConnectProgress(assetId, null);
     }
-  }, [storeTabId, pushToast]);
+  }, [storeTabId]);
 
   const applyEncoding = async (v: string) => {
     if (!kernelTabId) {
@@ -1662,6 +1806,10 @@ export function TerminalPane({
     if (!operation) return;
     await useUi.getState().retryHelperOperation(storeTabId);
     if (operation.kind === "reattach" && operation.originalTabId) {
+      stopRecoveryTimer();
+      recoveryRun.current.attempt = 0;
+      recoveryRun.current.misses = 0;
+      setRecovery({ phase: "retrying", attempt: 1, nextAt: null });
       resumeRef.current = operation.originalTabId;
       resumeAttemptedRef.current = true;
       setForceRegular(false);
@@ -2476,7 +2624,8 @@ export function TerminalPane({
     );
     const pane = ws?.panes.find((p) => p.tabs.some((t) => t.id === storeTabId));
     const isSplit = (ws?.panes.length ?? 1) > 1;
-    const staleSession = sessionStatus === undefined || isStoreTabDead(storeTabId);
+    // A session record the backend no longer has is replaced by a fresh connection; a known one is re-dialed.
+    const staleSession = sessionStatus === undefined;
 
     return [
       { kind: "group", label: tr("操作") },
@@ -2562,9 +2711,9 @@ export function TerminalPane({
         kind: "item",
         label: tr("重新连接"),
         icon: <IconRefresh size={13} />,
-        hint: staleSession ? tr("连接已失效，该标签页将换成新终端") : reconnecting ? tr("正在重新连接…") : statusText,
+        hint: reconnecting ? tr("正在重新连接…") : statusText,
         disabled: reconnecting || (!staleSession && !canReconnect),
-        onSelect: () => void (staleSession ? reconnectNow() : reconnectSession()),
+        onSelect: () => void (staleSession ? reconnectHost() : reconnectSession()),
       },
       {
         kind: "item",
@@ -3074,7 +3223,7 @@ export function TerminalPane({
               resumeDurable={storeTabDurable}
               forceRegular={forceRegular}
               requestRegular={regularReason !== undefined}
-              sessionConnected={sessionStatus === "connected"}
+              sessionConnected={sessionStatus === undefined ? undefined : sessionStatus === "connected"}
               canResize={canResize}
               remoteGrid={remoteGrid ?? undefined}
               followerZoom={followerZoom}
@@ -3136,7 +3285,14 @@ export function TerminalPane({
                 setForceRegular(false);
                 setOrdinaryStarting(false);
                 setKernelTabId(id);
-                setAttachDead(false);
+                stopRecoveryTimer();
+                recoveryRun.current.attempt = 0;
+                recoveryRun.current.misses = 0;
+                setRecovery(null);
+                if (endedByRecovery.current) {
+                  endedByRecovery.current = false;
+                  useUi.getState().updateTab(storeTabId, { exitConfirmed: undefined });
+                }
                 setThrottle(null);
                 setStreamBacklog(null);
                 resumeAttemptedRef.current = false;
@@ -3349,40 +3505,73 @@ export function TerminalPane({
             </div>
           )}
 
-          {attachDead && (
+          {hostWaitText && (
             <div
-              role="alert"
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 bg-neutral-950/80 px-6 text-center backdrop-blur-[1px]"
+              role="status"
+              data-testid="terminal-host-wait"
+              className="pointer-events-none absolute left-1/2 top-3 z-20 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-md border border-neutral-600/60 bg-neutral-900/95 px-3 py-1.5 text-[12px] text-neutral-200 shadow-lg"
+            >
+              {hostWaiting && <IconRefresh size={13} className="shrink-0 animate-spin" />}
+              <span className="min-w-0 break-words">{hostWaitText}</span>
+            </div>
+          )}
+
+          {recovery && !ordinaryStarting && (sessionStatus === "connected" || recovery.phase === "ended") && (
+            <div
+              role={recovery.phase === "retrying" ? "status" : "alert"}
+              data-testid="terminal-recovery"
+              data-phase={recovery.phase}
+              className={`absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 px-6 text-center backdrop-blur-[1px] ${
+                recovery.phase === "retrying" ? "pointer-events-none bg-neutral-950/55" : "bg-neutral-950/80"
+              }`}
             >
               <span className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-100">
-                <IconRefresh size={15} className="nx-term-overlay-warn text-amber-300" />
-                {tr("该终端已失效")}
+                <IconRefresh
+                  size={15}
+                  className={recovery.phase === "retrying" ? "animate-spin text-neutral-200" : "nx-term-overlay-warn text-amber-300"}
+                />
+                {recovery.phase === "ended"
+                  ? tr("终端进程已结束")
+                  : recovery.phase === "exhausted"
+                    ? tr("暂时无法恢复此终端")
+                    : recovery.nextAt === null
+                      ? tr("正在恢复终端…")
+                      : tr("正在恢复终端（第 {attempt} 次，{seconds} 秒后重试）", {
+                          attempt: recovery.attempt,
+                          seconds: Math.max(0, Math.ceil((recovery.nextAt - recoveryNow) / 1000)),
+                        })}
               </span>
               <span className="max-w-[440px] text-[11.5px] leading-relaxed text-neutral-200">
-                {ordinaryStarting
-                  ? tr("正在新建临时终端。原持久终端未恢复，其中的进程状态未知。")
-                  : tr("连接已不存在。重新连接会先尝试恢复原终端，历史输出见「终端历史」。")}
+                {recovery.phase === "ended"
+                  ? tr("主机上已找不到该终端，进程已结束")
+                  : recovery.phase === "exhausted" && recovery.unlisted
+                    ? tr("主机上已找不到该终端，进程可能已结束")
+                    : tr("主机上的进程可能仍在运行，可稍后重试或在「后台会话」中查看")}
               </span>
-              <div className="flex items-center gap-2">
-                <button
-                  ref={reconnectBtnRef}
-                  className="nx-btn nx-btn-primary nx-btn-sm"
-                  disabled={reconnecting}
-                  onClick={() => void reconnectNow()}
-                >
-                  {reconnecting ? (
-                    <IconRefresh size={13} className="animate-spin" />
-                  ) : (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {recovery.phase !== "ended" && (
+                  <button
+                    ref={recovery.phase === "exhausted" ? reconnectBtnRef : undefined}
+                    className="nx-btn nx-btn-primary nx-btn-sm pointer-events-auto"
+                    disabled={recovery.phase === "retrying" && recovery.nextAt === null}
+                    onClick={retryAttachNow}
+                  >
                     <IconRefresh size={13} />
-                  )}
-                  {reconnecting ? tr("正在重新连接…") : tr("重新连接")}
-                </button>
+                    {tr("立即重试")}
+                  </button>
+                )}
+                {recovery.phase !== "ended" && sessionId && (
+                  <button className="nx-btn nx-btn-ghost nx-btn-sm pointer-events-auto" onClick={openBackgroundSessions}>
+                    {tr("在后台会话中查看")}
+                  </button>
+                )}
                 <button
-                  className="nx-btn nx-btn-ghost nx-btn-sm"
-                  onClick={() => void requestCloseTab(storeTabId)}
+                  ref={recovery.phase === "ended" ? reconnectBtnRef : undefined}
+                  className="nx-btn nx-btn-ghost nx-btn-sm pointer-events-auto"
+                  onClick={() => void closeRecoveringTab()}
                 >
                   <IconClose size={13} />
-                  {tr("关闭标签页")}
+                  {recovery.phase === "ended" ? tr("关闭标签页") : tr("关闭标签页（转入后台）")}
                 </button>
               </div>
             </div>

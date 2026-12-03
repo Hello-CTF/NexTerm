@@ -175,6 +175,14 @@ export function createTabSlice(set: UiSet, get: UiGet) {
           // A regular remote PTY ends with its connection and can never run in the background, whatever was asked.
           regularRemote = remote && (target.durable === false || (target.durable === undefined && target.retainable === false));
           closeMode = regularRemote && target.exited !== true ? "kill" : (mode ?? (remote && (target.exited !== true || isUnconfirmedDurableExit(target)) ? "detach" : undefined));
+          // While its host is not connected, a persistent terminal without exit evidence is only detached: the kill
+          // could not reach the host now, and the tab may only be waiting for the connection to come back.
+          const sessionStatus = st.sessions.find((session) => session.id === target.sessionId)?.status;
+          if (closeMode === "kill" && !target.containerId && !regularRemote && (remote || target.durable === true) && target.exited !== true && sessionStatus !== "connected") {
+            closeMode = "detach";
+            // Only an explicit kill request was skipped; a default close never asked to end the process.
+            if (mode === "kill") remoteKillSkipped = true;
+          }
           if (remote) {
             try {
               await terminalApi.closeTab(tabId, closeMode, target.sessionId);

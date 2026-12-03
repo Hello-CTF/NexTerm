@@ -6,6 +6,7 @@ import { EVENTS, listenEvent, type TerminalAttentionEvent } from "../../ipc/even
 import { attentionDetail, openInboxTab, uiTabForBackendTab } from "./inbox";
 import { getNotificationPrefs } from "./notificationPrefs";
 import { isSessionMuted, subscribeMutedSessions } from "../../app/mutedSessions";
+import { waitAccountPreferences } from "../../app/preferences";
 import {
   notificationErrorText,
   systemNotifier,
@@ -110,8 +111,18 @@ export function considerAttention(event: TerminalAttentionEvent): void {
   );
 }
 
-function deliver(tabId: string): void {
+function deliver(tabId: string, waited = false): void {
   if (!deps) return;
+  // The muted list follows the account: while its preferences still load (briefly), wait for them so a muted
+  // session does not notify at startup.
+  const loading = waited ? null : waitAccountPreferences();
+  if (loading) {
+    const active = deps;
+    void loading.then(() => {
+      if (deps === active) deliver(tabId, true);
+    });
+    return;
+  }
   const awareness = tabAwareness(tabId);
   if (!awareness || !needsAttention(awareness)) {
     withdraw(tabId);

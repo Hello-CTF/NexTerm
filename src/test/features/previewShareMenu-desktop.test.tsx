@@ -197,6 +197,8 @@ describe("PreviewShareMenu desktop dispatch", () => {
         linkOn("shell-2", "l-2"),
         linkOn("shell-1", "l-3", { revoked_at: NOW - 1_000 }),
         linkOn("shell-1", "l-4", { expires_at: NOW - 1_000 }),
+        linkOn("tab-1", "l-5", { device_id: "dev-1", revoked_at: NOW - 1_000 }),
+        linkOn("tab-1", "l-6"),
       ],
     });
     const container = mountMenu();
@@ -209,6 +211,87 @@ describe("PreviewShareMenu desktop dispatch", () => {
     await flushUntil(() => mocks.revokePreviewLink.mock.calls.length === 1);
     expect(mocks.revokePreviewLink).toHaveBeenCalledWith("l-1");
     await flushUntil(() => mocks.previewLinks.mock.calls.length >= 2);
+  });
+
+  it("lists device links by the tab ID and says they outlive the desktop instead of the foreground hint", async () => {
+    mocks.mobile = true;
+    mocks.active.mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "device" });
+    mocks.previewLinks.mockResolvedValue({
+      links: [linkOn("tab-1", "l-1", { device_id: "dev-1" }), linkOn("shell-1", "l-2")],
+    });
+    const container = mountMenu();
+    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flush();
+    expect(container.textContent).toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+    expect(container.textContent).not.toContain("在手机上，预览链接仅在应用位于前台时可用");
+    expect(container.textContent).not.toContain("无人在场时访客可直接输入");
+    expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接")).toHaveLength(1);
+    // A link found after a restart has no token here, so no URL is offered for it.
+    expect(container.querySelector('input[aria-label="预览链接"]')).toBeNull();
+
+    act(() => allowControlCheckbox(container).click());
+    expect(container.textContent).toContain("无人在场时访客可直接输入");
+  });
+
+  it("makes no device claim for a device terminal before it has a device link", async () => {
+    mocks.mobile = true;
+    mocks.active.mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "relay" });
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1", revoked_at: NOW - 1_000 })] });
+    const container = mountMenu();
+    await settle();
+    // Neither claim holds before the create decides between device and relay.
+    expect(container.textContent).not.toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+    expect(container.textContent).not.toContain("在手机上，预览链接仅在应用位于前台时可用");
+  });
+
+  it("shows the device hint for a listed device link before the backend reports device mode", async () => {
+    mocks.active.mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "relay" });
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1" })] });
+    const container = mountMenu();
+    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flush();
+    expect(container.textContent).toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+  });
+
+  it("switches to the device hints after a device-mode create", async () => {
+    mocks.active.mockResolvedValueOnce({ canWrite: true, mode: "relay" }).mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "device" });
+    mocks.create.mockResolvedValue({
+      token: "tok-d",
+      url: "https://sync.example.com/share/preview/tok-d",
+      sessionId: "tab-1",
+      write: true,
+      canWrite: true,
+      mode: "device",
+    });
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1", permission: "read_write" })] });
+    mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
+    const container = mounted.container;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    await act(async () => {
+      open.click();
+      await flushUntil(() => mocks.active.mock.calls.length >= 1);
+      await flush();
+    });
+    expect(container.textContent).not.toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+    act(() => allowControlCheckbox(container).click());
+    await createLink(container);
+    await flushUntil(
+      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === "https://sync.example.com/share/preview/tok-d",
+    );
+    expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
+    await settle(1);
+    expect(container.textContent).toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+    await flushUntil(() => container.textContent?.includes("无人在场时访客可直接输入") === true);
+  });
+
+  it("keeps the tab's live device links listed next to a fallback relay's", async () => {
+    mocks.previewLinks.mockResolvedValue({
+      links: [linkOn("shell-1", "l-1"), linkOn("tab-1", "l-2", { device_id: "dev-1" }), linkOn("tab-2", "l-3", { device_id: "dev-1" })],
+    });
+    const container = mountMenu();
+    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flush();
+    expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接")).toHaveLength(2);
   });
 
   it("lists no links when the current tab has no active relay", async () => {

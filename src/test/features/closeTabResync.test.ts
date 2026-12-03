@@ -180,6 +180,42 @@ describe("session list resynchronization after closeTab", () => {
     expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("后台会话");
   });
 
+  it.each(["reconnecting", "disconnected", "failed"] as const)("only detaches a persistent terminal asked to be killed while its host is %s", async (status) => {
+    seedWorkspaceWithTerminal();
+    useUi.setState({ sessions: [{ ...SESSION, status }] });
+    useUi.getState().updateTab("t1", { durable: true });
+
+    const report: { remoteKillSkipped?: boolean } = {};
+    await expect(useUi.getState().closeTab("t1", "kill", false, report)).resolves.toBe(true);
+
+    expect(mocks.closeTab).toHaveBeenCalledTimes(1);
+    expect(mocks.closeTab).toHaveBeenCalledWith("bt1", "detach", "s1");
+    expect(report.remoteKillSkipped).toBe(true);
+    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("远端进程未能结束");
+  });
+
+  it("detaches a persistent terminal closed by default on a disconnected host without a skipped-kill notice", async () => {
+    seedWorkspaceWithTerminal();
+    useUi.setState({ sessions: [{ ...SESSION, status: "disconnected" }] });
+    useUi.getState().updateTab("t1", { durable: true });
+
+    const report: { remoteKillSkipped?: boolean } = {};
+    await expect(useUi.getState().closeTab("t1", undefined, false, report)).resolves.toBe(true);
+
+    expect(mocks.closeTab).toHaveBeenCalledWith("bt1", "detach", "s1");
+    expect(report.remoteKillSkipped).not.toBe(true);
+    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).not.toContain("远端进程未能结束");
+  });
+
+  it("still kills a persistent terminal on a connected host when asked", async () => {
+    seedWorkspaceWithTerminal();
+    useUi.getState().updateTab("t1", { durable: true });
+
+    await expect(useUi.getState().closeTab("t1", "kill")).resolves.toBe(true);
+
+    expect(mocks.closeTab).toHaveBeenCalledWith("bt1", "kill", "s1");
+  });
+
   it("preserves a running non-durable SSH tab when the close request only loses its connection", async () => {
     seedWorkspaceWithTerminal();
     useUi.getState().updateTab("t1", { durable: false });

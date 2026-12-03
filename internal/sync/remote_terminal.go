@@ -127,6 +127,29 @@ func (p *RemoteProxy) RemoteSessionFeedDial(ctx context.Context, sessionID strin
 	return conn, nil
 }
 
+// PreviewDeviceOwnerDial opens the owner channel of a server-held durable device terminal (sessionID is its durable
+// ID): JSON text frames carry the owner's input notices, take-back and kicks to the server and the held tab's viewer
+// state back. Authentication and 401 re-login work as for RemoteSessionFeedDial.
+func (p *RemoteProxy) PreviewDeviceOwnerDial(ctx context.Context, sessionID string) (*websocket.Conn, error) {
+	if sessionID == "" {
+		return nil, ipc.NewError(ipc.CodeBadParam, "sessionId 不能为空")
+	}
+	path := "/share/previews/device-owner?session_id=" + urlpkg.QueryEscape(sessionID)
+	var conn *websocket.Conn
+	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
+		dialed, err := client.dialRemoteWS(ctx, path, "设备预览托管通道")
+		if err != nil {
+			return err
+		}
+		conn = dialed
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
 // RemoteHostShareIdentity scopes a desktop host-share connection to one normalized server, account and login session generation.
 type RemoteHostShareIdentity struct {
 	ServerURL  string `json:"serverUrl"`

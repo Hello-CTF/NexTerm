@@ -24,11 +24,26 @@ export function parseMutedSessions(value: unknown): string[] | null {
   return ids.slice(-MUTED_SESSIONS_LIMIT);
 }
 
+// reconcileMutedSessions replays what this device changed while the account view was not loaded (the difference
+// between the list it showed then and the one it saved) onto the account's list, so a mute or unmute made in that
+// window is kept and changes made on other devices meanwhile are not undone. A device list from before the account
+// has no base and is added as a whole.
+export function reconcileMutedSessions(account: string[], saved: string[], base: string[] | null): string[] {
+  const before = new Set(base ?? []);
+  const after = new Set(saved);
+  const added = saved.filter((id) => !before.has(id));
+  const removed = new Set(base ? base.filter((id) => !after.has(id)) : []);
+  const next = account.filter((id) => !removed.has(id));
+  for (const id of added) if (!next.includes(id)) next.push(id);
+  return next.slice(-MUTED_SESSIONS_LIMIT);
+}
+
 const mutedSessions = createSyncedPreference<string[]>({
   key: MUTED_SESSIONS_PREFERENCE_KEY,
   localKey: STORAGE_KEY,
   parse: parseMutedSessions,
   fallback: () => [],
+  reconcile: reconcileMutedSessions,
 });
 
 let cachedList: readonly string[] | null = null;
@@ -59,9 +74,12 @@ export function useSessionMuted(tabId: string | undefined): boolean {
 // again then.
 export async function setSessionMuted(tabId: string, muted: boolean): Promise<void> {
   if (!TAB_ID.test(tabId)) throw new Error(`unsupported terminal tab id: ${tabId}`);
-  const current = mutedSessions.get().filter((id) => id !== tabId);
-  if (muted) current.push(tabId);
-  await mutedSessions.set(current.slice(-MUTED_SESSIONS_LIMIT));
+  // Applied to the account's current list, so a session muted on another device since the last refresh stays muted.
+  await mutedSessions.update((list) => {
+    const next = list.filter((id) => id !== tabId);
+    if (muted) next.push(tabId);
+    return next.slice(-MUTED_SESSIONS_LIMIT);
+  });
 }
 
 export function useMutedSessionSet(): ReadonlySet<string> {

@@ -65,6 +65,8 @@ function errorCopy(failure: PreviewFailure): ErrorCopy {
       return { title: t("预览已结束"), detail: t("会话已被分享者关闭或退出。"), retryable: false };
     case "kicked":
       return { title: t("你已被移出预览"), detail: t("分享者断开了你的预览连接。"), retryable: false };
+    case "offline":
+      return { title: t("设备暂时不可达"), detail: t("托管该终端的设备当前无法连接，请稍后重试。"), retryable: true };
     default:
       return {
         title: failure.message || t("预览暂时不可用"),

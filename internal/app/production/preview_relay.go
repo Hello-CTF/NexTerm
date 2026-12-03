@@ -127,7 +127,7 @@ type previewRelay struct {
 }
 
 func (r *previewRelay) result() *previewShareCreateResult {
-	return &previewShareCreateResult{Token: r.token, URL: r.url, SessionID: r.shellID, Write: r.allowWrite, CanWrite: r.input}
+	return &previewShareCreateResult{Token: r.token, URL: r.url, SessionID: r.shellID, Write: r.allowWrite, CanWrite: r.input, Mode: previewDeviceModeRelay}
 }
 
 type previewRelayManager struct {
@@ -150,6 +150,21 @@ type previewRelayManager struct {
 	serverInput map[string]bool
 	closed      bool
 	wg          sync.WaitGroup
+
+	// Device links (preview_device_link.go): device is nil when the remote surface lacks them; deviceTabTarget and
+	// dialOwner are replaceable in tests. devices holds the device links created here per tab (dropped once the account's list lacks them),
+	// deviceUnsupported the server addresses known to lack device links until when, owners the owner channel per tab.
+	device             previewDeviceRemote
+	deviceTabTarget    func(tabID string) (previewDeviceTarget, bool)
+	dialOwner          previewOwnerDial
+	ownerInputInterval time.Duration
+	deviceSyncInterval time.Duration
+	deviceCreateMu     sync.Mutex
+	deviceKick         chan struct{}
+	devices            map[string]*previewDeviceLink
+	deviceUnsupported  map[string]time.Time
+	owners             map[string]*previewOwnerChannel
+	hookSet            bool
 }
 
 func newPreviewRelayManager(sessions *session.Manager, remote previewRelayRemote, syncStatus previewRelaySyncStatus, logger *slog.Logger) *previewRelayManager {
@@ -161,6 +176,21 @@ func newPreviewRelayManager(sessions *session.Manager, remote previewRelayRemote
 		pollInterval: previewRelayPollInterval, redialBudget: previewRelayRedialBudget,
 		linkCheckInterval: previewRelayLinkCheckInterval, now: time.Now,
 		relays: make(map[string]*previewRelay), serverInput: make(map[string]bool),
+		ownerInputInterval: previewOwnerInputInterval, deviceSyncInterval: previewDeviceSyncInterval,
+		deviceKick: make(chan struct{}, 1), devices: make(map[string]*previewDeviceLink),
+		deviceUnsupported: make(map[string]time.Time), owners: make(map[string]*previewOwnerChannel),
+	}
+	manager.deviceTabTarget = manager.localDeviceTarget
+	if device, ok := remote.(previewDeviceRemote); ok {
+		manager.device = device
+		manager.dialOwner = func(ctx context.Context, tabID string) (previewRelayFeed, error) {
+			conn, err := device.PreviewDeviceOwnerDial(ctx, tabID)
+			if err != nil {
+				return nil, err
+			}
+			conn.SetReadLimit(previewRelayFeedReadLimit)
+			return conn, nil
+		}
 	}
 	if remote != nil {
 		manager.dialFeed = func(ctx context.Context, shellID string, input bool) (previewRelayFeed, error) {
@@ -182,6 +212,10 @@ func (m *previewRelayManager) Start(ctx context.Context) error {
 		return nil
 	}
 	m.ctx, m.cancel = context.WithCancel(ctx)
+	if m.sessions != nil && m.remote != nil && m.device != nil {
+		m.wg.Add(1)
+		go m.deviceLoop(m.ctx)
+	}
 	return nil
 }
 
@@ -211,6 +245,19 @@ func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS in
 	m.mu.Lock()
 	existing := m.relays[tabID]
 	m.mu.Unlock()
+	if target, ok := m.deviceTabTarget(tabID); ok {
+		// A durable device terminal is linked through the server's own attachment when the server can; a live relay
+		// with the same TTL and permission (left by an earlier fallback) is still reused.
+		if existing != nil && existing.ttlMS == ttlMS && existing.allowWrite == (write && existing.input) && !m.linkEnded(ctx, existing) {
+			return existing.result(), nil
+		}
+		if result, handled := m.createDevice(ctx, tabID, target, ttlMS, write); handled {
+			return result, nil
+		}
+		m.mu.Lock()
+		existing = m.relays[tabID]
+		m.mu.Unlock()
+	}
 	if existing != nil {
 		if existing.ttlMS == ttlMS && existing.allowWrite == (write && existing.input) && !m.linkEnded(ctx, existing) {
 			return existing.result(), nil
@@ -386,16 +433,30 @@ func (m *previewRelayManager) linkEnded(ctx context.Context, r *previewRelay) bo
 	return true
 }
 
-// Active returns the remote shell id of the tab's currently active relay (the desktop menu filters "in-progress previews" by it),
-// empty when there is no active relay, and whether a new link may grant control: the active relay's server relays it,
-// or, without one, the account's server did not answer its last shell create without it. A server not asked yet counts
-// as capable; a create against an older one returns a read-only link with canWrite false.
+// Active returns the session id the tab's links carry (the desktop menu filters "in-progress previews" by it) and the mode
+// links are served in. A live relay wins: its remote shell id, and whether its server relays control. Otherwise a
+// durable device tab on a server not known to lack device links reports the tab id (device links carry the durable ID)
+// with control available, and mode "device" only while it has a device link (created here, or listed with an owner
+// channel): before that a create may still fall back to the relay, so nothing claims the link outlives this desktop.
+// Otherwise the id is empty, and control is available unless the account's server answered its
+// last shell create without it; a server not asked yet counts as capable, and a create against an older one returns a
+// read-only link with canWrite false.
 func (m *previewRelayManager) Active(ctx context.Context, tabID string) previewShareActiveResult {
 	m.mu.Lock()
 	relay := m.relays[tabID]
 	m.mu.Unlock()
 	if relay != nil {
-		return previewShareActiveResult{SessionID: relay.shellID, CanWrite: relay.input}
+		return previewShareActiveResult{SessionID: relay.shellID, CanWrite: relay.input, Mode: previewDeviceModeRelay}
+	}
+	if _, ok := m.deviceTabTarget(tabID); ok && !m.deviceUnsupportedFor(ctx) {
+		// Device links carry the durable ID, which is the tab ID. The menu asks after every create and revoke, so the
+		// owner channels follow at once.
+		m.pokeDeviceSync()
+		mode := previewDeviceModeRelay
+		if m.hasDeviceLink(tabID) {
+			mode = previewDeviceModeDevice
+		}
+		return previewShareActiveResult{SessionID: tabID, CanWrite: true, Mode: mode}
 	}
 	canWrite := true
 	if m.remote != nil {
@@ -407,16 +468,21 @@ func (m *previewRelayManager) Active(ctx context.Context, tabID string) previewS
 			m.mu.Unlock()
 		}
 	}
-	return previewShareActiveResult{CanWrite: canWrite}
+	return previewShareActiveResult{CanWrite: canWrite, Mode: previewDeviceModeRelay}
 }
 
 func (m *previewRelayManager) Shutdown(ctx context.Context) error {
 	m.mu.Lock()
 	m.closed = true
 	cancel := m.cancel
+	hookSet := m.hookSet
+	m.owners = make(map[string]*previewOwnerChannel)
 	m.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	if hookSet {
+		m.sessions.SetOwnerInputHook(nil)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -680,24 +746,30 @@ type previewShareCreateRequest struct {
 }
 
 // previewShareCreateResult's token is delivered only with the create response on the spot, for building/displaying the public
-// URL, and is never persisted; sessionId is the remote shell id, which the desktop menu uses to filter "in-progress previews".
-// write reports whether the link grants control; canWrite whether the server relays control at all (false for older
-// servers, where a requested write yields a read-only link).
+// URL, and is never persisted; sessionId is what the desktop menu filters "in-progress previews" by: the remote shell id
+// of a relay, or the tab (durable session) id of a device link. write reports whether the link grants control; canWrite
+// whether the server relays control at all (false for older servers, where a requested write yields a read-only link).
+// mode is "device" for a link to the server's own attachment of a durable device terminal, which outlives this
+// desktop, and "relay" otherwise.
 type previewShareCreateResult struct {
 	Token     string `json:"token"`
 	URL       string `json:"url"`
 	SessionID string `json:"sessionId"`
 	Write     bool   `json:"write"`
 	CanWrite  bool   `json:"canWrite"`
+	Mode      string `json:"mode"`
 }
 
 type previewShareActiveRequest struct {
 	TabID string `json:"tabId"`
 }
 
+// previewShareActiveResult's mode says how the tab's links are served ("device" or "relay", as in
+// previewShareCreateResult); "device" only once the tab has a device link.
 type previewShareActiveResult struct {
 	SessionID string `json:"sessionId,omitempty"`
 	CanWrite  bool   `json:"canWrite"`
+	Mode      string `json:"mode"`
 }
 
 func registerPreviewRelayCommands(dispatcher *ipc.Dispatcher, relay *previewRelayManager) error {

@@ -202,6 +202,7 @@ func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
 		session("GET /share/previews", s.servePreviewLinkList)
 		sessionCSRF("POST /share/previews", s.servePreviewLinkCreate)
 		sessionCSRF("POST /share/previews/{id}/revoke", s.servePreviewLinkRevoke)
+		sessionCSRF("GET /share/previews/device-owner", s.serveDeviceOwner)
 		if s.remoteSessions != nil {
 			sessionCSRF("POST /share/remote-sessions", s.serveRemoteSessionCreate)
 			sessionCSRF("GET /share/remote-sessions/{id}/feed", s.serveRemoteSessionFeed)

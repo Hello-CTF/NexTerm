@@ -73,8 +73,9 @@ type Manager struct {
 	now                  func() time.Time
 	hooks                managerHooks
 
-	hookMu        sync.RWMutex
-	userInputHook func(string)
+	hookMu         sync.RWMutex
+	userInputHook  func(string)
+	ownerInputHook func(string)
 	// inUseProbes report sessions that something other than a terminal tab still relies on, such as a running port
 	// forward. Neither the idle sweep nor a release disconnects such a session.
 	inUseProbes []func(sessionID string) bool
@@ -934,7 +935,7 @@ func (m *Manager) ReleaseIdleFor(ctx context.Context, id string, keepDurable boo
 			}
 			for _, tab := range session.tabs {
 				tab.mu.Lock()
-				watched := len(tab.subscribers) > 0
+				watched := tab.keptLocked()
 				tab.mu.Unlock()
 				if watched {
 					return false

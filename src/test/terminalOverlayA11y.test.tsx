@@ -314,25 +314,14 @@ describe("terminal overlay accessibility", () => {
     expect(tabs.find((candidate) => candidate.id === "t1")).toBeUndefined();
   });
 
-  it("announces the invalid-session overlay and focuses reconnect", async () => {
+  it("says a disconnected host is awaited without an alert or a focus change", async () => {
     mounted = mountPane();
     await act(async () => {
       await flush();
     });
+    const before = document.activeElement;
     act(() => {
-      useUi.setState({
-        sessions: [
-          {
-            id: "s1",
-            assetId: "a1",
-            name: "web-01",
-            kind: "ssh",
-            status: "disconnected",
-            tabs: [],
-            createdAt: 0,
-          },
-        ],
-      });
+      useUi.setState({ sessions: useUi.getState().sessions.map((item) => ({ ...item, status: "disconnected" as const })) });
     });
     act(() => {
       (harness.xtermProps?.onAttachFailed as ((code: string) => void) | undefined)?.("not_found");
@@ -341,10 +330,30 @@ describe("terminal overlay accessibility", () => {
       await flush();
     });
 
-    expect(alert()?.textContent).toContain("该终端已失效");
-    const reconnect = alertButton("重新连接");
-    expect(reconnect).toBeDefined();
-    expect(document.activeElement).toBe(reconnect);
+    expect(alert()).toBeNull();
+    const notice = mounted.container.querySelector('[data-testid="terminal-host-wait"]');
+    expect(notice?.getAttribute("role")).toBe("status");
+    expect(notice?.textContent).toContain("主机连接已断开");
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("announces an ended terminal and focuses its close action", async () => {
+    harness.listDurable.mockResolvedValue([{ id: "kernel-1", dead: true, cols: 80, rows: 24 }]);
+    mounted = mountPane();
+    await act(async () => {
+      await flush();
+    });
+    act(() => {
+      (harness.xtermProps?.onAttachFailed as ((code: string) => void) | undefined)?.("not_found");
+    });
+    await act(async () => {
+      await flush();
+    });
+
+    expect(alert()?.textContent).toContain("终端进程已结束");
+    const close = alertButton("关闭标签页");
+    expect(close).toBeDefined();
+    expect(document.activeElement).toBe(close);
   });
 
   it("does not steal focus while the user is typing in an input", async () => {
@@ -372,7 +381,8 @@ describe("terminal overlay accessibility", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("does not steal focus for the invalid-session overlay while typing", async () => {
+  it("does not steal focus for the ended-terminal overlay while typing", async () => {
+    harness.listDurable.mockResolvedValue([{ id: "kernel-1", dead: true, cols: 80, rows: 24 }]);
     mounted = mountPane();
     await act(async () => {
       await flush();
@@ -382,28 +392,13 @@ describe("terminal overlay accessibility", () => {
     act(() => input.focus());
 
     act(() => {
-      useUi.setState({
-        sessions: [
-          {
-            id: "s1",
-            assetId: "a1",
-            name: "web-01",
-            kind: "ssh",
-            status: "disconnected",
-            tabs: [],
-            createdAt: 0,
-          },
-        ],
-      });
-    });
-    act(() => {
       (harness.xtermProps?.onAttachFailed as ((code: string) => void) | undefined)?.("not_found");
     });
     await act(async () => {
       await flush();
     });
 
-    expect(alert()?.textContent).toContain("该终端已失效");
+    expect(alert()?.textContent).toContain("终端进程已结束");
     expect(document.activeElement).toBe(input);
   });
 

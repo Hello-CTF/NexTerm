@@ -88,11 +88,17 @@ export interface RemotePreviewLinkView {
   expires_at: number;
   revoked_at?: number;
   last_accessed_at?: number;
+  // Set on a link to a durable device terminal the server holds itself; session_id is then the durable (tab) id.
+  device_id?: string;
 }
 
-// RemotePreviewCreateResult is the return of preview_share_create: the desktop relay has already assembled the public url
-// from the account link's server address; the token is held only at creation time, never persisted; sessionId is the remote shell id,
-// which the "active previews" list (remoteSharingApi.previewLinks) uses to filter the current tab's link. write reports whether
+// PreviewShareMode is how a desktop preview link is served: "device" links point at the server's own attachment of a
+// durable device terminal and outlive this desktop; "relay" links are fed by this desktop while it runs.
+export type PreviewShareMode = "device" | "relay";
+
+// RemotePreviewCreateResult is the return of preview_share_create: the desktop has already assembled the public url
+// from the account link's server address; the token is held only at creation time, never persisted; sessionId is the remote shell id
+// of a relay or the tab id of a device link, which the "active previews" list (remoteSharingApi.previewLinks) uses to filter the current tab's link. write reports whether
 // the link lets viewers take control; canWrite whether the account's server relays control at all (older servers do not, and
 // a requested write then yields a read-only link).
 export interface RemotePreviewCreateResult {
@@ -101,18 +107,20 @@ export interface RemotePreviewCreateResult {
   sessionId: string;
   write?: boolean;
   canWrite?: boolean;
+  mode?: PreviewShareMode;
 }
 
-// remotePreviewApi is the desktop preview relay entry: create builds a remote shell + preview link and starts relaying
-// (one active relay per tab; repeated creates with the same TTL and permission return the existing link), granting control
-// when write is set and the server supports it; active queries the shell id of the tab's current relay and whether a link
-// may grant control. List/revoke reuse remoteSharingApi.previewLinks / revokePreviewLink.
+// remotePreviewApi is the desktop preview entry: create links a durable device terminal through the server's own
+// attachment when the server can, and otherwise builds a remote shell + preview link and starts relaying (one active link
+// per tab; repeated creates with the same TTL and permission return the existing link), granting control when write is set
+// and the server supports it; active queries the session id the tab's links carry (the relay shell id, or the tab id in
+// device mode), whether a link may grant control, and the mode. List/revoke reuse remoteSharingApi.previewLinks / revokePreviewLink.
 export const remotePreviewApi = {
   create: (tabId: string, ttlMs: number, write = false) =>
     call("preview_share_create", { args: { tabId, ttlMs, ...(write ? { write } : {}) } }) as Promise<RemotePreviewCreateResult>,
 
   active: (tabId: string) =>
-    call("preview_share_active", { args: { tabId } }) as Promise<{ sessionId?: string; canWrite?: boolean }>,
+    call("preview_share_active", { args: { tabId } }) as Promise<{ sessionId?: string; canWrite?: boolean; mode?: PreviewShareMode }>,
 };
 
 export const remoteFleetApi = {

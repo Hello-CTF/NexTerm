@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	stdsync "sync"
 	"sync/atomic"
 	"testing"
@@ -28,6 +29,7 @@ type remoteSessionFixture struct {
 	previewCreate map[string]any
 	deleted       []string
 	feedQueries   []string
+	ownerQueries  []string
 	sawFeedCSRF   atomic.Bool
 	sawFeedCookie atomic.Bool
 }
@@ -52,6 +54,7 @@ func newRemoteSessionFixture(t *testing.T) *remoteSessionFixture {
 	mux.Handle("DELETE /share/remote-sessions/{id}", inner.session(inner.csrf(http.HandlerFunc(fixture.serveRemoteSessionDelete))))
 	mux.Handle("POST /share/previews", inner.session(inner.csrf(http.HandlerFunc(fixture.servePreviewCreate))))
 	mux.Handle("GET /share/remote-sessions/{id}/feed", inner.session(http.HandlerFunc(fixture.serveFeed)))
+	mux.Handle("GET /share/previews/device-owner", inner.session(http.HandlerFunc(fixture.serveDeviceOwner)))
 	inner.Server = httptest.NewServer(mux)
 	t.Cleanup(inner.Server.Close)
 	return fixture
@@ -85,10 +88,30 @@ func (f *remoteSessionFixture) servePreviewCreate(w http.ResponseWriter, r *http
 	f.mu.Lock()
 	f.previewCreate = request
 	f.mu.Unlock()
-	writeSyncJSON(w, http.StatusOK, map[string]any{
+	view := map[string]any{
 		"id": "plink-1", "owner_id": "u-1", "session_id": "shell-1", "permission": "read",
 		"created_at": 1, "expires_at": 2, "token": "tok-abc",
-	})
+	}
+	if deviceID, ok := request["device_id"].(string); ok {
+		view["session_id"], view["device_id"] = request["session_id"], deviceID
+	}
+	writeSyncJSON(w, http.StatusOK, view)
+}
+
+// serveDeviceOwner records the owner channel query and sends one state frame.
+func (f *remoteSessionFixture) serveDeviceOwner(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.ownerQueries = append(f.ownerQueries, r.URL.Query().Get("session_id"))
+	f.mu.Unlock()
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close(websocket.StatusNormalClosure, "") }()
+	if err := conn.Write(r.Context(), websocket.MessageText, []byte(`{"type":"state","viewers":[],"held":true}`)); err != nil {
+		return
+	}
+	_, _, _ = conn.Read(r.Context())
 }
 
 func (f *remoteSessionFixture) serveFeed(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +209,67 @@ func TestRemoteSessionTypedMethods(t *testing.T) {
 	}
 	if got := fixture.logins.Load(); got != 1 {
 		t.Fatalf("logins = %d, want 1 (cached session reused)", got)
+	}
+}
+
+// TestRemoteDevicePreviewLink pins the device link create payload (device fields next to the usual ones, write and
+// device_name only when set), the echoed device_id, and the owner channel dial with the durable ID in the query.
+func TestRemoteDevicePreviewLink(t *testing.T) {
+	fixture := newRemoteSessionFixture(t)
+	fixture.createUser(t, "alice", "alice-pw-123")
+	instance := newTestInstance(t, true)
+	if _, err := instance.service.LinkSet(context.Background(), linkPatch(fixture.URL, "alice", "alice-pw-123")); err != nil {
+		t.Fatal(err)
+	}
+	remote := instance.service.Remote()
+	ctx := context.Background()
+
+	link, err := remote.CreateDevicePreviewLink(ctx, "durable/1", 60_000, true, "dev-1", "web-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link.DeviceID != "dev-1" || link.SessionID != "durable/1" || link.Token != "tok-abc" {
+		t.Fatalf("link = %+v", link)
+	}
+	fixture.mu.Lock()
+	request := fixture.previewCreate
+	fixture.mu.Unlock()
+	if request["session_id"] != "durable/1" || request["device_id"] != "dev-1" || request["device_name"] != "web-01" || request["write"] != true || request["ttl_ms"] != float64(60_000) {
+		t.Fatalf("device preview create = %v", request)
+	}
+	if _, err := remote.CreateDevicePreviewLink(ctx, "durable/1", 60_000, false, "dev-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	fixture.mu.Lock()
+	request = fixture.previewCreate
+	fixture.mu.Unlock()
+	if _, present := request["write"]; present {
+		t.Fatalf("read-only device create sent write: %v", request)
+	}
+	if _, present := request["device_name"]; present {
+		t.Fatalf("device create without a name sent device_name: %v", request)
+	}
+
+	conn, err := remote.PreviewDeviceOwnerDial(ctx, "durable/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.CloseNow() }()
+	kind, payload, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind != websocket.MessageText || !strings.Contains(string(payload), `"state"`) {
+		t.Fatalf("owner frame = (%v, %q)", kind, payload)
+	}
+	fixture.mu.Lock()
+	queries := append([]string(nil), fixture.ownerQueries...)
+	fixture.mu.Unlock()
+	if len(queries) != 1 || queries[0] != "durable/1" {
+		t.Fatalf("owner queries = %q", queries)
+	}
+	if _, err := remote.PreviewDeviceOwnerDial(ctx, ""); err == nil {
+		t.Fatal("owner dial without a session id must fail")
 	}
 }
 

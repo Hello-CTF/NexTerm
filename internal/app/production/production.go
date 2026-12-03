@@ -168,6 +168,9 @@ func NewProductionWithServices(config Config, services ProductionServices) (*Pro
 	}
 	services.terminalCommands.fsUploads = services.fsUploads
 	services.terminalCommands.localHelper = services.LocalHelper
+	if services.previewRelay != nil {
+		services.terminalCommands.previewOwners = services.previewRelay
+	}
 	if services.Database != nil {
 		services.terminalCommands.databases = services.Database
 	}

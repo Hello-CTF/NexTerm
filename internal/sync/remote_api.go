@@ -135,6 +135,9 @@ type RemotePreviewLink struct {
 	ExpiresAt      int64  `json:"expires_at"`
 	RevokedAt      int64  `json:"revoked_at,omitempty"`
 	LastAccessedAt int64  `json:"last_accessed_at,omitempty"`
+	// DeviceID is set on a link whose terminal the server holds itself from the account's device (a durable device
+	// terminal); its session_id is then the durable session ID. Older servers omit it.
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 type RemotePreviewLinks struct {
@@ -334,6 +337,24 @@ func (c *remoteClient) CreatePreviewLink(ctx context.Context, sessionID string, 
 	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS}
 	if write {
 		payload["write"] = true
+	}
+	var view RemotePreviewLinkCreate
+	if err := c.api(ctx, http.MethodPost, "/share/previews", payload, &view); err != nil {
+		return nil, err
+	}
+	return &view, nil
+}
+
+// CreateDevicePreviewLink asks the server to hold durable terminal sessionID of the account's device deviceID itself
+// and link to it. Servers that predate device links reject the unknown fields with bad_param; a server that accepted
+// the request without holding the device terminal answers without device_id, which the caller checks.
+func (c *remoteClient) CreateDevicePreviewLink(ctx context.Context, sessionID string, ttlMS int64, write bool, deviceID, deviceName string) (*RemotePreviewLinkCreate, error) {
+	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS, "device_id": deviceID}
+	if write {
+		payload["write"] = true
+	}
+	if deviceName != "" {
+		payload["device_name"] = deviceName
 	}
 	var view RemotePreviewLinkCreate
 	if err := c.api(ctx, http.MethodPost, "/share/previews", payload, &view); err != nil {
