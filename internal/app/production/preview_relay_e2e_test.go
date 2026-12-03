@@ -94,6 +94,23 @@ func readRelayE2EText(t *testing.T, conn *websocket.Conn) map[string]any {
 	return frame
 }
 
+// readRelayE2ESnapshot reads the viewer's snapshot frame. Pushed state frames (control, presence, resize) may arrive
+// before it, because the desktop's control and presence pushes travel independently of the shell's snapshot.
+func readRelayE2ESnapshot(t *testing.T, conn *websocket.Conn) map[string]any {
+	t.Helper()
+	for {
+		frame := readRelayE2EText(t, conn)
+		switch frame["type"] {
+		case "control", "presence", "resize":
+			continue
+		case "snapshot":
+			return frame
+		default:
+			t.Fatalf("frame before snapshot = %v", frame)
+		}
+	}
+}
+
 // readRelayE2EBinaryUntil reads frames until a binary output frame containing the marker appears.
 func readRelayE2EBinaryUntil(t *testing.T, conn *websocket.Conn, marker string) {
 	t.Helper()
@@ -159,10 +176,7 @@ func TestPreviewRelayEndToEnd(t *testing.T) {
 	if ready["type"] != "ready" || ready["session_id"] != created.SessionID {
 		t.Fatalf("ready = %v", ready)
 	}
-	snapshot := readRelayE2EText(t, viewer)
-	if snapshot["type"] != "snapshot" {
-		t.Fatalf("first channel frame = %v, want snapshot", snapshot)
-	}
+	readRelayE2ESnapshot(t, viewer)
 
 	marker := "e2e-marker-" + ids.New()
 	if err := production.Services.Sessions.Write(context.Background(), tab.ID, "owner", []byte("echo "+marker+"\n")); err != nil {
@@ -175,7 +189,7 @@ func TestPreviewRelayEndToEnd(t *testing.T) {
 	if ready := readRelayE2EText(t, secondViewer); ready["type"] != "ready" {
 		t.Fatalf("second ready = %v", ready)
 	}
-	snapshot = readRelayE2EText(t, secondViewer)
+	snapshot := readRelayE2ESnapshot(t, secondViewer)
 	lines, _ := snapshot["lines"].([]any)
 	joined := ""
 	for _, line := range lines {
