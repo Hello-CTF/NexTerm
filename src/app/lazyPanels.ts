@@ -22,6 +22,7 @@ const loadFileTree = () => import("../features/files/FileTree");
 export const FileTree = lazy(() => loadFileTree().then((m) => ({ default: m.FileTree })));
 export const MountPanel = lazy(() => import("../features/files/MountPanel").then((m) => ({ default: m.MountPanel })));
 export const FileEditor = lazy(() => import("../features/files/FileEditor").then((m) => ({ default: m.FileEditor })));
+export const FileViewer = lazy(() => import("../features/files/FileViewer").then((m) => ({ default: m.FileViewer })));
 export const LogViewer = lazy(() => import("../features/files/LogViewer").then((m) => ({ default: m.LogViewer })));
 export const ForwardPanel = lazy(() => import("../features/forward/ForwardPanel").then((m) => ({ default: m.ForwardPanel })));
 export const ForwardStartupRecovery = lazy(() =>

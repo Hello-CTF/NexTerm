@@ -25,7 +25,7 @@
 - **终端工具**：命令块、历史回放、命令广播、分屏、关键词高亮
 - **AI 助手**：读取终端、文件和容器排查问题，写操作经你确认
 - **布局模板**：保存分屏布局，按模板打开主机的多个终端并运行启动片段
-- **日常运维**：远程文件（含 trzsz 终端内传输）、Docker、MySQL / PostgreSQL / Redis、端口转发、主机实时监控
+- **日常运维**：远程文件（编辑文本，预览图片、PDF、音视频、Markdown 和 HTML；含 trzsz 终端内传输）、Docker、MySQL / PostgreSQL / Redis、端口转发、主机实时监控
 - **Windows 运维**：WinRM 终端在同一个 PowerShell 中保留变量和当前目录；通过 PowerShell 管理 Windows 服务、跟随事件日志和监控主机指标；批量执行可选 PowerShell 或 cmd
 - **所有连接**：SSH、WinRM、Telnet、本机终端、受管设备、RDP / VNC
 - **迁移方便**：从 OpenSSH 配置、Termius、PuTTY、MobaXterm、Xshell、SecureCRT 导入主机

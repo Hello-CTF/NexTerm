@@ -8,7 +8,7 @@ import { describeError } from "../../ui/errorText";
 import { isImeKeyEvent } from "../../ui/imeKeyEvent";
 import { insertRisk } from "../explorer/snippetInsert";
 import { requestFileReveal } from "../files/fileReveal";
-import { isEditableFile } from "../files/fileTypes";
+import { isOpenableFile } from "../files/fileTypes";
 import { t } from "../../i18n";
 import { terminalLinkDeps } from "./terminalLinkActions";
 import { cellMap, type TextRow } from "./terminalLinkProvider";
@@ -143,7 +143,7 @@ export function attachTerminalTargets(term: Terminal, host: HTMLElement, options
     sessionHost: () => linkDeps().sessionHost(),
     homePath: async () => (await fsApi.roots(options.sessionId)).homePath,
     listDirectory: (id, dir) => fsApi.list(id, dir),
-    isEditableFile,
+    canOpenFile: isOpenableFile,
     openFile: (id, path, position) => {
       if (position) requestFileReveal(id, path, position);
       openFileTab(id, path);

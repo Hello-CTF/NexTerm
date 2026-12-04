@@ -193,7 +193,7 @@ export interface TerminalLinkDeps {
   confirm: (message: string, title: string) => Promise<boolean>;
   notify: (kind: "info" | "error", text: string) => void;
   listDirectory: (sessionId: string, dir: string) => Promise<TerminalLinkEntry[]>;
-  isEditableFile: (name: string) => boolean;
+  canOpenFile: (name: string) => boolean;
   openFile: (sessionId: string, path: string) => void;
   openDirectory: (sessionId: string, path: string) => void;
   describeError: (error: unknown) => string;
@@ -238,8 +238,8 @@ async function openFileLink(path: string, deps: TerminalLinkDeps): Promise<void>
     deps.openDirectory(deps.sessionId, entry.path || trimmed);
     return;
   }
-  if (!deps.isEditableFile(name)) {
-    deps.notify("info", t("「{name}」不是文本文件，不能在线编辑；可以下载到本机后打开", { name }));
+  if (!deps.canOpenFile(name)) {
+    deps.notify("info", t("「{name}」无法在应用内打开；可以下载到本机后打开", { name }));
     return;
   }
   deps.openFile(deps.sessionId, entry.path || trimmed);

@@ -19,7 +19,7 @@ export interface PathOpenDeps {
   sessionHost: () => string | null | Promise<string | null>;
   homePath: () => Promise<string | null>;
   listDirectory: (sessionId: string, dir: string) => Promise<TerminalLinkEntry[]>;
-  isEditableFile: (name: string) => boolean;
+  canOpenFile: (name: string) => boolean;
   openFile: (sessionId: string, path: string, position?: { line: number; col?: number }) => void;
   openDirectory: (sessionId: string, path: string) => void;
   notify: (kind: "info" | "error", text: string) => void;
@@ -106,8 +106,8 @@ export async function openTerminalPath(target: PathTarget, deps: PathOpenDeps): 
     deps.notify("error", t("链接指向的目标不存在或无法访问：{path}", { path: resolved }));
     return;
   }
-  if (!deps.isEditableFile(entry.name)) {
-    deps.notify("info", t("「{name}」不是文本文件，不能在线编辑；可以下载到本机后打开", { name: entry.name }));
+  if (!deps.canOpenFile(entry.name)) {
+    deps.notify("info", t("「{name}」无法在应用内打开；可以下载到本机后打开", { name: entry.name }));
     return;
   }
   deps.openFile(deps.sessionId, path, target.line ? { line: target.line, ...(target.col ? { col: target.col } : {}) } : undefined);

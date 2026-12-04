@@ -14,7 +14,7 @@ function setup(mode: Mode | undefined, choice: "system" | "app" | null = null, w
     confirm: vi.fn().mockResolvedValue(true),
     notify: vi.fn(),
     listDirectory: vi.fn(),
-    isEditableFile: () => false,
+    canOpenFile: () => false,
     openFile: vi.fn(),
     openDirectory: vi.fn(),
     describeError: String,

@@ -44,6 +44,7 @@ vi.mock("../../app/lazyPanels", async () => {
     DockerPanel: stub("docker", ["sessionId", "visible"]),
     ExecBatchPanel: stub("execBatch"),
     FileEditor: stub("editor", ["sessionId", "path"]),
+    FileViewer: stub("viewer", ["sessionId", "path"]),
     FleetHealthPanel: stub("fleetHealth", ["visible"]),
     ForwardPanel: stub("forward", ["sessionId"]),
     LogViewer: stub("logViewer", ["sessionId", "path"]),
@@ -57,6 +58,7 @@ vi.mock("../../app/lazyPanels", async () => {
 
 import { useUi } from "../../app/store";
 import { PaneForTab } from "../../app/workspace/PaneForTab";
+import { setFileEditorDirty } from "../../features/files/editorGuards";
 import { SplitView, paneStyle, splitHandles } from "../../app/workspace/SplitView";
 import type { SplitNode } from "../../app/splitTree";
 import { MULTI_HOST_LOG_TAB_ID } from "../../features/logs/logTailTab";
@@ -155,6 +157,21 @@ describe("PaneForTab", () => {
     expect((await panel("editor")).dataset.path).toBe("/etc/hosts");
     click(button("close-editor"));
     expect(onClose).toHaveBeenCalledWith("f1");
+  });
+
+  it("opens images and PDFs in the viewer, unless the editor of a renamed file holds unsaved edits", async () => {
+    render(tab({ kind: "files", id: "f2", sessionId: "s1", path: "/srv/logo.png" }));
+    expect((await panel("viewer")).dataset.path).toBe("/srv/logo.png");
+    remount(tab({ kind: "files", id: "f2", sessionId: "s1", path: "/srv/doc.pdf" }));
+    expect((await panel("viewer")).dataset.path).toBe("/srv/doc.pdf");
+
+    setFileEditorDirty("s1", "/srv/notes.png", true);
+    try {
+      remount(tab({ kind: "files", id: "f2", sessionId: "s1", path: "/srv/notes.png" }));
+      expect((await panel("editor")).dataset.path).toBe("/srv/notes.png");
+    } finally {
+      setFileEditorDirty("s1", "/srv/notes.png", false);
+    }
   });
 
   it("shows the empty state for files without a session", () => {

@@ -156,7 +156,7 @@ function fakeDeps(overrides: Partial<TerminalLinkDeps> = {}) {
       if (!(dir in entries)) throw new Error("no such directory");
       return entries[dir];
     },
-    isEditableFile: (name) => /\.(md|txt|ts)$/.test(name),
+    canOpenFile: (name) => /\.(md|txt|ts)$/.test(name),
     openFile: (_id, path) => calls.files.push(path),
     openDirectory: (_id, path) => calls.dirs.push(path),
     describeError: (error) => (error instanceof Error ? error.message : String(error)),

@@ -14,6 +14,7 @@ import { nxHighlight } from "../../ui/editorTheme";
 import { EditorSearchBar, editorSearchPanel, type EditorSearchHost } from "./editorSearchPanel";
 import {
   IconClose,
+  IconEye,
   IconLocate,
   IconMinus,
   IconPlus,
@@ -23,7 +24,8 @@ import {
   IconSearch,
   IconUndo,
 } from "../../ui/icons";
-import { fileVisual } from "./fileTypes";
+import { fileVisual, textPreviewKind } from "./fileTypes";
+import { TextPreview } from "./TextPreview";
 import { revealLineRange, revealOffset, subscribeFileReveal, takeFileReveal } from "./fileReveal";
 import { askAiAboutEditorSelection, askAiAboutFile } from "./fileAiRef";
 import { commentAnchor, composeLineComments, quoteLine, subscribeFileReview, takeFileReview, type LineComment } from "./aiReview";
@@ -191,6 +193,13 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
   const [diskChange, setDiskChange] = useState<DiskChange | null>(null);
   const [showDiff, setShowDiff] = useState(false);
   const [searchHost, setSearchHost] = useState<EditorSearchHost | null>(null);
+  // SVG, HTML and Markdown files can show their rendered form in place of the source; the editor stays mounted.
+  const [preview, setPreview] = useState(false);
+  const [previewText, setPreviewText] = useState("");
+  const previewRef = useRef(false);
+  const previewKind = textPreviewKind(path);
+  const previewing = preview && previewKind !== null;
+  previewRef.current = previewing;
   const mountedRef = useRef(true);
   const locatorRef = useRef({ sessionId, path });
   const loadLocksRef = useRef(new Map<string, { token: number; users: number }>());
@@ -446,6 +455,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
                 keymap.of([indentWithTab]),
                 nxHighlight,
                 EditorView.updateListener.of((u) => {
+                  if (u.docChanged && previewRef.current) setPreviewText(u.state.doc.toString());
                   if (u.docChanged && !applyingDiskRef.current) {
                     editVersionRef.current += 1;
                     dirtyRef.current = true;
@@ -461,6 +471,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
             parent: hostRef.current,
           });
           languageAppliedRef.current = false;
+          if (previewRef.current) setPreviewText(text);
           applyLanguage(viewRef.current, locatorRef.current.path, languageChoiceRef.current);
           revealRef.current();
           beginReviewRef.current();
@@ -1086,6 +1097,21 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           <IconSearch size={13} />
         </button>
 
+        {previewKind && (
+          <button
+            className={`nx-btn nx-btn-xs ${previewing ? "nx-btn-primary" : "nx-btn-ghost"}`}
+            title={previewing ? t("显示源码") : t("预览渲染效果")}
+            aria-pressed={previewing}
+            onClick={() => {
+              setPreviewText(viewRef.current?.state.doc.toString() ?? "");
+              setPreview((value) => !value);
+            }}
+          >
+            <IconEye size={12} />
+            {t("预览")}
+          </button>
+        )}
+
         <span className="nx-divider-v" />
 
         <button
@@ -1310,10 +1336,15 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
 
       <div
         ref={hostRef}
-        className="min-h-0 flex-1 overflow-auto"
+        className={`min-h-0 flex-1 overflow-auto ${previewing ? "hidden" : ""}`}
         style={{ fontSize: fontPx }}
         onContextMenu={openEditorMenu}
       />
+      {previewing && previewKind && (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <TextPreview kind={previewKind} text={previewText} />
+        </div>
+      )}
       <ContextMenu state={menu} onClose={() => setMenu(null)} />
       {searchHost &&
         createPortal(<EditorSearchBar view={searchHost.view} state={searchHost.state} />, searchHost.dom)}

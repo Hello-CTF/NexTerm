@@ -1794,9 +1794,11 @@ describe("FileTree selected-item action validation", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
 
+    // An image opens in the viewer below, but it is no log and no text for the editor.
     openRowMenu(mounted!.container, "~/image.png");
     expect(menuItem(mounted!.container, "查看日志").disabled).toBe(true);
-    expect(menuItem(mounted!.container, "在下方编辑").disabled).toBe(true);
+    expect(menuItem(mounted!.container, "在下方打开").disabled).toBe(false);
+    expect([...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent?.includes("在下方编辑"))).toBe(false);
   });
 
   it("a selection that disappears from a refreshed listing is cleared and triggers no action", async () => {

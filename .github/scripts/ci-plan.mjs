@@ -24,7 +24,7 @@ const FALLBACK_OS_FILE = /_(other|unsupported|default|stub)(_test)?\.go$/;
 // Node and shell tooling: script tests run in the quality job and native builds use the build scripts, so these
 // changes skip the Go, database and frontend test suites. Scripts that feed other suites say so here.
 const SCRIPT_FILE = /^(scripts|\.github\/scripts)\/.*\.(mjs|sh)$/;
-const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|store-subscription-rule)\.mjs)$/;
+const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|store-subscription-rule)\.mjs)$/;
 const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|semver)\.mjs)$/;
 // The iOS compile runs on a macOS runner, so PRs run it only for changes that can break iOS specifically.
 const IOS_FILES = /_(ios|darwin|apple)(_test)?\.go$|^build\/ios\/|(^|\/)(go\.mod|go\.sum)$/;

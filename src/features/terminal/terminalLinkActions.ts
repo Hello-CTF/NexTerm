@@ -6,7 +6,7 @@ import { getTerminalPrefs } from "../../app/preferences";
 import { ask, askChoice } from "../../ui/dialogs";
 import { terminalIntegrations } from "./terminalIntegrations";
 import { describeError } from "../../ui/errorText";
-import { isEditableFile } from "../files/fileTypes";
+import { isOpenableFile } from "../files/fileTypes";
 import type { TerminalLinkDeps } from "./terminalLinks";
 import { t } from "../../i18n";
 
@@ -57,7 +57,7 @@ export function terminalLinkDeps(
     confirm: (message, title) => ask(message, { title, kind: "warning" }),
     notify: (kind, text) => useUi.getState().pushToast(kind, text),
     listDirectory: (id, dir) => fsApi.list(id, dir),
-    isEditableFile,
+    canOpenFile: isOpenableFile,
     openFile: openFileTab,
     // Directories are browsed in the host workspace's file tree sidebar; there is no file browser tab to open.
     openDirectory: (_id, path) => useUi.getState().pushToast("info", t("「{path}」是目录，可在左侧文件树中浏览", { path })),
