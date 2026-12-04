@@ -25,7 +25,7 @@
 - **Terminal tools**: command blocks, history replay, broadcast, splits, keyword highlighting
 - **AI assistant**: diagnoses from terminal, files, and containers; writes wait for you
 - **Layout templates**: save a split layout, then reopen a host's terminals with it and run startup snippets
-- **Everyday ops**: remote files (including trzsz in-terminal transfer), Docker, MySQL / PostgreSQL / Redis, port forwarding, live host monitoring
+- **Everyday ops**: remote files (text editing; previews of images, PDF, audio/video, Markdown and HTML; including trzsz in-terminal transfer), Docker, MySQL / PostgreSQL / Redis, port forwarding, live host monitoring
 - **Windows ops**: WinRM terminals keep variables and the current directory in one PowerShell; manage Windows services, follow event logs, and monitor host metrics through PowerShell; batch execution runs in PowerShell or cmd
 - **Every connection**: SSH, WinRM, Telnet, local shells, managed devices, RDP / VNC
 - **Easy migration**: import hosts from OpenSSH config, Termius, PuTTY, MobaXterm, Xshell, SecureCRT

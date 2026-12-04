@@ -4,11 +4,12 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acceptanceWatchIgnored } from "./scripts/lib/vite-watch-ignores.mjs";
+import { pdfjsAssetsPlugin } from "./scripts/lib/vite-pdfjs-assets.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 const config = defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfjsAssetsPlugin(root)],
   clearScreen: false,
   server: {
     port: 1420,

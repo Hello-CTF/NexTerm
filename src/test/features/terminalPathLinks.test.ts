@@ -145,7 +145,7 @@ describe("opening a path", () => {
       listDirectory: vi.fn(async (_id: string, dir: string) =>
         dir === "/home/u/proj/src" ? [{ name: "a.ts", path: "/home/u/proj/src/a.ts", kind: "file" }, { name: "lib", path: "/home/u/proj/src/lib", kind: "dir" }] : [],
       ),
-      isEditableFile: (name: string) => name.endsWith(".ts"),
+      canOpenFile: (name: string) => name.endsWith(".ts"),
       openFile: vi.fn(),
       openDirectory: vi.fn(),
       notify: vi.fn(),
@@ -213,7 +213,7 @@ describe("opening a path", () => {
   it("matches Windows names without case", async () => {
     const d = deps({
       listDirectory: vi.fn(async () => [{ name: "App.cs", path: "C:/work/App.cs", kind: "file" }]),
-      isEditableFile: () => true,
+      canOpenFile: () => true,
     });
     await openTerminalPath(target("app.CS", { cwd: "C:/work", cwdHost: null, windows: true, line: 2 }), d);
     expect(d.openFile).toHaveBeenCalledWith("s1", "C:/work/App.cs", { line: 2 });

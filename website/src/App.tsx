@@ -23,7 +23,7 @@ const copy = {
     features: [
       ["持久终端", "关闭窗口或网络中断后，持久终端在后台继续运行，回来就能接管并补回错过的输出。持久终端组件不可用时，新标签会标明是临时终端。"],
       ["AI 助手", "读取终端、文件和容器上下文，直接排查和修复问题。写操作默认先展示命令或 diff，你确认后才执行。支持任意 OpenAI 兼容模型和 Anthropic Claude 模型。"],
-      ["日常运维", "远程文件编辑、Docker 容器与日志、MySQL / PostgreSQL / Redis、端口转发，不用在多个工具之间来回切换。"],
+      ["日常运维", "远程文件编辑与预览（图片、PDF、Markdown、HTML）、Docker 容器与日志、MySQL / PostgreSQL / Redis、端口转发，不用在多个工具之间来回切换。"],
       ["所有连接", "SSH、WinRM、Telnet、本机终端、Docker 容器、受管设备，以及 RDP / VNC 远程桌面。"],
       ["设备与协作", "一行命令接入设备，查看指标并接收告警。同一终端可多端同时查看，也可分享为限时链接，默认只读。"],
       ["自托管", "支持多用户、双因素认证和审计日志，凭据加密保存。数据库可选 SQLite、PostgreSQL、MySQL 或 MariaDB。"],
@@ -53,7 +53,7 @@ const copy = {
     features: [
       ["Persistent terminals", "When the window closes or the network drops, persistent terminals keep running in the background; come back, take over, and catch up on missed output. When the persistent terminal helper is unavailable, new tabs are marked as temporary terminals."],
       ["AI assistant", "Reads terminal, file, and container context to investigate and fix problems. Writes show the command or diff first and run only after you approve by default. Works with any OpenAI-compatible model and with Anthropic Claude models."],
-      ["Everyday ops", "Remote file editing, Docker containers and logs, MySQL / PostgreSQL / Redis, and port forwarding, without switching between tools."],
+      ["Everyday ops", "Remote file editing and previews (images, PDF, Markdown, HTML), Docker containers and logs, MySQL / PostgreSQL / Redis, and port forwarding, without switching between tools."],
       ["Every connection", "SSH, WinRM, Telnet, local shells, Docker containers, managed devices, and RDP / VNC remote desktops."],
       ["Devices and collaboration", "Enroll a device with one command, watch its metrics, and get alerts. Several devices can view one terminal at once, or share it as a time-limited link, read-only by default."],
       ["Self-hosted", "Multi-user accounts, two-factor authentication, and audit logs, with credentials stored encrypted. Choose SQLite, PostgreSQL, MySQL, or MariaDB."],

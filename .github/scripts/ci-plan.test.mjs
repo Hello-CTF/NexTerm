@@ -81,6 +81,7 @@ test("script-only changes run the quality job and native smoke builds but not th
 test("scripts that feed other suites keep those suites", () => {
   assert.equal(pr("scripts/i18n.mjs").frontendTests, true);
   assert.equal(pr("scripts/lib/store-subscription-rule.mjs").frontendTests, true);
+  assert.equal(pr("scripts/lib/vite-pdfjs-assets.mjs").frontendTests, true);
   assert.deepEqual(mobilePlatforms("scripts/mobile-source.mjs"), ["android", "ios"]);
   assert.equal(pr("scripts/lib/mobile.mjs").mobile, true);
   // Go code under scripts/ still runs the Go suites.

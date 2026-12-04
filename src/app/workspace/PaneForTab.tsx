@@ -19,6 +19,7 @@ import {
   DockerPanel,
   ExecBatchPanel,
   FileEditor,
+  FileViewer,
   FleetHealthPanel,
   ForwardPanel,
   HostAiHistoryPanel,
@@ -33,6 +34,8 @@ import {
 } from "../lazyPanels";
 import { BrowserPane } from "../../features/browser/BrowserPane";
 import { EmptyState } from "./EmptyStates";
+import { previewKind } from "../../features/files/fileTypes";
+import { isDirtyFileEditor } from "../../features/files/editorGuards";
 import { t } from "../../i18n";
 
 // LazyDevicesView loads device management lazily: it reaches env through the auth store, and lazy loading keeps it out of the desktop test module graph.
@@ -221,6 +224,11 @@ export const PaneForTab = memo(function PaneForTab({
       if (!tab.sessionId) return <EmptyState />;
       // A files tab is a file editor; a legacy browser tab (no path) has no view any more.
       if (!tab.path) return <EmptyState />;
+      // A rename that changes the extension switches the view, except while the editor holds unsaved edits; the
+      // viewer remounts for every new path.
+      if (previewKind(tab.path) && !isDirtyFileEditor(tab)) {
+        return <Lazy><FileViewer key={tab.path} sessionId={tab.sessionId} path={tab.path} onClose={close} /></Lazy>;
+      }
       return <Lazy><FileEditor sessionId={tab.sessionId} path={tab.path} onClose={close} /></Lazy>;
     case "log":
       if (isMultiHostLogTabId(tab.id)) return <MultiHostLogTailTab initialSelected={tab.logSessionIds} />;

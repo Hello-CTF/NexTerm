@@ -1,4 +1,4 @@
-NexTerm third-party notices (remote desktop)
+NexTerm third-party notices (remote desktop, PDF preview)
 
 noVNC 1.7.0
   License: MPL-2.0 (Mozilla Public License 2.0)
@@ -14,3 +14,16 @@ IronRDP (iron-remote-desktop 0.11.0; iron-remote-desktop-rdp 0.7.0, built from u
   Packaged build: https://github.com/huangzheng2016/IronRDP/releases/tag/v0.7.0-egfx.6
   Copyright (c) Devolutions Inc. and contributors. Licensed under the MIT license or the Apache License 2.0, at
   your option: https://opensource.org/licenses/MIT and https://www.apache.org/licenses/LICENSE-2.0
+
+PDF.js 6.5.438 (npm: pdfjs-dist 6.5.438)
+  License: Apache-2.0
+  Source:  https://github.com/mozilla/pdf.js
+  Copyright Mozilla Foundation. Licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+  The PDF preview ships the unmodified library with these data files from the same package, under
+  assets/pdfjs-6.5.438/:
+  - cmaps: Adobe CMap resources (BSD-3-Clause, Copyright Adobe Systems Incorporated)
+  - standard_fonts: Foxit fonts from PDFium (BSD-3-Clause, Copyright PDFium Authors) and Liberation Sans
+    (GPL-2.0 with the font exception, Copyright Red Hat, Inc.); license texts are shipped alongside
+  - wasm: OpenJPEG (BSD-2-Clause), PDFium JBIG2 decoder (BSD-3-Clause), qcms (MIT) and their PDF.js bindings
+    (Apache-2.0 / BSD-2-Clause / MIT); license texts are shipped alongside
+  - iccs: CGATS001Compat ICC profile (CC0-1.0)

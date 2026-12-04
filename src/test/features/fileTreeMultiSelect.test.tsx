@@ -459,12 +459,41 @@ describe("FileTree row gestures", () => {
     act(() => {
       row("photo.bin").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
     });
-    const call = mocks.toast.mock.calls.find((c) => String(c[1]).includes("不是文本文件"));
+    const call = mocks.toast.mock.calls.find((c) => String(c[1]).includes("无法在应用内打开"));
     expect(call?.[2]?.label).toBe("下载");
     call?.[2]?.onSelect();
     await waitForRendered(() =>
       expect(mocks.enqueueDownload).toHaveBeenCalledWith(SID, { remotePath: "~/photo.bin", localPath: "/tmp/photo.bin" }),
     );
+  });
+
+  it("opens a previewable image in a file tab instead of refusing it", async () => {
+    mocks.list.mockImplementation((_s: string, p: string) =>
+      Promise.resolve(p === "~" ? [entry("photo.png", "file")] : []),
+    );
+    mounted = mountTree();
+    await waitForRendered(() => expect(row("photo.png")).toBeTruthy());
+    act(() => {
+      row("photo.png").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    const tabs = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs));
+    expect(tabs.some((tab) => tab.kind === "files" && tab.path === "~/photo.png")).toBe(true);
+    expect(mocks.toast.mock.calls.some((c) => String(c[1]).includes("无法在应用内打开"))).toBe(false);
+  });
+
+  it("offers a download instead of a viewer for an image above the preview limit", async () => {
+    mocks.list.mockImplementation((_s: string, p: string) =>
+      Promise.resolve(p === "~" ? [{ ...entry("huge.png", "file"), size: 64 * 1024 * 1024 }] : []),
+    );
+    mounted = mountTree();
+    await waitForRendered(() => expect(row("huge.png")).toBeTruthy());
+    act(() => {
+      row("huge.png").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    const call = mocks.toast.mock.calls.find((c) => String(c[1]).includes("超过预览上限"));
+    expect(call?.[2]?.label).toBe("下载");
+    const tabs = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs));
+    expect(tabs.some((tab) => tab.path === "~/huge.png")).toBe(false);
   });
 
   it("keeps single and batch delete unavailable once the session is gone", async () => {

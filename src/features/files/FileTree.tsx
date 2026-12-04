@@ -28,7 +28,17 @@ import {
 import { useCoarsePointer } from "../../app/shell";
 import { isMac } from "../../app/platform";
 import { noteFsRoots } from "../../ipc/fsRootsCache";
-import { entryIsBrokenLink, entryIsDir, fileVisual, formatSize, isEditableFile, isExtractableArchive } from "./fileTypes";
+import {
+  MAX_PREVIEW_BYTES,
+  entryIsBrokenLink,
+  entryIsDir,
+  fileVisual,
+  formatSize,
+  isEditableFile,
+  isExtractableArchive,
+  isOpenableFile,
+  previewKind,
+} from "./fileTypes";
 import {
   HOME,
   baseName,
@@ -884,11 +894,23 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       pushToast("error", t("链接指向的目标不存在或无法访问：{path}", { path: entry.path }));
       return;
     }
-    if (!isEditableFile(entry.name)) {
-      pushToast("info", t("「{name}」不是文本文件，不能在线编辑；可以下载到本机后打开", { name: entry.name }), {
+    if (!isOpenableFile(entry.name)) {
+      pushToast("info", t("「{name}」无法在应用内打开；可以下载到本机后打开", { name: entry.name }), {
         label: t("下载"),
         onSelect: () => void download(entry.path),
       });
+      return;
+    }
+    if (previewKind(entry.name) && entry.size > MAX_PREVIEW_BYTES) {
+      pushToast(
+        "info",
+        t("「{name}」大小 {size}，超过预览上限 {limit}；可以下载到本机后打开", {
+          name: entry.name,
+          size: formatSize(entry.size),
+          limit: formatSize(MAX_PREVIEW_BYTES),
+        }),
+        { label: t("下载"), onSelect: () => void download(entry.path) },
+      );
       return;
     }
     openFileTab(sessionId, entry.path);
@@ -1501,9 +1523,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     } else {
       items.push({
         kind: "item",
-        label: t("在下方编辑"),
+        label: previewKind(entry.name) ? t("在下方打开") : t("在下方编辑"),
         icon: <IconEdit size={13} />,
-        disabled: !isEditableFile(entry.name),
+        disabled: !isOpenableFile(entry.name),
         onSelect: () => openFileTabInSplit(sessionId, entry.path),
       });
       items.push({
