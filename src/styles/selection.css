@@ -1,0 +1,71 @@
+/* Text selection in the app chrome. A webview selects any text by default, so a drag across the window, a double
+   click on a label or Ctrl+A would highlight buttons, tabs and toolbars like a web page. The chrome below opts out;
+   content areas (terminal output, editors, AI replies, logs, tables, details, errors) keep the default and stay
+   copyable. :where() keeps the specificity at zero, so a component or a select-text utility can opt back in. */
+@layer components {
+  :where(
+      button,
+      summary,
+      label,
+      [role="button"],
+      [role="tab"],
+      [role="tablist"],
+      [role="menu"],
+      [role="menuitem"],
+      [role="menubar"],
+      nav,
+      .nx-btn,
+      .nx-icon-btn,
+      .nx-tab,
+      .nx-tab-new,
+      .nx-tabstrip,
+      .nx-ai-tabstrip,
+      .nx-ws-switch,
+      .nx-ws-status,
+      .nx-header-search,
+      .nx-panel-head,
+      .nx-segment,
+      .nx-menu-sheet-header,
+      .nx-toolbar,
+      .nx-files-bar,
+      .nx-term-toolbar,
+      .nx-cbar,
+      .nx-path-crumb,
+      .nx-rail,
+      .nx-statusbar,
+      .nx-menu,
+      .nx-submenu,
+      .nx-menu-title,
+      .nx-row,
+      .nx-badge,
+      .nx-count,
+      .nx-chip,
+      .nx-kbd,
+      .nx-label,
+      .nx-setting-label,
+      .nx-modal-header,
+      .nx-card-title,
+      .nx-app-header,
+      .nx-header,
+      .nx-md-pre-bar,
+      .nx-table thead
+    ) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Inside the chrome: the path a toolbar shows, hints that often carry a command to copy, and every editable
+     field. A hint inside a control stays part of that control. */
+  :where(.nx-toolbar-title, input, textarea, select, [contenteditable="true"]),
+  :where(.nx-hint):not(:where(button, [role="button"], [role="tab"], [role="menuitem"], .nx-row) *) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* Links and pictures in the chrome do not lift a drag image of themselves; elements that are moved by dragging
+     (tabs, tree rows) set draggable and keep it. */
+  :where(nav, button, [role="tab"], [role="menuitem"], .nx-rail, .nx-toolbar, .nx-tabstrip, .nx-panel-head, .nx-app-header, .nx-header, .nx-row, .nx-menu)
+    :where(a, img):not([draggable="true"]) {
+    -webkit-user-drag: none;
+  }
+}

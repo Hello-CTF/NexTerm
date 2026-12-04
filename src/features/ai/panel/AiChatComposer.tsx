@@ -229,7 +229,7 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
           <div className="mb-1.5 flex flex-wrap gap-1.5">
             {images.map((src, i) => (
               <span key={i} className="nx-attach" title={t("粘贴的图片")}>
-                <img src={src} alt="" />
+                <img src={src} alt="" draggable={false} />
                 <button
                   className="nx-attach-x"
                   title={t("移除图片")}
