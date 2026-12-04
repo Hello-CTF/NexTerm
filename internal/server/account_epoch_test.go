@@ -94,15 +94,20 @@ func TestAccountLoginIssuanceWaitsForInFlightRevocation(t *testing.T) {
 }
 
 // epochGatedReader blocks the first body read until released, parking a
-// handler between its epoch capture and the revocation-locked commit.
+// handler between its epoch capture and the revocation-locked commit. reading
+// closes once the handler reaches the body, so the epoch has been captured.
 type epochGatedReader struct {
+	reading  chan struct{}
 	released chan struct{}
 	data     *strings.Reader
 	once     sync.Once
 }
 
 func (g *epochGatedReader) Read(p []byte) (int, error) {
-	g.once.Do(func() { <-g.released })
+	g.once.Do(func() {
+		close(g.reading)
+		<-g.released
+	})
 	return g.data.Read(p)
 }
 
@@ -131,7 +136,7 @@ func TestAccountDEKUploadEpochRecheck(t *testing.T) {
 
 	// The handler captured bob's epoch and is parked on the request body; a
 	// revocation landing now must fail the commit closed.
-	gated := &epochGatedReader{released: make(chan struct{}), data: strings.NewReader(string(encoded))}
+	gated := &epochGatedReader{reading: make(chan struct{}), released: make(chan struct{}), data: strings.NewReader(string(encoded))}
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		request := httptest.NewRequest(http.MethodPost, "/auth/dek", gated).WithContext(withAccountIdentity(context.Background(), identity))
@@ -141,6 +146,9 @@ func TestAccountDEKUploadEpochRecheck(t *testing.T) {
 		done <- recorder
 	}()
 	sessionID := currentAccountSessionID(t, fixture, bob)
+	// Revoking before the handler captured its epoch would let it read the new
+	// generation and succeed, so wait until it is parked on the body.
+	<-gated.reading
 	if err := fixture.accounts.RevokeUserSession(context.Background(), bobID, sessionID); err != nil {
 		t.Fatal(err)
 	}
