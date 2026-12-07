@@ -2139,6 +2139,30 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.remoteIDRequest", ts: "RemoteIDRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.RemoteOK", ts: "RemoteOK" },
     },
+    "remote_share_transcript_create": {
+      scope: "remote",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.transcriptShareCreateRequest", ts: "TranscriptShareCreateRequest" },
+      output: { go: "*github.com/Hello-CTF/NexTerm/internal/app/production.transcriptShareCreateResult", ts: "TranscriptShareCreateResult | null" },
+    },
+    "remote_share_transcript_list": {
+      scope: "remote",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.transcriptShareListRequest", ts: "TranscriptShareListRequest" },
+      output: { go: "*github.com/Hello-CTF/NexTerm/internal/sync.RemoteTranscriptLinks", ts: "RemoteTranscriptLinks | null" },
+    },
+    "remote_share_transcript_revoke": {
+      scope: "remote",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.remoteIDRequest", ts: "RemoteIDRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.RemoteOK", ts: "RemoteOK" },
+    },
     "remotedesktop_certificate": {
       scope: "remotedesktop",
       nested: false,
@@ -4507,6 +4531,18 @@ export interface IPCCommandTypeMap {
     output: contractTypes.RemotePreviewLinks | null;
   };
   "remote_share_preview_revoke": {
+    input: contractTypes.RemoteIDRequest;
+    output: contractTypes.RemoteOK;
+  };
+  "remote_share_transcript_create": {
+    input: contractTypes.TranscriptShareCreateRequest;
+    output: contractTypes.TranscriptShareCreateResult | null;
+  };
+  "remote_share_transcript_list": {
+    input: contractTypes.TranscriptShareListRequest;
+    output: contractTypes.RemoteTranscriptLinks | null;
+  };
+  "remote_share_transcript_revoke": {
     input: contractTypes.RemoteIDRequest;
     output: contractTypes.RemoteOK;
   };

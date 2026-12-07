@@ -2921,6 +2921,22 @@ export type RemoteTerminalAccessResult = {
   terminal_enabled: boolean;
 };
 
+export type RemoteTranscriptLink = {
+  id: string;
+  owner_id: string;
+  transcript_id: string;
+  label?: string;
+  size: number;
+  created_at: number;
+  expires_at: number;
+  revoked_at?: number;
+  last_accessed_at?: number;
+};
+
+export type RemoteTranscriptLinks = {
+  links: RemoteTranscriptLink[];
+};
+
 export type RemoveRequest = {
   id: string;
 };
@@ -3844,6 +3860,19 @@ export type TranscriptRetentionRequest = {
 export type TranscriptSearchRequest = {
   id: string;
   query: string;
+};
+
+export type TranscriptShareCreateRequest = {
+  transcriptId: string;
+  ttlMs: number;
+};
+
+export type TranscriptShareCreateResult = RemoteTranscriptLink & {
+  url: string;
+};
+
+export type TranscriptShareListRequest = {
+  transcriptId: string;
 };
 
 export type TranscriptStarRequest = {

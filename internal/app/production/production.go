@@ -268,6 +268,11 @@ func productionModules(services ProductionServices) []Module {
 			if err := registerRemoteCommands(dispatcher, services.Sync); err != nil {
 				return err
 			}
+			if services.Store != nil {
+				if err := registerTranscriptShareCommands(dispatcher, services.Sync.Remote(), services.Store); err != nil {
+					return err
+				}
+			}
 			if services.previewRelay != nil {
 				if err := registerPreviewRelayCommands(dispatcher, services.previewRelay); err != nil {
 					return err
