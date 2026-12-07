@@ -90,7 +90,7 @@ describe("terminal event fan-out", () => {
     expect(mocks.unlisten).toHaveBeenCalledTimes(3);
   });
 
-  it("rereads the recording status only for a first event, a state repeat and an exit", async () => {
+  it("rereads the recording status only for a first event, a recording change and an exit", async () => {
     attachTerminalEvents(sink("tab-a"));
     attachTerminalEvents(sink("tab-a"));
     await flush();
@@ -104,15 +104,19 @@ describe("terminal event fan-out", () => {
     emit("terminal://control", control("tab-a", 4, { cols: 120, cwd: "/srv", title: "vim" }));
     expect(mocks.resyncRecording).toHaveBeenCalledTimes(1);
 
-    // A recording notification repeats the current state with a new version.
+    // An unchanged state repeat is not a recording notification by itself.
     emit("terminal://control", control("tab-a", 5, { cols: 120, cwd: "/srv", title: "vim" }));
+    expect(mocks.resyncRecording).toHaveBeenCalledTimes(1);
+
+    // The event a recording status change emits is marked.
+    emit("terminal://control", control("tab-a", 6, { cols: 120, cwd: "/srv", title: "vim", recordingChanged: true }));
     expect(mocks.resyncRecording).toHaveBeenCalledTimes(2);
 
     // An older event delivered late is ignored.
-    emit("terminal://control", control("tab-a", 4, { cols: 120, cwd: "/srv", title: "vim" }));
+    emit("terminal://control", control("tab-a", 4, { cols: 120, cwd: "/srv", title: "vim", recordingChanged: true }));
     expect(mocks.resyncRecording).toHaveBeenCalledTimes(2);
 
-    emit("terminal://control", control("tab-a", 6, { cols: 120, cwd: "/srv", title: "vim", exited: true }));
+    emit("terminal://control", control("tab-a", 7, { cols: 120, cwd: "/srv", title: "vim", exited: true }));
     expect(mocks.resyncRecording).toHaveBeenCalledTimes(3);
     expect(mocks.resyncRecording).toHaveBeenCalledWith("tab-a");
   });

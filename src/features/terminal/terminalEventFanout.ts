@@ -39,24 +39,17 @@ function remember(map: Map<string, TerminalControlEvent>, event: TerminalControl
   }
 }
 
-function withoutVersion(event: TerminalControlEvent): string {
-  const { version: _version, ...rest } = event;
-  return JSON.stringify(rest);
-}
-
-// A recording status change (started elsewhere, stopped at its size limit or by an error) reaches the frontend only as
-// a control event that repeats the tab's current state with a new version: the payload has no recording field. So
-// the recording status is reread for such a repeat, for an exit (which ends a recording) and for the first event a
-// pane sees, but not for the resize, title, directory and viewer updates that make up most control traffic. While a
-// recording runs every control event rereads it, so a stop is never missed when its notification was merged.
+// The recording status is reread for the event a recording status change emits (recordingChanged: started elsewhere,
+// stopped at its size limit or by an error), for an exit (which ends a recording) and for the first event a pane sees,
+// but not for the resize, title, directory and viewer updates that make up most control traffic. While a recording
+// runs every control event rereads it, so a stop is never missed when its notification was merged.
 function recordingRelevant(event: TerminalControlEvent): boolean {
   const previous = lastControl.get(event.tabId);
   if (previous && event.version <= previous.version) return false;
   remember(lastControl, event, LAST_CONTROL_LIMIT);
-  if (!previous) return true;
+  if (!previous || event.recordingChanged) return true;
   if (useUi.getState().recordings[event.tabId]?.state === "running") return true;
-  if (previous.exited !== event.exited) return true;
-  return withoutVersion(previous) === withoutVersion(event);
+  return previous.exited !== event.exited;
 }
 
 function onControl(event: TerminalControlEvent): void {

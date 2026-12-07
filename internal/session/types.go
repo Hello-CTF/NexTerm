@@ -326,6 +326,8 @@ type ControlEvent struct {
 	HistoryFrom      uint64 `json:"historyFrom,omitempty"`
 	HistoryBase      uint64 `json:"historyBase,omitempty"`
 	HistoryTruncated bool   `json:"historyTruncated,omitempty"`
+	// RecordingChanged marks the event a tab's recording status change emits, so clients reread the status only then.
+	RecordingChanged bool `json:"recordingChanged,omitempty"`
 }
 
 // PreviewViewer is one anonymous preview-link viewer of a tab. ID is the server-assigned viewer ID, Name the display

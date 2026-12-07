@@ -120,6 +120,8 @@ export interface TerminalControlEvent {
   historyFrom?: number;
   historyBase?: number;
   historyTruncated?: boolean;
+  // Set on the event a recording status change emits (started elsewhere, size limit, failure).
+  recordingChanged?: boolean;
 }
 
 export class EventVersionGate {

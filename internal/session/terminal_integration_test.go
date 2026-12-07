@@ -197,6 +197,9 @@ func TestRecordingLifecycleEmitsControlInvalidations(t *testing.T) {
 		if event.Topic != TopicTerminalControl {
 			t.Fatalf("event topic = %q, want %q", event.Topic, TopicTerminalControl)
 		}
+		if control, ok := event.Payload.(ControlEvent); !ok || !control.RecordingChanged {
+			t.Fatalf("recording invalidation payload = %#v, want RecordingChanged", event.Payload)
+		}
 	}
 
 	if err := manager.StartRecording(tab.ID, path); err != nil {
