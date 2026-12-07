@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUi } from "../store";
-import { syncApi, vaultApi } from "../../ipc/commands";
+import { vaultApi } from "../../ipc/commands";
+import { useDesktopSyncHealth } from "../../features/auth/syncStatusAccess";
 import { WEB } from "../../ipc/env";
 import { describeError, describeErrorSource } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
@@ -121,22 +122,13 @@ export interface SyncStatusSummary {
   failed: boolean;
 }
 
-// useSyncStatusSummary is the status bar's sync label: desktop reads the sync link and status queries,
+// useSyncStatusSummary is the status bar's sync label: desktop reads the shared sync status/link store,
 // the browser follows the web sync request events.
 export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
   const pushToast = useUi((s) => s.pushToast);
-  const syncLink = useQuery({
-    queryKey: ["sync-link"],
-    queryFn: () => syncApi.linkGet(),
-    enabled: !WEB,
-    staleTime: 30_000,
-  });
-  const syncStatus = useQuery({
-    queryKey: ["sync-status"],
-    queryFn: async () => (await syncApi.status()) as SyncStatusWithHealth,
-    enabled: !WEB,
-    staleTime: 30_000,
-  });
+  const health = useDesktopSyncHealth();
+  const syncLink = { data: health.link, isError: health.linkError != null };
+  const syncStatus = { data: health.status as SyncStatusWithHealth | undefined, error: health.statusError };
   const [webSyncHealth, setWebSyncHealth] = useState<WebSyncHealth>({
     error: null, pauseReason: null, warnings: [], lastAttemptAt: null, lastSuccessAt: null,
   });

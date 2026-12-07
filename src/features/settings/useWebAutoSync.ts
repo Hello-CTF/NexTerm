@@ -5,11 +5,15 @@ import { listenEvent } from "../../ipc/events";
 import { WEB } from "../../ipc/env";
 import { useAuth } from "../auth/store";
 import { useUi } from "../../app/store";
+import { startPolling } from "../../app/usePolling";
 import { createHttpPreferenceStore, registerAccountPreferenceStore } from "../../app/preferences";
 import { runWebSync } from "./SyncCard";
+import { onDesktopSyncIdentityChange, refreshDesktopSyncAccess } from "../auth/syncStatusAccess";
 import { WEB_SYNC_ERROR_EVENT, WEB_SYNC_REQUEST_EVENT, WEB_SYNC_RESULT_EVENT } from "../../app/syncEvents";
 
 const SYNC_PERIOD_MS = 60_000;
+// How long after a round that pushed a plain sync://status counts as that push's own echo.
+const STATUS_ECHO_GRACE_MS = 3_000;
 
 // applied is set by the backend when a sync round or apply landed remote changes locally.
 export interface SyncStatusPayload {
@@ -34,6 +38,10 @@ export function useWebAutoSync() {
     let cancelled = false;
     let running = false;
     let queued = false;
+    // A sync://status that arrives while a round runs (its own apply and push emit one), or a plain one just after a
+    // round that pushed, is most likely that round's echo: it is held and dropped when the round itself changed data.
+    let statusDuringRound = false;
+    let echoUntil = 0;
     let unlisten: (() => void) | undefined;
 
     const run = async () => {
@@ -42,12 +50,16 @@ export function useWebAutoSync() {
         return;
       }
       running = true;
+      statusDuringRound = false;
+      let changed = false;
       try {
         const optIn = await syncApi.kindOptInGet();
         if (cancelled) return;
         const result = await runWebSync(dek, optIn, () => !cancelled);
         if (result && !cancelled) {
-          if (result.applied + result.pushed > 0) {
+          changed = result.applied + result.pushed > 0;
+          if (result.pushed > 0) echoUntil = Date.now() + STATUS_ECHO_GRACE_MS;
+          if (changed) {
             useUi.getState().bumpModelProfilesRevision();
             registerAccountPreferenceStore(createHttpPreferenceStore());
             invalidateSyncedViews(qc);
@@ -56,11 +68,15 @@ export function useWebAutoSync() {
         }
       } catch (error) {
         queued = false;
+        statusDuringRound = false;
         if (!cancelled) {
           window.dispatchEvent(new CustomEvent(WEB_SYNC_ERROR_EVENT, { detail: error }));
         }
       } finally {
         running = false;
+        // A status event seen during a round that changed nothing may be another write: it still gets its round.
+        if (statusDuringRound && !changed) queued = true;
+        statusDuringRound = false;
         if (queued && !cancelled) {
           queued = false;
           queueMicrotask(() => void run());
@@ -69,16 +85,27 @@ export function useWebAutoSync() {
     };
 
     const request = () => void run();
-    const timer = window.setInterval(request, SYNC_PERIOD_MS);
+    const onStatus = (payload?: SyncStatusPayload) => {
+      if (running) {
+        statusDuringRound = true;
+        return;
+      }
+      if (payload?.applied !== true && Date.now() < echoUntil) return;
+      request();
+    };
+    const stopPolling = startPolling(run, {
+      intervalMs: SYNC_PERIOD_MS,
+      focusMinGapMs: SYNC_PERIOD_MS,
+      resumeMinGapMs: SYNC_PERIOD_MS,
+    });
     window.addEventListener(WEB_SYNC_REQUEST_EVENT, request);
-    void listenEvent("sync://status", request).then((off) => {
+    void listenEvent<SyncStatusPayload | undefined>("sync://status", onStatus).then((off) => {
       if (cancelled) off();
       else unlisten = off;
     });
-    request();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stopPolling();
       window.removeEventListener(WEB_SYNC_REQUEST_EVENT, request);
       unlisten?.();
     };
@@ -91,18 +118,20 @@ export function useDesktopAutoSync() {
     if (WEB) return;
     let disposed = false;
     const unlisten: (() => void)[] = [];
-    const refreshHealth = () => {
+    // The ["sync-link"] prefix holds the account identity (a server me() call), the account scope link and the share
+    // identity: it is refetched only when the account or login state changes, never for a routine round or write echo.
+    const refreshAccount = () => {
       if (disposed) return;
-      void qc.invalidateQueries({ queryKey: ["sync-status"] });
       void qc.invalidateQueries({ queryKey: ["sync-link"] });
     };
-    // Only a round that applied remote changes (flagged on the status event) re-registers the preference store
-    // and refreshes data views; plain status events refresh the health display alone. The backend wakes itself
-    // after login/link paths and the IPC layer schedules a wake after synced writes, so no wake is issued here.
+    unlisten.push(onDesktopSyncIdentityChange(refreshAccount));
+    // The status bar's health display reads the shared sync store, which AppShell's sync://status listener already
+    // refreshes. Only a round that applied remote changes (flagged on the status event) re-registers the preference
+    // store and refreshes data views. The backend wakes itself after login/link paths and the IPC layer schedules a
+    // wake after synced writes, so no wake is issued here.
     const onStatus = (payload?: SyncStatusPayload) => {
-      if (disposed) return;
-      refreshHealth();
-      if (payload?.applied !== true) return;
+      if (disposed || payload?.applied !== true) return;
+      refreshAccount();
       useUi.getState().bumpModelProfilesRevision();
       registerAccountPreferenceStore(createHttpPreferenceStore());
       invalidateSyncedViews(qc);
@@ -114,7 +143,9 @@ export function useDesktopAutoSync() {
       }).catch(() => undefined);
     };
     subscribe<SyncStatusPayload | undefined>("sync://status", onStatus);
-    subscribe("sync://round-complete", refreshHealth);
+    // A round can change the health display and end a session without a sync://status event (a lost session only
+    // shows up here), so it rereads the shared store; an account change found there invalidates ["sync-link"] above.
+    subscribe("sync://round-complete", refreshDesktopSyncAccess);
     return () => {
       disposed = true;
       for (const off of unlisten) off();

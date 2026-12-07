@@ -6,9 +6,27 @@ import { onShellSyncStatus } from "../../app/syncEvents";
 import { useUi } from "../../app/store";
 import type { AccountLink, SyncStatus } from "../../ipc/types";
 
-// Components without a guaranteed QueryClientProvider (TerminalPane, BackgroundSessions) share one desktop sync
-// status/scope subscription: one sync://status listener and one slow backup poll instead of per-pane intervals.
+// Components without a guaranteed QueryClientProvider (TerminalPane, BackgroundSessions) and the status bar share one
+// desktop sync status/link subscription: AppShell's single sync://status listener, the auto-sync round-complete feed
+// and one slow backup poll instead of per-view intervals and query invalidations.
 const SYNC_STATUS_POLL_MS = 30_000;
+
+// DesktopSyncHealth mirrors a query pair: the last successful status/link reads plus the latest read errors.
+export interface DesktopSyncHealth {
+  loaded: boolean;
+  status: SyncStatus | undefined;
+  statusError: unknown;
+  link: AccountLink | undefined;
+  linkError: unknown;
+}
+
+const EMPTY_HEALTH: DesktopSyncHealth = {
+  loaded: false,
+  status: undefined,
+  statusError: null,
+  link: undefined,
+  linkError: null,
+};
 
 interface SyncAccessSnapshot {
   loggedIn: boolean;
@@ -18,6 +36,9 @@ interface SyncAccessSnapshot {
   statusLoaded: boolean;
   scopeLoaded: boolean;
   epoch: number;
+  health: DesktopSyncHealth;
+  // identity is the account the last fully successful status+link read named; undefined until one succeeds.
+  identity: string | undefined;
 }
 
 const EMPTY_SNAPSHOT: SyncAccessSnapshot = {
@@ -27,6 +48,8 @@ const EMPTY_SNAPSHOT: SyncAccessSnapshot = {
   statusLoaded: false,
   scopeLoaded: false,
   epoch: -1,
+  health: EMPTY_HEALTH,
+  identity: undefined,
 };
 
 function scopeOf(status: SyncStatus | null, link: AccountLink | null): string | null {
@@ -35,73 +58,159 @@ function scopeOf(status: SyncStatus | null, link: AccountLink | null): string | 
     : null;
 }
 
+function errorSignature(error: unknown): string {
+  if (error === null || error === undefined) return "";
+  if (typeof error === "object") {
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    return `${String(code ?? "")}:${String(message ?? "")}`;
+  }
+  return String(error);
+}
+
+function healthSignature(health: DesktopSyncHealth): string {
+  return JSON.stringify([
+    health.loaded,
+    health.status ?? null,
+    errorSignature(health.statusError),
+    health.link ?? null,
+    errorSignature(health.linkError),
+  ]);
+}
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+function settle<T>(read: () => Promise<T>): Promise<Settled<T>> {
+  return Promise.resolve()
+    .then(read)
+    .then(
+      (value): Settled<T> => ({ ok: true, value }),
+      (error: unknown): Settled<T> => ({ ok: false, error }),
+    );
+}
+
 let snapshot = EMPTY_SNAPSHOT;
 const statusListeners = new Set<() => void>();
 const scopeListeners = new Set<() => void>();
+const healthListeners = new Set<() => void>();
+const identityHandlers = new Set<() => void>();
 let unlisten: (() => void) | undefined;
 let stopPoll: (() => void) | undefined;
 let listening: Promise<void> | null = null;
 let generation = 0;
 let ready = false;
 let statusInFlight: Promise<void> | null = null;
-let scopeInFlight: Promise<void> | null = null;
+let statusDirty = false;
+let fullInFlight: Promise<void> | null = null;
+let fullDirty = false;
 
 function notify(listeners: Set<() => void>): void {
   for (const listener of [...listeners]) listener();
 }
 
-function refreshStatus(): Promise<void> {
-  if (statusInFlight) return statusInFlight;
-  statusInFlight = Promise.resolve()
+function hasListeners(): boolean {
+  return statusListeners.size > 0 || scopeListeners.size > 0 || healthListeners.size > 0;
+}
+
+function needsFullRead(): boolean {
+  return scopeListeners.size > 0 || healthListeners.size > 0;
+}
+
+// refreshStatus reads sync_status alone for loggedIn-only consumers. A refresh forced by an event while a read is in
+// flight cannot trust that read (it may predate the change), so it marks the store dirty and one more read follows.
+function refreshStatus(markDirty = false): Promise<void> {
+  if (statusInFlight) {
+    if (markDirty) statusDirty = true;
+    return statusInFlight;
+  }
+  const current = generation;
+  const read: Promise<void> = Promise.resolve()
     .then(() => syncApi.status())
     .then(
       (status) => status?.loggedIn === true,
       () => false,
     )
     .then((loggedIn) => {
+      if (current !== generation) return;
       if (snapshot.statusLoaded && snapshot.loggedIn === loggedIn) return;
       snapshot = { ...snapshot, loggedIn, statusLoaded: true };
       notify(statusListeners);
     })
     .finally(() => {
-      statusInFlight = null;
+      if (statusInFlight === read) statusInFlight = null;
+      if (current !== generation || !statusDirty) return;
+      statusDirty = false;
+      if (hasListeners()) void refreshActive(false);
     });
-  return statusInFlight;
+  statusInFlight = read;
+  return read;
 }
 
-function refreshScope(force = false): Promise<void> {
-  if (scopeInFlight) return scopeInFlight;
+// refreshFull reads status and link together for scope, health and identity consumers (see refreshStatus for markDirty).
+function refreshFull(force = false, markDirty = false): Promise<void> {
+  if (fullInFlight) {
+    if (markDirty) fullDirty = true;
+    return fullInFlight;
+  }
   const epoch = useUi.getState().workspaceRuntimeEpoch;
-  if (!force && snapshot.scopeLoaded && snapshot.epoch === epoch) return Promise.resolve();
-  scopeInFlight = Promise.all([
-    Promise.resolve().then(() => syncApi.status()).catch(() => null),
-    Promise.resolve().then(() => syncApi.linkGet()).catch(() => null),
-  ])
-    .then(([status, link]) => {
+  if (!force && snapshot.scopeLoaded && snapshot.epoch === epoch && (healthListeners.size === 0 || snapshot.health.loaded)) {
+    return Promise.resolve();
+  }
+  const current = generation;
+  const read: Promise<void> = Promise.all([settle(() => syncApi.status()), settle(() => syncApi.linkGet())])
+    .then(([statusRead, linkRead]) => {
+      if (current !== generation) return;
+      const status = statusRead.ok ? statusRead.value : null;
+      const link = linkRead.ok ? linkRead.value : null;
       const currentEpoch = useUi.getState().workspaceRuntimeEpoch;
       const scope = scopeOf(status, link);
       const loggedIn = status?.loggedIn ?? false;
       const statusChanged = !snapshot.statusLoaded || snapshot.loggedIn !== loggedIn;
       const scopeChanged = snapshot.epoch !== currentEpoch || snapshot.scope !== scope || snapshot.checking;
+      const nextHealth: DesktopSyncHealth = {
+        loaded: true,
+        status: status ?? snapshot.health.status,
+        statusError: statusRead.ok ? null : statusRead.error,
+        link: link ?? snapshot.health.link,
+        linkError: linkRead.ok ? null : linkRead.error,
+      };
+      const healthChanged = healthSignature(nextHealth) !== healthSignature(snapshot.health);
+      // Only a pair of successful reads names an account: a failed read is unknown, not logged out.
+      const identity = status && link
+        ? JSON.stringify([status.loggedIn, status.userId ?? "", status.username ?? "", link.url, link.username])
+        : snapshot.identity;
+      const identityChanged = snapshot.identity !== undefined && identity !== snapshot.identity;
       snapshot = {
         ...snapshot,
         loggedIn,
         statusLoaded: true,
+        health: healthChanged ? nextHealth : snapshot.health,
+        identity,
         ...(currentEpoch === epoch ? { scope, checking: false, scopeLoaded: true, epoch } : {}),
       };
       if (statusChanged) notify(statusListeners);
       if (scopeChanged) notify(scopeListeners);
+      if (healthChanged) notify(healthListeners);
+      if (identityChanged) notify(identityHandlers);
     })
     .finally(() => {
-      scopeInFlight = null;
-      if (scopeListeners.size > 0 && snapshot.epoch !== useUi.getState().workspaceRuntimeEpoch) void refreshScope();
+      if (fullInFlight === read) fullInFlight = null;
+      if (current !== generation) return;
+      if (fullDirty) {
+        fullDirty = false;
+        if (needsFullRead()) void refreshFull(true);
+        else if (statusListeners.size > 0) void refreshStatus();
+        return;
+      }
+      if (scopeListeners.size > 0 && snapshot.epoch !== useUi.getState().workspaceRuntimeEpoch) void refreshFull();
     });
-  return scopeInFlight;
+  fullInFlight = read;
+  return read;
 }
 
-function refreshActive(): void {
-  if (scopeListeners.size > 0) void refreshScope(true);
-  else if (statusListeners.size > 0) void refreshStatus();
+function refreshActive(markDirty: boolean): Promise<void> {
+  if (needsFullRead()) return refreshFull(true, markDirty);
+  if (statusListeners.size > 0) return refreshStatus(markDirty);
+  return Promise.resolve();
 }
 
 function ensureStarted(): void {
@@ -109,10 +218,10 @@ function ensureStarted(): void {
   const current = ++generation;
   ready = false;
   listening = Promise.resolve()
-    .then(() => onShellSyncStatus(refreshActive))
+    .then(() => onShellSyncStatus(() => void refreshActive(true)))
     .then(
       (off) => {
-        if (current !== generation || (statusListeners.size === 0 && scopeListeners.size === 0)) {
+        if (current !== generation || !hasListeners()) {
           off();
           return;
         }
@@ -123,14 +232,14 @@ function ensureStarted(): void {
     .finally(() => {
       if (current !== generation) return;
       ready = true;
-      if (statusListeners.size === 0 && scopeListeners.size === 0) return;
-      stopPoll = startPolling(refreshActive, { intervalMs: SYNC_STATUS_POLL_MS, immediate: false });
-      refreshActive();
+      if (!hasListeners()) return;
+      stopPoll = startPolling(() => refreshActive(false), { intervalMs: SYNC_STATUS_POLL_MS, immediate: false });
+      void refreshActive(false);
     });
 }
 
 function release(): void {
-  if (statusListeners.size > 0 || scopeListeners.size > 0) return;
+  if (hasListeners()) return;
   generation += 1;
   unlisten?.();
   unlisten = undefined;
@@ -138,6 +247,10 @@ function release(): void {
   stopPoll = undefined;
   listening = null;
   ready = false;
+  statusDirty = false;
+  fullDirty = false;
+  statusInFlight = null;
+  fullInFlight = null;
   snapshot = EMPTY_SNAPSHOT;
 }
 
@@ -145,7 +258,7 @@ function subscribeStatus(listener: () => void): () => void {
   if (WEB) return () => {};
   statusListeners.add(listener);
   ensureStarted();
-  if (ready && scopeListeners.size === 0) void refreshStatus();
+  if (ready && !needsFullRead()) void refreshStatus();
   return () => {
     statusListeners.delete(listener);
     release();
@@ -156,9 +269,20 @@ function subscribeScope(listener: () => void): () => void {
   if (WEB) return () => {};
   scopeListeners.add(listener);
   ensureStarted();
-  if (ready) void refreshScope();
+  if (ready) void refreshFull();
   return () => {
     scopeListeners.delete(listener);
+    release();
+  };
+}
+
+function subscribeHealth(listener: () => void): () => void {
+  if (WEB) return () => {};
+  healthListeners.add(listener);
+  ensureStarted();
+  if (ready) void refreshFull();
+  return () => {
+    healthListeners.delete(listener);
     release();
   };
 }
@@ -167,6 +291,8 @@ const getLoggedIn = () => snapshot.loggedIn;
 const getScope = () => snapshot.scope;
 const getEpoch = () => snapshot.epoch;
 const getChecking = () => snapshot.checking;
+const getHealth = () => snapshot.health;
+const getEmptyHealth = () => EMPTY_HEALTH;
 
 export function useDesktopSyncLoggedIn(): boolean {
   return useSyncExternalStore(subscribeStatus, getLoggedIn);
@@ -179,7 +305,39 @@ export function useDesktopSyncScope(): { scope: string | null; checking: boolean
   const checking = useSyncExternalStore(subscribeScope, getChecking);
   const staleEpoch = epoch !== runtimeEpoch;
   useEffect(() => {
-    if (!WEB && staleEpoch && ready) void refreshScope();
+    if (!WEB && staleEpoch && ready) void refreshFull();
   }, [staleEpoch, runtimeEpoch]);
   return { scope: WEB || staleEpoch ? null : scope, checking: !WEB && (checking || staleEpoch) };
+}
+
+// useDesktopSyncHealth is the status bar's sync status and link; it stays at the empty value in the browser.
+export function useDesktopSyncHealth(): DesktopSyncHealth {
+  return useSyncExternalStore(subscribeHealth, WEB ? getEmptyHealth : getHealth);
+}
+
+// refreshDesktopSyncAccess rereads the shared status after a sync round; a read already in flight is followed by one more.
+export function refreshDesktopSyncAccess(): void {
+  if (WEB || !hasListeners() || !ready) return;
+  void refreshActive(true);
+}
+
+// onDesktopSyncIdentityChange calls handler when a successful status+link read names a different account or login
+// state than the previous successful one (never for the first read). It keeps the shared reads running meanwhile.
+export function onDesktopSyncIdentityChange(handler: () => void): () => void {
+  if (WEB) return () => {};
+  const keepAlive = () => {};
+  identityHandlers.add(handler);
+  const unsubscribe = subscribeHealth(keepAlive);
+  return () => {
+    identityHandlers.delete(handler);
+    unsubscribe();
+  };
+}
+
+export function resetDesktopSyncAccessForTest(): void {
+  statusListeners.clear();
+  scopeListeners.clear();
+  healthListeners.clear();
+  identityHandlers.clear();
+  release();
 }
