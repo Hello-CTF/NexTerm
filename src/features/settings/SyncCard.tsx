@@ -5,6 +5,7 @@ import type { AccountLink, AccountLinkProxyPatch, AccountLinkProxyType, SyncColl
 import { AuthApiError, syncV2Api } from "../../ipc/authApi";
 import { remoteLinkApi, syncCompareApi, type SyncCompareRow } from "../../ipc/remoteApi";
 import { useAuth } from "../auth/store";
+import { refreshDesktopSyncAccess } from "../auth/syncStatusAccess";
 import {
   base64ToBytes,
   bytesToBase64,
@@ -231,6 +232,7 @@ function DesktopLinkCard() {
     setStep({ kind: "form" });
     setLoaded(false);
     void qc.invalidateQueries({ queryKey: ["sync-link"] });
+    refreshDesktopSyncAccess();
     await load();
     pushToast("success", tr("登录信息已保存，自动同步已开启"));
   };
@@ -363,6 +365,7 @@ function DesktopLinkCard() {
       draftEdited.current = false;
       setDraft((d) => ({ ...d, username: "", password: "", proxyPassword: "" }));
       void qc.invalidateQueries({ queryKey: ["sync-link"] });
+      refreshDesktopSyncAccess();
       await load();
       pushToast("success", tr("已退出登录"));
     } catch (e) {

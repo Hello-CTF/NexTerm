@@ -54,6 +54,29 @@ describe("port discovery poller", () => {
     expect(freshPorts()).toEqual([]);
   });
 
+  it("does not poll the host while the page is hidden and polls again when it is shown", async () => {
+    let hidden = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    try {
+      mocks.list.mockResolvedValue(result(22));
+      acquire();
+      await tick(0);
+      expect(mocks.list).toHaveBeenCalledTimes(1);
+
+      hidden = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await tick(POLL_INTERVAL_MS * 5);
+      expect(mocks.list).toHaveBeenCalledTimes(1);
+
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await tick(0);
+      expect(mocks.list).toHaveBeenCalledTimes(2);
+    } finally {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    }
+  });
+
   it("keeps the baseline when the backend skipped the poll", async () => {
     mocks.list
       .mockResolvedValueOnce(result(22))

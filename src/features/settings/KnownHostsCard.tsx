@@ -45,14 +45,19 @@ export function KnownHostsCard() {
 
   useEffect(() => {
     void reload();
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     void listenEvent<{ applied?: boolean } | undefined>("sync://status", (payload) => {
       // Known hosts change locally through this card; only a sync that applied remote changes needs a refetch.
       if (payload?.applied === true) void reload();
     }).then((off) => {
-      unlisten = off;
-    });
-    return () => unlisten?.();
+      if (cancelled) off();
+      else unlisten = off;
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, [reload]);
 
   const revoke = async (host: KnownHostDto) => {

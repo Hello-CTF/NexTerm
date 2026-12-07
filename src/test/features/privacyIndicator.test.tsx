@@ -70,6 +70,28 @@ describe("AI chat privacy indicator", () => {
     expect(mocks.show).toHaveBeenCalledWith("settings-ai-privacy");
   });
 
+  it("shares one status read across indicators and rate-limits focus refreshes", async () => {
+    mocks.status.mockResolvedValue(status({}));
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      mounted = mount(createElement("div", null, createElement(Probe), createElement(Probe), createElement(ChatProbe)));
+      await waitForRendered(() => expect(mounted!.container.querySelectorAll('[aria-label="脱敏已开启"]').length).toBe(3));
+      expect(mocks.status).toHaveBeenCalledTimes(1);
+
+      now.mockReturnValue(start + 5_000);
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("focus"));
+      expect(mocks.status).toHaveBeenCalledTimes(1);
+
+      now.mockReturnValue(start + 16_000);
+      window.dispatchEvent(new Event("focus"));
+      await waitForRendered(() => expect(mocks.status).toHaveBeenCalledTimes(2));
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("stays hidden when the guard is off or its status cannot be read", async () => {
     mocks.status.mockRejectedValue(new Error("forbidden"));
     mounted = mount(createElement(Probe));

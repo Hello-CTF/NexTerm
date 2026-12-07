@@ -76,17 +76,14 @@ import {
 import { useDesktopSyncLoggedIn } from "../auth/syncStatusAccess";
 import type { BroadcastEnvironmentConfirmation, BroadcastProductionChallenge } from "../production/productionChallenge";
 import {
-  listenEvent,
-  EVENTS,
   EventVersionGate,
   type PreviewViewerInfo,
   type TerminalControlEvent,
-  type TerminalInputSourceEvent,
-  type TerminalThrottledEvent,
 } from "../../ipc/events";
 import { onEventsResync } from "../../ipc/webTransport";
 import { clientId, WEB } from "../../ipc/env";
 import { reattachLostTabs } from "./backgroundSessionsAccess";
+import { attachTerminalEvents, pendingTerminalControl } from "./terminalEventFanout";
 import { ATTACH_CONFIRM_DELAY_MS, ATTACH_RETRY_DELAYS_MS, isRecoverableAttachCode } from "./attachRecovery";
 import { nextTabId, openTerminalTab, takePendingDirectory, sessionStatusText, isSessionSuspect, confirmSuspectReconnect, connectProgressText, reconnectLiveSession, reconnectWorkspaceConnection, requestCloseTab, useUi, fallbackTerminalReason, useKnownDurableReadiness, findTab, isUnconfirmedDurableExit, type AppTab, type BroadcastState, type Workspace } from "../../app/store";
 import { applyRemoteTabTitleToView, reconcileBackendTabTitle, resetTerminalView } from "../../app/terminalViewStore";
@@ -985,7 +982,6 @@ export function TerminalPane({
   }, [pushToast]);
 
   const controlVersions = useRef(new EventVersionGate());
-  const pendingControl = useRef(new Map<string, TerminalControlEvent>());
   const applyControl = useCallback((p: TerminalControlEvent) => {
     if (!controlVersions.current.accept(p.tabId, p.version)) return;
     controlRefreshGen.current += 1;
@@ -1034,11 +1030,8 @@ export function TerminalPane({
     setHistoryInfo(NO_TERMINAL_HISTORY);
     setPreviewGuests(null);
     if (!kernelTabId) return;
-    const pending = pendingControl.current.get(kernelTabId);
-    if (pending) {
-      pendingControl.current.delete(kernelTabId);
-      applyControl(pending);
-    }
+    const pending = pendingTerminalControl(kernelTabId);
+    if (pending) applyControl(pending);
   }, [kernelTabId, applyControl]);
   useEffect(() => {
     if (!kernelTabId) return;
@@ -1054,69 +1047,29 @@ export function TerminalPane({
       exitedCloseBtnRef.current?.focus();
     }
   }, [visible, attachDead, controlSupported, control?.exited]);
-  useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    let cancelled = false;
-    void listenEvent<TerminalControlEvent>(EVENTS.terminalControl, (p) => {
-      if (p.tabId !== kernelTabIdRef.current) {
-        // Kept for a tab this pane is about to attach: viewers watching through a preview link are only announced here.
-        if (p.cwd !== undefined || p.durable !== undefined || p.previewViewers !== undefined) {
-          pendingControl.current.set(p.tabId, p);
-          if (pendingControl.current.size > 64) {
-            const oldest = pendingControl.current.keys().next().value;
-            if (oldest !== undefined) pendingControl.current.delete(oldest);
-          }
-        }
-        return;
-      }
-      applyControl(p);
-      void useUi.getState().resyncRecording(p.tabId);
-    }).then((off) => {
-      if (cancelled) off();
-      else unlisten = off;
-    });
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [applyControl]);
-
   const throttleVersions = useRef(new EventVersionGate());
   // This view's output channel: a resync notice concerns only its own view.
   const outputChannelRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    let cancelled = false;
-    void listenEvent<TerminalThrottledEvent>(EVENTS.terminalThrottled, (p) => {
-      if (p.tabId !== kernelTabIdRef.current) return;
-      if (!throttleVersions.current.accept(p.tabId, p.version)) return;
-      const own = p.channelId === outputChannelRef.current;
-      setThrottle((current) => throttleStateFrom(current, p, Date.now(), own));
-    }).then((off) => {
-      if (cancelled) off();
-      else unlisten = off;
-    });
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    let cancelled = false;
-    void listenEvent<TerminalInputSourceEvent>(EVENTS.terminalInputSource, (p) => {
-      if (p.tabId !== kernelTabIdRef.current || p.source !== "ai") return;
-      setAiInputAt(Date.now());
-    }).then((off) => {
-      if (cancelled) off();
-      else unlisten = off;
-    });
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, []);
+  const applyControlRef = useRef(applyControl);
+  applyControlRef.current = applyControl;
+  // Control, throttle and input-source events reach this pane through the shared fan-out, which also rereads the
+  // recording status only for the control events that can carry a recording change.
+  useEffect(
+    () =>
+      attachTerminalEvents({
+        tabId: () => kernelTabIdRef.current,
+        control: (p) => applyControlRef.current(p),
+        throttled: (p) => {
+          if (!throttleVersions.current.accept(p.tabId, p.version)) return;
+          const own = p.channelId === outputChannelRef.current;
+          setThrottle((current) => throttleStateFrom(current, p, Date.now(), own));
+        },
+        inputSource: (p) => {
+          if (p.source === "ai") setAiInputAt(Date.now());
+        },
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (aiInputAt === null) return;

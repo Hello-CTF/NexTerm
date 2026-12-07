@@ -163,6 +163,40 @@ describe("background session badge and page share one rule", () => {
     }
   });
 
+  it("reloads the page at once when a followed session changes state, but not for other session updates", async () => {
+    vi.useFakeTimers();
+    const view = mount(createElement(BackgroundSessions, { workspaceId: "wA", sessionId: "sA" }));
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const initial = mocks.listDurable.mock.calls.length;
+      expect(initial).toBeGreaterThan(0);
+
+      // A resync copy with new tabs and a new name is not a reason to list the host again.
+      await act(async () => {
+        useUi.setState((state) => ({
+          sessions: state.sessions.map((s) => (s.id === "sA" ? { ...s, name: "主机甲-新", tabs: [] } : s)),
+        }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocks.listDurable).toHaveBeenCalledTimes(initial);
+
+      for (const status of ["reconnecting", "connected"] as const) {
+        await act(async () => {
+          useUi.setState((state) => ({
+            sessions: state.sessions.map((s) => (s.id === "sA" ? { ...s, status } : s)),
+          }));
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      }
+      expect(mocks.listDurable.mock.calls.length).toBeGreaterThan(initial);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("does not count a terminal that is already open in a tab", async () => {
     useUi.setState((state) => ({
       workspaces: state.workspaces.map((w) => w.id === "wA"

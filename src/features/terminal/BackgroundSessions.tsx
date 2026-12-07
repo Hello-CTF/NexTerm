@@ -490,7 +490,9 @@ export function BackgroundSessions({
     );
     return extra.length > 0 ? [...scopedItems, ...extra] : scopedItems;
   }, [scopedItems, aggregateHosts, aggregateSessions, covered, workspaces]);
-  // A change to a followed session restarts polling, so the list reloads at once.
+  // A followed session that appears, goes away or changes connection state restarts polling, so the list reloads at
+  // once; other session updates (tabs, titles, resync copies) leave the poll alone. load reads sessions from the store.
+  const sessionsKey = useMemo(() => sessions.map((session) => `${session.id}\u0000${session.status}`).join("\n"), [sessions]);
   useEffect(() => {
     if (!visible || (!hostSessionId && !showAll)) return;
     const stopPoll = startPolling(() => load(), { intervalMs: POLL_MS });
@@ -498,7 +500,7 @@ export function BackgroundSessions({
       stopPoll();
       loadGenerationRef.current += 1;
     };
-  }, [visible, hostSessionId, showAll, load, sessions]);
+  }, [visible, hostSessionId, showAll, load, sessionsKey]);
 
   const takeOver = async (info: BackgroundTab) => {
     const ownerGeneration = ownerGenerationRef.current;

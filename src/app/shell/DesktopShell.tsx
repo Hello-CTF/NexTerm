@@ -14,6 +14,8 @@ function onDragRegionDoubleClick(event: MouseEvent<HTMLElement>): void {
   }
 }
 
+const FULLSCREEN_SETTLE_MS = 150;
+
 // The window state the native traffic lights follow: grey while another app is in front, and gone in fullscreen,
 // where macOS shows no window buttons either. Entering or leaving fullscreen always resizes the window.
 function useMacWindowState(): { focused: boolean; fullscreen: boolean } {
@@ -23,7 +25,10 @@ function useMacWindowState(): { focused: boolean; fullscreen: boolean } {
     let active = true;
     const onFocus = () => setFocused(true);
     const onBlur = () => setFocused(false);
-    const onResize = () => {
+    // A drag-resize fires resize per frame; the fullscreen state is read once the resizing settles.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const readFullscreen = () => {
+      timer = undefined;
       void Promise.resolve()
         .then(() => isWindowFullscreen())
         .then((value) => {
@@ -31,12 +36,17 @@ function useMacWindowState(): { focused: boolean; fullscreen: boolean } {
         })
         .catch(() => undefined);
     };
+    const onResize = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(readFullscreen, FULLSCREEN_SETTLE_MS);
+    };
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onBlur);
     window.addEventListener("resize", onResize);
-    if (TRANSPORT === "desktop") onResize();
+    if (TRANSPORT === "desktop") readFullscreen();
     return () => {
       active = false;
+      if (timer !== undefined) clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("resize", onResize);
