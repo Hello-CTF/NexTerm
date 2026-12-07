@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 )
 
@@ -166,7 +165,7 @@ func (s *Store) AuditTimeline(ctx context.Context, q AuditTimelineQuery) ([]Audi
 }
 
 func (s *Store) timelineAuditRows(ctx context.Context, q AuditTimelineQuery, candidates []string, fetch int, device, wantUser, wantAI bool) ([]AuditTimelineItem, error) {
-	audit := query.Use(s.db).AuditRow
+	audit := s.q.AuditRow
 	stream, rank, origin := timelineStreamAudit, timelineRank(timelineStreamAudit), "user"
 	dao := audit.WithContext(ctx).Where(ownerConditions(ctx, audit.TableName())...)
 	if device {
@@ -218,7 +217,7 @@ func (s *Store) timelineAuditRows(ctx context.Context, q AuditTimelineQuery, can
 }
 
 func (s *Store) timelineCommandRows(ctx context.Context, q AuditTimelineQuery, candidates []string, fetch int) ([]AuditTimelineItem, error) {
-	command := query.Use(s.db).CommandLog
+	command := s.q.CommandLog
 	dao := command.WithContext(ctx)
 	if owner := ipc.OwnerID(ctx); owner != "" {
 		dao = dao.Where(command.UserID.Eq(owner))

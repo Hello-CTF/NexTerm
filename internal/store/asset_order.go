@@ -4,15 +4,14 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
 // orderedAssetSiblings returns the assets a user orders inside one group (or the root when groupID is nil), in
 // display order: the built-in local asset, fleet device rows and deleted rows have no place in that order.
 func (s *Store) orderedAssetSiblings(ctx context.Context, db *gorm.DB, groupID *string, excludeID string) ([]AssetRow, error) {
-	asset := query.Use(db).AssetRow
-	q := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	q := s.queryOn(db, asset.WithContext(ctx)).
 		Where(asset.DeletedAt.IsNull(), asset.Builtin.Is(false), asset.Kind.Neq(AssetKindDevice), asset.ID.Neq(excludeID)).
 		Where(ownerConditions(ctx, asset.TableName())...)
 	if groupID == nil {
@@ -118,8 +117,8 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 		return AssetGroupRow{}, badParam(errString("分组不能排在自己前面"))
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		group := query.Use(tx).AssetGroupRow
-		current, err := group.WithContext(ctx).
+		group := s.q.AssetGroupRow
+		current, err := s.queryOn(tx, group.WithContext(ctx)).
 			Where(group.ID.Eq(id)).
 			Where(ownerConditions(ctx, group.TableName())...).
 			First()
@@ -129,7 +128,7 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 		if err != nil {
 			return err
 		}
-		q := group.WithContext(ctx).Where(group.ID.Neq(id)).Where(ownerConditions(ctx, group.TableName())...)
+		q := s.queryOn(tx, group.WithContext(ctx)).Where(group.ID.Neq(id)).Where(ownerConditions(ctx, group.TableName())...)
 		if current.ParentID == nil {
 			q = q.Where(group.ParentID.IsNull())
 		} else {
@@ -161,7 +160,7 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 			if row.Sort == int64(index) {
 				continue
 			}
-			if _, err := group.WithContext(ctx).
+			if _, err := s.queryOn(tx, group.WithContext(ctx)).
 				Where(group.ID.Eq(row.ID)).
 				Where(ownerConditions(ctx, group.TableName())...).
 				UpdateColumns(map[string]any{"sort": int64(index), "updated_at": now}); err != nil {

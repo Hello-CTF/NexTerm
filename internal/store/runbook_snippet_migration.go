@@ -10,7 +10,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -63,10 +62,10 @@ func runbookSnippetMapKey(ownerID, templateID string) string {
 // snippetOwnerOf reads who holds a snippet ID. A locking read returns the latest committed row even under
 // REPEATABLE READ (MySQL/MariaDB), where a plain read would keep seeing the transaction's older snapshot;
 // SQLite ignores the clause.
-func snippetOwnerOf(ctx context.Context, tx *gorm.DB, id string, locking bool) (owner string, found bool, err error) {
+func (s *Store) snippetOwnerOf(ctx context.Context, tx *gorm.DB, id string, locking bool) (owner string, found bool, err error) {
 	var owners []string
-	snippet := query.Use(tx).SnippetRow
-	q := snippet.WithContext(ctx).Where(snippet.ID.Eq(id))
+	snippet := s.q.SnippetRow
+	q := s.queryOn(tx, snippet.WithContext(ctx)).Where(snippet.ID.Eq(id))
 	if locking {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
@@ -83,8 +82,8 @@ func snippetOwnerOf(ctx context.Context, tx *gorm.DB, id string, locking bool) (
 // for an owner: a remembered mapping first, then the derived ID, and when another owner holds the derived ID
 // a fresh ID that is remembered (only when allocate is set).
 func (s *Store) resolveTemplateSnippetID(ctx context.Context, tx *gorm.DB, ownerID, templateID string, allocate bool) (id string, found bool, err error) {
-	setting := query.Use(tx).Setting
-	mapped, err := setting.WithContext(ctx).Where(setting.Key.Eq(runbookSnippetMapKey(ownerID, templateID))).First()
+	setting := s.q.Setting
+	mapped, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(runbookSnippetMapKey(ownerID, templateID))).First()
 	if err == nil {
 		return mapped.Value, true, nil
 	}
@@ -92,7 +91,7 @@ func (s *Store) resolveTemplateSnippetID(ctx context.Context, tx *gorm.DB, owner
 		return "", false, err
 	}
 	derived := LegacyRunbookSnippetID(templateID)
-	owner, taken, err := snippetOwnerOf(ctx, tx, derived, false)
+	owner, taken, err := s.snippetOwnerOf(ctx, tx, derived, false)
 	if err != nil {
 		return "", false, err
 	}
@@ -138,7 +137,7 @@ func (s *Store) LookupRunbookTemplateSnippetID(ctx context.Context, templateID s
 // RunbookTemplateUnmigratedCount counts the caller's legacy templates that are still in the table, that is
 // the ones the startup migration could not turn into snippets.
 func (s *Store) RunbookTemplateUnmigratedCount(ctx context.Context) (int64, error) {
-	template := query.Use(s.db).RunbookTemplateRow
+	template := s.q.RunbookTemplateRow
 	statement := template.WithContext(ctx)
 	if owner := ipc.OwnerID(ctx); owner != "" {
 		statement = statement.Where(template.OwnerID.Eq(owner))
@@ -156,7 +155,7 @@ func (s *Store) RunbookTemplateUnmigratedCount(ctx context.Context) (int64, erro
 // leftover row removed. No sync tombstone is written, so other devices keep
 // their template until they migrate it to the same snippet ID.
 func (s *Store) migrateRunbookTemplatesToSnippets(ctx context.Context) error {
-	table := query.Use(s.db).RunbookTemplateRow
+	table := s.q.RunbookTemplateRow
 	templates, err := table.WithContext(ctx).Order(table.OwnerID, table.Name, table.ID).Find()
 	if err != nil {
 		return err
@@ -191,12 +190,12 @@ func (s *Store) migrateRunbookTemplate(ctx context.Context, tx *gorm.DB, templat
 	if err != nil {
 		return err
 	}
-	if owner, held, err := snippetOwnerOf(ctx, tx, id, false); err != nil {
+	if owner, held, err := s.snippetOwnerOf(ctx, tx, id, false); err != nil {
 		return err
 	} else if !held || owner != template.OwnerID {
 		var maxSort *int64
-		snippet := query.Use(tx).SnippetRow
-		if err := snippet.WithContext(ctx).
+		snippet := s.q.SnippetRow
+		if err := s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.OwnerID.Eq(template.OwnerID), snippet.GroupID.IsNull()).
 			Select(snippet.Sort.Max()).Scan(&maxSort); err != nil {
 			return err
@@ -214,8 +213,8 @@ func (s *Store) migrateRunbookTemplate(ctx context.Context, tx *gorm.DB, templat
 			return err
 		}
 	}
-	table := query.Use(tx).RunbookTemplateRow
-	_, err = table.WithContext(ctx).Where(table.OwnerID.Eq(template.OwnerID), table.ID.Eq(template.ID)).Delete()
+	table := s.q.RunbookTemplateRow
+	_, err = s.queryOn(tx, table.WithContext(ctx)).Where(table.OwnerID.Eq(template.OwnerID), table.ID.Eq(template.ID)).Delete()
 	return err
 }
 
@@ -225,11 +224,11 @@ func (s *Store) migrateRunbookTemplate(ctx context.Context, tx *gorm.DB, templat
 // that is remembered like the one resolveTemplateSnippetID allocates. The final ID is returned.
 func (s *Store) placeTemplateSnippet(ctx context.Context, tx *gorm.DB, ownerID, templateID string, row model.SnippetRow) (string, error) {
 	for attempt := 0; attempt < 4; attempt++ {
-		if err := query.Use(tx).SnippetRow.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row); err != nil {
+		if err := s.queryOn(tx, s.q.SnippetRow.WithContext(ctx)).Clauses(clause.OnConflict{DoNothing: true}).Create(&row); err != nil {
 			return "", err
 		}
 		// The owner is re-read whatever the row count says, because drivers differ in what a skipped insert reports.
-		owner, held, err := snippetOwnerOf(ctx, tx, row.ID, true)
+		owner, held, err := s.snippetOwnerOf(ctx, tx, row.ID, true)
 		if err != nil {
 			return "", err
 		}

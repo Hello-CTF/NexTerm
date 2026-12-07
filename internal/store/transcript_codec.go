@@ -1,14 +1,12 @@
 package store
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"sort"
-	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/klauspost/compress/zstd"
@@ -19,9 +17,21 @@ const (
 	transcriptBlockMaxItems   = 256
 	transcriptBlockMaxBytes   = 4 << 20
 	transcriptBlockMaxDecoded = 96 << 20
+
+	// transcriptBlockMaxHeader bounds the magic, item count, and per-item
+	// varints on top of the payload bytes limited by transcriptBlockMaxDecoded.
+	transcriptBlockMaxHeader = 4 + (transcriptBlockMaxItems+1)*5*binary.MaxVarintLen64
 )
 
 var transcriptBlockMagic = []byte("NXT1")
+
+// EncodeAll and DecodeAll are safe for concurrent use and reuse their single
+// codec state across all Ps, unlike a sync.Pool whose per-P slots miss under
+// concurrent transcript flushes.
+var (
+	transcriptBlockEncoder, _ = zstd.NewWriter(nil, zstd.WithWindowSize(1<<20), zstd.WithEncoderConcurrency(1))
+	transcriptBlockDecoder, _ = zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(transcriptBlockMaxDecoded+transcriptBlockMaxHeader))
+)
 
 func encodeTranscriptChunks(chunks []TranscriptChunkRow) ([]TranscriptChunkRow, error) {
 	if len(chunks) == 0 {
@@ -58,119 +68,94 @@ func encodeTranscriptChunks(chunks []TranscriptChunkRow) ([]TranscriptChunkRow, 
 	return blocks, nil
 }
 
-// transcriptEncoders reuses zstd encoders: building one allocates well over a megabyte of window and
-// history buffers, which made every transcript flush a large garbage-collection burden.
-var transcriptEncoders sync.Pool
-
-func acquireTranscriptEncoder(out io.Writer) (*zstd.Encoder, error) {
-	if pooled, ok := transcriptEncoders.Get().(*zstd.Encoder); ok {
-		pooled.Reset(out)
-		return pooled, nil
-	}
-	return zstd.NewWriter(out, zstd.WithWindowSize(1<<20), zstd.WithEncoderConcurrency(1))
-}
-
 func encodeTranscriptBlock(chunks []TranscriptChunkRow) ([]byte, error) {
-	var compressed bytes.Buffer
-	writer, err := acquireTranscriptEncoder(&compressed)
-	if err != nil {
-		return nil, err
-	}
-	// Only a cleanly closed encoder goes back to the pool; one that failed mid-block is discarded.
-	closeWithError := func(err error) ([]byte, error) {
-		_ = writer.Close()
-		return nil, err
-	}
-	if err := transcriptWrite(writer, transcriptBlockMagic); err != nil {
-		return closeWithError(err)
-	}
-	if err := transcriptWriteUvarint(writer, uint64(len(chunks))); err != nil {
-		return closeWithError(err)
-	}
+	size := len(transcriptBlockMagic) + binary.MaxVarintLen64
 	for _, chunk := range chunks {
-		if err := transcriptWriteVarint(writer, chunk.Seq); err != nil {
-			return closeWithError(err)
-		}
-		if err := transcriptWriteVarint(writer, chunk.TS); err != nil {
-			return closeWithError(err)
-		}
-		if err := transcriptWriteVarint(writer, int64(chunk.Kind)); err != nil {
-			return closeWithError(err)
-		}
-		if err := transcriptWriteUvarint(writer, uint64(len(chunk.TabID))); err != nil {
-			return closeWithError(err)
-		}
-		if err := transcriptWrite(writer, []byte(chunk.TabID)); err != nil {
-			return closeWithError(err)
-		}
-		if err := transcriptWriteUvarint(writer, uint64(len(chunk.Data))); err != nil {
-			return closeWithError(err)
-		}
-		if err := transcriptWrite(writer, chunk.Data); err != nil {
-			return closeWithError(err)
-		}
+		size += 5*binary.MaxVarintLen64 + len(chunk.TabID) + len(chunk.Data)
 	}
-	if err := writer.Close(); err != nil {
-		return nil, err
+	raw := make([]byte, 0, size)
+	raw = append(raw, transcriptBlockMagic...)
+	raw = binary.AppendUvarint(raw, uint64(len(chunks)))
+	for _, chunk := range chunks {
+		raw = binary.AppendVarint(raw, chunk.Seq)
+		raw = binary.AppendVarint(raw, chunk.TS)
+		raw = binary.AppendVarint(raw, int64(chunk.Kind))
+		raw = binary.AppendUvarint(raw, uint64(len(chunk.TabID)))
+		raw = append(raw, chunk.TabID...)
+		raw = binary.AppendUvarint(raw, uint64(len(chunk.Data)))
+		raw = append(raw, chunk.Data...)
 	}
-	writer.Reset(nil) // drop the reference to this block's output buffer before pooling
-	transcriptEncoders.Put(writer)
-	return compressed.Bytes(), nil
+	return transcriptBlockEncoder.EncodeAll(raw, nil), nil
 }
 
 func decodeTranscriptBlock(stored TranscriptChunkRow) ([]TranscriptChunkRow, error) {
 	if stored.Kind != transcriptStoredBlockKind {
 		return nil, transcriptFormatError(nil)
 	}
-	reader, err := zstd.NewReader(bytes.NewReader(stored.Data), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(transcriptBlockMaxDecoded))
+	raw, err := transcriptBlockDecoder.DecodeAll(stored.Data, nil)
 	if err != nil {
 		return nil, transcriptFormatError(err)
 	}
-	defer reader.Close()
-	buffered := bufio.NewReader(reader)
-	magic := make([]byte, len(transcriptBlockMagic))
-	if _, err := io.ReadFull(buffered, magic); err != nil {
-		return nil, transcriptFormatError(err)
+	if len(raw) < len(transcriptBlockMagic) {
+		return nil, transcriptFormatError(io.ErrUnexpectedEOF)
 	}
-	if !bytes.Equal(magic, transcriptBlockMagic) {
+	if !bytes.Equal(raw[:len(transcriptBlockMagic)], transcriptBlockMagic) {
 		return nil, transcriptFormatError(nil)
 	}
-	count, err := binary.ReadUvarint(buffered)
-	if err != nil || count == 0 || count > transcriptBlockMaxItems {
-		return nil, transcriptFormatError(err)
+	rest := raw[len(transcriptBlockMagic):]
+	count, n := binary.Uvarint(rest)
+	if n <= 0 {
+		return nil, transcriptFormatError(transcriptVarintError(n))
+	}
+	rest = rest[n:]
+	if count == 0 || count > transcriptBlockMaxItems {
+		return nil, transcriptFormatError(nil)
 	}
 	chunks := make([]TranscriptChunkRow, 0, int(count))
 	decodedBytes := 0
 	for index := 0; index < int(count); index++ {
-		seq, err := binary.ReadVarint(buffered)
-		if err != nil {
-			return nil, transcriptFormatError(err)
+		seq, n := binary.Varint(rest)
+		if n <= 0 {
+			return nil, transcriptFormatError(transcriptVarintError(n))
 		}
-		ts, err := binary.ReadVarint(buffered)
-		if err != nil {
-			return nil, transcriptFormatError(err)
+		rest = rest[n:]
+		ts, n := binary.Varint(rest)
+		if n <= 0 {
+			return nil, transcriptFormatError(transcriptVarintError(n))
 		}
-		kind, err := binary.ReadVarint(buffered)
-		if err != nil {
-			return nil, transcriptFormatError(err)
+		rest = rest[n:]
+		kind, n := binary.Varint(rest)
+		if n <= 0 {
+			return nil, transcriptFormatError(transcriptVarintError(n))
 		}
-		tabLength, err := binary.ReadUvarint(buffered)
-		if err != nil || tabLength > uint64(transcriptBlockMaxDecoded-decodedBytes) {
-			return nil, transcriptFormatError(err)
+		rest = rest[n:]
+		tabLength, n := binary.Uvarint(rest)
+		if n <= 0 {
+			return nil, transcriptFormatError(transcriptVarintError(n))
 		}
-		tab := make([]byte, int(tabLength))
-		if _, err := io.ReadFull(buffered, tab); err != nil {
-			return nil, transcriptFormatError(err)
+		rest = rest[n:]
+		if tabLength > uint64(transcriptBlockMaxDecoded-decodedBytes) {
+			return nil, transcriptFormatError(nil)
 		}
+		if tabLength > uint64(len(rest)) {
+			return nil, transcriptFormatError(io.ErrUnexpectedEOF)
+		}
+		tab := rest[:int(tabLength)]
+		rest = rest[int(tabLength):]
 		decodedBytes += len(tab)
-		dataLength, err := binary.ReadUvarint(buffered)
-		if err != nil || dataLength > uint64(transcriptBlockMaxDecoded-decodedBytes) {
-			return nil, transcriptFormatError(err)
+		dataLength, n := binary.Uvarint(rest)
+		if n <= 0 {
+			return nil, transcriptFormatError(transcriptVarintError(n))
 		}
-		data := make([]byte, int(dataLength))
-		if _, err := io.ReadFull(buffered, data); err != nil {
-			return nil, transcriptFormatError(err)
+		rest = rest[n:]
+		if dataLength > uint64(transcriptBlockMaxDecoded-decodedBytes) {
+			return nil, transcriptFormatError(nil)
 		}
+		if dataLength > uint64(len(rest)) {
+			return nil, transcriptFormatError(io.ErrUnexpectedEOF)
+		}
+		data := bytes.Clone(rest[:int(dataLength)])
+		rest = rest[int(dataLength):]
 		decodedBytes += len(data)
 		if index > 0 && seq <= chunks[index-1].Seq {
 			return nil, transcriptFormatError(fmt.Errorf("transcript chunk sequence is not increasing"))
@@ -183,36 +168,17 @@ func decodeTranscriptBlock(stored TranscriptChunkRow) ([]TranscriptChunkRow, err
 	if chunks[len(chunks)-1].Seq != stored.Seq {
 		return nil, transcriptFormatError(fmt.Errorf("transcript block sequence does not match its index"))
 	}
-	if _, err := buffered.ReadByte(); err != io.EOF {
+	if len(rest) != 0 {
 		return nil, transcriptFormatError(fmt.Errorf("transcript block has trailing data"))
 	}
 	return chunks, nil
 }
 
-func transcriptWriteVarint(writer io.Writer, value int64) error {
-	var buffer [binary.MaxVarintLen64]byte
-	n := binary.PutVarint(buffer[:], value)
-	return transcriptWrite(writer, buffer[:n])
-}
-
-func transcriptWriteUvarint(writer io.Writer, value uint64) error {
-	var buffer [binary.MaxVarintLen64]byte
-	n := binary.PutUvarint(buffer[:], value)
-	return transcriptWrite(writer, buffer[:n])
-}
-
-func transcriptWrite(writer io.Writer, data []byte) error {
-	for len(data) > 0 {
-		n, err := writer.Write(data)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return io.ErrShortWrite
-		}
-		data = data[n:]
+func transcriptVarintError(n int) error {
+	if n == 0 {
+		return io.ErrUnexpectedEOF
 	}
-	return nil
+	return errors.New("binary: varint overflows a 64-bit integer")
 }
 
 // ErrTranscriptFormat marks a stored transcript block that cannot be decoded: a raw chunk written before

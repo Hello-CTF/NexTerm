@@ -8,7 +8,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -41,6 +40,22 @@ func (s *Store) transcriptHasBlocks(ctx context.Context, tx *gorm.DB, transcript
 		Where("transcript_id = ?", transcriptID).
 		Limit(1).
 		Scan(&one)
+	if result.Error != nil {
+		return false, dbError(result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
+// transcriptExists checks ownership-scoped existence without loading the full row.
+func (s *Store) transcriptExists(ctx context.Context, db *gorm.DB, transcriptID string) (bool, error) {
+	var one int64
+	query := db.WithContext(ctx).Model(&TranscriptRow{}).
+		Select("1").
+		Where("id = ?", transcriptID)
+	if ownerID := ipc.OwnerID(ctx); ownerID != "" {
+		query = query.Where("owner_id = ?", ownerID)
+	}
+	result := query.Limit(1).Scan(&one)
 	if result.Error != nil {
 		return false, dbError(result.Error)
 	}
@@ -87,7 +102,7 @@ func (s *Store) TranscriptStart(ctx context.Context, row TranscriptRow) error {
 	row.SyncOptIn = false
 	row.ContentOmitted = false
 	row.OwnerID = ipc.OwnerID(ctx)
-	if err := query.Use(s.db).TranscriptRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.TranscriptRow.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -97,8 +112,12 @@ func (s *Store) TranscriptAppendChunks(ctx context.Context, transcriptID string,
 	if len(chunks) == 0 {
 		return nil
 	}
-	if _, err := s.TranscriptGet(ctx, transcriptID); err != nil {
+	exists, err := s.transcriptExists(ctx, s.db, transcriptID)
+	if err != nil {
 		return err
+	}
+	if !exists {
+		return notFound("会话记录")
 	}
 	blocks, err := encodeTranscriptChunks(chunks)
 	if err != nil {
@@ -114,7 +133,7 @@ func (s *Store) TranscriptAppendChunks(ctx context.Context, transcriptID string,
 	totalChunks := int64(len(chunks))
 	wasEmpty := false
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		// The per-block timestamp index is maintained for every append so
 		// the distant seek stays bounded and correct under any timestamp
 		// order — no append is ever narrowed by an ordering rule.
@@ -126,7 +145,7 @@ func (s *Store) TranscriptAppendChunks(ctx context.Context, transcriptID string,
 		for _, chunk := range blocks {
 			chunk.TranscriptID = transcriptID
 			chunk.OwnerID = ipc.OwnerID(ctx)
-			if err := queries.TranscriptChunkRow.WithContext(ctx).Create(&chunk); err != nil {
+			if err := s.queryOn(tx, queries.TranscriptChunkRow.WithContext(ctx)).Create(&chunk); err != nil {
 				return err
 			}
 		}
@@ -165,7 +184,7 @@ func (s *Store) TranscriptAppendChunks(ctx context.Context, transcriptID string,
 			return err
 		}
 		transcriptQuery := queries.TranscriptRow
-		if _, err := transcriptQuery.WithContext(ctx).
+		if _, err := s.queryOn(tx, transcriptQuery.WithContext(ctx)).
 			Where(transcriptQuery.ID.Eq(transcriptID)).
 			Where(ownerConditions(ctx, transcriptQuery.TableName())...).
 			UpdateColumns(map[string]any{
@@ -184,7 +203,7 @@ func (s *Store) TranscriptAppendChunks(ctx context.Context, transcriptID string,
 }
 
 func (s *Store) TranscriptEnd(ctx context.Context, transcriptID string, endedAt int64, truncated bool) error {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	_, err := transcript.WithContext(ctx).
 		Where(transcript.ID.Eq(transcriptID), transcript.EndedAt.IsNull()).
 		Where(ownerConditions(ctx, transcript.TableName())...).
@@ -199,7 +218,7 @@ func (s *Store) TranscriptEnd(ctx context.Context, transcriptID string, endedAt 
 }
 
 func (s *Store) TranscriptGet(ctx context.Context, id string) (TranscriptRow, error) {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	row, err := transcript.WithContext(ctx).
 		Where(transcript.ID.Eq(id)).
 		Where(ownerConditions(ctx, transcript.TableName())...).
@@ -217,7 +236,7 @@ func (s *Store) TranscriptListByAsset(ctx context.Context, assetID string, limit
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	result := []TranscriptRow{}
 	err := transcript.WithContext(ctx).
 		Where(transcript.AssetID.Eq(assetID)).
@@ -232,8 +251,8 @@ func (s *Store) TranscriptListByAsset(ctx context.Context, assetID string, limit
 }
 
 func (s *Store) TranscriptHosts(ctx context.Context) ([]TranscriptHostRow, error) {
-	transcript := query.Use(s.db).TranscriptRow.As("t")
-	asset := query.Use(s.db).AssetRow.As("a")
+	transcript := s.q.TranscriptRow.As("t")
+	asset := s.q.AssetRow.As("a")
 	type hostRow struct {
 		AssetID       string
 		AssetName     string
@@ -269,7 +288,7 @@ func (s *Store) TranscriptChunks(ctx context.Context, transcriptID string, after
 	if maxBytes <= 0 || maxBytes > 8<<20 {
 		maxBytes = 1 << 20
 	}
-	chunk := query.Use(s.db).TranscriptChunkRow
+	chunk := s.q.TranscriptChunkRow
 	rows, err := chunk.WithContext(ctx).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Gte(afterSeq)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
@@ -339,7 +358,7 @@ const (
 // scanTranscriptOutput scans one transcript's output blocks. stop reports
 // which limit, if any, ended the scan while unread output remained.
 func (s *Store) scanTranscriptOutput(ctx context.Context, transcriptID string, text []byte, maxMatches, maxScanBytes int) (matches []TranscriptMatch, scanned int, stop transcriptScanStop, err error) {
-	chunk := query.Use(s.db).TranscriptChunkRow
+	chunk := s.q.TranscriptChunkRow
 	rows, err := chunk.WithContext(ctx).
 		Where(chunk.TranscriptID.Eq(transcriptID)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
@@ -386,9 +405,9 @@ scanBlocks:
 
 func (s *Store) TranscriptDelete(ctx context.Context, id string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		transcript := queries.TranscriptRow
-		row, err := transcript.WithContext(ctx).
+		row, err := s.queryOn(tx, transcript.WithContext(ctx)).
 			Where(transcript.ID.Eq(id)).
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			First()
@@ -398,14 +417,14 @@ func (s *Store) TranscriptDelete(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := transcript.WithContext(ctx).
+		if _, err := s.queryOn(tx, transcript.WithContext(ctx)).
 			Where(transcript.ID.Eq(id)).
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			Delete(); err != nil {
 			return err
 		}
 		if row.SyncOptIn {
-			return transcriptTombstoneTx(ctx, tx, id, row.OwnerID)
+			return s.transcriptTombstoneTx(ctx, tx, id, row.OwnerID)
 		}
 		return nil
 	})
@@ -415,9 +434,9 @@ func (s *Store) TranscriptDelete(ctx context.Context, id string) error {
 	return nil
 }
 
-func transcriptTombstoneTx(ctx context.Context, tx *gorm.DB, id, ownerID string) error {
-	tombstone := query.Use(tx).SyncTombstone
-	err := tombstone.WithContext(ctx).
+func (s *Store) transcriptTombstoneTx(ctx context.Context, tx *gorm.DB, id, ownerID string) error {
+	tombstone := s.q.SyncTombstone
+	err := s.queryOn(tx, tombstone.WithContext(ctx)).
 		Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoNothing: true}).
 		Create(&SyncTombstone{ID: id, Kind: transcriptTombstoneKind, DeletedAt: ids.NowMS(), OwnerID: ownerID})
 	if err != nil {
@@ -427,7 +446,7 @@ func transcriptTombstoneTx(ctx context.Context, tx *gorm.DB, id, ownerID string)
 }
 
 func (s *Store) TranscriptListOptedIn(ctx context.Context) ([]TranscriptRow, error) {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	result := []TranscriptRow{}
 	err := transcript.WithContext(ctx).
 		Where(transcript.SyncOptIn.Is(true), transcript.EndedAt.IsNotNull()).
@@ -450,9 +469,9 @@ func (s *Store) TranscriptReplaceContent(ctx context.Context, transcriptID strin
 		storedBytes += int64(len(block.Data))
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		transcript := queries.TranscriptRow
-		info, err := transcript.WithContext(ctx).
+		info, err := s.queryOn(tx, transcript.WithContext(ctx)).
 			Where(transcript.ID.Eq(transcriptID), transcript.ContentOmitted.Is(true)).
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			UpdateColumns(map[string]any{"bytes": bytes, "stored_bytes": storedBytes, "chunks": chunks, "truncated": truncated, "content_omitted": false, "content_gen": gorm.Expr("content_gen + 1")})
@@ -463,7 +482,7 @@ func (s *Store) TranscriptReplaceContent(ctx context.Context, transcriptID strin
 			return notFound("会话记录")
 		}
 		chunk := queries.TranscriptChunkRow
-		if _, err := chunk.WithContext(ctx).
+		if _, err := s.queryOn(tx, chunk.WithContext(ctx)).
 			Where(chunk.TranscriptID.Eq(transcriptID)).
 			Where(ownerConditions(ctx, chunk.TableName())...).
 			Delete(); err != nil {
@@ -472,7 +491,7 @@ func (s *Store) TranscriptReplaceContent(ctx context.Context, transcriptID strin
 		for _, row := range blocks {
 			row.TranscriptID = transcriptID
 			row.OwnerID = ipc.OwnerID(ctx)
-			if err := chunk.WithContext(ctx).Create(&row); err != nil {
+			if err := s.queryOn(tx, chunk.WithContext(ctx)).Create(&row); err != nil {
 				return err
 			}
 		}
@@ -516,9 +535,9 @@ func (s *Store) TranscriptReplaceContent(ctx context.Context, transcriptID strin
 
 func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn bool) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		transcript := queries.TranscriptRow
-		row, err := transcript.WithContext(ctx).
+		row, err := s.queryOn(tx, transcript.WithContext(ctx)).
 			Where(transcript.ID.Eq(id)).
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			First()
@@ -530,7 +549,7 @@ func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn boo
 		}
 		if optIn {
 			tombstone := queries.SyncTombstone
-			count, err := tombstone.WithContext(ctx).
+			count, err := s.queryOn(tx, tombstone.WithContext(ctx)).
 				Where(tombstone.ID.Eq(id)).
 				Where(ownerConditions(ctx, tombstone.TableName())...).
 				Count()
@@ -541,7 +560,7 @@ func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn boo
 				return badParam(fmt.Errorf("该记录已关闭同步并清除远端副本, 不能重新开启"))
 			}
 		}
-		q := transcript.WithContext(ctx).Where(transcript.ID.Eq(id))
+		q := s.queryOn(tx, transcript.WithContext(ctx)).Where(transcript.ID.Eq(id))
 		if optIn {
 			q = q.Where(transcript.EndedAt.IsNotNull())
 		}
@@ -554,7 +573,7 @@ func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn boo
 			return badParam(fmt.Errorf("进行中的会话不能开启同步"))
 		}
 		if row.SyncOptIn && !optIn {
-			return transcriptTombstoneTx(ctx, tx, id, row.OwnerID)
+			return s.transcriptTombstoneTx(ctx, tx, id, row.OwnerID)
 		}
 		return nil
 	})
@@ -604,8 +623,8 @@ func (s *Store) TranscriptInsertSynced(ctx context.Context, row TranscriptRow, c
 		}).Create(&row).Error; err != nil {
 			return err
 		}
-		transcript := query.Use(tx).TranscriptRow
-		if _, err := transcript.WithContext(ctx).
+		transcript := s.q.TranscriptRow
+		if _, err := s.queryOn(tx, transcript.WithContext(ctx)).
 			Where(transcript.ID.Eq(row.ID)).
 			Where(field.NewUnsafeFieldRaw("(owner_id = ? OR owner_id = '')", ipc.OwnerID(ctx))).
 			UpdateColumns(map[string]any{
@@ -646,8 +665,8 @@ func (s *Store) TranscriptInsertSynced(ctx context.Context, row TranscriptRow, c
 		if claimed.OwnerID != ipc.OwnerID(ctx) {
 			return ipc.NewError(ipc.CodeForbidden, "会话记录已属于其他用户, 拒绝覆盖")
 		}
-		chunk := query.Use(tx).TranscriptChunkRow
-		if _, err := chunk.WithContext(ctx).
+		chunk := s.q.TranscriptChunkRow
+		if _, err := s.queryOn(tx, chunk.WithContext(ctx)).
 			Where(chunk.TranscriptID.Eq(row.ID)).
 			Where(field.NewUnsafeFieldRaw("(owner_id = ? OR owner_id = '')", ipc.OwnerID(ctx))).
 			Delete(); err != nil {
@@ -656,7 +675,7 @@ func (s *Store) TranscriptInsertSynced(ctx context.Context, row TranscriptRow, c
 		for _, item := range blocks {
 			item.TranscriptID = row.ID
 			item.OwnerID = ipc.OwnerID(ctx)
-			if err := chunk.WithContext(ctx).Create(&item); err != nil {
+			if err := s.queryOn(tx, chunk.WithContext(ctx)).Create(&item); err != nil {
 				return err
 			}
 		}
@@ -713,9 +732,9 @@ func (s *Store) EnforceTranscriptRetention(ctx context.Context, policy Transcrip
 	if policy.MaxCount > 0 {
 		deleted, err := retentionDeleteBatches(ctx, s, "transcript", "count",
 			func(tx *gorm.DB) ([]TranscriptRow, error) {
-				transcript := query.Use(tx).TranscriptRow
+				transcript := s.q.TranscriptRow
 				rows := make([]TranscriptRow, 0, retentionBatchSize)
-				err := transcript.WithContext(ctx).
+				err := s.queryOn(tx, transcript.WithContext(ctx)).
 					Where(transcript.EndedAt.IsNotNull(), transcript.Starred.Is(false)).
 					Where(ownerConditions(ctx, transcript.TableName())...).
 					Order(transcript.EndedAt.Desc(), transcript.ID.Desc()).
@@ -765,9 +784,9 @@ func (s *Store) TranscriptPurgeEndedBefore(ctx context.Context, cutoff int64) (i
 func (s *Store) transcriptDeleteEndedBefore(ctx context.Context, operation string, cutoff int64) (int64, error) {
 	return retentionDeleteBatches(ctx, s, "transcript", operation,
 		func(tx *gorm.DB) ([]TranscriptRow, error) {
-			transcript := query.Use(tx).TranscriptRow
+			transcript := s.q.TranscriptRow
 			rows := make([]TranscriptRow, 0, retentionBatchSize)
-			err := transcript.WithContext(ctx).
+			err := s.queryOn(tx, transcript.WithContext(ctx)).
 				Where(transcript.EndedAt.IsNotNull(), transcript.EndedAt.Lt(cutoff), transcript.Starred.Is(false)).
 				Where(ownerConditions(ctx, transcript.TableName())...).
 				Order(transcript.ID.Asc()).
@@ -821,8 +840,8 @@ func (s *Store) transcriptRetentionDeleteRows(ctx context.Context, tx *gorm.DB, 
 		}
 	}
 	if len(tombstones) > 0 {
-		tombstone := query.Use(tx).SyncTombstone
-		if err := tombstone.WithContext(ctx).Clauses(clause.OnConflict{
+		tombstone := s.q.SyncTombstone
+		if err := s.queryOn(tx, tombstone.WithContext(ctx)).Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoNothing: true,
 		}).CreateInBatches(tombstones, retentionBatchSize); err != nil {
 			return 0, err

@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 type ExecBatchRunHistory struct {
@@ -21,7 +19,7 @@ func (s *Store) ExecBatchRunHistoryGet(ctx context.Context, runID string) (ExecB
 	if runID == "" || len(runID) > 128 || strings.TrimSpace(runID) != runID {
 		return ExecBatchRunHistory{}, badParam(fmt.Errorf("invalid runbook run id"))
 	}
-	batch := query.Use(s.db).ExecBatchRow
+	batch := s.q.ExecBatchRow
 	rows := []ExecBatchRow{}
 	if err := batch.WithContext(ctx).
 		Where(batch.RunID.Eq(runID)).
@@ -122,7 +120,7 @@ func (s *Store) execBatchRunResults(ctx context.Context, rows []ExecBatchRow) (m
 	for _, row := range rows {
 		byOwner[row.OwnerID] = append(byOwner[row.OwnerID], row.ID)
 	}
-	result := query.Use(s.db).ExecBatchResultRow
+	result := s.q.ExecBatchResultRow
 	output := make(map[string][]ExecBatchResultRow, len(rows))
 	for ownerID, batchIDs := range byOwner {
 		for start := 0; start < len(batchIDs); start += 64 {

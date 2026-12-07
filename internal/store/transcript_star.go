@@ -3,13 +3,12 @@ package store
 import (
 	"context"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 )
 
 // TranscriptSetStarred marks or unmarks a transcript. A starred transcript is skipped by automatic and manual cleanup.
 func (s *Store) TranscriptSetStarred(ctx context.Context, id string, starred bool) error {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	count, err := transcript.WithContext(ctx).
 		Where(transcript.ID.Eq(id)).
 		Where(ownerConditions(ctx, transcript.TableName())...).
@@ -32,7 +31,7 @@ func (s *Store) TranscriptSetStarred(ctx context.Context, id string, starred boo
 // TranscriptKeepLocal turns off sync for a transcript a remote tombstone deleted elsewhere, without writing a tombstone
 // of its own: the record stays on this device and no longer takes part in sync.
 func (s *Store) TranscriptKeepLocal(ctx context.Context, id string) error {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	if _, err := transcript.WithContext(ctx).
 		Where(transcript.ID.Eq(id)).
 		Where(ownerConditions(ctx, transcript.TableName())...).
@@ -44,7 +43,7 @@ func (s *Store) TranscriptKeepLocal(ctx context.Context, id string) error {
 
 // TranscriptListStarredByAsset lists an asset's starred transcripts, newest first, without the recent-list cap.
 func (s *Store) TranscriptListStarredByAsset(ctx context.Context, assetID string) ([]TranscriptRow, error) {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	result := []TranscriptRow{}
 	err := transcript.WithContext(ctx).
 		Where(transcript.AssetID.Eq(assetID), transcript.Starred.Is(true)).
@@ -70,7 +69,7 @@ type TranscriptUsage struct {
 // TranscriptUsageBefore reports transcript counts and stored size, and what a purge with the cutoff would delete.
 func (s *Store) TranscriptUsageBefore(ctx context.Context, cutoff int64) (TranscriptUsage, error) {
 	var usage TranscriptUsage
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	type totals struct {
 		Count int64
 		Bytes int64

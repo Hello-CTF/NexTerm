@@ -10,7 +10,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 type TranscriptKeyframeRow = model.TranscriptKeyframe
@@ -47,7 +46,7 @@ func (s *Store) TranscriptKeyframeAdd(ctx context.Context, transcriptID string, 
 		TranscriptID: transcriptID, NextSeq: frame.NextSeq, TS: frame.TS, Cols: frame.Cols, Rows: frame.Rows,
 		State: keyframeEncoder.EncodeAll([]byte(frame.State), nil), OwnerID: ipc.OwnerID(ctx),
 	}
-	if err := query.Use(s.db).TranscriptKeyframe.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.TranscriptKeyframe.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -59,7 +58,7 @@ func (s *Store) TranscriptKeyframes(ctx context.Context, transcriptID string) ([
 	if _, err := s.TranscriptGet(ctx, transcriptID); err != nil {
 		return nil, err
 	}
-	keyframe := query.Use(s.db).TranscriptKeyframe
+	keyframe := s.q.TranscriptKeyframe
 	var rows []TranscriptKeyframeRow
 	if err := keyframe.WithContext(ctx).
 		Where(keyframe.TranscriptID.Eq(transcriptID)).

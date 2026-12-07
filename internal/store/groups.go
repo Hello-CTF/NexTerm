@@ -6,7 +6,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -15,7 +14,7 @@ type rowScanner interface {
 }
 
 func (s *Store) GroupList(ctx context.Context) ([]AssetGroupRow, error) {
-	group := query.Use(s.db).AssetGroupRow
+	group := s.q.AssetGroupRow
 	result := []AssetGroupRow{}
 	err := group.WithContext(ctx).
 		Where(ownerConditions(ctx, group.TableName())...).
@@ -28,7 +27,7 @@ func (s *Store) GroupList(ctx context.Context) ([]AssetGroupRow, error) {
 }
 
 func (s *Store) GroupGet(ctx context.Context, id string) (AssetGroupRow, error) {
-	group := query.Use(s.db).AssetGroupRow
+	group := s.q.AssetGroupRow
 	row, err := group.WithContext(ctx).
 		Where(group.ID.Eq(id)).
 		Where(ownerConditions(ctx, group.TableName())...).
@@ -60,7 +59,7 @@ func (s *Store) GroupCreate(ctx context.Context, input GroupInput) (AssetGroupRo
 		}
 		applyGroupDefaults(&row, *input.Defaults)
 	}
-	if err := query.Use(s.db).AssetGroupRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.AssetGroupRow.WithContext(ctx).Create(&row); err != nil {
 		return AssetGroupRow{}, dbError(err)
 	}
 	return s.GroupGet(ctx, id)
@@ -76,7 +75,7 @@ func (s *Store) GroupCreateTx(ctx context.Context, tx *gorm.DB, parentID *string
 	}
 	now := ids.NowMS()
 	row := AssetGroupRow{ID: ids.New(), ParentID: parentID, Name: name, CreatedAt: now, UpdatedAt: now, OwnerID: ipc.OwnerID(ctx)}
-	if err := query.Use(tx).AssetGroupRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.queryOn(tx, s.q.AssetGroupRow.WithContext(ctx)).Create(&row); err != nil {
 		return AssetGroupRow{}, dbError(err)
 	}
 	return row, nil
@@ -142,8 +141,8 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 		}
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		group := query.Use(tx).AssetGroupRow
-		if _, err := group.WithContext(ctx).
+		group := s.q.AssetGroupRow
+		if _, err := s.queryOn(tx, group.WithContext(ctx)).
 			Where(group.ID.Eq(id)).
 			Where(ownerConditions(ctx, group.TableName())...).
 			UpdateColumns(values); err != nil {
@@ -151,8 +150,8 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 		}
 		if newCred, changed := values["default_cred_id"]; changed && newCred.(*string) != nil {
 			// The credential was validated before the write; confirm it still exists inside the transaction.
-			credential := query.Use(tx).CredentialRow
-			if _, err := credential.WithContext(ctx).Where(credential.ID.Eq(*newCred.(*string))).First(); err != nil {
+			credential := s.q.CredentialRow
+			if _, err := s.queryOn(tx, credential.WithContext(ctx)).Where(credential.ID.Eq(*newCred.(*string))).First(); err != nil {
 				if isNoRows(err) {
 					return badParam(errString("分组默认凭据不存在"))
 				}
@@ -175,10 +174,10 @@ func (s *Store) GroupDelete(ctx context.Context, id string) error {
 // removed by the parent cascade, so their sync objects cannot reappear later.
 func (s *Store) GroupDeleteAt(ctx context.Context, id string, deletedAt int64) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		group := queries.AssetGroupRow
 		rows := []AssetGroupRow{}
-		if err := group.WithContext(ctx).
+		if err := s.queryOn(tx, group.WithContext(ctx)).
 			Where(ownerConditions(ctx, group.TableName())...).
 			Scan(&rows); err != nil {
 			return err
@@ -208,25 +207,25 @@ func (s *Store) GroupDeleteAt(ctx context.Context, id string, deletedAt int64) e
 			removed = append(removed, groupID)
 			stack = append(stack, children[groupID]...)
 		}
-		if _, err := group.WithContext(ctx).
+		if _, err := s.queryOn(tx, group.WithContext(ctx)).
 			Where(group.ParentID.In(removed...)).
 			Where(group.OwnerID.Neq(ipc.OwnerID(ctx))).
 			UpdateColumns(map[string]any{"parent_id": nil, "updated_at": MaxExpression(tx, "", "updated_at", deletedAt)}); err != nil {
 			return err
 		}
 		asset := queries.AssetRow
-		if _, err := asset.WithContext(ctx).
+		if _, err := s.queryOn(tx, asset.WithContext(ctx)).
 			Where(asset.GroupID.In(removed...)).
 			UpdateColumns(map[string]any{"group_id": nil, "updated_at": MaxExpression(tx, "", "updated_at", deletedAt)}); err != nil {
 			return err
 		}
 		snippet := queries.SnippetRow
-		if _, err := snippet.WithContext(ctx).
+		if _, err := s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.GroupID.In(removed...)).
 			UpdateColumns(map[string]any{"group_id": nil, "updated_at": MaxExpression(tx, "", "updated_at", deletedAt)}); err != nil {
 			return err
 		}
-		if _, err := group.WithContext(ctx).
+		if _, err := s.queryOn(tx, group.WithContext(ctx)).
 			Where(group.ID.Eq(id)).
 			Where(ownerConditions(ctx, group.TableName())...).
 			Delete(); err != nil {
@@ -261,7 +260,7 @@ func (s *Store) GroupUpsert(ctx context.Context, id string, parentID *string, na
 			return false, err
 		}
 	}
-	group := query.Use(s.db).AssetGroupRow
+	group := s.q.AssetGroupRow
 	_, err := group.WithContext(ctx).
 		Where(group.ID.Eq(id)).
 		Where(ownerConditions(ctx, group.TableName())...).
@@ -281,8 +280,8 @@ func (s *Store) groupReference(ctx context.Context, db *gorm.DB, id string) (Ass
 	if id == "" {
 		return AssetGroupRow{}, badParam(errString("分组 ID 不能为空"))
 	}
-	group := query.Use(db).AssetGroupRow
-	row, err := group.WithContext(ctx).Where(group.ID.Eq(id)).First()
+	group := s.q.AssetGroupRow
+	row, err := s.queryOn(db, group.WithContext(ctx)).Where(group.ID.Eq(id)).First()
 	if isNoRows(err) {
 		return AssetGroupRow{}, badParam(errString("分组不存在"))
 	}

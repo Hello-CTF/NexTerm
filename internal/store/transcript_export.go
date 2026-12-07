@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 )
 
@@ -18,7 +17,7 @@ type TranscriptExportFilter struct {
 
 // TranscriptListForExport returns the metadata of the matching transcripts, oldest first. Content is not loaded.
 func (s *Store) TranscriptListForExport(ctx context.Context, filter TranscriptExportFilter) ([]TranscriptRow, error) {
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	conditions := []gen.Condition{}
 	if filter.AssetID != "" {
 		conditions = append(conditions, transcript.AssetID.Eq(filter.AssetID))

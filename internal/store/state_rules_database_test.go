@@ -295,7 +295,12 @@ func TestStateRuleImportRoundTripDatabase(t *testing.T) {
 		t.Fatalf("order after import = %s", got)
 	}
 
-	// A newer edit replaces the rule; an invalid one rejects the whole batch.
+	// StateRuleImport clamps future timestamps to now, so the newer edit must
+	// wait for the clock to pass the stored UpdatedAt even when earlier steps
+	// finish within one millisecond.
+	for ids.NowMS() <= inputs[0].UpdatedAt {
+		time.Sleep(time.Millisecond)
+	}
 	newer := inputs[0]
 	newer.Pattern, newer.UpdatedAt = "Waiting for input", inputs[0].UpdatedAt+1
 	result, err = db.StateRuleImport(ctxA, []store.StateRuleInput{newer})

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 const (
@@ -47,7 +45,7 @@ func (s *Store) TranscriptSearchHost(ctx context.Context, input TranscriptHostSe
 	if len(input.Text) > 256 {
 		return result, badParam(fmt.Errorf("transcript search query is too long"))
 	}
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	q := transcript.WithContext(ctx).
 		Where(transcript.AssetID.Eq(input.AssetID)).
 		Where(ownerConditions(ctx, transcript.TableName())...)

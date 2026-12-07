@@ -13,7 +13,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/staterule"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -147,7 +146,7 @@ func stateRuleAssignments(input StateRuleInput, updatedAt int64) map[string]any 
 
 // StateRuleList returns the owner's rules, oldest first.
 func (s *Store) StateRuleList(ctx context.Context) ([]StateRuleRow, error) {
-	rule := query.Use(s.db).StateRuleRow
+	rule := s.q.StateRuleRow
 	rows := []StateRuleRow{}
 	err := rule.WithContext(ctx).
 		Where(ownerConditions(ctx, rule.TableName())...).
@@ -177,23 +176,23 @@ func (s *Store) StateRuleSave(ctx context.Context, input StateRuleInput) (StateR
 	var row StateRuleRow
 	err = retryStateRulePosition(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			rule := query.Use(tx).StateRuleRow
-			if err := stateRuleAssetAvailable(ctx, tx, normalized, ""); err != nil {
+			rule := s.q.StateRuleRow
+			if err := s.stateRuleAssetAvailable(ctx, tx, normalized, ""); err != nil {
 				return err
 			}
-			if err := checkStateRuleLimits(ctx, tx, []StateRuleInput{normalized}); err != nil {
+			if err := s.checkStateRuleLimits(ctx, tx, []StateRuleInput{normalized}); err != nil {
 				return err
 			}
 			if creating {
-				position, err := nextStateRulePosition(ctx, tx)
+				position, err := s.nextStateRulePosition(ctx, tx)
 				if err != nil {
 					return err
 				}
 				row = stateRuleRow(ctx, normalized, now, now)
 				row.Position = position
-				return rule.WithContext(ctx).Create(&row)
+				return s.queryOn(tx, rule.WithContext(ctx)).Create(&row)
 			}
-			existing, err := rule.WithContext(ctx).
+			existing, err := s.queryOn(tx, rule.WithContext(ctx)).
 				Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where(rule.ID.Eq(normalized.ID)).
 				Where(ownerConditions(ctx, rule.TableName())...).
@@ -207,7 +206,7 @@ func (s *Store) StateRuleSave(ctx context.Context, input StateRuleInput) (StateR
 			// Keep updated_at strictly increasing so a newer edit always wins an
 			// import or a sync.
 			updatedAt := max(now, existing.UpdatedAt+1)
-			if _, err := rule.WithContext(ctx).
+			if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 				Where(rule.ID.Eq(normalized.ID), rule.OwnerID.Eq(existing.OwnerID)).
 				UpdateColumns(stateRuleAssignments(normalized, updatedAt)); err != nil {
 				return err
@@ -250,9 +249,9 @@ func retryStateRulePosition(write func() error) error {
 }
 
 // nextStateRulePosition is the position after the owner's last rule.
-func nextStateRulePosition(ctx context.Context, tx *gorm.DB) (int64, error) {
-	rule := query.Use(tx).StateRuleRow
-	last, err := rule.WithContext(ctx).
+func (s *Store) nextStateRulePosition(ctx context.Context, tx *gorm.DB) (int64, error) {
+	rule := s.q.StateRuleRow
+	last, err := s.queryOn(tx, rule.WithContext(ctx)).
 		Where(ownerConditions(ctx, rule.TableName())...).
 		Order(rule.Position.Desc()).
 		First()
@@ -267,12 +266,12 @@ func nextStateRulePosition(ctx context.Context, tx *gorm.DB) (int64, error) {
 
 // stateRuleAssetAvailable rejects a host-scoped rule whose host is not an
 // asset of the owner.
-func stateRuleAssetAvailable(ctx context.Context, tx *gorm.DB, input StateRuleInput, prefix string) error {
+func (s *Store) stateRuleAssetAvailable(ctx context.Context, tx *gorm.DB, input StateRuleInput, prefix string) error {
 	if input.Scope != StateRuleScopeHost {
 		return nil
 	}
-	asset := query.Use(tx).AssetRow
-	row, err := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	row, err := s.queryOn(tx, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(input.AssetID)).
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
@@ -299,9 +298,9 @@ func importedStateRuleID(owner, id string) string {
 // checkStateRuleLimits rejects changes that would take the owner's rules
 // beyond the rule count or the compiled pattern budget of one rule set, so
 // every subset pushed to a helper stays within the helper's limits.
-func checkStateRuleLimits(ctx context.Context, tx *gorm.DB, changes []StateRuleInput) error {
-	rule := query.Use(tx).StateRuleRow
-	rows, err := rule.WithContext(ctx).Where(ownerConditions(ctx, rule.TableName())...).Order(rule.Position, rule.CreatedAt, rule.ID).Find()
+func (s *Store) checkStateRuleLimits(ctx context.Context, tx *gorm.DB, changes []StateRuleInput) error {
+	rule := s.q.StateRuleRow
+	rows, err := s.queryOn(tx, rule.WithContext(ctx)).Where(ownerConditions(ctx, rule.TableName())...).Order(rule.Position, rule.CreatedAt, rule.ID).Find()
 	if err != nil {
 		return err
 	}
@@ -358,8 +357,8 @@ func (s *Store) StateRuleReorder(ctx context.Context, order []string) ([]StateRu
 	now := ids.NowMS()
 	err := retryStateRulePosition(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			rule := query.Use(tx).StateRuleRow
-			rows, err := rule.WithContext(ctx).
+			rule := s.q.StateRuleRow
+			rows, err := s.queryOn(tx, rule.WithContext(ctx)).
 				Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where(ownerConditions(ctx, rule.TableName())...).
 				Order(rule.ID).
@@ -383,14 +382,14 @@ func (s *Store) StateRuleReorder(ctx context.Context, order []string) ([]StateRu
 			// Positions are unique per owner: moved rules first step aside to
 			// negative positions, which stored rules never use.
 			for _, row := range moved {
-				if _, err := rule.WithContext(ctx).
+				if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 					Where(rule.ID.Eq(row.ID), rule.OwnerID.Eq(row.OwnerID)).
 					UpdateColumns(map[string]any{"position": -int64(wanted[row.ID] + 1)}); err != nil {
 					return err
 				}
 			}
 			for _, row := range moved {
-				if _, err := rule.WithContext(ctx).
+				if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 					Where(rule.ID.Eq(row.ID), rule.OwnerID.Eq(row.OwnerID)).
 					UpdateColumns(map[string]any{"position": int64(wanted[row.ID] + 1), "updated_at": max(now, row.UpdatedAt+1)}); err != nil {
 					return err
@@ -412,8 +411,8 @@ func (s *Store) StateRuleDelete(ctx context.Context, id string) error {
 	}
 	id = strings.TrimSpace(id)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		rule := query.Use(tx).StateRuleRow
-		result, err := rule.WithContext(ctx).
+		rule := s.q.StateRuleRow
+		result, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Where(rule.ID.Eq(id)).
 			Where(ownerConditions(ctx, rule.TableName())...).
 			Delete()
@@ -471,15 +470,15 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 	err := retryStateRulePosition(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			result = StateRuleImportResult{}
-			rule := query.Use(tx).StateRuleRow
+			rule := s.q.StateRuleRow
 			var creates []*StateRuleRow
 			var changes []StateRuleInput
-			position, err := nextStateRulePosition(ctx, tx)
+			position, err := s.nextStateRulePosition(ctx, tx)
 			if err != nil {
 				return err
 			}
 			owned := func(id string) (*StateRuleRow, error) {
-				row, err := rule.WithContext(ctx).
+				row, err := s.queryOn(tx, rule.WithContext(ctx)).
 					Clauses(clause.Locking{Strength: "UPDATE"}).
 					Where(rule.ID.Eq(id)).
 					Where(ownerConditions(ctx, rule.TableName())...).
@@ -490,7 +489,7 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 				return row, err
 			}
 			for i, input := range normalized {
-				if err := stateRuleAssetAvailable(ctx, tx, input, fmt.Sprintf("第 %d 条规则: ", i+1)); err != nil {
+				if err := s.stateRuleAssetAvailable(ctx, tx, input, fmt.Sprintf("第 %d 条规则: ", i+1)); err != nil {
 					return err
 				}
 				existing, err := owned(input.ID)
@@ -498,7 +497,7 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 					return err
 				}
 				if existing == nil {
-					taken, err := rule.WithContext(ctx).Where(rule.ID.Eq(input.ID)).Count()
+					taken, err := s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(input.ID)).Count()
 					if err != nil {
 						return err
 					}
@@ -509,7 +508,7 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 						}
 						if existing == nil {
 							// The derived ID is taken by yet another owner.
-							if taken, err := rule.WithContext(ctx).Where(rule.ID.Eq(input.ID)).Count(); err != nil {
+							if taken, err := s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(input.ID)).Count(); err != nil {
 								return err
 							} else if taken > 0 {
 								input.ID = ids.New()
@@ -530,7 +529,7 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 					continue
 				}
 				changes = append(changes, input)
-				if _, err := rule.WithContext(ctx).
+				if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 					Where(rule.ID.Eq(input.ID), rule.OwnerID.Eq(existing.OwnerID)).
 					UpdateColumns(stateRuleAssignments(input, input.UpdatedAt)); err != nil {
 					return err
@@ -542,13 +541,13 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 			}
 			// The updates above already landed in this transaction; the check
 			// overlays the same values, and a rejection rolls everything back.
-			if err := checkStateRuleLimits(ctx, tx, changes); err != nil {
+			if err := s.checkStateRuleLimits(ctx, tx, changes); err != nil {
 				return err
 			}
 			if len(creates) == 0 {
 				return nil
 			}
-			if err := rule.WithContext(ctx).Create(creates...); err != nil {
+			if err := s.queryOn(tx, rule.WithContext(ctx)).Create(creates...); err != nil {
 				return err
 			}
 			result.Created = len(creates)
@@ -602,7 +601,7 @@ type StateRuleFingerprint struct {
 }
 
 func (s *Store) StateRuleFingerprint(ctx context.Context) (StateRuleFingerprint, error) {
-	rule := query.Use(s.db).StateRuleRow
+	rule := s.q.StateRuleRow
 	var result struct {
 		Count   int64
 		Latest  sql.NullInt64

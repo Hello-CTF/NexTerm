@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -316,9 +315,9 @@ func (s *Store) InventorySync(ctx context.Context, source, groupID string, items
 		desired[item.Key] = item
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		asset := query.Use(tx).AssetRow
+		asset := s.q.AssetRow
 		rows := []AssetRow{}
-		if err := asset.WithContext(ctx).
+		if err := s.queryOn(tx, asset.WithContext(ctx)).
 			Where(ownerConditions(ctx, asset.TableName())...).
 			Order(asset.Sort, asset.Name).
 			Scan(&rows); err != nil {
@@ -427,8 +426,8 @@ func (s *Store) assetDeleteCAS(ctx context.Context, db *gorm.DB, row AssetRow, e
 		return badParam(errString("内置资产不能由清单源删除"))
 	}
 	now := nextWriteVersion(expectedUpdatedAt)
-	asset := query.Use(db).AssetRow
-	info, err := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	info, err := s.queryOn(db, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(row.ID), asset.UpdatedAt.Eq(expectedUpdatedAt), asset.DeletedAt.IsNull()).
 		Where(ownerConditions(ctx, asset.TableName())...).
 		UpdateColumns(map[string]any{"deleted_at": now, "updated_at": now})

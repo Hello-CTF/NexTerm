@@ -8,7 +8,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -17,7 +16,7 @@ import (
 const AssetKindDevice = "device"
 
 func (s *Store) AssetList(ctx context.Context, includeDeleted bool) ([]AssetRow, error) {
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	q := asset.WithContext(ctx).Where(ownerConditions(ctx, asset.TableName())...)
 	if !includeDeleted {
 		q = q.Where(asset.DeletedAt.IsNull())
@@ -32,7 +31,7 @@ func (s *Store) AssetList(ctx context.Context, includeDeleted bool) ([]AssetRow,
 
 // AssetListKind lists the live assets of one kind, oldest first.
 func (s *Store) AssetListKind(ctx context.Context, kind string) ([]AssetRow, error) {
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	result := []AssetRow{}
 	err := asset.WithContext(ctx).Where(ownerConditions(ctx, asset.TableName())...).
 		Where(asset.Kind.Eq(kind), asset.DeletedAt.IsNull()).Order(asset.CreatedAt, asset.ID).Scan(&result)
@@ -47,7 +46,7 @@ func (s *Store) AssetGet(ctx context.Context, id string) (AssetRow, error) {
 }
 
 func (s *Store) AssetGetLive(ctx context.Context, id string) (AssetRow, error) {
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	row, err := asset.WithContext(ctx).
 		Where(asset.ID.Eq(id)).
 		Where(asset.DeletedAt.IsNull()).
@@ -67,8 +66,8 @@ func (s *Store) AssetGetTx(ctx context.Context, tx *gorm.DB, id string) (AssetRo
 }
 
 func (s *Store) assetGet(ctx context.Context, db *gorm.DB, id string) (AssetRow, error) {
-	asset := query.Use(db).AssetRow
-	row, err := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	row, err := s.queryOn(db, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(id)).
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
@@ -82,7 +81,7 @@ func (s *Store) assetGet(ctx context.Context, db *gorm.DB, id string) (AssetRow,
 }
 
 func (s *Store) AssetOwnerID(ctx context.Context, id string) (string, error) {
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	row, err := asset.WithContext(ctx).Where(asset.ID.Eq(id)).First()
 	if isNoRows(err) {
 		return "", notFound("资产")
@@ -141,7 +140,7 @@ func (s *Store) assetCreate(ctx context.Context, db *gorm.DB, input AssetInput) 
 		Username: input.Username, AuthKind: input.AuthKind, KeyPath: input.KeyPath, CredID: input.CredID,
 		OptionsJSON: input.OptionsJSON, Tags: NormalizeAssetTags(input.Tags), Note: input.Note, Sort: input.Sort, CreatedAt: now, UpdatedAt: now, OwnerID: ipc.OwnerID(ctx),
 	}
-	if err := query.Use(db).AssetRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.queryOn(db, s.q.AssetRow.WithContext(ctx)).Create(&row); err != nil {
 		return AssetRow{}, dbError(err)
 	}
 	return s.assetGet(ctx, db, id)
@@ -263,8 +262,8 @@ func (s *Store) assetUpdate(ctx context.Context, db *gorm.DB, id string, patch A
 		if assetValuesUnchanged(current, values) {
 			return current, nil
 		}
-		asset := query.Use(db).AssetRow
-		statement := asset.WithContext(ctx).
+		asset := s.q.AssetRow
+		statement := s.queryOn(db, asset.WithContext(ctx)).
 			Where(asset.ID.Eq(id), asset.UpdatedAt.Eq(current.UpdatedAt)).
 			Where(ownerConditions(ctx, asset.TableName())...)
 		if current.DeletedAt == nil {
@@ -351,8 +350,8 @@ func (s *Store) assetUpdateCAS(ctx context.Context, db *gorm.DB, id string, expe
 	if err != nil {
 		return AssetRow{}, err
 	}
-	asset := query.Use(db).AssetRow
-	info, err := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	info, err := s.queryOn(db, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(id), asset.UpdatedAt.Eq(expectedUpdatedAt), asset.DeletedAt.IsNull()).
 		Where(ownerConditions(ctx, asset.TableName())...).
 		UpdateColumns(values)
@@ -383,7 +382,7 @@ func (s *Store) AssetDelete(ctx context.Context, id string) error {
 		if row.Builtin {
 			return badParam(errString("\"当前设备\"是内置资产，不能删除"))
 		}
-		asset := query.Use(s.db).AssetRow
+		asset := s.q.AssetRow
 		// The deletion advances the effective revision strictly past the last update
 		// (same-millisecond deletes included) so LWW comparisons always observe it.
 		revision := nextWriteVersion(row.UpdatedAt)
@@ -407,7 +406,7 @@ func (s *Store) AssetEnsureBuiltinLocal(ctx context.Context) (AssetRow, error) {
 		if row.DeletedAt == nil {
 			return row, nil
 		}
-		asset := query.Use(s.db).AssetRow
+		asset := s.q.AssetRow
 		if _, err := asset.WithContext(ctx).
 			Where(asset.ID.Eq(BuiltinLocalAssetID)).
 			Where(ownerConditions(ctx, asset.TableName())...).
@@ -428,7 +427,7 @@ func (s *Store) AssetEnsureBuiltinLocal(ctx context.Context) (AssetRow, error) {
 		ID: BuiltinLocalAssetID, Kind: "local", Name: BuiltinLocalAssetName, OptionsJSON: "{}", Sort: -1,
 		CreatedAt: now, UpdatedAt: now, Builtin: true,
 	}
-	if err := query.Use(s.db).AssetRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.AssetRow.WithContext(ctx).Create(&row); err != nil {
 		return AssetRow{}, dbError(err)
 	}
 	return s.AssetGet(ctx, BuiltinLocalAssetID)
@@ -454,8 +453,8 @@ func (s *Store) assetSearchSnapshot(ctx context.Context) (assets []AssetRow, gro
 	assets = []AssetRow{}
 	groups = []AssetGroupRow{}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		asset := query.Use(tx).AssetRow
-		if err := asset.WithContext(ctx).
+		asset := s.q.AssetRow
+		if err := s.queryOn(tx, asset.WithContext(ctx)).
 			Where(asset.DeletedAt.IsNull()).
 			Where(asset.Kind.Neq(AssetKindDevice)).
 			Where(ownerConditions(ctx, asset.TableName())...).
@@ -463,8 +462,8 @@ func (s *Store) assetSearchSnapshot(ctx context.Context) (assets []AssetRow, gro
 			Scan(&assets); err != nil {
 			return dbError(err)
 		}
-		group := query.Use(tx).AssetGroupRow
-		if err := group.WithContext(ctx).
+		group := s.q.AssetGroupRow
+		if err := s.queryOn(tx, group.WithContext(ctx)).
 			Where(ownerConditions(ctx, group.TableName())...).
 			Order(group.Sort, group.Name).
 			Scan(&groups); err != nil {
@@ -698,8 +697,8 @@ func (s *Store) assetUpsert(ctx context.Context, db *gorm.DB, row AssetRow) (boo
 			return false, err
 		}
 	}
-	asset := query.Use(db).AssetRow
-	current, err := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	current, err := s.queryOn(db, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(row.ID)).
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
@@ -800,11 +799,11 @@ func (s *Store) AssetUpsertGuardedTx(ctx context.Context, tx *gorm.DB, row Asset
 		"tags": row.Tags, "note": row.Note, "sort": row.Sort,
 		"updated_at": row.UpdatedAt, "deleted_at": row.DeletedAt,
 	}
-	asset := query.Use(tx).AssetRow
+	asset := s.q.AssetRow
 	// The guarded UPDATE binds every sync-visible column of the base snapshot in the same
 	// statement: the write lands only when the row still equals the base content, so a
 	// same-revision different content write can never be overwritten by the old decision.
-	statement := asset.WithContext(ctx).
+	statement := s.queryOn(tx, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(row.ID), asset.UpdatedAt.Eq(base.UpdatedAt)).
 		Where(ownerConditions(ctx, asset.TableName())...)
 	if base.DeletedAt == nil {
@@ -873,8 +872,8 @@ func (s *Store) AssetUpsertGuardedTx(ctx context.Context, tx *gorm.DB, row Asset
 // assetRowMatches reports whether the stored row already carries exactly the given
 // sync-visible state (same revision, deletion state, and content).
 func (s *Store) assetRowMatches(ctx context.Context, tx *gorm.DB, row AssetRow) (bool, error) {
-	asset := query.Use(tx).AssetRow
-	stored, err := asset.WithContext(ctx).
+	asset := s.q.AssetRow
+	stored, err := s.queryOn(tx, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(row.ID)).
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen/field"
 )
 
@@ -67,7 +66,7 @@ func (s *Store) ConvOverview(ctx context.Context, filter ConvOverviewFilter) ([]
 	if filter.UpdatedFrom < 0 || filter.UpdatedBefore < 0 || (filter.UpdatedBefore > 0 && filter.UpdatedBefore <= filter.UpdatedFrom) {
 		return nil, badParam(errors.New("时间范围无效"))
 	}
-	queries := query.Use(s.db)
+	queries := s.q
 	conversation := queries.ConversationRow
 	q := conversation.WithContext(ctx).Where(s.aiHistoryOwnerConditions(ctx, conversation.TableName())...)
 	if filter.IDs != nil {
@@ -118,7 +117,7 @@ func (s *Store) ConvOverview(ctx context.Context, filter ConvOverviewFilter) ([]
 // convMessageMatches returns the conversations with a saved message containing text. The JSON encoding of the
 // message is searched, so text with characters JSON escapes (quotes, backslashes, control characters) does not match.
 func (s *Store) convMessageMatches(ctx context.Context, text string) (map[string]bool, error) {
-	message := query.Use(s.db).MessageRow
+	message := s.q.MessageRow
 	ids := []string{}
 	err := message.WithContext(ctx).
 		Where(s.aiHistoryOwnerConditions(ctx, message.TableName())...).
@@ -168,7 +167,7 @@ func (s convRunState) status() string {
 
 func (s *Store) convRunStates(ctx context.Context, rows []ConversationRow) (map[string]convRunState, error) {
 	result := make(map[string]convRunState, len(rows))
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	for start := 0; start < len(rows); start += convOverviewChunk {
 		end := min(start+convOverviewChunk, len(rows))
 		ids := make([]string, 0, end-start)
@@ -233,7 +232,7 @@ func (s *Store) ConvInteractionEvents(ctx context.Context, conversationID string
 		return nil, err
 	}
 	result := []RunEventRow{}
-	event := query.Use(s.db).RunEventRow
+	event := s.q.RunEventRow
 	for start := 0; start < len(runs); start += convOverviewChunk {
 		end := min(start+convOverviewChunk, len(runs))
 		ids := make([]string, 0, end-start)

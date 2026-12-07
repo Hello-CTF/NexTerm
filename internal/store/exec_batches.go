@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -91,9 +90,9 @@ func (s *Store) ExecBatchHistorySave(ctx context.Context, row ExecBatchRow, resu
 		row.Shell = ExecBatchShellPOSIX
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		batch := queries.ExecBatchRow
-		if err := batch.WithContext(ctx).Clauses(clause.OnConflict{
+		if err := s.queryOn(tx, batch.WithContext(ctx)).Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}},
 			DoUpdates: clause.AssignmentColumns([]string{
 				"command_hash", "target_set_hash", "shell", "status", "target_count", "production", "started_at", "finished_at",
@@ -103,7 +102,7 @@ func (s *Store) ExecBatchHistorySave(ctx context.Context, row ExecBatchRow, resu
 			return err
 		}
 		result := queries.ExecBatchResultRow
-		if _, err := result.WithContext(ctx).
+		if _, err := s.queryOn(tx, result.WithContext(ctx)).
 			Where(result.OwnerID.Eq(row.OwnerID), result.BatchID.Eq(row.ID)).
 			Delete(); err != nil {
 			return err
@@ -117,7 +116,7 @@ func (s *Store) ExecBatchHistorySave(ctx context.Context, row ExecBatchRow, resu
 			results[index].BatchID = row.ID
 			rows[index] = &results[index]
 		}
-		return result.WithContext(ctx).CreateInBatches(rows, 64)
+		return s.queryOn(tx, result.WithContext(ctx)).CreateInBatches(rows, 64)
 	})
 	if err != nil {
 		return dbError(err)
@@ -133,7 +132,7 @@ func (s *Store) ExecBatchHistoryList(ctx context.Context, filter ExecBatchHistor
 	if limit < 1 || limit > 100 || filter.Offset < 0 {
 		return ExecBatchHistoryPage{}, badParam(fmt.Errorf("invalid exec batch history pagination"))
 	}
-	batch := query.Use(s.db).ExecBatchRow
+	batch := s.q.ExecBatchRow
 	owned := batch.WithContext(ctx).Where(execBatchHistoryOwnerConditions(ctx, batch.TableName())...)
 	total, err := owned.Count()
 	if err != nil {
@@ -155,7 +154,7 @@ func (s *Store) ExecBatchHistoryList(ctx context.Context, filter ExecBatchHistor
 // It runs once at startup before the first retention pass: no batch can be genuinely
 // active yet, and the finished timestamp makes the rows eligible for retention.
 func (s *Store) ExecBatchStartupReconcile(ctx context.Context) (int64, error) {
-	batch := query.Use(s.db).ExecBatchRow
+	batch := s.q.ExecBatchRow
 	info, err := batch.WithContext(ctx).
 		Where(batch.Status.Eq(ExecBatchStatusRunning), batch.FinishedAt.IsNull()).
 		Updates(map[string]any{"status": ExecBatchStatusFailed, "finished_at": time.Now().UnixMilli()})
@@ -202,7 +201,7 @@ func (s *Store) ExecBatchHistoryGet(ctx context.Context, batchID string, scopes 
 	default:
 		return ExecBatchHistory{}, badParam(fmt.Errorf("invalid exec batch history owner scope"))
 	}
-	batch := query.Use(s.db).ExecBatchRow
+	batch := s.q.ExecBatchRow
 	row, err := batch.WithContext(ctx).
 		Where(batch.ID.Eq(batchID), batch.OwnerID.Eq(ownerID)).
 		First()
@@ -212,7 +211,7 @@ func (s *Store) ExecBatchHistoryGet(ctx context.Context, batchID string, scopes 
 	if err != nil {
 		return ExecBatchHistory{}, dbError(err)
 	}
-	result := query.Use(s.db).ExecBatchResultRow
+	result := s.q.ExecBatchResultRow
 	results := []ExecBatchResultRow{}
 	if err := result.WithContext(ctx).
 		Where(result.OwnerID.Eq(row.OwnerID), result.BatchID.Eq(row.ID)).

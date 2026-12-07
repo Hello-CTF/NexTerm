@@ -8,13 +8,12 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 func (s *Store) KnownHostGet(ctx context.Context, host string, port int32, keyType string) (KnownHostRow, bool, error) {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	row, err := knownHost.WithContext(ctx).
 		Where(knownHost.Host.Eq(host), knownHost.Port.Eq(port), knownHost.KeyType.Eq(keyType)).
 		Where(ownerConditions(ctx, knownHost.TableName())...).
@@ -54,7 +53,7 @@ func (knownHostKeyAssignment) Build(builder clause.Builder) {
 // kept while the fingerprint is unchanged and cleared when the fingerprint changes; the material is filled
 // in by the next acceptance that carries the complete public key.
 func (s *Store) KnownHostAccept(ctx context.Context, host string, port int32, keyType, fingerprint string) error {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	row := KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, OpToken: ids.New(), AddedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)}
 	err := inBusyRetry(func() error {
 		return knownHost.WithContext(ctx).
@@ -106,14 +105,14 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 		// that actually succeeded, never from a rolled-back one.
 		previous = nil
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			queries := query.Use(tx)
+			queries := s.q
 			knownHost := queries.KnownHostRow
 			// Insert-if-absent first: ON CONFLICT DO NOTHING waits out any concurrent inserter, so a row
 			// read afterwards is the definitive state at write time — an empty endpoint can never hide a
 			// committed row from the conflict check or from the previous snapshot.
 			for attempt := 0; attempt < 3; attempt++ {
 				accepted = KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, Key: key, OpToken: ids.New(), AddedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)}
-				if err := knownHost.WithContext(ctx).
+				if err := s.queryOn(tx, knownHost.WithContext(ctx)).
 					Clauses(clause.OnConflict{
 						Columns:   []clause.Column{{Name: "owner_id"}, {Name: "host"}, {Name: "port"}, {Name: "key_type"}},
 						DoNothing: true,
@@ -121,7 +120,7 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 					Create(&accepted); err != nil {
 					return err
 				}
-				scope := knownHost.WithContext(ctx).
+				scope := s.queryOn(tx, knownHost.WithContext(ctx)).
 					Where(knownHost.Host.Eq(host), knownHost.Port.Eq(port), knownHost.KeyType.Eq(keyType)).
 					Where(ownerConditions(ctx, knownHost.TableName())...)
 				var row *model.KnownHostRow
@@ -145,7 +144,7 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 				if !replace && previousRow.Fingerprint != fingerprint {
 					return ErrKnownHostConflict
 				}
-				updated, err := knownHost.WithContext(ctx).
+				updated, err := s.queryOn(tx, knownHost.WithContext(ctx)).
 					Where(knownHost.ID.Eq(row.ID)).
 					Where(ownerConditions(ctx, knownHost.TableName())...).
 					Updates(map[string]any{"fingerprint": fingerprint, "key": key, "op_token": accepted.OpToken, "added_at": accepted.AddedAt})
@@ -169,7 +168,7 @@ func (s *Store) KnownHostAcceptForMirror(ctx context.Context, host string, port 
 // KnownHostFillKeyMaterial completes recorded key material for an already trusted endpoint without touching
 // the trust revision. The empty-material guard keeps it idempotent.
 func (s *Store) KnownHostFillKeyMaterial(ctx context.Context, host string, port int32, keyType, fingerprint, key string) error {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	err := inBusyRetry(func() error {
 		_, err := knownHost.WithContext(ctx).
 			Where(knownHost.Host.Eq(host), knownHost.Port.Eq(port), knownHost.KeyType.Eq(keyType), knownHost.Fingerprint.Eq(fingerprint), knownHost.Key.Eq("")).
@@ -189,7 +188,7 @@ func (s *Store) KnownHostFillKeyMaterial(ctx context.Context, host string, port 
 // outcome — not a re-read, which could observe an interleaved writer — as the identity of this write for
 // compensation purposes.
 func (s *Store) KnownHostAcceptWithKey(ctx context.Context, host string, port int32, keyType, fingerprint, key string) (KnownHostRow, error) {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	row := KnownHostRow{ID: ids.New(), Host: host, Port: port, KeyType: keyType, Fingerprint: fingerprint, Key: key, OpToken: ids.New(), AddedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)}
 	err := inBusyRetry(func() error {
 		return knownHost.WithContext(ctx).
@@ -207,7 +206,7 @@ func (s *Store) KnownHostAcceptWithKey(ctx context.Context, host string, port in
 }
 
 func (s *Store) KnownHostList(ctx context.Context) ([]KnownHostRow, error) {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	result := []KnownHostRow{}
 	err := knownHost.WithContext(ctx).
 		Where(ownerConditions(ctx, knownHost.TableName())...).
@@ -221,7 +220,7 @@ func (s *Store) KnownHostList(ctx context.Context) ([]KnownHostRow, error) {
 
 // KnownHostListForMigration is restricted to startup migration, which must map legacy file entries to every explicitly owning ledger row.
 func (s *Store) KnownHostListForMigration(ctx context.Context) ([]KnownHostRow, error) {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	result := []KnownHostRow{}
 	err := knownHost.WithContext(ctx).
 		Order(knownHost.OwnerID, knownHost.Host, knownHost.Port, knownHost.KeyType, knownHost.Fingerprint, knownHost.ID).
@@ -239,8 +238,8 @@ func (s *Store) KnownHostRemove(ctx context.Context, id string) error {
 			if err != nil {
 				return err
 			}
-			knownHost := query.Use(tx).KnownHostRow
-			if _, err := knownHost.WithContext(ctx).
+			knownHost := s.q.KnownHostRow
+			if _, err := s.queryOn(tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(id)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				Delete(); err != nil {
@@ -263,8 +262,8 @@ func (s *Store) knownHostSyncOptInTx(ctx context.Context, tx *gorm.DB) (bool, er
 	if !hasIdentity {
 		return false, nil
 	}
-	setting := query.Use(tx).Setting
-	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(knownHostOptInKey(userID))).First()
+	setting := s.q.Setting
+	row, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostOptInKey(userID))).First()
 	if isNoRows(err) {
 		return true, nil
 	}
@@ -280,7 +279,7 @@ func (s *Store) knownHostSyncOptInTx(ctx context.Context, tx *gorm.DB) (bool, er
 // left untouched. Reports whether the rollback applied; a nil previous removes the freshly inserted row,
 // otherwise the prior state is restored.
 func (s *Store) KnownHostCompensateAccept(ctx context.Context, host string, port int32, keyType string, accepted KnownHostRow, previous *KnownHostRow) (bool, error) {
-	knownHost := query.Use(s.db).KnownHostRow
+	knownHost := s.q.KnownHostRow
 	scoped := knownHost.WithContext(ctx).
 		Where(knownHost.Host.Eq(host), knownHost.Port.Eq(port), knownHost.KeyType.Eq(keyType)).
 		Where(knownHost.OpToken.Eq(accepted.OpToken)).
@@ -320,9 +319,9 @@ func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownH
 		removed = KnownHostRow{}
 		found = false
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			queries := query.Use(tx)
+			queries := s.q
 			knownHost := queries.KnownHostRow
-			scope := knownHost.WithContext(ctx).
+			scope := s.queryOn(tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(id)).
 				Where(ownerConditions(ctx, knownHost.TableName())...)
 			var row *model.KnownHostRow
@@ -338,7 +337,7 @@ func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownH
 			if err != nil {
 				return err
 			}
-			if _, err := knownHost.WithContext(ctx).
+			if _, err := s.queryOn(tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(id)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				Delete(); err != nil {
@@ -370,9 +369,9 @@ func (s *Store) KnownHostRemoveForMirror(ctx context.Context, id string) (KnownH
 func (s *Store) KnownHostRestoreRemoved(ctx context.Context, row KnownHostRow) error {
 	err := inBusyRetry(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			queries := query.Use(tx)
+			queries := s.q
 			knownHost := queries.KnownHostRow
-			existing, err := knownHost.WithContext(ctx).
+			existing, err := s.queryOn(tx, knownHost.WithContext(ctx)).
 				Where(knownHost.Host.Eq(row.Host), knownHost.Port.Eq(row.Port), knownHost.KeyType.Eq(row.KeyType)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				Count()
@@ -386,7 +385,7 @@ func (s *Store) KnownHostRestoreRemoved(ctx context.Context, row KnownHostRow) e
 				return err
 			}
 			tombstone := queries.SyncTombstone
-			if _, err := tombstone.WithContext(ctx).
+			if _, err := s.queryOn(tx, tombstone.WithContext(ctx)).
 				Where(tombstone.ID.Eq(row.ID), tombstone.OwnerID.Eq(row.OwnerID)).
 				Delete(); err != nil {
 				return err

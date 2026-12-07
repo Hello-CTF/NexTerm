@@ -6,7 +6,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -43,7 +42,7 @@ func (s *Store) credentialPut(ctx context.Context, db *gorm.DB, input Credential
 				ID: id, Name: input.Name, Kind: input.Kind, Cipher: CipherAES256GCM, Nonce: input.Nonce, Blob: input.Blob,
 				KEKHint: input.KEKHint, CreatedAt: now, UpdatedAt: now, OwnerID: ipc.OwnerID(ctx),
 			}
-			if err := query.Use(db).CredentialRow.WithContext(ctx).Create(&row); err != nil {
+			if err := s.queryOn(db, s.q.CredentialRow.WithContext(ctx)).Create(&row); err != nil {
 				if IsUniqueErr(err) {
 					continue
 				}
@@ -56,8 +55,8 @@ func (s *Store) credentialPut(ctx context.Context, db *gorm.DB, input Credential
 			"nonce": input.Nonce, "blob": input.Blob, "kek_hint": input.KEKHint,
 			"updated_at": nextWriteVersion(existing.UpdatedAt),
 		}
-		credential := query.Use(db).CredentialRow
-		info, err := credential.WithContext(ctx).
+		credential := s.q.CredentialRow
+		info, err := s.queryOn(db, credential.WithContext(ctx)).
 			Where(credential.ID.Eq(id), credential.UpdatedAt.Eq(existing.UpdatedAt)).
 			Where(ownerConditions(ctx, credential.TableName())...).
 			UpdateColumns(values)
@@ -81,7 +80,7 @@ func (s *Store) CredentialCreateTx(ctx context.Context, tx *gorm.DB, input Crede
 		ID: id, Name: input.Name, Kind: input.Kind, Cipher: CipherAES256GCM, Nonce: input.Nonce, Blob: input.Blob,
 		KEKHint: input.KEKHint, CreatedAt: now, UpdatedAt: now, OwnerID: ipc.OwnerID(ctx),
 	}
-	if err := query.Use(tx).CredentialRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.queryOn(tx, s.q.CredentialRow.WithContext(ctx)).Create(&row); err != nil {
 		return "", dbError(err)
 	}
 	return id, nil
@@ -93,8 +92,8 @@ func (s *Store) CredentialUpdateCAS(ctx context.Context, db *gorm.DB, id string,
 		"nonce": input.Nonce, "blob": input.Blob, "kek_hint": input.KEKHint,
 		"updated_at": nextWriteVersion(expectedUpdatedAt),
 	}
-	credential := query.Use(db).CredentialRow
-	info, err := credential.WithContext(ctx).
+	credential := s.q.CredentialRow
+	info, err := s.queryOn(db, credential.WithContext(ctx)).
 		Where(credential.ID.Eq(id), credential.UpdatedAt.Eq(expectedUpdatedAt)).
 		Where(ownerConditions(ctx, credential.TableName())...).
 		UpdateColumns(values)
@@ -116,8 +115,8 @@ func (s *Store) CredentialGetRowTx(ctx context.Context, tx *gorm.DB, id string) 
 }
 
 func (s *Store) credentialGetRow(ctx context.Context, db *gorm.DB, id string) (CredentialRow, error) {
-	credential := query.Use(db).CredentialRow
-	row, err := credential.WithContext(ctx).
+	credential := s.q.CredentialRow
+	row, err := s.queryOn(db, credential.WithContext(ctx)).
 		Where(credential.ID.Eq(id)).
 		Where(ownerConditions(ctx, credential.TableName())...).
 		First()
@@ -131,7 +130,7 @@ func (s *Store) credentialGetRow(ctx context.Context, db *gorm.DB, id string) (C
 }
 
 func (s *Store) CredentialList(ctx context.Context) ([]CredentialRow, error) {
-	credential := query.Use(s.db).CredentialRow
+	credential := s.q.CredentialRow
 	result := []CredentialRow{}
 	err := credential.WithContext(ctx).
 		Where(ownerConditions(ctx, credential.TableName())...).
@@ -145,19 +144,19 @@ func (s *Store) CredentialList(ctx context.Context) ([]CredentialRow, error) {
 
 func (s *Store) CredentialDelete(ctx context.Context, id string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		credential := queries.CredentialRow
-		if err := clearGroupCredentialDefaults(ctx, tx, id); err != nil {
+		if err := s.clearGroupCredentialDefaults(ctx, tx, id); err != nil {
 			return err
 		}
-		if _, err := credential.WithContext(ctx).
+		if _, err := s.queryOn(tx, credential.WithContext(ctx)).
 			Where(credential.ID.Eq(id)).
 			Where(ownerConditions(ctx, credential.TableName())...).
 			Delete(); err != nil {
 			return err
 		}
 		tombstone := queries.CredentialTombstone
-		return tombstone.WithContext(ctx).
+		return s.queryOn(tx, tombstone.WithContext(ctx)).
 			Clauses(clause.OnConflict{
 				Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"deleted_at"}),
 				Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
@@ -174,10 +173,10 @@ func (s *Store) CredentialDelete(ctx context.Context, id string) error {
 // the SET NULL the asset reference gets from its foreign key. The group's revision moves so the cleared default
 // syncs. An authentication unit that cannot work without the credential (password, keyboard-interactive, or a key
 // without a key path) is cleared whole; a key path with a passphrase credential keeps the path.
-func clearGroupCredentialDefaults(ctx context.Context, tx *gorm.DB, id string) error {
-	group := query.Use(tx).AssetGroupRow
+func (s *Store) clearGroupCredentialDefaults(ctx context.Context, tx *gorm.DB, id string) error {
+	group := s.q.AssetGroupRow
 	revision := MaxExpression(tx, "", "updated_at", ids.NowMS())
-	if _, err := group.WithContext(ctx).
+	if _, err := s.queryOn(tx, group.WithContext(ctx)).
 		Where(group.DefaultCredID.Eq(id)).
 		Where(ownerConditions(ctx, group.TableName())...).
 		Where(group.WithContext(ctx).Where(group.DefaultAuthKind.Neq("key")).Or(group.DefaultAuthKind.IsNull()).Or(group.DefaultKeyPath.IsNull()).Or(group.DefaultKeyPath.Eq(""))).
@@ -186,7 +185,7 @@ func clearGroupCredentialDefaults(ctx context.Context, tx *gorm.DB, id string) e
 		}); err != nil {
 		return err
 	}
-	_, err := group.WithContext(ctx).
+	_, err := s.queryOn(tx, group.WithContext(ctx)).
 		Where(group.DefaultCredID.Eq(id)).
 		Where(ownerConditions(ctx, group.TableName())...).
 		UpdateColumns(map[string]any{"default_cred_id": nil, "updated_at": revision})
@@ -195,11 +194,11 @@ func clearGroupCredentialDefaults(ctx context.Context, tx *gorm.DB, id string) e
 
 func (s *Store) CredentialDeleteRow(ctx context.Context, id string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := clearGroupCredentialDefaults(ctx, tx, id); err != nil {
+		if err := s.clearGroupCredentialDefaults(ctx, tx, id); err != nil {
 			return err
 		}
-		credential := query.Use(tx).CredentialRow
-		_, err := credential.WithContext(ctx).
+		credential := s.q.CredentialRow
+		_, err := s.queryOn(tx, credential.WithContext(ctx)).
 			Where(credential.ID.Eq(id)).
 			Where(ownerConditions(ctx, credential.TableName())...).
 			Delete()
@@ -226,7 +225,7 @@ func (s *Store) CredentialDeleteIfUnreferenced(ctx context.Context, id string) (
 }
 
 func (s *Store) CredentialUsage(ctx context.Context, credID string) ([]AssetRef, error) {
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	result := []AssetRef{}
 	err := asset.WithContext(ctx).
 		Select(asset.ID, asset.Name, asset.Kind).
@@ -238,7 +237,7 @@ func (s *Store) CredentialUsage(ctx context.Context, credID string) ([]AssetRef,
 		return nil, dbError(err)
 	}
 	// Groups using the credential as their connection default are listed too, with kind "group".
-	group := query.Use(s.db).AssetGroupRow
+	group := s.q.AssetGroupRow
 	groups := []AssetRef{}
 	err = group.WithContext(ctx).
 		Select(group.ID, group.Name).

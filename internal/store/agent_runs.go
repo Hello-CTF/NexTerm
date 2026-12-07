@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -54,7 +53,7 @@ func (s *Store) RunFinishUsageIfStatus(ctx context.Context, runID, expectedStatu
 		return false, err
 	}
 	now := ids.NowMS()
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	info, err := run.WithContext(ctx).
 		Where(run.ID.Eq(runID), run.Status.Eq(expectedStatus), run.FinishedAt.IsNull()).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
@@ -86,9 +85,9 @@ func (s *Store) RunFinishWithEventIfStatus(ctx context.Context, runID, expectedS
 	}
 	now := ids.NowMS()
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		run := queries.RunRow
-		info, err := run.WithContext(ctx).
+		info, err := s.queryOn(tx, run.WithContext(ctx)).
 			Where(run.ID.Eq(runID), run.Status.Eq(expectedStatus), run.FinishedAt.IsNull()).
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			UpdateColumns(map[string]any{
@@ -102,13 +101,13 @@ func (s *Store) RunFinishWithEventIfStatus(ctx context.Context, runID, expectedS
 		if info.RowsAffected == 0 {
 			return errRunFinishNotApplied
 		}
-		if _, err := run.WithContext(ctx).
+		if _, err := s.queryOn(tx, run.WithContext(ctx)).
 			Where(run.ID.Eq(runID)).
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			UpdateColumns(map[string]any{"seq": gorm.Expr("seq + 1"), "updated_at": now}); err != nil {
 			return dbError(err)
 		}
-		row, err := run.WithContext(ctx).
+		row, err := s.queryOn(tx, run.WithContext(ctx)).
 			Where(run.ID.Eq(runID)).
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			First()
@@ -123,7 +122,7 @@ func (s *Store) RunFinishWithEventIfStatus(ctx context.Context, runID, expectedS
 			return err
 		}
 		event := queries.RunEventRow
-		if err := event.WithContext(ctx).Create(&RunEventRow{
+		if err := s.queryOn(tx, event.WithContext(ctx)).Create(&RunEventRow{
 			RunID: runID, Seq: row.Seq, Type: eventType, PayloadJSON: string(encoded), CreatedAt: now, OwnerID: row.OwnerID,
 		}); err != nil {
 			return dbError(err)
@@ -152,7 +151,7 @@ func (s *Store) RunPage(ctx context.Context, filter RunPageFilter) (RunPage, err
 	if limit > runPageMaxLimit {
 		limit = runPageMaxLimit
 	}
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	q := run.WithContext(ctx).
 		Where(run.Source.Neq(RunSourceTitle)).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...)
