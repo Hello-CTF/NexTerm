@@ -209,7 +209,7 @@ func runeWidth(re *syntax.Regexp, r rune) int {
 // assertions while a match can never start before the anchor — context bytes
 // are not eligible live prefixes.
 func scanLiveSuffix(contextTail, data []byte, capacity int, prefixBody string) int {
-	wrapper := regexp.MustCompile("^(?:[\\s\\S]{" + strconv.Itoa(utf8.RuneCount(contextTail)) + ",}?)(" + prefixBody + ")$")
+	wrapper := regexWrapper(prefixBody, utf8.RuneCount(contextTail), true)
 	input := make([]byte, 0, len(contextTail)+len(data))
 	input = append(input, contextTail...)
 	input = append(input, data...)
