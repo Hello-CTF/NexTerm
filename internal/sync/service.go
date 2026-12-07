@@ -98,12 +98,20 @@ type Service struct {
 	// linkChanged is called after the saved sync link was written.
 	linkChanged atomic.Pointer[func()]
 
+	// settingsMu guards the read-modify-write of the saved link secret and is
+	// held only briefly: never across network I/O or while acquiring
+	// engine.opMu. Operations that use the link remotely (sync rounds, probes,
+	// link writes, Compare, repair) hold engine.opMu instead and read the link
+	// after acquiring it, so a link write cannot interleave with them.
 	settingsMu  stdsync.Mutex
 	lifecycleMu stdsync.Mutex
 	cancel      context.CancelFunc
 	done        chan struct{}
 	wakeCh      chan struct{}
 	stopping    bool
+
+	// hooksMu serializes the reload hooks run after a sync round.
+	hooksMu stdsync.Mutex
 
 	roundMu        stdsync.RWMutex
 	roundStatus    syncRoundStatus
@@ -365,31 +373,38 @@ func (s *Service) probeSavedLink(ctx context.Context) {
 	if !link.IsConfigured() {
 		return
 	}
-	secret, err := s.linkSecret(ctx)
-	if err != nil {
-		return
-	}
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	if s.probePersistedSession(ctx, secret) {
-		s.recordProbe(ctx, nil)
+	if s.probeSavedLinkLocked(ctx) {
 		_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx)})
-		return
 	}
-	connect, err := s.engine.Connect(ctx, remoteConfigFromSecret(secret))
+}
+
+// probeSavedLinkLocked runs the probe under engine.opMu, which also serializes
+// restoreSession against link writes; it reports whether a probe ran.
+func (s *Service) probeSavedLinkLocked(ctx context.Context) bool {
+	s.engine.opMu.Lock()
+	defer s.engine.opMu.Unlock()
+	secret, err := s.readLinkSecret(ctx)
+	if err != nil || !s.linkView(secret).IsConfigured() {
+		return false
+	}
+	if s.probePersistedSession(ctx, secret) {
+		s.recordProbe(ctx, secret, nil)
+		return true
+	}
+	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret))
 	if err != nil {
-		s.recordProbe(ctx, err)
+		s.recordProbe(ctx, secret, err)
 	} else {
 		switch connect.State {
 		case LinkConnectConnected:
-			s.recordProbe(ctx, nil)
+			s.recordProbe(ctx, secret, nil)
 		case LinkConnectMFARequired:
-			s.recordProbe(ctx, errReloginMFA)
+			s.recordProbe(ctx, secret, errReloginMFA)
 		case LinkConnectResetRequired:
-			s.recordProbe(ctx, errReloginReset)
+			s.recordProbe(ctx, secret, errReloginReset)
 		}
 	}
-	_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx)})
+	return true
 }
 
 // probePersistedSession prefers restoring the account session from the persisted session: a passing me() check restores without login.
@@ -429,7 +444,9 @@ func (s *Service) Shutdown(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	s.engine.opMu.Lock()
+	if err := lockContext(ctx, &s.engine.opMu); err != nil {
+		return err
+	}
 	defer s.engine.opMu.Unlock()
 	s.engine.sessionMu.Lock()
 	defer s.engine.sessionMu.Unlock()
@@ -541,10 +558,12 @@ func (s *Service) LinkGet(ctx context.Context) (Link, error) {
 }
 
 func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, error) {
-	s.settingsMu.Lock()
+	// opMu keeps the save, the session reset and the probe atomic against sync
+	// rounds and other link writes, which also run under opMu.
+	s.engine.opMu.Lock()
 	notifyStatus := false
 	defer func() {
-		s.settingsMu.Unlock()
+		s.engine.opMu.Unlock()
 		if notifyStatus {
 			_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx)})
 		}
@@ -552,17 +571,56 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 	if initialized, _ := s.vaultStatus(); !initialized {
 		return LinkResult{}, ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化，无法安全保存同步链接设置；请先完成凭据保护初始化")
 	}
+	secret, previous, err := s.writeLinkPatch(ctx, patch)
+	if err != nil {
+		return LinkResult{}, err
+	}
+	if !sameLinkTarget(secret, previous) {
+		// The new link is already saved. A failed login must not leave the old
+		// account or old password's cookie available to desktop commands.
+		s.engine.resetSessionLocked()
+		s.engine.clearPersistedSession(ctx)
+		if secret.URL != previous.URL || secret.Username != previous.Username {
+			s.engine.clearDevice(ctx)
+		}
+	}
+	notifyStatus = true
+	s.wake()
+	result := LinkResult{Link: s.linkView(secret)}
+	if !result.Link.IsConfigured() {
+		return result, nil
+	}
+	// Saving is not rolled back on probe failure (same "save first, verify second" semantics as before): failure only records LastError,
+	// success splits into connected/mfa_required/reset_required, with VerifiedAt refreshed on connected.
+	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret))
+	if err != nil {
+		s.recordProbe(ctx, secret, err)
+		return s.refreshLinkResult(ctx, result), nil
+	}
+	result.applyConnect(connect)
+	if connect.State == LinkConnectConnected {
+		s.recordProbe(ctx, secret, nil)
+		return s.refreshLinkResult(ctx, result), nil
+	}
+	return result, nil
+}
+
+// writeLinkPatch applies patch to the saved link under settingsMu and returns
+// the saved secret and the one it replaced.
+func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	secret := linkSecret{}
 	// Envelope values are merged field by field; a stored value that is not an envelope is replaced.
 	if value, found, err := s.store.SettingGet(ctx, settingLink); err != nil {
-		return LinkResult{}, err
+		return linkSecret{}, linkSecret{}, err
 	} else if found && strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
 		plaintext, err := s.revealSettingSecret(ctx, value)
 		if err != nil {
-			return LinkResult{}, err
+			return linkSecret{}, linkSecret{}, err
 		}
 		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-			return LinkResult{}, ipc.WrapError(ipc.CodeInternal, "同步链接设置损坏", err)
+			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, "同步链接设置损坏", err)
 		}
 	}
 	previous := secret
@@ -589,51 +647,14 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 		}
 		normalized, err := proxy.Normalize()
 		if err != nil {
-			return LinkResult{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
 		}
 		secret.Proxy = normalized
 	}
-	changed := !sameLinkTarget(secret, previous)
-	encoded, err := json.Marshal(secret)
-	if err != nil {
-		return LinkResult{}, ipc.WrapError(ipc.CodeInternal, "无法编码同步链接设置", err)
+	if err := s.saveLinkSecret(ctx, secret); err != nil {
+		return linkSecret{}, linkSecret{}, err
 	}
-	protected, err := s.protectSettingSecret(ctx, string(encoded))
-	if err != nil {
-		return LinkResult{}, err
-	}
-	if err := s.store.SettingSet(ctx, settingLink, protected); err != nil {
-		return LinkResult{}, err
-	}
-	s.notifyLinkChanged()
-	if changed {
-		// The new link is already saved. A failed login must not leave the old
-		// account or old password's cookie available to desktop commands.
-		s.engine.resetSession()
-		s.engine.clearPersistedSession(ctx)
-		if secret.URL != previous.URL || secret.Username != previous.Username {
-			s.engine.clearDevice(ctx)
-		}
-	}
-	notifyStatus = true
-	s.wake()
-	result := LinkResult{Link: s.linkView(secret)}
-	if !result.Link.IsConfigured() {
-		return result, nil
-	}
-	// Saving is not rolled back on probe failure (same "save first, verify second" semantics as before): failure only records LastError,
-	// success splits into connected/mfa_required/reset_required, with VerifiedAt refreshed on connected.
-	connect, err := s.engine.Connect(ctx, remoteConfigFromSecret(secret))
-	if err != nil {
-		s.recordProbe(ctx, err)
-		return s.refreshLinkResult(ctx, result), nil
-	}
-	result.applyConnect(connect)
-	if connect.State == LinkConnectConnected {
-		s.recordProbe(ctx, nil)
-		return s.refreshLinkResult(ctx, result), nil
-	}
-	return result, nil
+	return secret, previous, nil
 }
 
 func (s *Service) refreshLinkResult(ctx context.Context, result LinkResult) LinkResult {
@@ -668,26 +689,26 @@ func remoteConfigFromSecret(secret linkSecret) RemoteConfig {
 
 // LinkMFA submits a TOTP code to complete two-step login onboarding; the ticket is issued by the previous LinkSet's mfa_required return.
 func (s *Service) LinkMFA(ctx context.Context, code string) (LinkResult, error) {
-	s.settingsMu.Lock()
+	s.engine.opMu.Lock()
 	notifyStatus := false
 	defer func() {
-		s.settingsMu.Unlock()
+		s.engine.opMu.Unlock()
 		if notifyStatus {
 			_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx)})
 		}
 	}()
-	secret, err := s.linkSecret(ctx)
+	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return LinkResult{}, err
 	}
 	if strings.TrimSpace(code) == "" {
 		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, "验证码不能为空")
 	}
-	connect, err := s.engine.CompleteMFA(ctx, remoteConfigFromSecret(secret), strings.TrimSpace(code))
+	connect, err := s.engine.completeMFALocked(ctx, remoteConfigFromSecret(secret), strings.TrimSpace(code))
 	if err != nil {
 		return LinkResult{}, err
 	}
-	s.recordProbe(ctx, nil)
+	s.recordProbe(ctx, secret, nil)
 	s.wake()
 	notifyStatus = true
 	result := LinkResult{Link: s.linkView(secret)}
@@ -697,30 +718,29 @@ func (s *Service) LinkMFA(ctx context.Context, code string) (LinkResult, error) 
 
 // LinkResetPassword submits a new password to complete forced-password-change onboarding; on success the saved link password is updated to the new password.
 func (s *Service) LinkResetPassword(ctx context.Context, newPassword string) (LinkResult, error) {
-	s.settingsMu.Lock()
+	s.engine.opMu.Lock()
 	notifyStatus := false
 	defer func() {
-		s.settingsMu.Unlock()
+		s.engine.opMu.Unlock()
 		if notifyStatus {
 			_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx)})
 		}
 	}()
-	secret, err := s.linkSecret(ctx)
+	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return LinkResult{}, err
 	}
 	if newPassword == "" {
 		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, "新密码不能为空")
 	}
-	connect, err := s.engine.CompleteResetPassword(ctx, remoteConfigFromSecret(secret), newPassword)
+	connect, err := s.engine.completeResetPasswordLocked(ctx, remoteConfigFromSecret(secret), newPassword)
 	if err != nil {
 		return LinkResult{}, err
 	}
-	secret.Password = newPassword
-	if err := s.saveLinkSecret(ctx, secret); err != nil {
+	if secret, err = s.saveLinkPassword(ctx, newPassword); err != nil {
 		return LinkResult{}, err
 	}
-	s.recordProbe(ctx, nil)
+	s.recordProbe(ctx, secret, nil)
 	s.wake()
 	notifyStatus = true
 	result := LinkResult{Link: s.linkView(secret)}
@@ -751,8 +771,25 @@ func sameLinkTarget(a, b linkSecret) bool {
 	return a.URL == b.URL && a.Username == b.Username && a.Password == b.Password && a.Insecure == b.Insecure && a.Proxy == b.Proxy
 }
 
+// saveLinkSecret writes secret and notifies the link listeners; the caller holds settingsMu.
 func (s *Service) saveLinkSecret(ctx context.Context, secret linkSecret) error {
 	return s.saveLinkSecretNotify(ctx, secret, true)
+}
+
+// saveLinkPassword replaces only the password of the saved link, keeping any
+// field written since the caller read it, and returns the saved secret.
+func (s *Service) saveLinkPassword(ctx context.Context, password string) (linkSecret, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	secret, err := s.linkSecret(ctx)
+	if err != nil {
+		return linkSecret{}, err
+	}
+	secret.Password = password
+	if err := s.saveLinkSecret(ctx, secret); err != nil {
+		return linkSecret{}, err
+	}
+	return secret, nil
 }
 
 func (s *Service) saveLinkSecretNotify(ctx context.Context, secret linkSecret, notify bool) error {
@@ -773,7 +810,12 @@ func (s *Service) saveLinkSecretNotify(ctx context.Context, secret linkSecret, n
 	return nil
 }
 
-func (s *Service) recordProbe(ctx context.Context, probeErr error) {
+// recordProbe records the outcome of a probe or round obtained with target on
+// the saved link. It is skipped when the saved link names another account, so
+// an outcome never lands on a link it was not obtained for.
+func (s *Service) recordProbe(ctx context.Context, target linkSecret, probeErr error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	secret := linkSecret{}
 	value, found, err := s.store.SettingGet(ctx, settingLink)
 	if err != nil || !found || strings.TrimSpace(value) == "" {
@@ -784,6 +826,9 @@ func (s *Service) recordProbe(ctx context.Context, probeErr error) {
 		return
 	}
 	if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
+		return
+	}
+	if secret.URL != target.URL || secret.Username != target.Username {
 		return
 	}
 	previous := secret
@@ -808,6 +853,13 @@ func (s *Service) LinkProxy(ctx context.Context) (netproxy.Manual, error) {
 		return netproxy.Manual{}, err
 	}
 	return secret.Proxy, nil
+}
+
+// readLinkSecret reads the saved link secret under settingsMu.
+func (s *Service) readLinkSecret(ctx context.Context) (linkSecret, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	return s.linkSecret(ctx)
 }
 
 func (s *Service) linkSecret(ctx context.Context) (linkSecret, error) {
@@ -835,8 +887,6 @@ func syncReportChanged(report SyncReport) bool {
 
 // Sync runs one full sync round (reconcile -> pull and merge -> push) with the saved link.
 func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error) {
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
 	s.roundMu.Lock()
 	s.roundStatus.LastAttemptAt = time.Now()
 	s.roundStatus.Warnings = nil
@@ -858,14 +908,10 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 		s.roundStatus.VaultLocked = false
 		s.blockedNoticed = false
 	}()
-	secret, err := s.linkSecret(ctx)
-	if err != nil {
-		return SyncReport{}, err
-	}
-	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
-		return SyncReport{}, ipc.NewError(ipc.CodeBadParam, "同步链接需要同时配置 URL、用户名和口令")
-	}
-	report, syncErr := s.engine.Sync(ctx, remoteConfigFromSecret(secret))
+	report, syncErr := s.syncRound(ctx)
+	// The hooks only reload local state, so they run after engine.opMu is released.
+	s.hooksMu.Lock()
+	defer s.hooksMu.Unlock()
 	s.afterKindsChanged(ctx, report.changedKinds)
 	if syncReportChanged(report) {
 		if s.profilesReload != nil {
@@ -885,8 +931,44 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 		}
 		_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx), Applied: true})
 	}
-	s.recordProbe(ctx, syncErr)
 	return report, syncErr
+}
+
+// syncRound runs the engine round under engine.opMu with the link read after
+// acquiring it, and records the outcome on that link before releasing it.
+func (s *Service) syncRound(ctx context.Context) (SyncReport, error) {
+	s.engine.opMu.Lock()
+	defer s.engine.opMu.Unlock()
+	secret, err := s.readLinkSecret(ctx)
+	if err != nil {
+		return SyncReport{}, err
+	}
+	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
+		return SyncReport{}, ipc.NewError(ipc.CodeBadParam, "同步链接需要同时配置 URL、用户名和口令")
+	}
+	report, syncErr := s.engine.syncLocked(ctx, remoteConfigFromSecret(secret))
+	s.recordProbe(ctx, secret, syncErr)
+	return report, syncErr
+}
+
+// lockContext acquires mu or returns ctx's error once ctx is done, without
+// leaving a goroutine behind that could take mu later.
+func lockContext(ctx context.Context, mu *stdsync.Mutex) error {
+	if mu.TryLock() {
+		return nil
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if mu.TryLock() {
+				return nil
+			}
+		}
+	}
 }
 
 type Status struct {

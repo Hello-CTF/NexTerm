@@ -267,11 +267,9 @@ func (s *Service) Compare(ctx context.Context) (CompareResult, error) {
 	if err := s.requireDesktop(); err != nil {
 		return CompareResult{}, err
 	}
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
 	s.engine.opMu.Lock()
 	defer s.engine.opMu.Unlock()
-	secret, err := s.linkSecret(ctx)
+	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return CompareResult{}, err
 	}

@@ -287,6 +287,11 @@ func (o kindOptIn) allowsRemote(kind string, plaintext []byte) bool {
 func (e *Engine) Sync(ctx context.Context, config RemoteConfig) (SyncReport, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	return e.syncLocked(ctx, config)
+}
+
+// syncLocked is Sync for a caller that already holds opMu.
+func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncReport, error) {
 	report := SyncReport{}
 	userID := ""
 	for attempt := 0; attempt < maxSyncAttempts; attempt++ {
@@ -524,6 +529,11 @@ func (e *Engine) dropSession(key string) {
 func (e *Engine) resetSession() {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	e.resetSessionLocked()
+}
+
+// resetSessionLocked is resetSession for a caller that already holds opMu.
+func (e *Engine) resetSessionLocked() {
 	e.sessionMu.Lock()
 	defer e.sessionMu.Unlock()
 	if e.session != nil {
