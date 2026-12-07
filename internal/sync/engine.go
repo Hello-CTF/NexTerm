@@ -21,7 +21,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux/relayclient"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -860,7 +859,7 @@ type syncStateSnapshot struct {
 }
 
 func (e *Engine) syncStateMap(ctx context.Context, userID string) (map[string]syncStateSnapshot, error) {
-	state := query.Use(e.store.GORM()).SyncState
+	state := e.store.Query().SyncState
 	rows, err := state.WithContext(ctx).Where(state.UserID.Eq(userID)).Find()
 	if err != nil {
 		return nil, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
@@ -880,7 +879,7 @@ func (e *Engine) syncStateMap(ctx context.Context, userID string) (map[string]sy
 }
 
 func (e *Engine) syncStateGet(ctx context.Context, userID, objectID string) (payloadHash string, blobHash string, found bool, returnErr error) {
-	state := query.Use(e.store.GORM()).SyncState
+	state := e.store.Query().SyncState
 	row, err := state.WithContext(ctx).Where(state.UserID.Eq(userID), state.ObjectID.Eq(objectID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", "", false, nil
@@ -916,7 +915,7 @@ type syncTombstoneRow struct {
 
 // syncTombstoneList can exclude AI rows before querying when an identity-less server caller may only use non-AI sync state.
 func (e *Engine) syncTombstoneList(ctx context.Context, includeAI ...bool) ([]syncTombstoneRow, error) {
-	tombstone := query.Use(e.store.GORM()).SyncTombstone
+	tombstone := e.store.Query().SyncTombstone
 	result := []syncTombstoneRow{}
 	statement := tombstone.WithContext(ctx).Select(tombstone.ID, tombstone.Kind, tombstone.DeletedAt)
 	if len(includeAI) > 0 && !includeAI[0] {
@@ -933,7 +932,7 @@ func (e *Engine) syncTombstoneList(ctx context.Context, includeAI ...bool) ([]sy
 }
 
 func (e *Engine) syncTombstoneGet(ctx context.Context, objectID string) (syncTombstoneRow, bool, error) {
-	tombstone := query.Use(e.store.GORM()).SyncTombstone
+	tombstone := e.store.Query().SyncTombstone
 	row, err := tombstone.WithContext(ctx).
 		Where(tombstone.ID.Eq(objectID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
@@ -985,8 +984,8 @@ func (e *Engine) snippetUpsertTxBound(ctx context.Context, tx *gorm.DB, row stor
 			return err
 		}
 	}
-	tombstone := query.Use(tx).SyncTombstone
-	if _, err := tombstone.WithContext(ctx).
+	tombstone := e.store.Query().SyncTombstone
+	if _, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
 		Where(tombstone.ID.Eq(row.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {

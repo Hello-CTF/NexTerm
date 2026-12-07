@@ -14,7 +14,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -37,7 +36,7 @@ func (e *Engine) collectAIPermission(ctx context.Context, objects map[string]loc
 	if _, err := e.aiOwnerID(ctx); err != nil {
 		return err
 	}
-	setting := query.Use(e.store.GORM()).Setting
+	setting := e.store.Query().Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(guard.PermissionSettingKeyForUser(ctx))).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
@@ -82,7 +81,7 @@ func (e *Engine) collectPreferences(ctx context.Context, userID string, objects 
 
 // settingRow reads one settings row with its revision (updated_at); found=false means the row does not exist.
 func (e *Engine) settingRow(ctx context.Context, key string) (string, int64, bool, error) {
-	setting := query.Use(e.store.GORM()).Setting
+	setting := e.store.Query().Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", 0, false, nil
@@ -887,7 +886,7 @@ func (e *Engine) applyPreferenceTombstone(ctx context.Context, objectID string, 
 }
 
 func (e *Engine) settingRevision(ctx context.Context, key string) (int64, bool, error) {
-	setting := query.Use(e.store.GORM()).Setting
+	setting := e.store.Query().Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, false, nil
@@ -909,7 +908,7 @@ func (e *Engine) settingPut(ctx context.Context, key, value string, updatedAt in
 }
 
 func (e *Engine) settingDelete(ctx context.Context, key string) error {
-	setting := query.Use(e.store.GORM()).Setting
+	setting := e.store.Query().Setting
 	if _, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete(); err != nil {
 		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 	}
@@ -917,7 +916,7 @@ func (e *Engine) settingDelete(ctx context.Context, key string) error {
 }
 
 func (e *Engine) clearTombstone(ctx context.Context, id string) error {
-	tombstone := query.Use(e.store.GORM()).SyncTombstone
+	tombstone := e.store.Query().SyncTombstone
 	if _, err := tombstone.WithContext(ctx).
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).

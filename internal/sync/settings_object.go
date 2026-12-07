@@ -10,7 +10,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -129,7 +128,7 @@ func (e *Engine) aiProfilesLoad(ctx context.Context) (aiProfilesState, int64, bo
 	if _, err := e.aiOwnerID(ctx); err != nil {
 		return aiProfilesState{}, 0, false, err
 	}
-	setting := query.Use(e.store.GORM()).Setting
+	setting := e.store.Query().Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(store.AIProfilesSettingKeyForUser(ipc.OwnerID(ctx)))).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return aiProfilesState{Version: aiProfilesStoreVersion, Profiles: []aiProfileRecord{}}, 0, false, nil
@@ -167,8 +166,8 @@ func (e *Engine) aiProfilesSave(ctx context.Context, state aiProfilesState, upda
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 		}
 		if clearTombstoneID != "" {
-			tombstone := query.Use(tx).SyncTombstone
-			if _, err := tombstone.WithContext(ctx).
+			tombstone := e.store.Query().SyncTombstone
+			if _, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
 				Where(tombstone.ID.Eq(clearTombstoneID)).
 				Where(ownerConditions(ctx, tombstone.TableName())...).
 				Delete(); err != nil {
@@ -206,7 +205,7 @@ func (e *Engine) protectAIProfileKey(ctx context.Context, plaintext string) (str
 }
 
 func (e *Engine) knownHostByID(ctx context.Context, id string) (store.KnownHostRow, bool, error) {
-	knownHost := query.Use(e.store.GORM()).KnownHostRow
+	knownHost := e.store.Query().KnownHostRow
 	row, err := knownHost.WithContext(ctx).
 		Where(knownHost.ID.Eq(id)).
 		Where(ownerConditions(ctx, knownHost.TableName())...).
@@ -260,8 +259,8 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 	}).Create(&store.SyncTombstone{ID: id, Kind: KindKnownHost, DeletedAt: deletedAt, OwnerID: ipc.OwnerID(ctx)}).Error; err != nil {
 		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 	}
-	tombstone := query.Use(tx).SyncTombstone
-	merged, err := tombstone.WithContext(ctx).
+	tombstone := e.store.Query().SyncTombstone
+	merged, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		First()
@@ -284,8 +283,8 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 		}
 		return nil
 	}
-	setting := query.Use(tx).Setting
-	if _, err := setting.WithContext(ctx).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, id))).Delete(); err != nil {
+	setting := e.store.Query().Setting
+	if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, id))).Delete(); err != nil {
 		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 	}
 	return nil
@@ -317,19 +316,21 @@ func (e *Engine) knownHostTombstoneMetas(ctx context.Context) (map[string]knownH
 // record and never touch the re-IDed incarnation.
 func (e *Engine) knownHostTombstoneLoser(ctx context.Context, payload knownHostObject, incarnation *store.KnownHostRow, winnerAddedAt int64) error {
 	return e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		knownHost := query.Use(tx).KnownHostRow
+		knownHost := e.store.Query().KnownHostRow
 		if incarnation != nil {
 			newID, err := e.knownHostReincarnationID(incarnation)
 			if err != nil {
 				return err
 			}
-			if _, err := knownHost.WithContext(ctx).
+			if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(incarnation.ID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
-				UpdateColumns(map[string]any{"id": newID}); err != nil {
+				// An UpdateColumns map would write the new ID into the cached query
+				// template's shared model and filter later reads of the table by it.
+				UpdateSimple(knownHost.ID.Value(newID)); err != nil {
 				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 			}
-		} else if _, err := knownHost.WithContext(ctx).
+		} else if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 			Where(knownHost.ID.Eq(payload.ID), knownHost.Host.Eq(payload.Host), knownHost.Port.Eq(payload.Port), knownHost.KeyType.Eq(payload.KeyType)).
 			Where(ownerConditions(ctx, knownHost.TableName())...).
 			Delete(); err != nil {
@@ -370,9 +371,9 @@ func (e *Engine) knownHostReincarnationID(incarnation *store.KnownHostRow) (stri
 // snapshot is still current, and a concurrent write is never overwritten. op_token is cleared in the assignments, so a sync apply still invalidates the accept token.
 func (e *Engine) knownHostUpsert(ctx context.Context, payload knownHostObject, displacedID string, snapshot *store.KnownHostRow) error {
 	return e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		knownHost := query.Use(tx).KnownHostRow
+		knownHost := e.store.Query().KnownHostRow
 		if displacedID != "" {
-			if _, err := knownHost.WithContext(ctx).
+			if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(displacedID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				Delete(); err != nil {
@@ -400,15 +401,15 @@ func (e *Engine) knownHostUpsert(ctx context.Context, payload knownHostObject, d
 				return err
 			}
 		}
-		tombstone := query.Use(tx).SyncTombstone
-		if _, err := tombstone.WithContext(ctx).
+		tombstone := e.store.Query().SyncTombstone
+		if _, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
 			Where(tombstone.ID.Eq(payload.ID)).
 			Where(ownerConditions(ctx, tombstone.TableName())...).
 			Delete(); err != nil {
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 		}
-		setting := query.Use(tx).Setting
-		if _, err := setting.WithContext(ctx).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, payload.ID))).Delete(); err != nil {
+		setting := e.store.Query().Setting
+		if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, payload.ID))).Delete(); err != nil {
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 		}
 		return nil

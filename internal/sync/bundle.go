@@ -11,7 +11,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -920,9 +919,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		}
 	}
 	if err := s.inImportTx(ctx, func(tx *gorm.DB) error {
-		credential := query.Use(tx).CredentialRow
+		credential := s.store.Query().CredentialRow
 		for _, tombstone := range preparedTombstones {
-			if _, err := credential.WithContext(ctx).
+			if _, err := store.QueryOn(s.store.GORM(), tx, credential.WithContext(ctx)).
 				Where(credential.ID.Eq(tombstone.id)).
 				Where(ownerConditions(ctx, credential.TableName())...).
 				Delete(); err != nil {
@@ -1076,7 +1075,7 @@ func (s *Service) importCredentialTx(ctx context.Context, tx *gorm.DB, cred prep
 // replaced by a later write and survives untouched (and its tombstone stays cleared).
 // A nil prior row means the credential did not exist before the import.
 func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credID string, prior *store.CredentialRow, priorTombstone *store.CredentialTombstone, written *store.CredentialRow) error {
-	credential := query.Use(tx).CredentialRow
+	credential := s.store.Query().CredentialRow
 	writtenConds := []gen.Condition{
 		credential.Name.Eq(written.Name), credential.Kind.Eq(written.Kind), credential.Cipher.Eq(written.Cipher),
 		credential.Nonce.Eq(written.Nonce), credential.Blob.Eq(written.Blob), credential.KEKHint.Eq(written.KEKHint),
@@ -1084,7 +1083,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 	}
 	compensated := false
 	if prior == nil {
-		info, err := credential.WithContext(ctx).
+		info, err := store.QueryOn(s.store.GORM(), tx, credential.WithContext(ctx)).
 			Where(credential.ID.Eq(credID)).
 			Where(ownerConditions(ctx, credential.TableName())...).
 			Where(writtenConds...).
@@ -1094,15 +1093,17 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 		}
 		compensated = info.RowsAffected == 1
 	} else {
-		info, err := credential.WithContext(ctx).
+		info, err := store.QueryOn(s.store.GORM(), tx, credential.WithContext(ctx)).
 			Where(credential.ID.Eq(credID)).
 			Where(ownerConditions(ctx, credential.TableName())...).
 			Where(writtenConds...).
-			UpdateColumns(map[string]any{
-				"name": prior.Name, "kind": prior.Kind, "cipher": prior.Cipher,
-				"nonce": prior.Nonce, "blob": prior.Blob, "kek_hint": prior.KEKHint,
-				"created_at": prior.CreatedAt, "updated_at": prior.UpdatedAt,
-			})
+			// UpdateSimple: an UpdateColumns map writes its values into the cached
+			// query template's shared model.
+			UpdateSimple(
+				credential.Name.Value(prior.Name), credential.Kind.Value(prior.Kind), credential.Cipher.Value(prior.Cipher),
+				credential.Nonce.Value(prior.Nonce), credential.Blob.Value(prior.Blob), credential.KEKHint.Value(prior.KEKHint),
+				credential.CreatedAt.Value(prior.CreatedAt), credential.UpdatedAt.Value(prior.UpdatedAt),
+			)
 		if err != nil {
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 		}
@@ -1110,7 +1111,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 		if !compensated {
 			// MySQL/MariaDB report 0 for a no-op UPDATE: the restore is already in
 			// place only when the stored row already equals the prior content.
-			matches, err := credentialRowMatches(ctx, tx, credID, prior)
+			matches, err := s.credentialRowMatches(ctx, tx, credID, prior)
 			if err != nil {
 				return err
 			}
@@ -1134,9 +1135,9 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 
 // credentialRowMatches reports whether the stored credential row carries exactly the
 // given row's content (every column except the primary key and owner_id).
-func credentialRowMatches(ctx context.Context, tx *gorm.DB, credID string, target *store.CredentialRow) (bool, error) {
-	credential := query.Use(tx).CredentialRow
-	row, err := credential.WithContext(ctx).
+func (s *Service) credentialRowMatches(ctx context.Context, tx *gorm.DB, credID string, target *store.CredentialRow) (bool, error) {
+	credential := s.store.Query().CredentialRow
+	row, err := store.QueryOn(s.store.GORM(), tx, credential.WithContext(ctx)).
 		Where(credential.ID.Eq(credID)).
 		Where(ownerConditions(ctx, credential.TableName())...).
 		First()
