@@ -14,7 +14,9 @@ const retriableStatuses = new Set([429, 500, 502, 503, 504]);
 const requestTimeoutMs = 600_000;
 
 function parseArgs(argv) {
-  const options = { concurrency: 8, maxAttempts: 3, retryBaseMs: 1000, notesFile: null, directory: null };
+  // Eight parallel 50 MB uploads saw repeated connection failures on uploads.github.com; fewer streams with more,
+  // slower retries keep a transient reset from failing the release.
+  const options = { concurrency: 3, maxAttempts: 5, retryBaseMs: 2000, notesFile: null, directory: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--concurrency") options.concurrency = Number(argv[index += 1]);
@@ -78,6 +80,13 @@ async function send(url, init = {}) {
   });
 }
 
+// describeError keeps undici's cause ("fetch failed" alone does not say whether the socket reset or timed out).
+function describeError(error) {
+  const cause = error?.cause;
+  const detail = cause ? [cause.code, cause.message].filter(Boolean).join(" ") : "";
+  return detail ? `${error.message} (${detail})` : String(error?.message ?? error);
+}
+
 function backoffDelay(attempt, retryAfter) {
   if (retryAfter !== null && retryAfter !== undefined && retryAfter !== "") {
     const retryAfterMs = Number(retryAfter);
@@ -92,7 +101,7 @@ async function sendWithRetry(url, init = {}) {
     try {
       response = await send(url, init);
     } catch (error) {
-      if (attempt >= options.maxAttempts) throw new Error(`${init.method || "GET"} ${url}: ${error.message} (attempts=${attempt})`);
+      if (attempt >= options.maxAttempts) throw new Error(`${init.method || "GET"} ${url}: ${describeError(error)} (attempts=${attempt})`);
       await sleep(backoffDelay(attempt, null));
       continue;
     }
