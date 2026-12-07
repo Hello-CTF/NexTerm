@@ -132,8 +132,7 @@ func (s *Supervisor) attachFrom(ctx context.Context, id string, options AttachOp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	s.killMu.Lock()
-	defer s.killMu.Unlock()
+	defer s.idLocks.lock(id)()
 	if err := s.checkGeneration(expectGeneration); err != nil {
 		return nil, fmt.Errorf("%w (session %s)", err, id)
 	}
@@ -173,8 +172,7 @@ func (s *Supervisor) Rename(ctx context.Context, request RenameRequest) (Info, e
 	if !ids.Valid(request.RequestID) || !ids.Valid(request.Incarnation) || strings.ContainsRune(request.Title, 0) {
 		return Info{}, fmt.Errorf("%w: invalid rename request", ErrInvalidInput)
 	}
-	s.killMu.Lock()
-	defer s.killMu.Unlock()
+	defer s.idLocks.lock(request.ID)()
 	session, err := s.resolveSession(request.ID)
 	if err != nil {
 		return Info{}, err

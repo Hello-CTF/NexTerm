@@ -52,7 +52,7 @@ type Supervisor struct {
 	closing       bool
 	finishErrs    []error
 
-	killMu  sync.Mutex
+	idLocks idLocks
 	creates sync.WaitGroup
 	pumps   sync.WaitGroup
 }
@@ -131,8 +131,7 @@ func (s *Supervisor) Create(ctx context.Context, options CreateOptions) (*Sessio
 		return nil, err
 	}
 	usePTY := options.usePTY()
-	s.killMu.Lock()
-	defer s.killMu.Unlock()
+	defer s.idLocks.lock(id)()
 	s.mu.Lock()
 	if s.closing {
 		s.mu.Unlock()
@@ -358,8 +357,7 @@ func (s *Supervisor) kill(ctx context.Context, id string, expected *Identity) er
 	if !ids.Valid(id) {
 		return fmt.Errorf("%w: invalid supervisor session ID", ErrInvalidInput)
 	}
-	s.killMu.Lock()
-	defer s.killMu.Unlock()
+	defer s.idLocks.lock(id)()
 	s.mu.Lock()
 	session, exists := s.sessions[id]
 	killedIncarnation, killed := s.killed[id]
@@ -414,8 +412,7 @@ func (s *Supervisor) killByAttempt(ctx context.Context, id, attempt string) erro
 	if !ids.Valid(attempt) {
 		return fmt.Errorf("%w: invalid supervisor create attempt", ErrInvalidInput)
 	}
-	s.killMu.Lock()
-	defer s.killMu.Unlock()
+	defer s.idLocks.lock(id)()
 	s.mu.Lock()
 	session, exists := s.sessions[id]
 	_, killed := s.killed[id]
