@@ -47,6 +47,7 @@ type AlertEvaluatorState = model.AlertEvaluatorState
 type UserTOTP = model.UserTOTP
 type UserTOTPRecoveryCode = model.UserTOTPRecoveryCode
 type SharePreviewLink = model.SharePreviewLink
+type ShareTranscriptLink = model.ShareTranscriptLink
 type HostShare = model.HostShare
 type CommandLog = model.CommandLog
 type ExecBatchRow = model.ExecBatchRow

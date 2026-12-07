@@ -1674,6 +1674,24 @@
       "channel": false,
       "stream": "none"
     },
+    "remote_share_transcript_create": {
+      "scope": "remote",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "remote_share_transcript_list": {
+      "scope": "remote",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
+    "remote_share_transcript_revoke": {
+      "scope": "remote",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
     "remotedesktop_certificate": {
       "scope": "remotedesktop",
       "nested": false,

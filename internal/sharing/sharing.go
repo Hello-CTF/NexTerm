@@ -116,6 +116,8 @@ type Service struct {
 	now            func() int64
 	agentStaleness time.Duration
 	agentProbe     AgentProbeFunc
+	// transcriptDir holds the ciphertext of transcript share links; empty disables them.
+	transcriptDir string
 }
 
 type Option func(*Service)

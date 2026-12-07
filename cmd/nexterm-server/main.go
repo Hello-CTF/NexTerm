@@ -360,7 +360,7 @@ func run(args []string) int {
 		previewService, err = sharing.New(sharing.Config{
 			DB:       application.Services.Store.GORM(),
 			Accounts: accounts,
-		})
+		}, sharing.WithTranscriptStore(filepath.Join(paths.DataDir, "transcript-shares")))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "nexterm-server:", applog.RedactText(err.Error()))
 			return 1
