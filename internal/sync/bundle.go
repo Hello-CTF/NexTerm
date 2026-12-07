@@ -1097,13 +1097,11 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 			Where(credential.ID.Eq(credID)).
 			Where(ownerConditions(ctx, credential.TableName())...).
 			Where(writtenConds...).
-			// UpdateSimple: an UpdateColumns map writes its values into the cached
-			// query template's shared model.
-			UpdateSimple(
-				credential.Name.Value(prior.Name), credential.Kind.Value(prior.Kind), credential.Cipher.Value(prior.Cipher),
-				credential.Nonce.Value(prior.Nonce), credential.Blob.Value(prior.Blob), credential.KEKHint.Value(prior.KEKHint),
-				credential.CreatedAt.Value(prior.CreatedAt), credential.UpdatedAt.Value(prior.UpdatedAt),
-			)
+			UpdateColumns(map[string]any{
+				"name": prior.Name, "kind": prior.Kind, "cipher": prior.Cipher,
+				"nonce": prior.Nonce, "blob": prior.Blob, "kek_hint": prior.KEKHint,
+				"created_at": prior.CreatedAt, "updated_at": prior.UpdatedAt,
+			})
 		if err != nil {
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 		}

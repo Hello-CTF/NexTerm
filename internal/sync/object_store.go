@@ -259,9 +259,7 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		emptyHash := hashBlob(nil)
 		if _, err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
 			Where(objectModel.UserID.Eq(userID), objectModel.ID.Eq(id)).
-			// UpdateSimple: an UpdateColumns map writes its values into the cached
-			// query template's shared model, racing other requests.
-			UpdateSimple(objectModel.Seq.Value(maxSeq), objectModel.Blob.Value([]byte{}), objectModel.BlobHash.Value(emptyHash[:])); err != nil {
+			UpdateColumns(map[string]any{"seq": maxSeq, "blob": []byte{}, "blob_hash": emptyHash[:]}); err != nil {
 			return err
 		}
 		batch := sha256.New()
@@ -269,7 +267,7 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		sum := sha256.Sum256(append([]byte(knownHead+"\x00"), batch.Sum(nil)...))
 		head = hex.EncodeToString(sum[:])
 		_, err = store.QueryOn(o.db, tx, headModel.WithContext(ctx)).Where(headModel.UserID.Eq(userID)).
-			UpdateSimple(headModel.HeadHash.Value(head))
+			UpdateColumns(map[string]any{"head_hash": head})
 		return err
 	})
 	if errors.Is(err, errHeadMismatch) {

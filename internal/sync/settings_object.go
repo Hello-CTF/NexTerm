@@ -325,9 +325,7 @@ func (e *Engine) knownHostTombstoneLoser(ctx context.Context, payload knownHostO
 			if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(incarnation.ID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
-				// An UpdateColumns map would write the new ID into the cached query
-				// template's shared model and filter later reads of the table by it.
-				UpdateSimple(knownHost.ID.Value(newID)); err != nil {
+				UpdateColumns(map[string]any{"id": newID}); err != nil {
 				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 			}
 		} else if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).

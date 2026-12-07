@@ -1241,9 +1241,7 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 			if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(local.ID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
-				// An UpdateColumns map would write the new ID into the cached query
-				// template's shared model and filter later reads of the table by it.
-				UpdateSimple(knownHost.ID.Value(newID)); err != nil {
+				UpdateColumns(map[string]any{"id": newID}); err != nil {
 				return err
 			}
 			return e.knownHostTombstoneRecordTx(ctx, tx, objectID, payload.DeletedAt, &knownHostTombstoneMeta{Host: payload.Host, Port: payload.Port, KeyType: payload.KeyType})
