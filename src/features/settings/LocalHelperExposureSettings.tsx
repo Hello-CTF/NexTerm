@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { localHelperApi, syncApi, type LocalHelperExposure } from "../../ipc/commands";
-import { listenEvent } from "../../ipc/events";
+import { localHelperApi, type LocalHelperExposure } from "../../ipc/commands";
+import { useDesktopSyncLoggedIn } from "../auth/syncStatusAccess";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -39,25 +39,11 @@ export function LocalHelperExposureSettings() {
   const pushToast = useUi((s) => s.pushToast);
   const [status, setStatus] = useState<LocalHelperExposure | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loggedIn, setLoggedIn] = useState(false);
+  // The login state comes from the shared desktop sync store, which follows sync://status without a listener per view.
+  const loggedIn = useDesktopSyncLoggedIn();
 
   useEffect(() => {
     let cancelled = false;
-    const loadLogin = () =>
-      Promise.resolve()
-        .then(() => syncApi.status())
-        .then((value) => {
-          if (!cancelled) setLoggedIn(value.loggedIn);
-        })
-        .catch(() => {
-          if (!cancelled) setLoggedIn(false);
-        });
-    void loadLogin();
-    let offStatus: (() => void) | null = null;
-    void listenEvent("sync://status", () => void loadLogin()).then((off) => {
-      if (cancelled) off();
-      else offStatus = off;
-    });
     const timer = window.setInterval(() => void load(), POLL_MS);
     const load = () =>
       Promise.resolve()
@@ -76,7 +62,6 @@ export function LocalHelperExposureSettings() {
     void load();
     return () => {
       cancelled = true;
-      offStatus?.();
       window.clearInterval(timer);
     };
   }, []);

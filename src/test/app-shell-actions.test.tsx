@@ -1415,15 +1415,15 @@ describe("App shell notification layout", () => {
       expect(header?.querySelector(".nx-mac-controls")?.getAttribute("data-inactive")).toBe("true");
       await act(async () => window.dispatchEvent(new Event("focus")));
       expect(header?.querySelector(".nx-mac-controls")?.hasAttribute("data-inactive")).toBe(false);
-      // Gone in fullscreen, where macOS shows no window buttons.
+      // Gone in fullscreen, where macOS shows no window buttons. A burst of resize events reads the state once it settles.
+      mocks.isWindowFullscreen.mockClear();
       mocks.isWindowFullscreen.mockResolvedValue(true);
-      await act(async () => window.dispatchEvent(new Event("resize")));
-      await flush();
-      expect(header?.querySelector(".nx-mac-controls")).toBeNull();
+      for (let i = 0; i < 5; i += 1) await act(async () => window.dispatchEvent(new Event("resize")));
+      await waitForRendered(() => expect(header?.querySelector(".nx-mac-controls")).toBeNull());
+      expect(mocks.isWindowFullscreen).toHaveBeenCalledTimes(1);
       mocks.isWindowFullscreen.mockResolvedValue(false);
       await act(async () => window.dispatchEvent(new Event("resize")));
-      await flush();
-      expect(header?.querySelector(".nx-mac-controls")).not.toBeNull();
+      await waitForRendered(() => expect(header?.querySelector(".nx-mac-controls")).not.toBeNull());
     } finally {
       setMacPlatform(false);
     }
