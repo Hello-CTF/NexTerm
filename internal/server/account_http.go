@@ -549,14 +549,21 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
 		return
 	}
+	// Derive the new password hash before the revocation lock, as login does;
+	// the commit re-verifies the recovery key under the lock.
+	reset, err := s.accounts.PrepareRecoveryReset(r.Context(), request.Username, request.RecoveryKey, request.NewPassword, request.toEnvelopes())
+	if err != nil {
+		s.accountThrottle.recovery.RecordFailure(key)
+		writeAccountFailure(w, err)
+		return
+	}
 	// Serialize with logins and envelope uploads: the recovery reset revokes
 	// sessions and bumps the account epoch as one atomic generation change.
 	audits := s.newAuditQueue(r)
 	defer audits.flush()
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
-	err := s.accounts.ResetPasswordWithRecovery(r.Context(), request.Username, request.RecoveryKey, request.NewPassword, request.toEnvelopes())
-	if err != nil {
+	if err := s.accounts.CommitRecoveryReset(r.Context(), reset); err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
 		writeAccountFailure(w, err)
 		return
@@ -787,14 +794,20 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 		writeAccountFailure(w, err)
 		return
 	}
+	// Verify the old password and derive the new hash before the revocation
+	// lock, as login does; the commit applies only if the hash is unchanged.
+	change, err := s.accounts.PreparePasswordChange(r.Context(), identity.UserID, request.OldPassword, request.NewPassword, request.toEnvelopes())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	// Serialize with logins and envelope uploads: the password change revokes
 	// sessions and bumps the account epoch as one atomic generation change.
 	audits := s.newAuditQueue(r)
 	defer audits.flush()
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
-	err := s.accounts.ChangePassword(r.Context(), identity.UserID, request.OldPassword, request.NewPassword, request.toEnvelopes(), identity.SessionID)
-	if err != nil {
+	if err := s.accounts.CommitPasswordChange(r.Context(), change, identity.SessionID); err != nil {
 		writeAccountFailure(w, err)
 		return
 	}

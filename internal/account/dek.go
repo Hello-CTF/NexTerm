@@ -87,13 +87,58 @@ func (a *Accounts) GetUserDEKEnvelopes(ctx context.Context, userID string) (*vau
 	}, nil
 }
 
+// PasswordChange is a password change whose key derivation already ran:
+// PreparePasswordChange verifies the old password and hashes the new one so
+// the caller can do that slow work before taking RevocationMu, and
+// CommitPasswordChange applies it.
+type PasswordChange struct {
+	userID       string
+	verifiedHash string
+	newHash      string
+	envelopes    *vault.UserDEKEnvelopes
+}
+
 func (a *Accounts) ChangePassword(ctx context.Context, userID, oldPassword, newPassword string, envelopes *vault.UserDEKEnvelopes, keepSessionID string) error {
-	if err := validatePassword(newPassword); err != nil {
+	change, err := a.PreparePasswordChange(ctx, userID, oldPassword, newPassword, envelopes)
+	if err != nil {
 		return err
+	}
+	return a.CommitPasswordChange(ctx, change, keepSessionID)
+}
+
+func (a *Accounts) PreparePasswordChange(ctx context.Context, userID, oldPassword, newPassword string, envelopes *vault.UserDEKEnvelopes) (*PasswordChange, error) {
+	if err := validatePassword(newPassword); err != nil {
+		return nil, err
 	}
 	if err := validateEnvelopes(envelopes); err != nil {
-		return err
+		return nil, err
 	}
+	appUser := a.q.AppUser
+	user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
+	if err == gorm.ErrRecordNotFound {
+		return nil, ipc.NewError(ipc.CodeNotFound, "用户不存在")
+	}
+	if err != nil {
+		return nil, dbError(err)
+	}
+	if !verifyPassword(user.PasswordHash, oldPassword) {
+		return nil, ipc.NewError(ipc.CodeForbidden, "当前密码错误")
+	}
+	newHash, err := hashPassword(newPassword)
+	if err != nil {
+		return nil, err
+	}
+	return &PasswordChange{userID: userID, verifiedHash: user.PasswordHash, newHash: newHash, envelopes: envelopes}, nil
+}
+
+// CommitPasswordChange applies a prepared change only while the stored hash is
+// still the one the old password was verified against, so a change that
+// landed in between fails as a wrong current password.
+func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordChange, keepSessionID string) error {
+	if change == nil {
+		return ipc.BadParam(errors.New("密码修改未准备"))
+	}
+	userID, newHash, envelopes := change.userID, change.newHash, change.envelopes
 	var activated *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		appUser := a.q.AppUser
@@ -104,12 +149,8 @@ func (a *Accounts) ChangePassword(ctx context.Context, userID, oldPassword, newP
 		if err != nil {
 			return dbError(err)
 		}
-		if !verifyPassword(user.PasswordHash, oldPassword) {
+		if user.PasswordHash != change.verifiedHash {
 			return ipc.NewError(ipc.CodeForbidden, "当前密码错误")
-		}
-		newHash, err := hashPassword(newPassword)
-		if err != nil {
-			return err
 		}
 		now := a.now()
 		state := user.State
@@ -155,43 +196,85 @@ func (a *Accounts) ChangePassword(ctx context.Context, userID, oldPassword, newP
 	return nil
 }
 
+// RecoveryReset is a recovery-key password reset whose new password hash was
+// derived by PrepareRecoveryReset, outside RevocationMu.
+type RecoveryReset struct {
+	username    string
+	recoveryKey string
+	newHash     string
+	envelopes   *vault.UserDEKEnvelopes
+}
+
 func (a *Accounts) ResetPasswordWithRecovery(ctx context.Context, username, recoveryKey, newPassword string, envelopes *vault.UserDEKEnvelopes) error {
-	if err := validatePassword(newPassword); err != nil {
+	reset, err := a.PrepareRecoveryReset(ctx, username, recoveryKey, newPassword, envelopes)
+	if err != nil {
 		return err
+	}
+	return a.CommitRecoveryReset(ctx, reset)
+}
+
+// PrepareRecoveryReset checks the recovery key before it derives the new
+// password hash, so a wrong key costs no key derivation.
+func (a *Accounts) PrepareRecoveryReset(ctx context.Context, username, recoveryKey, newPassword string, envelopes *vault.UserDEKEnvelopes) (*RecoveryReset, error) {
+	if err := validatePassword(newPassword); err != nil {
+		return nil, err
 	}
 	if err := validateEnvelopes(envelopes); err != nil {
-		return err
+		return nil, err
 	}
+	if _, _, err := a.recoveryTarget(ctx, a.db, username, recoveryKey); err != nil {
+		return nil, err
+	}
+	newHash, err := hashPassword(newPassword)
+	if err != nil {
+		return nil, err
+	}
+	return &RecoveryReset{username: username, recoveryKey: recoveryKey, newHash: newHash, envelopes: envelopes}, nil
+}
+
+// recoveryTarget resolves the account a recovery key resets and verifies the key.
+func (a *Accounts) recoveryTarget(ctx context.Context, db *gorm.DB, username, recoveryKey string) (*store.AppUser, *store.UserDEK, error) {
+	appUser := a.q.AppUser
+	user, err := store.QueryOn(a.db, db, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
+	}
+	if err != nil {
+		return nil, nil, dbError(err)
+	}
+	if user.State == string(StateDisabled) {
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, "账号已禁用")
+	}
+	userDEK := a.q.UserDEK
+	dek, err := store.QueryOn(a.db, db, userDEK.WithContext(ctx)).Where(userDEK.UserID.Eq(user.ID)).First()
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, "账号未设置数据密钥，不能使用恢复密钥")
+	}
+	if err != nil {
+		return nil, nil, dbError(err)
+	}
+	if !vault.VerifyRecoveryKey(recoveryKey, dek.RecoveryHash) {
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
+	}
+	return user, dek, nil
+}
+
+// CommitRecoveryReset re-verifies the recovery key inside the transaction and
+// applies the prepared reset.
+func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset) error {
+	if reset == nil {
+		return ipc.BadParam(errors.New("密码重置未准备"))
+	}
+	newHash, envelopes := reset.newHash, reset.envelopes
 	var resetUserID string
 	var activated *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := a.q.AppUser
-		user, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
-		if err == gorm.ErrRecordNotFound {
-			return ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
-		}
-		if err != nil {
-			return dbError(err)
-		}
-		resetUserID = user.ID
-		if user.State == string(StateDisabled) {
-			return ipc.NewError(ipc.CodeForbidden, "账号已禁用")
-		}
-		userDEK := a.q.UserDEK
-		dek, err := store.QueryOn(a.db, tx, userDEK.WithContext(ctx)).Where(userDEK.UserID.Eq(user.ID)).First()
-		if err == gorm.ErrRecordNotFound {
-			return ipc.NewError(ipc.CodeForbidden, "账号未设置数据密钥，不能使用恢复密钥")
-		}
-		if err != nil {
-			return dbError(err)
-		}
-		if !vault.VerifyRecoveryKey(recoveryKey, dek.RecoveryHash) {
-			return ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
-		}
-		newHash, err := hashPassword(newPassword)
+		user, dek, err := a.recoveryTarget(ctx, tx, reset.username, reset.recoveryKey)
 		if err != nil {
 			return err
 		}
+		resetUserID = user.ID
+		appUser, userDEK := a.q.AppUser, a.q.UserDEK
 		now := a.now()
 		state := user.State
 		if state == string(StateResetRequired) {
