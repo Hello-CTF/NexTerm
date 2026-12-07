@@ -26,13 +26,20 @@ type Service struct {
 	now         func() time.Time
 	onError     func(error)
 	sessionHost func(context.Context, string) (string, error)
-	mu          sync.Mutex
-	owned       map[string]ownedMount
+	// mu guards owned, busy and seq; it is never held while a command runs.
+	mu    sync.Mutex
+	owned map[string]ownedMount
+	// busy reserves the mount keys whose create or remove command is running.
+	busy map[string]struct{}
+	// seq numbers owned entries, so a listing does not prune a mount that was
+	// recorded after it read the system table.
+	seq uint64
 }
 
 type ownedMount struct {
 	entry  Entry
 	hostID string
+	seq    uint64
 }
 
 func NewService(config Config) *Service {
@@ -55,7 +62,27 @@ func NewService(config Config) *Service {
 		onError:     config.OnError,
 		sessionHost: config.SessionHost,
 		owned:       make(map[string]ownedMount),
+		busy:        make(map[string]struct{}),
 	}
+}
+
+const mountBusyMessage = "该挂载点正在挂载或断开，请稍后重试"
+
+// reserveLocked marks key busy unless another create or remove holds it.
+// The caller holds s.mu.
+func (s *Service) reserveLocked(key string) bool {
+	if _, busy := s.busy[key]; busy {
+		return false
+	}
+	s.busy[key] = struct{}{}
+	return true
+}
+
+// recordLocked stores an owned mount. The caller holds s.mu.
+func (s *Service) recordLocked(key string, owned ownedMount) {
+	s.seq++
+	owned.seq = s.seq
+	s.owned[key] = owned
 }
 
 func (s *Service) Start(context.Context) error {
@@ -108,15 +135,23 @@ func (s *Service) Create(ctx context.Context, args CreateArgs) (Entry, error) {
 		return Entry{}, err
 	}
 	start := time.Now()
+	key := s.mountKey(args.LocalPoint)
 	s.mu.Lock()
-	if _, exists := s.owned[s.mountKey(args.LocalPoint)]; exists {
+	if _, exists := s.owned[key]; exists {
 		s.mu.Unlock()
 		return Entry{}, ipc.NewError(ipc.CodeBadParam, "该挂载点已有本应用管理的挂载；请先断开原挂载")
 	}
+	if !s.reserveLocked(key) {
+		s.mu.Unlock()
+		return Entry{}, ipc.NewError(ipc.CodeBadParam, mountBusyMessage)
+	}
+	s.mu.Unlock()
 	entry, err := s.create(ctx, args)
+	s.mu.Lock()
+	delete(s.busy, key)
 	if err == nil {
 		entry.Managed = true
-		s.owned[s.mountKey(entry.LocalPoint)] = ownedMount{entry: entry, hostID: hostID}
+		s.recordLocked(key, ownedMount{entry: entry, hostID: hostID})
 	}
 	s.mu.Unlock()
 	s.audit(ctx, args.SessionID, "create", args.RemotePath, args.LocalPoint, start, err)
@@ -195,8 +230,9 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 		s.audit(ctx, args.SessionID, "remove", "", args.LocalPoint, start, err)
 		return err
 	}
+	key := s.mountKey(args.LocalPoint)
 	s.mu.Lock()
-	owned, exists := s.owned[s.mountKey(args.LocalPoint)]
+	owned, exists := s.owned[key]
 	if !exists {
 		s.mu.Unlock()
 		return ipc.NewError(ipc.CodeNotFound, "无法确认挂载归属；应用重启后请使用系统工具卸载")
@@ -205,21 +241,38 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 		s.mu.Unlock()
 		return ipc.NewError(ipc.CodeForbidden, "只能断开当前会话创建的挂载")
 	}
+	if !s.reserveLocked(key) {
+		s.mu.Unlock()
+		return ipc.NewError(ipc.CodeBadParam, mountBusyMessage)
+	}
+	s.mu.Unlock()
+	// forget drops the entry this call checked, unless it was replaced meanwhile.
+	forget := func() {
+		if current, ok := s.owned[key]; ok && current.seq == owned.seq {
+			delete(s.owned, key)
+		}
+	}
 	if s.sessionHost != nil {
 		entries, listErr := s.List(ctx, true)
 		if listErr != nil {
+			s.mu.Lock()
+			delete(s.busy, key)
 			s.mu.Unlock()
 			return listErr
 		}
 		if !s.mountPresent(entries, owned.entry) {
-			delete(s.owned, s.mountKey(args.LocalPoint))
+			s.mu.Lock()
+			delete(s.busy, key)
+			forget()
 			s.mu.Unlock()
 			return ipc.NewError(ipc.CodeNotFound, "原挂载已不存在或挂载点已被其他挂载占用；未执行卸载")
 		}
 	}
 	err = s.remove(ctx, args.LocalPoint)
+	s.mu.Lock()
+	delete(s.busy, key)
 	if err == nil {
-		delete(s.owned, s.mountKey(args.LocalPoint))
+		forget()
 	}
 	s.mu.Unlock()
 	s.audit(ctx, args.SessionID, "remove", "", args.LocalPoint, start, err)
@@ -278,6 +331,9 @@ func (s *Service) ListFor(ctx context.Context, args listRequest) ([]Entry, error
 	if err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	listedAt := s.seq
+	s.mu.Unlock()
 	entries, err := s.List(ctx, args.ForceRefresh)
 	if err != nil {
 		return nil, err
@@ -285,7 +341,7 @@ func (s *Service) ListFor(ctx context.Context, args listRequest) ([]Entry, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for point, owned := range s.owned {
-		if !s.mountPresent(entries, owned.entry) {
+		if owned.seq <= listedAt && !s.mountPresent(entries, owned.entry) {
 			delete(s.owned, point)
 		}
 	}
