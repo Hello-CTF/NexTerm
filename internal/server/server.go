@@ -179,6 +179,9 @@ type Server struct {
 	metrics *serverMetrics
 
 	readGate func()
+
+	// stopTranscriptSweep ends the transcript share ciphertext sweeper.
+	stopTranscriptSweep func()
 }
 
 type accountThrottles struct {
@@ -382,6 +385,10 @@ func New(config Config) (*Server, error) {
 		}()
 	}
 
+	if s.transcriptSharesEnabled() {
+		s.stopTranscriptSweep = s.startTranscriptSweep()
+	}
+
 	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.routes(config))))
 	if s.options.AccessLog {
 		s.handler = withAccessLog(s.logger, s.realIP.ClientIP, s.handler)
@@ -435,6 +442,7 @@ func (s *Server) routes(config Config) http.Handler {
 		// only the WS upgrade goes through token checks; read-only/writable is decided by the link permission.
 		mux.HandleFunc("GET /share/preview/{token}", s.serveSharePreview(staticHandler))
 	}
+	s.mountTranscriptReplayRoutes(mux, staticHandler)
 
 	rpcHandler := ipc.NewRPCHandler(s.dispatcher, s.environment)
 	rpcHandler.MaxBytes = config.MaxRPCBytes
@@ -610,6 +618,9 @@ func (s *Server) CloseContext(ctx context.Context) error {
 	s.closeOnce.Do(func() {
 		if s.stopSweep != nil {
 			s.stopSweep()
+		}
+		if s.stopTranscriptSweep != nil {
+			s.stopTranscriptSweep()
 		}
 		s.closeDeviceHolds()
 		var fleetErr error

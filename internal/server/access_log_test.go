@@ -122,6 +122,8 @@ func TestAccessLogPathMasksCredentialSegments(t *testing.T) {
 		"/share/public/abc":        "/share/public/***",
 		"/share/preview/abc/x":     "/share/preview/***/x",
 		"/share/previews":          "/share/previews",
+		"/share/replay/abc/data":   "/share/replay/***/data",
+		"/share/transcripts":       "/share/transcripts",
 		"/share/preview/":          "/share/preview/",
 		"/rpc":                     "/rpc",
 		"//share/preview/abc":      "/share/preview/***",

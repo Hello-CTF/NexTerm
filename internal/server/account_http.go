@@ -210,6 +210,7 @@ func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
 		}
 	}
 
+	s.mountTranscriptShareRoutes(mux)
 	s.mountPreferenceRoutes(mux)
 }
 
