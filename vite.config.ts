@@ -52,7 +52,8 @@ const config = defineConfig({
     },
   },
   test: {
-    maxWorkers: 2,
+    // CI runners are small; a larger local host can raise this with VITEST_MAX_WORKERS.
+    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || 2,
     environment: "node",
     include: ["src/test/**/*.test.ts", "src/test/**/*.test.tsx"],
     setupFiles: ["src/test/setup.ts"],

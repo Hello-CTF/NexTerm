@@ -185,6 +185,7 @@ tasks:
       GOFLAGS: '{{.GOFLAGS}}'
     cmds:
       - task: check:ci-quality
+      - task: vet:cross
       - task: test
       - task: check:frontend
       - task: website:check
@@ -268,6 +269,34 @@ tasks:
     cmds:
       - node scripts/build.mjs desktop --release --repro-check --os=linux --arch={{.GOARCH | default "amd64"}}
 
+  verify:lanes:
+    internal: true
+    deps:
+      - verify:go
+      - verify:frontend
+
+  verify:go:
+    internal: true
+    env:
+      GOFLAGS: '{{.GOFLAGS}}'
+    cmds:
+      - task: check:ci-quality
+      - task: vet:cross
+      # Mirrors the full-ci Go test split: every package except build and release tooling runs under the race
+      # detector (which replaces the plain run), tooling runs plain (see .github/scripts/go-shards.mjs), and the
+      # terminal workloads that skip race instrumentation run plain on their own.
+      - task: test:race
+        vars:
+          RACE_PACKAGES: '$(go list ./... | grep -v -e "/NexTerm/scripts$" -e "/NexTerm/scripts/")'
+      - go test -count=1 ./scripts/...
+      - go test -count=1 ./internal/terminal -run '^(TestThroughputAcceptanceWorkload|TestHighVolumeFeedMemoryBounded)$'
+
+  verify:frontend:
+    internal: true
+    cmds:
+      - task: check:frontend
+      - task: website:check
+
   helpers:matrix:
     summary: Build all nine helpers and execute metadata only on a matching real host
     cmds:
@@ -301,8 +330,10 @@ tasks:
   verify:
     summary: Run all checks, race and production tests, the nine-helper matrix and a host desktop build
     cmds:
-      - task: check
-      - task: test:race
+      # The Go lane (static gates, then the race suite) and the frontend lane run concurrently; run
+      # "task verify --output=prefixed" to tag each line with its lane. The tail stays serial because it
+      # stages and consumes dist/ and the desktop dist.
+      - task: verify:lanes
       - task: test:production
         vars:
           DIST_SOURCE: dist
