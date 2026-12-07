@@ -66,6 +66,7 @@ async function importMainAt(pathname: string): Promise<void> {
 // in real time, which no tick budget bounds under machine load, so warm them before flushUntil counts ticks.
 beforeAll(async () => {
   await import("../../features/sharing/PublicPreviewApp");
+  await import("../../features/sharing/PublicReplayApp");
 });
 
 describe("appMain.tsx public preview route", () => {
@@ -97,6 +98,16 @@ describe("appMain.tsx public preview route", () => {
       expect(socket.url).toContain("/share/preview/route-token-1");
     }
     expect(document.body.textContent).not.toContain("route-token-1");
+  }, 15000);
+
+  it("mounts the shared replay page at /share/replay/{token} and reports a link without its key", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await importMainAt("/share/replay/route-token-2");
+    await flushUntil(() => document.body.textContent?.includes("NexTerm 回放") === true);
+    await flushUntil(() => document.querySelector('[data-replay-error="missing_key"]') !== null);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(0);
   }, 15000);
 
   it("ignores malformed preview paths and falls through to the app branch", async () => {

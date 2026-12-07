@@ -39,6 +39,27 @@ interface FitState {
 
 const NO_FIT: FitState = { scale: 1, width: 0, height: 0 };
 
+// ReplaySource is where the view reads a recording: the local transcript store by default, or a shared replay
+// decrypted in the browser (PublicReplayApp).
+export interface ReplaySource {
+  // Seek keyframes recorded with the transcript; empty when there are none.
+  keyframes(): Promise<{ nextSeq: number; cols: number; rows: number; state: string }[]>;
+  read(afterSeq: number, maxBytes: number): Promise<{ chunks: ReplayChunk[]; nextSeq: number; done: boolean }>;
+  // Whether keyframes built here may be cached in this browser.
+  cacheKeyframes: boolean;
+}
+
+function transcriptSource(transcriptId: string): ReplaySource {
+  return {
+    keyframes: () => transcriptApi.keyframes(transcriptId),
+    read: async (afterSeq, maxBytes) => {
+      const result = await transcriptApi.read(transcriptId, afterSeq, maxBytes);
+      return { chunks: result.chunks.map(toReplayChunk), nextSeq: result.nextSeq, done: result.done };
+    },
+    cacheKeyframes: true,
+  };
+}
+
 // Skipping idle time is a per-viewer preference, kept in this browser only.
 const SKIP_IDLE_KEY = "nexterm.replay.skipIdle";
 
@@ -79,9 +100,12 @@ export function TranscriptReplayView({
   transcriptId,
   contentOmitted = false,
   initialTs,
+  source,
 }: {
   transcriptId: string;
   contentOmitted?: boolean;
+  // Reads the recording from here instead of the transcript store; keep the object stable across renders.
+  source?: ReplaySource;
   // Absolute millisecond timestamp to land on once the recording is ready; playback stays paused.
   initialTs?: number;
 }) {
@@ -195,19 +219,20 @@ export function TranscriptReplayView({
         engine.dispose();
       };
     }
+    const reader = source ?? transcriptSource(transcriptId);
     void (async () => {
       try {
         // Keyframes built while the transcript was recorded make the index ready at once; older or synced
         // transcripts have none and are indexed here as before.
-        const serverFrames = await transcriptApi.keyframes(transcriptId).catch(() => []);
+        const serverFrames = await reader.keyframes().catch(() => []);
         if (cancelled) return;
         const buildFromStart = serverFrames.length === 0;
         let afterSeq = 0;
         let lastSeq = 0;
         for (;;) {
-          const result = await transcriptApi.read(transcriptId, afterSeq, READ_PAGE_BYTES);
+          const result = await reader.read(afterSeq, READ_PAGE_BYTES);
           if (cancelled) return;
-          const page = result.chunks.map(toReplayChunk);
+          const page = result.chunks;
           if (page.length > 0) {
             const first = engine.chunkCount() === 0;
             engine.append(page);
@@ -247,7 +272,7 @@ export function TranscriptReplayView({
             state: frame.state,
           })),
         );
-        const cached = await loadCachedKeyframes(transcriptId, fingerprint);
+        const cached = reader.cacheKeyframes ? await loadCachedKeyframes(transcriptId, fingerprint) : null;
         if (cancelled) return;
         if (cached) {
           builder.dispose();
@@ -275,7 +300,7 @@ export function TranscriptReplayView({
         await builder.whenIdle();
         if (cancelled) return;
         setIndexPercent(null);
-        void saveCachedKeyframes(transcriptId, fingerprint, engine.keyframeList());
+        if (reader.cacheKeyframes) void saveCachedKeyframes(transcriptId, fingerprint, engine.keyframeList());
       } catch (error) {
         if (!cancelled) setLoadError(describeError(error));
       }
@@ -289,7 +314,7 @@ export function TranscriptReplayView({
       seekTimerRef.current = null;
       clearBusy();
     };
-  }, [transcriptId, contentOmitted, clearBusy]);
+  }, [transcriptId, contentOmitted, clearBusy, source]);
 
   useEffect(() => {
     if (!playing) return;
