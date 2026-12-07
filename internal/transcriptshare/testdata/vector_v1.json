@@ -1,0 +1,40 @@
+{
+  "aad": "nexterm-transcript-share-v1",
+  "key": "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI",
+  "nonce": "000102030405060708090a0b",
+  "plaintext": "6e65787465726d207472616e73637269707420736861726520766563746f72",
+  "envelope": "4e58525301000102030405060708090a0b6bbbe9a9d45e9f2be974257da2be295242e9ee19c828908c33ef4544ee7bcfa114114b431922c5f0702a4ee34de581",
+  "fixture": {
+    "envelope": "TlhSUwELCgkIBwYFBAMCAQDvWD/yxYZfh8w+C4EWgx83YUJpIe3glcJNY8M8SyLdrgHuElzFki1y9oHHV9DSeBMdgNtFI54gUOhGaC7rA77K7lFpJnsOH9GqZ3ZuOe/Ohu3iblmdLM9UeezjpM5CsDeJb6t9zeolU8BmX9QvPku8CtPLH2TslM8E99Xe90rlrVO49ZjtKAk813BZamHC/nh8gXkba5ANVNPqYymXe+/tnYcyaPW7URauoLyhNsjOh/6VD6qXqvGUp42qrHyq5g==",
+    "meta": {
+      "title": "build",
+      "host": "web-1",
+      "startedAt": 1700000000000,
+      "endedAt": 1700000002000,
+      "cols": 100,
+      "rows": 30
+    },
+    "records": [
+      {
+        "kind": 2,
+        "ts": 1700000000000,
+        "data": "eyJjb2xzIjoxMDAsInJvd3MiOjMwfQ=="
+      },
+      {
+        "kind": 0,
+        "ts": 1700000000200,
+        "data": "aGVsbG8gG1szMW13b3JsZBtbMG0NCg=="
+      },
+      {
+        "kind": 2,
+        "ts": 1700000000500,
+        "data": "eyJjb2xzIjoxMjAsInJvd3MiOjQwfQ=="
+      },
+      {
+        "kind": 0,
+        "ts": 1700000001500,
+        "data": "ZG9uZQ0K"
+      }
+    ]
+  }
+}
