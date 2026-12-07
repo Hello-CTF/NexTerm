@@ -12,7 +12,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -632,8 +631,8 @@ func (e *Engine) groupUpsertTxBound(ctx context.Context, tx *gorm.DB, payload gr
 			return err
 		}
 	}
-	tombstone := query.Use(tx).SyncTombstone
-	if _, err := tombstone.WithContext(ctx).
+	tombstone := e.store.Query().SyncTombstone
+	if _, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
 		Where(tombstone.ID.Eq(payload.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
@@ -869,8 +868,8 @@ func (e *Engine) credentialUpsertTxBound(ctx context.Context, tx *gorm.DB, paylo
 			return false, err
 		}
 	}
-	tombstone := query.Use(tx).CredentialTombstone
-	if _, err := tombstone.WithContext(ctx).
+	tombstone := e.store.Query().CredentialTombstone
+	if _, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
 		Where(tombstone.ID.Eq(payload.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
@@ -1067,7 +1066,7 @@ func (e *Engine) applyTranscriptTombstone(ctx context.Context, objectID string, 
 		return false, false
 	}
 	if exists {
-		transcript := query.Use(e.store.GORM()).TranscriptRow
+		transcript := e.store.Query().TranscriptRow
 		if _, err := transcript.WithContext(ctx).
 			Where(transcript.ID.Eq(objectID)).
 			Where(ownerConditions(ctx, transcript.TableName())...).
@@ -1238,11 +1237,13 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 			return false, false
 		}
 		err = e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			knownHost := query.Use(tx).KnownHostRow
-			if _, err := knownHost.WithContext(ctx).
+			knownHost := e.store.Query().KnownHostRow
+			if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(local.ID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
-				UpdateColumns(map[string]any{"id": newID}); err != nil {
+				// An UpdateColumns map would write the new ID into the cached query
+				// template's shared model and filter later reads of the table by it.
+				UpdateSimple(knownHost.ID.Value(newID)); err != nil {
 				return err
 			}
 			return e.knownHostTombstoneRecordTx(ctx, tx, objectID, payload.DeletedAt, &knownHostTombstoneMeta{Host: payload.Host, Port: payload.Port, KeyType: payload.KeyType})
@@ -1255,8 +1256,8 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 	}
 	err = e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if exists {
-			knownHost := query.Use(tx).KnownHostRow
-			if _, err := knownHost.WithContext(ctx).
+			knownHost := e.store.Query().KnownHostRow
+			if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 				Where(knownHost.ID.Eq(objectID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				Delete(); err != nil {

@@ -86,12 +86,10 @@ func (s *Service) kindOptInUserID(ctx context.Context) (string, bool) {
 
 // KindOptInGet returns the owning user's opt-in; with no identity (anonymous and desktop engine not logged in) it returns all false (default off) without error.
 func (s *Service) KindOptInGet(ctx context.Context) (KindOptIn, error) {
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	return s.kindOptInGetLocked(ctx)
+	return s.kindOptInView(ctx)
 }
 
-func (s *Service) kindOptInGetLocked(ctx context.Context) (KindOptIn, error) {
+func (s *Service) kindOptInView(ctx context.Context) (KindOptIn, error) {
 	userID, ok := s.kindOptInUserID(ctx)
 	if !ok {
 		return KindOptIn{}, nil
@@ -118,7 +116,7 @@ func (s *Service) KindOptInSet(ctx context.Context, patch KindOptInPatch) (KindO
 			}
 		}
 	}
-	return s.kindOptInGetLocked(ctx)
+	return s.kindOptInView(ctx)
 }
 
 func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {

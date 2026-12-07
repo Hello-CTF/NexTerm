@@ -77,7 +77,7 @@ func TestLinkGetRejectsLegacyPlaintext(t *testing.T) {
 		t.Fatalf("legacy plaintext must not be recognized: %v", err)
 	}
 
-	instance.service.recordProbe(context.Background(), nil)
+	instance.service.recordProbe(context.Background(), linkSecret{URL: "https://sync.example.com", Username: "alice"}, nil)
 	value, found, err := instance.db.SettingGet(context.Background(), settingLink)
 	if err != nil || !found {
 		t.Fatalf("legacy link after probe: found=%v err=%v", found, err)

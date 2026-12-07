@@ -16,7 +16,7 @@ func pushGroupDependencyObject(t *testing.T, server *testSyncServer, userID stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	objects := &objectStore{db: server.db.GORM()}
+	objects := newObjectStore(server.db.GORM())
 	head, err := objects.currentHead(context.Background(), userID)
 	if err != nil {
 		t.Fatal(err)

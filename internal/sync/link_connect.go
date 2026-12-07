@@ -46,6 +46,11 @@ func remoteConfigKey(config RemoteConfig) string {
 func (e *Engine) Connect(ctx context.Context, config RemoteConfig) (LinkConnectResult, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	return e.connectLocked(ctx, config)
+}
+
+// connectLocked is Connect for a caller that already holds opMu.
+func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig) (LinkConnectResult, error) {
 	key := remoteConfigKey(config)
 	client, err := e.newLoginClient(ctx, config)
 	if err != nil {
@@ -89,6 +94,11 @@ func (e *Engine) clearPending(key string) {
 func (e *Engine) CompleteMFA(ctx context.Context, config RemoteConfig, code string) (LinkConnectResult, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	return e.completeMFALocked(ctx, config, code)
+}
+
+// completeMFALocked is CompleteMFA for a caller that already holds opMu.
+func (e *Engine) completeMFALocked(ctx context.Context, config RemoteConfig, code string) (LinkConnectResult, error) {
 	key := remoteConfigKey(config)
 	pending := e.takePending(key)
 	if pending == nil || pending.ticket == "" {
@@ -110,6 +120,11 @@ func (e *Engine) CompleteMFA(ctx context.Context, config RemoteConfig, code stri
 func (e *Engine) CompleteResetPassword(ctx context.Context, config RemoteConfig, newPassword string) (LinkConnectResult, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
+	return e.completeResetPasswordLocked(ctx, config, newPassword)
+}
+
+// completeResetPasswordLocked is CompleteResetPassword for a caller that already holds opMu.
+func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteConfig, newPassword string) (LinkConnectResult, error) {
 	key := remoteConfigKey(config)
 	pending := e.takePending(key)
 	if pending == nil {

@@ -67,12 +67,13 @@ func TestRecordProbeDoesNotReportLinkChange(t *testing.T) {
 	var changes atomic.Int32
 	instance.service.SetLinkChanged(func() { changes.Add(1) })
 
-	instance.service.recordProbe(ctx, errors.New("probe failed"))
+	target := linkSecret{URL: fixture.URL, Username: "alice"}
+	instance.service.recordProbe(ctx, target, errors.New("probe failed"))
 	link, err := instance.service.LinkGet(ctx)
 	if err != nil || link.LastError == "" {
 		t.Fatalf("probe result not recorded: %+v %v", link, err)
 	}
-	instance.service.recordProbe(ctx, nil)
+	instance.service.recordProbe(ctx, target, nil)
 	link, err = instance.service.LinkGet(ctx)
 	if err != nil || link.LastError != "" || link.VerifiedAt == 0 {
 		t.Fatalf("probe success not recorded: %+v %v", link, err)

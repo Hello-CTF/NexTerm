@@ -22,7 +22,7 @@ func TestRecordProbeLeavesLegacyPlaintextUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	instance.service.recordProbe(ctx, errors.New("probe exploded"))
+	instance.service.recordProbe(ctx, linkSecret{URL: "https://sync.example.com", Username: "u"}, errors.New("probe exploded"))
 
 	stored, found, err := instance.db.SettingGet(ctx, settingLink)
 	if err != nil || !found || stored != plaintext {
