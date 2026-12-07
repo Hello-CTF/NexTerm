@@ -12,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type FleetBaseURLEntry, type FleetDevice } from "../../ipc/fleetApi";
 import { useAuth } from "../auth/store";
+import { usePolling } from "../../app/usePolling";
 import { connectDevice, deviceAssetId, useUi } from "../../app/store";
 import { openHostDetail } from "../hosts/hostDetail";
 import { WEB } from "../../ipc/env";
@@ -497,7 +498,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
   );
 }
 
-export function DevicesView() {
+export function DevicesView({ visible = true }: { visible?: boolean }) {
   const qc = useQueryClient();
   const account = useFleetAccount();
   const authStatus = useAuth((s) => s.status);
@@ -633,11 +634,15 @@ export function DevicesView() {
     pollRef.current = poll;
   });
 
+  // The poll runs only while this tab is shown and the page is visible (panels stay mounted in background tabs); a tab
+  // shown again refreshes at once. It writes the shared ["fleet-devices"] cache like every other device list reader.
+  usePolling(poll, { enabled: Boolean(userId) && visible, intervalMs: WEB ? 60_000 : 30_000, immediate: false });
+  const wasVisible = useRef(visible);
   useEffect(() => {
-    if (!userId) return;
-    const timer = setInterval(poll, WEB ? 60_000 : 30_000);
-    return () => clearInterval(timer);
-  }, [userId, poll]);
+    const shownAgain = visible && !wasVisible.current;
+    wasVisible.current = visible;
+    if (shownAgain && userId) poll();
+  }, [visible, userId, poll]);
 
   // device://status realtime online/offline: only writes presence; badges and terminal buttons update on render;
   // IDs not in the current account's device list (other users' devices) are never rendered and are naturally ignored.

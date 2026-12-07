@@ -8,17 +8,27 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
+
+// alertDB is the package's root handle with its cached GORM Gen query
+// template; transactional helpers bind DAOs to tx with store.QueryOn.
+type alertDB struct {
+	root *gorm.DB
+	q    *query.Query
+}
+
+func newAlertDB(db *gorm.DB) alertDB { return alertDB{root: db, q: store.NewQuery(db)} }
 
 type stateKey struct {
 	device string
 	rule   Rule
 }
 
-func loadSettings(ctx context.Context, db *gorm.DB) (map[string]*Settings, error) {
-	rows, err := query.Use(db).DeviceAlertSettings.WithContext(ctx).Find()
+func (d alertDB) loadSettings(ctx context.Context) (map[string]*Settings, error) {
+	rows, err := d.q.DeviceAlertSettings.WithContext(ctx).Find()
 	if err != nil {
 		return nil, fmt.Errorf("load alert settings: %w", err)
 	}
@@ -30,8 +40,8 @@ func loadSettings(ctx context.Context, db *gorm.DB) (map[string]*Settings, error
 }
 
 // putSettings replaces a device's overrides row.
-func putSettings(ctx context.Context, db *gorm.DB, s *Settings) error {
-	err := query.Use(db).DeviceAlertSettings.WithContext(ctx).Clauses(clause.OnConflict{
+func (d alertDB) putSettings(ctx context.Context, s *Settings) error {
+	err := d.q.DeviceAlertSettings.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "device_id"}},
 		UpdateAll: true,
 	}).Create(s)
@@ -41,8 +51,8 @@ func putSettings(ctx context.Context, db *gorm.DB, s *Settings) error {
 	return nil
 }
 
-func loadStates(ctx context.Context, db *gorm.DB) (map[stateKey]*model.DeviceAlertState, error) {
-	rows, err := query.Use(db).DeviceAlertState.WithContext(ctx).Find()
+func (d alertDB) loadStates(ctx context.Context) (map[stateKey]*model.DeviceAlertState, error) {
+	rows, err := d.q.DeviceAlertState.WithContext(ctx).Find()
 	if err != nil {
 		return nil, fmt.Errorf("load alert states: %w", err)
 	}
@@ -53,20 +63,20 @@ func loadStates(ctx context.Context, db *gorm.DB) (map[stateKey]*model.DeviceAle
 	return out, nil
 }
 
-func upsertState(ctx context.Context, tx *gorm.DB, s *model.DeviceAlertState) error {
-	return query.Use(tx).DeviceAlertState.WithContext(ctx).Clauses(clause.OnConflict{
+func (d alertDB) upsertState(ctx context.Context, tx *gorm.DB, s *model.DeviceAlertState) error {
+	return store.QueryOn(d.root, tx, d.q.DeviceAlertState.WithContext(ctx)).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "device_id"}, {Name: "rule_key"}},
 		UpdateAll: true,
 	}).Create(s)
 }
 
-func insertEvent(ctx context.Context, tx *gorm.DB, e *model.DeviceAlertEvent) error {
-	return query.Use(tx).DeviceAlertEvent.WithContext(ctx).Create(e)
+func (d alertDB) insertEvent(ctx context.Context, tx *gorm.DB, e *model.DeviceAlertEvent) error {
+	return store.QueryOn(d.root, tx, d.q.DeviceAlertEvent.WithContext(ctx)).Create(e)
 }
 
 // deleteRevokedStates silently drops states of revoked devices.
-func deleteRevokedStates(ctx context.Context, db *gorm.DB) error {
-	q := query.Use(db)
+func (d alertDB) deleteRevokedStates(ctx context.Context) error {
+	q := d.q
 	revoked := q.UserDevice.WithContext(ctx).Select(q.UserDevice.ID).Where(q.UserDevice.RevokedAt.IsNotNull())
 	if _, err := q.DeviceAlertState.WithContext(ctx).
 		Where(q.DeviceAlertState.Columns(q.DeviceAlertState.DeviceID).In(revoked)).
@@ -76,8 +86,8 @@ func deleteRevokedStates(ctx context.Context, db *gorm.DB) error {
 	return nil
 }
 
-func deleteEventsBefore(ctx context.Context, db *gorm.DB, cutoff int64) error {
-	q := query.Use(db)
+func (d alertDB) deleteEventsBefore(ctx context.Context, cutoff int64) error {
+	q := d.q
 	if _, err := q.DeviceAlertEvent.WithContext(ctx).Where(q.DeviceAlertEvent.TS.Lt(cutoff)).Delete(); err != nil {
 		return fmt.Errorf("delete old alert events: %w", err)
 	}
@@ -85,9 +95,9 @@ func deleteEventsBefore(ctx context.Context, db *gorm.DB, cutoff int64) error {
 }
 
 // ackFired acknowledges the device's unacknowledged fired events of one rule; a resolve supersedes them.
-func ackFired(ctx context.Context, tx *gorm.DB, deviceID, rule string, now int64) error {
-	q := query.Use(tx)
-	_, err := q.DeviceAlertEvent.WithContext(ctx).
+func (d alertDB) ackFired(ctx context.Context, tx *gorm.DB, deviceID, rule string, now int64) error {
+	q := d.q
+	_, err := store.QueryOn(d.root, tx, q.DeviceAlertEvent.WithContext(ctx)).
 		Where(q.DeviceAlertEvent.DeviceID.Eq(deviceID), q.DeviceAlertEvent.RuleKey.Eq(rule),
 			q.DeviceAlertEvent.Kind.Eq(KindFired), q.DeviceAlertEvent.AckedAt.IsNull()).
 		Update(q.DeviceAlertEvent.AckedAt, now)
@@ -100,8 +110,8 @@ func ackFired(ctx context.Context, tx *gorm.DB, deviceID, rule string, now int64
 const evaluatorStateID = "default"
 
 // loadLastTick returns the previous run's last evaluation time, or 0 when none was recorded.
-func loadLastTick(ctx context.Context, db *gorm.DB) (int64, error) {
-	q := query.Use(db)
+func (d alertDB) loadLastTick(ctx context.Context) (int64, error) {
+	q := d.q
 	row, err := q.AlertEvaluatorState.WithContext(ctx).Where(q.AlertEvaluatorState.ID.Eq(evaluatorStateID)).Take()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, nil
@@ -113,9 +123,9 @@ func loadLastTick(ctx context.Context, db *gorm.DB) (int64, error) {
 }
 
 // saveLastTick records the evaluation time.
-func saveLastTick(ctx context.Context, db *gorm.DB, at int64) error {
+func (d alertDB) saveLastTick(ctx context.Context, at int64) error {
 	row := &model.AlertEvaluatorState{ID: evaluatorStateID, LastTickAt: at, UpdatedAt: at}
-	err := query.Use(db).AlertEvaluatorState.WithContext(ctx).Clauses(clause.OnConflict{
+	err := d.q.AlertEvaluatorState.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "id"}}, UpdateAll: true,
 	}).Create(row)
 	if err != nil {

@@ -275,6 +275,9 @@ func (m *Manager) queueRecordingControl(ctx context.Context, event ControlEvent,
 		item = recordingControlEvent{event: event}
 		queue.pending[event.Version] = item
 	}
+	if force {
+		item.event.RecordingChanged = true
+	}
 	ownerID := queue.ownerID
 	resourceID := queue.id
 	closed := item.closed || queue.closed

@@ -27,7 +27,7 @@ func ParseAccessLogEnv(getenv func(string) string) (bool, error) {
 	return enabled, nil
 }
 
-// accessLogPath masks the path segment after /share/preview/ and /share/public/ (a bearer credential) wherever
+// accessLogPath masks the path segment after /share/preview/, /share/public/ and /share/replay/ (a bearer credential) wherever
 // it appears after cleaning, so doubled slashes or dot segments cannot slip a token past the mask. The query
 // string is not part of the input and request bodies are never read.
 func accessLogPath(raw string) string {
@@ -37,7 +37,7 @@ func accessLogPath(raw string) string {
 	segments := strings.Split(strings.TrimPrefix(path.Clean("/"+raw), "/"), "/")
 	masked := false
 	for i := 0; i+2 < len(segments); i++ {
-		if segments[i] == "share" && (segments[i+1] == "preview" || segments[i+1] == "public") {
+		if segments[i] == "share" && (segments[i+1] == "preview" || segments[i+1] == "public" || segments[i+1] == "replay") {
 			segments[i+2] = "***"
 			masked = true
 		}

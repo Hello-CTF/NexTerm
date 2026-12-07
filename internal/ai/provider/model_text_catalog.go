@@ -281,7 +281,7 @@ func projectDatabaseQueryText(text string, truncated bool) string {
 			core = strings.TrimSuffix(core, "\n[输出已截断]")
 			suffix = "\n[输出已截断]"
 		}
-		footer := regexp.MustCompile(`仅显示前 [0-9]+ 行（查询返回 [0-9]+ 行）\n$`).FindString(core)
+		footer := queryRowsFooterPattern.FindString(core)
 		if footer != "" {
 			core = strings.TrimSuffix(core, footer) + projectMachineText(footer)
 		}
@@ -378,6 +378,13 @@ var (
 	commandStatePattern     = regexp.MustCompile(`^命令状态：(空闲|运行中)，序号 ([0-9]+)(?:，上次退出码 (-?[0-9]+))?\n`)
 	newOutputHeaderPattern  = regexp.MustCompile(`^新输出（序号 ([0-9]+) → ([0-9]+)，最新 ([0-9]+)）([^\n]*)\n`)
 	commandTailPattern      = regexp.MustCompile(`^命令序号 ([0-9]+)，屏幕序号 ([0-9]+)\n屏幕尾部：\n`)
+
+	queryRowsFooterPattern    = regexp.MustCompile(`仅显示前 [0-9]+ 行（查询返回 [0-9]+ 行）\n$`)
+	moreUnreadNotePattern     = regexp.MustCompile(`；还有未读输出，下一页 since_seq=([0-9]+)`)
+	pageTruncatedNotePattern  = regexp.MustCompile(`；本页渲染已截断，用 since_seq=([0-9]+) 配合更小 max_bytes 重读`)
+	waitAnchorTimeoutPattern  = regexp.MustCompile(`^等待超时，锚点 ([0-9]+) 之后的新输出(（部分输出已被淘汰）)?：\n`)
+	exitCodeHeadPattern       = regexp.MustCompile(`^(.*)，退出码 (-?[0-9]+)$`)
+	shellHistoryHeaderPattern = regexp.MustCompile(`^\[本机 ([^\n]+) shell 历史，最新 ([0-9]+) 条\]\n`)
 )
 
 func projectReadScreenText(text string) (string, bool) {
@@ -409,8 +416,8 @@ func projectReadScreenText(text string) (string, bool) {
 		header := fmt.Sprintf("new output (sequence %s -> %s, latest %s)", matches[1], matches[2], matches[3])
 		notes := matches[4]
 		notes = strings.ReplaceAll(notes, "；锚点已过期，改为读取最早保留的输出", "; anchor expired, reading the oldest retained output instead")
-		notes = regexp.MustCompile(`；还有未读输出，下一页 since_seq=([0-9]+)`).ReplaceAllString(notes, "; more unread output, next page since_seq=$1")
-		notes = regexp.MustCompile(`；本页渲染已截断，用 since_seq=([0-9]+) 配合更小 max_bytes 重读`).ReplaceAllString(notes, "; this page was truncated during rendering, reread with since_seq=$1 and a smaller max_bytes")
+		notes = moreUnreadNotePattern.ReplaceAllString(notes, "; more unread output, next page since_seq=$1")
+		notes = pageTruncatedNotePattern.ReplaceAllString(notes, "; this page was truncated during rendering, reread with since_seq=$1 and a smaller max_bytes")
 		return header + notes + "\n" + text[len(matches[0]):], true
 	}
 	return text, false
@@ -440,7 +447,7 @@ func projectTerminalWaitText(text string) (string, bool) {
 	if strings.HasPrefix(text, "等待超时，最近输出：\n") {
 		return "wait timed out, recent output:\n" + strings.TrimPrefix(text, "等待超时，最近输出：\n"), true
 	}
-	if matches := regexp.MustCompile(`^等待超时，锚点 ([0-9]+) 之后的新输出(（部分输出已被淘汰）)?：\n`).FindStringSubmatch(text); matches != nil {
+	if matches := waitAnchorTimeoutPattern.FindStringSubmatch(text); matches != nil {
 		evicted := ""
 		if matches[2] != "" {
 			evicted = " (some output was evicted)"
@@ -450,7 +457,7 @@ func projectTerminalWaitText(text string) (string, bool) {
 	if marker := strings.Index(text, "\n命令序号 "); marker >= 0 {
 		headText := text[:marker]
 		head := ""
-		if matches := regexp.MustCompile(`^(.*)，退出码 (-?[0-9]+)$`).FindStringSubmatch(headText); matches != nil {
+		if matches := exitCodeHeadPattern.FindStringSubmatch(headText); matches != nil {
 			head = projectMachineText(matches[1]) + ", exit code " + matches[2]
 		} else {
 			head = projectMachineText(headText)
@@ -504,8 +511,7 @@ func projectShellHistoryText(text string, truncated bool) string {
 		body = strings.TrimPrefix(body, remote)
 	}
 	empty := false
-	pattern := regexp.MustCompile(`^\[本机 ([^\n]+) shell 历史，最新 ([0-9]+) 条\]\n`)
-	if matches := pattern.FindStringSubmatch(body); matches != nil {
+	if matches := shellHistoryHeaderPattern.FindStringSubmatch(body); matches != nil {
 		prefix += fmt.Sprintf("[local %s shell history, newest %s entries]\n", matches[1], matches[2])
 		empty = matches[2] == "0"
 		body = body[len(matches[0]):]

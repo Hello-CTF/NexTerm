@@ -35,6 +35,7 @@ import {
 } from "./transcriptText";
 import { TranscriptReplayView } from "./TranscriptReplayView";
 import { TranscriptArchiveDialog } from "./TranscriptArchiveDialog";
+import { TranscriptShareMenu } from "../sharing/TranscriptShareMenu";
 import { exportFileName, viewerTimeZone } from "./transcriptExport";
 import { ResizeHandle } from "../../ui/ResizeHandle";
 import { usePaneWidth } from "../../ui/usePaneWidth";
@@ -910,6 +911,7 @@ export function TranscriptHistoryPanel({
             >
               {t("导出文本")}
             </button>
+            {selected && <TranscriptShareMenu summary={selected} />}
             <div className="flex overflow-hidden rounded border border-neutral-700/60" role="tablist" aria-label={t("记录视图")}>
               {(["text", "replay"] as const).map((mode) => (
                 <button

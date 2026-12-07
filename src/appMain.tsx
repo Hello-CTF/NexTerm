@@ -29,6 +29,7 @@ import { t } from "./i18n";
 
 // Public share pages carry their own terminal/preview stack; keep it out of the main app's entry chunk.
 const PublicPreviewApp = lazy(() => import("./features/sharing/PublicPreviewApp").then((m) => ({ default: m.PublicPreviewApp })));
+const PublicReplayApp = lazy(() => import("./features/sharing/PublicReplayApp").then((m) => ({ default: m.PublicReplayApp })));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -38,6 +39,18 @@ const eventVersions = new EventVersionGate();
 
 function publicPreviewTokenFromPath(pathname: string): string | null {
   const match = /^\/share\/preview\/([^/]+)\/?$/.exec(pathname);
+  if (!match) return null;
+  try {
+    const token = decodeURIComponent(match[1]);
+    return token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+// publicReplayTokenFromPath matches a shared terminal history replay; its key is in the fragment, read by the page.
+function publicReplayTokenFromPath(pathname: string): string | null {
+  const match = /^\/share\/replay\/([^/]+)\/?$/.exec(pathname);
   if (!match) return null;
   try {
     const token = decodeURIComponent(match[1]);
@@ -172,6 +185,12 @@ function start(): void {
   if (publicPreviewToken) {
     forceResolvedTheme("dark");
     mount(<Lazy><PublicPreviewApp token={publicPreviewToken} /></Lazy>);
+    return;
+  }
+  const publicReplayToken = publicReplayTokenFromPath(window.location.pathname);
+  if (publicReplayToken) {
+    forceResolvedTheme("dark");
+    mount(<Lazy><PublicReplayApp token={publicReplayToken} /></Lazy>);
   } else {
     void bootstrapApp();
   }

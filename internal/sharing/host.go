@@ -9,7 +9,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -76,7 +75,7 @@ func (s *Service) CreateHostShare(ctx context.Context, identity *account.Identit
 		CreatedAt:         now,
 		ExpiresAt:         expiresAt,
 	}
-	hostShare := query.Use(s.db).HostShare
+	hostShare := s.q.HostShare
 	row := store.HostShare{
 		ID: share.ID, OwnerID: share.OwnerID, DeviceID: deviceID, RecipientID: recipient.ID,
 		Permission: string(permission), CreatedAt: now, ExpiresAt: expiresAt,
@@ -108,7 +107,7 @@ func (s *Service) CreateHostShare(ctx context.Context, identity *account.Identit
 
 // ListHostShares returns the shares related to the identity (granted or received); only the owner can see them.
 func (s *Service) ListHostShares(ctx context.Context, identity *account.Identity) ([]*HostShare, error) {
-	hostShare := query.Use(s.db).HostShare
+	hostShare := s.q.HostShare
 	rows, err := hostShare.WithContext(ctx).
 		Where(hostShare.OwnerID.Eq(identity.UserID)).
 		Or(hostShare.RecipientID.Eq(identity.UserID)).
@@ -129,7 +128,7 @@ func (s *Service) ListHostShares(ctx context.Context, identity *account.Identity
 	}
 	usernames := map[string]string{}
 	if len(userIDs) > 0 {
-		appUser := query.Use(s.db).AppUser
+		appUser := s.q.AppUser
 		users, err := appUser.WithContext(ctx).Where(appUser.ID.In(userIDs...)).Find()
 		if err != nil {
 			return nil, dbError(err)
@@ -156,7 +155,7 @@ func (s *Service) ListHostShares(ctx context.Context, identity *account.Identity
 // RevokeHostShare revokes a host share: the grantor or the device owner may do this,
 // and repeated revocation does not error. Revocation affects only this row; other shares on the same device are unaffected.
 func (s *Service) RevokeHostShare(ctx context.Context, identity *account.Identity, shareID string) error {
-	hostShare := query.Use(s.db).HostShare
+	hostShare := s.q.HostShare
 	row, err := hostShare.WithContext(ctx).Where(hostShare.ID.Eq(shareID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ipc.NewError(ipc.CodeNotFound, "主机分享不存在")
@@ -165,7 +164,7 @@ func (s *Service) RevokeHostShare(ctx context.Context, identity *account.Identit
 		return dbError(err)
 	}
 	share := HostShare{ID: row.ID, OwnerID: row.OwnerID, DeviceID: row.DeviceID}
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(share.DeviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ipc.NewError(ipc.CodeNotFound, "主机分享不存在")
@@ -225,7 +224,7 @@ func unionHostShares(rows []hostShareRow) (Permission, int64, []string) {
 
 // loadValidHostShares reads all unrevoked, unexpired share rows under (device, recipient).
 func (s *Service) loadValidHostShares(ctx context.Context, deviceID, recipientID string) ([]hostShareRow, error) {
-	hostShare := query.Use(s.db).HostShare
+	hostShare := s.q.HostShare
 	rows, err := hostShare.WithContext(ctx).
 		Where(hostShare.DeviceID.Eq(deviceID), hostShare.RecipientID.Eq(recipientID),
 			hostShare.RevokedAt.IsNull(), hostShare.ExpiresAt.Gt(s.now())).
@@ -354,7 +353,7 @@ func (s *Service) RevalidateHostAccess(ctx context.Context, grant *HostGrant) (*
 	now := s.now()
 	var valid []hostShareRow
 	reason := "no_share"
-	hostShare := query.Use(s.db).HostShare
+	hostShare := s.q.HostShare
 	for _, id := range grant.ShareIDs {
 		row, err := hostShare.WithContext(ctx).Where(hostShare.ID.Eq(id)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {

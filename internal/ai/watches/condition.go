@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"regexp/syntax"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -149,7 +148,7 @@ func (c Condition) Evaluate(data []byte, minStart, maxExcerptBytes int, eof bool
 		// whole buffer stays visible, so ^/\b assertions at the match start
 		// see the true preceding bytes. The prefix counts runes, and minStart
 		// is a rune boundary, so the rune count of the prefix is exact.
-		wrapper := regexp.MustCompile("^(?:[\\s\\S]{" + strconv.Itoa(utf8.RuneCount(data[:minStart])) + ",}?)(" + c.Pattern + ")")
+		wrapper := regexWrapper(c.Pattern, utf8.RuneCount(data[:minStart]), false)
 		loc := wrapper.FindStringSubmatchIndex(string(data))
 		if loc == nil {
 			return false, 0, 0, ""

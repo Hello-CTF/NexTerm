@@ -19,21 +19,29 @@ func ownerConditions(ctx context.Context, table string) []gen.Condition {
 	return nil
 }
 
-type queryConnPoolBinder interface {
+// QueryConnPoolBinder is the subset of a GORM Gen DAO that QueryOn needs.
+type QueryConnPoolBinder interface {
 	ReplaceConnPool(gorm.ConnPool)
 }
 
-// queryOn binds a DAO obtained from s.q to db's connection pool. It is a no-op
-// on the Store's base pool; for a transaction it swaps only the ConnPool of the
-// single DAO being executed, preserving the cached Statement.Model and Table.
-// (Query.ReplaceDB cannot be used here: it resets each DAO's *gorm.DB to a bare
-// session, dropping Model/Table and breaking UpdateColumns(map) and Count.)
-// db must be this Store's base handle or a transaction/session derived from it.
-func (s *Store) queryOn[T queryConnPoolBinder](db *gorm.DB, do T) T {
-	if db != nil && db.Statement != nil && db.Statement.ConnPool != s.db.Statement.ConnPool {
+// QueryOn binds a DAO obtained from a cached *query.Query built on root to db's
+// connection pool. It is a no-op on root's own pool; for a transaction it swaps
+// only the ConnPool of the single DAO being executed, preserving the cached
+// Statement.Model and Table. (Query.ReplaceDB cannot be used here: it rebuilds
+// every table DAO, and resets each one to a bare session, dropping Model/Table
+// and breaking UpdateColumns(map) and Count.) db must be root or a
+// transaction/session derived from it. Building a fresh query.Use(db) per call
+// allocates every table DAO, so long-lived services keep one *query.Query.
+func QueryOn[T QueryConnPoolBinder](root, db *gorm.DB, do T) T {
+	if db != nil && db.Statement != nil && root != nil && db.Statement.ConnPool != root.Statement.ConnPool {
 		do.ReplaceConnPool(db.Statement.ConnPool)
 	}
 	return do
+}
+
+// queryOn is QueryOn rooted at this Store's handle.
+func (s *Store) queryOn[T QueryConnPoolBinder](db *gorm.DB, do T) T {
+	return QueryOn(s.db, db, do)
 }
 
 func (s *Store) upsert(ctx context.Context, values any, columns []string) error {

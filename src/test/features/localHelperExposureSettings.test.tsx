@@ -3,12 +3,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 
-const mocks = vi.hoisted(() => ({
-  ask: vi.fn(),
-  getExposure: vi.fn(),
-  setExposure: vi.fn(),
-  syncStatus: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  // The setting exists only in the desktop app, where the login state comes from the shared desktop sync store.
+  (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
+  return {
+    ask: vi.fn(),
+    getExposure: vi.fn(),
+    setExposure: vi.fn(),
+    syncStatus: vi.fn(),
+  };
+});
 vi.mock("../../ipc/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../ipc/env")>()),
   DESKTOP: true,
@@ -24,6 +28,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
 
 import { LocalHelperExposureSettings } from "../../features/settings/LocalHelperExposureSettings";
 import { useUi } from "../../app/store";
+import { resetDesktopSyncAccessForTest } from "../../features/auth/syncStatusAccess";
 import { flush, mount } from "./reactTestUtils";
 import { SETTINGS_SECTIONS, searchSettings } from "../../features/settings/settingsIndex";
 
@@ -39,6 +44,7 @@ function checkbox(container: HTMLElement): HTMLInputElement | null {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  resetDesktopSyncAccessForTest();
   mocks.syncStatus.mockResolvedValue({ loggedIn: true });
   useUi.setState({ toasts: [] });
 });

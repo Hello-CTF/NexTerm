@@ -12,7 +12,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -62,7 +61,7 @@ func (a *Accounts) GenerateInitCode(ctx context.Context) (string, error) {
 	}).Create(&store.Setting{Key: initCodeSettingKey, Value: string(encoded), UpdatedAt: a.now()}).Error; err != nil {
 		return "", dbError(err)
 	}
-	setting := query.Use(a.db).Setting
+	setting := a.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(initCodeSettingKey)).First()
 	if err != nil {
 		return "", dbError(err)
@@ -74,8 +73,8 @@ func (a *Accounts) GenerateInitCode(ctx context.Context) (string, error) {
 }
 
 func (a *Accounts) consumeInitCode(ctx context.Context, tx *gorm.DB, code string) error {
-	setting := query.Use(tx).Setting
-	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(initCodeSettingKey)).First()
+	setting := a.q.Setting
+	row, err := store.QueryOn(a.db, tx, setting.WithContext(ctx)).Where(setting.Key.Eq(initCodeSettingKey)).First()
 	if err == gorm.ErrRecordNotFound {
 		return ipc.NewError(ipc.CodeForbidden, "初始化码不存在，请重启服务端生成")
 	}
@@ -97,7 +96,7 @@ func (a *Accounts) consumeInitCode(ctx context.Context, tx *gorm.DB, code string
 	if err != nil {
 		return ipc.WrapError(ipc.CodeInternal, "内部错误: 初始化码编码失败", err)
 	}
-	info, err := setting.WithContext(ctx).
+	info, err := store.QueryOn(a.db, tx, setting.WithContext(ctx)).
 		Where(setting.Key.Eq(initCodeSettingKey), setting.Value.Eq(row.Value)).
 		UpdateColumns(map[string]any{"value": string(consumed), "updated_at": a.now()})
 	if err != nil {
@@ -122,7 +121,7 @@ func (a *Accounts) InitSuperadmin(ctx context.Context, code, username, password 
 // (for example the running server) fails the hash match and stays untouched,
 // as does a consumed one. Releasing when no code is stored is a no-op.
 func (a *Accounts) ReleaseInitCode(ctx context.Context, code string) error {
-	setting := query.Use(a.db).Setting
+	setting := a.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(initCodeSettingKey)).First()
 	if err == gorm.ErrRecordNotFound {
 		return nil
@@ -203,8 +202,8 @@ func (a *Accounts) initSuperadmin(ctx context.Context, code, username, password 
 	}
 	var user *User
 	err = a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := query.Use(tx).AppUser
-		users, err := appUser.WithContext(ctx).Count()
+		appUser := a.q.AppUser
+		users, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Count()
 		if err != nil {
 			return dbError(err)
 		}
@@ -224,7 +223,7 @@ func (a *Accounts) initSuperadmin(ctx context.Context, code, username, password 
 			ID: user.ID, Username: user.Username, Role: string(user.Role), PasswordHash: hash,
 			State: string(user.State), MustChangePassword: user.MustChangePassword, CreatedAt: now, UpdatedAt: now,
 		}
-		if err := appUser.WithContext(ctx).Create(&row); err != nil {
+		if err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Create(&row); err != nil {
 			return translateUserWriteError(err)
 		}
 		if envelopes != nil {
@@ -232,7 +231,7 @@ func (a *Accounts) initSuperadmin(ctx context.Context, code, username, password 
 				UserID: user.ID, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
 				RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash, CreatedAt: now, UpdatedAt: now,
 			}
-			if err := query.Use(tx).UserDEK.WithContext(ctx).Create(&dek); err != nil {
+			if err := store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Create(&dek); err != nil {
 				return dbError(err)
 			}
 		}

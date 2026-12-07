@@ -93,7 +93,7 @@ func NewObjectHandler(db *gorm.DB, logger *slog.Logger) *ObjectHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &ObjectHandler{store: &objectStore{db: db}, logger: logger}
+	return &ObjectHandler{store: newObjectStore(db), logger: logger}
 }
 
 func (h *ObjectHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

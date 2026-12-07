@@ -275,3 +275,75 @@ func TestCloseUnblocksInputPumpWithSlaveHeldOpen(t *testing.T) {
 		t.Fatalf("Write after Close = %v, want ErrExited", err)
 	}
 }
+
+// A create or kill that is stuck on one session must not hold up the
+// operations of another; it still orders the same ID's kill after it.
+func TestStuckSessionOperationDoesNotBlockOtherSessions(t *testing.T) {
+	supervisor := testSupervisor(t)
+	stuckID, otherID := ids.New(), ids.New()
+	realStart := supervisor.ptyStart
+	started := make(chan struct{})
+	release := make(chan struct{})
+	supervisor.ptyStart = func(ctx context.Context, config pty.Config) (*pty.Session, error) {
+		if config.ID == stuckID {
+			close(started)
+			<-release
+		}
+		return realStart(ctx, config)
+	}
+
+	created := make(chan error, 1)
+	go func() {
+		_, err := supervisor.Create(context.Background(), CreateOptions{
+			ID: stuckID, Command: []string{"/bin/sh", "-c", "sleep 30"}, Env: []string{"TERM=xterm-256color", "LC_ALL=C"},
+		})
+		created <- err
+	}()
+	<-started
+	killed := make(chan error, 1)
+	go func() { killed <- supervisor.Kill(context.Background(), stuckID) }()
+
+	done := make(chan error, 1)
+	go func() {
+		session, err := supervisor.Create(context.Background(), CreateOptions{
+			ID: otherID, Command: []string{"/bin/sh", "-c", "sleep 30"}, Env: []string{"TERM=xterm-256color", "LC_ALL=C"},
+		})
+		if err != nil {
+			done <- err
+			return
+		}
+		attachment, err := supervisor.attachFrom(context.Background(), otherID, AttachOptions{}, nil, "")
+		if err != nil {
+			done <- err
+			return
+		}
+		_ = attachment.Close()
+		if _, err := supervisor.Rename(context.Background(), RenameRequest{
+			ID: otherID, RequestID: ids.New(), Incarnation: session.Identity().Incarnation, Title: "other",
+		}); err != nil {
+			done <- err
+			return
+		}
+		done <- supervisor.Kill(context.Background(), otherID)
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("operations on another session: %v", err)
+		}
+	case <-time.After(testReadTimeout):
+		t.Fatal("operations on another session waited for the stuck one")
+	}
+
+	close(release)
+	if err := <-created; err != nil {
+		t.Fatalf("stuck create: %v", err)
+	}
+	// The kill queued behind the create finds the session it made.
+	if err := <-killed; err != nil {
+		t.Fatalf("kill after the stuck create: %v", err)
+	}
+	if _, err := supervisor.resolveSession(stuckID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("stuck session after kill: %v; want it gone", err)
+	}
+}

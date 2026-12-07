@@ -49,6 +49,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../ipc/commands", () => ({
   assetApi: { list: mocks.assetList },
+  call: vi.fn(),
+  syncApi: { linkGet: vi.fn(async () => ({ url: "", username: "", hasPassword: false })) },
   transcriptApi: {
     hosts: mocks.transcriptHosts,
     list: mocks.transcriptList,

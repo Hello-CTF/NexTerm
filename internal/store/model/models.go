@@ -5,7 +5,7 @@ var AllModels = []any{
 	TranscriptRow{}, TranscriptChunkRow{}, TranscriptChunkTS{}, TranscriptTSIndex{}, TranscriptKeyframe{}, CredentialTombstone{}, SyncTombstone{}, SyncState{}, MemoryEntry{}, MemorySettings{},
 	AgentWatchRow{}, AgentWatchOutboxRow{}, AgentWatchTargetRow{},
 	AppUser{}, UserDEK{}, UserDevice{}, UserSession{}, SyncCredential{}, UserSetting{}, DeviceEnrollCode{}, UserSyncObject{}, UserSyncHead{}, DeviceAgent{}, DeviceMetrics{}, DeviceMetricsHourly{}, UserTOTP{}, UserTOTPRecoveryCode{},
-	SharePreviewLink{}, HostShare{}, CommandLog{}, ForwardRuleRow{}, ExecBatchRow{}, ExecBatchResultRow{}, ExecTargetSetRow{}, ExecTargetSetItemRow{}, RunbookTemplateRow{},
+	SharePreviewLink{}, ShareTranscriptLink{}, HostShare{}, CommandLog{}, ForwardRuleRow{}, ExecBatchRow{}, ExecBatchResultRow{}, ExecTargetSetRow{}, ExecTargetSetItemRow{}, RunbookTemplateRow{},
 	AgentOutcomeRow{}, AgentEvidenceKeyRow{}, AgentEvidenceAnchorRow{},
 	StateRuleRow{},
 	DeviceAlertSettings{}, DeviceAlertState{}, DeviceAlertEvent{}, AlertEvaluatorState{},

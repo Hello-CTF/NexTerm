@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"math"
 	"time"
 
@@ -27,6 +28,7 @@ const (
 // devices: callers pass an owner they already authenticated and a device they already authorized.
 type Service struct {
 	db       *gorm.DB
+	q        *query.Query
 	interval time.Duration
 	now      func() time.Time
 }
@@ -39,7 +41,7 @@ func NewService(db *gorm.DB, interval time.Duration, now func() time.Time) *Serv
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{db: db, interval: interval, now: now}
+	return &Service{db: db, q: store.NewQuery(db), interval: interval, now: now}
 }
 
 // ActiveAlert is a firing alert.
@@ -73,7 +75,7 @@ type Overview struct {
 // List returns the owner's firing alerts and recent unacknowledged events.
 func (s *Service) List(ctx context.Context, ownerID string) (*Overview, error) {
 	out := &Overview{Active: []ActiveAlert{}, Events: []EventView{}}
-	q := query.Use(s.db)
+	q := s.q
 	live := q.UserDevice.WithContext(ctx).Select(q.UserDevice.ID).Where(q.UserDevice.RevokedAt.IsNull())
 	states, err := q.DeviceAlertState.WithContext(ctx).
 		Where(q.DeviceAlertState.OwnerID.Eq(ownerID), q.DeviceAlertState.Status.Eq(StatusFiring),
@@ -113,7 +115,7 @@ func (s *Service) Ack(ctx context.Context, ownerID string, ids []string) (int64,
 			return 0, ipc.BadParam(errors.New("告警 ID 不能为空"))
 		}
 	}
-	q := query.Use(s.db)
+	q := s.q
 	res, err := q.DeviceAlertEvent.WithContext(ctx).
 		Where(q.DeviceAlertEvent.OwnerID.Eq(ownerID), q.DeviceAlertEvent.AckedAt.IsNull(), q.DeviceAlertEvent.ID.In(ids...)).
 		Update(q.DeviceAlertEvent.AckedAt, s.now().UnixMilli())
@@ -198,7 +200,7 @@ func (in SettingsInput) Validate() error {
 
 // GetSettings returns the effective settings of a device of the given kind.
 func (s *Service) GetSettings(ctx context.Context, deviceID, kind string) (*EffectiveSettings, error) {
-	q := query.Use(s.db)
+	q := s.q
 	row, err := q.DeviceAlertSettings.WithContext(ctx).Where(q.DeviceAlertSettings.DeviceID.Eq(deviceID)).Take()
 	var set *Settings
 	switch {
@@ -239,7 +241,7 @@ func (s *Service) PutSettings(ctx context.Context, ownerID, deviceID, kind strin
 		QuietEnabled: *in.QuietEnabled, QuietStart: *in.QuietStart, QuietEnd: *in.QuietEnd, QuietTZ: in.QuietTZ,
 		UpdatedAt: s.now().UnixMilli(),
 	}
-	err := query.Use(s.db).DeviceAlertSettings.WithContext(ctx).Clauses(clause.OnConflict{
+	err := s.q.DeviceAlertSettings.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "device_id"}}, UpdateAll: true,
 	}).Create(row)
 	if err != nil {

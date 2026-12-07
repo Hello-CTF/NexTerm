@@ -62,14 +62,12 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, "清除服务端副本时不能提供本机副本")
 	}
 
-	// Service.Sync acquires settingsMu before engine.opMu; keep that order so a
-	// background round or a link change cannot race this repair.
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
+	// Sync rounds and link writes run under engine.opMu, so holding it keeps
+	// them from racing this repair; the link is read after acquiring it.
 	s.engine.opMu.Lock()
 	defer s.engine.opMu.Unlock()
 
-	secret, err := s.linkSecret(ctx)
+	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return RepairUndecryptableResult{}, err
 	}

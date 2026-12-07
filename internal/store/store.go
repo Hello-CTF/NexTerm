@@ -168,7 +168,7 @@ func newStore(db *gorm.DB, logger *slog.Logger) *Store {
 	registerSlowQueryCallbacks(db, logger)
 	sqlDB, _ := db.DB()
 	backfillCtx, backfillCancel := context.WithCancel(context.Background())
-	s := &Store{db: db, q: query.Use(db), sqlDB: sqlDB, logger: logger, backend: BackendSQLite, backfillCtx: backfillCtx, backfillCancel: backfillCancel}
+	s := &Store{db: db, q: NewQuery(db), sqlDB: sqlDB, logger: logger, backend: BackendSQLite, backfillCtx: backfillCtx, backfillCancel: backfillCancel}
 	s.aiHistoryShared.Store(true)
 	return s
 }
@@ -233,6 +233,10 @@ func (s *Store) DB() *sql.DB {
 func (s *Store) GORM() *gorm.DB {
 	return s.db
 }
+
+// Query returns this Store's cached GORM Gen query template, bound to GORM().
+// Bind its DAOs to a transaction with QueryOn(s.GORM(), tx, dao).
+func (s *Store) Query() *query.Query { return s.q }
 
 func (s *Store) Backend() Backend { return s.backend }
 

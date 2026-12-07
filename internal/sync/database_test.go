@@ -44,7 +44,7 @@ func TestDatabaseObjectStorePushPullAndHeadConflict(t *testing.T) {
 	db := newDatabaseSyncStore(t)
 	ctx := context.Background()
 	userID := createDatabaseSyncUser(t, ctx, db)
-	objectStore := &objectStore{db: db.GORM()}
+	objectStore := newObjectStore(db.GORM())
 
 	if head, err := objectStore.currentHead(ctx, userID); err != nil || head != genesisHead(userID) {
 		t.Fatalf("genesis head=%q err=%v", head, err)
@@ -75,7 +75,7 @@ func TestDatabaseObjectStoreClearKeepsSequenceWatermark(t *testing.T) {
 	db := newDatabaseSyncStore(t)
 	ctx := context.Background()
 	userID := createDatabaseSyncUser(t, ctx, db)
-	objectStore := &objectStore{db: db.GORM()}
+	objectStore := newObjectStore(db.GORM())
 	_, _, head, _, err := objectStore.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "opaque", Blob: []byte("opaque-data")}})
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestDatabaseObjectStoreConcurrentPush(t *testing.T) {
 	db := newDatabaseSyncStore(t)
 	ctx := context.Background()
 	userID := createDatabaseSyncUser(t, ctx, db)
-	objectStore := &objectStore{db: db.GORM()}
+	objectStore := newObjectStore(db.GORM())
 
 	head := pushAllConcurrently(t, ctx, objectStore, userID, 8, 4)
 	if head == genesisHead(userID) {

@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
+	"github.com/Hello-CTF/NexTerm/internal/store/querycache"
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -18,13 +19,14 @@ import (
 
 type SQLiteStore struct {
 	db *gorm.DB
+	q  *query.Query
 }
 
 func NewSQLiteStore(db *gorm.DB) (*SQLiteStore, error) {
 	if db == nil {
 		return nil, errors.New("outcome: db is required")
 	}
-	return &SQLiteStore{db: db}, nil
+	return &SQLiteStore{db: db, q: querycache.New(db)}, nil
 }
 
 func (s *SQLiteStore) Reserve(ctx context.Context, record Record) (Record, bool, error) {
@@ -51,7 +53,7 @@ func (s *SQLiteStore) Update(ctx context.Context, record Record, expectedRevisio
 		return ErrRevisionConflict
 	}
 	row := outcomeModel(ctx, record)
-	outcomeRecord := query.Use(s.db).OutcomeRecord
+	outcomeRecord := s.q.OutcomeRecord
 	info, err := outcomeRecord.WithContext(ctx).
 		Where(outcomeRecord.IdempotenceKey.Eq(record.IdempotenceKey), outcomeRecord.Revision.Eq(expectedRevision)).
 		Where(ownerConditions(ctx, outcomeRecord.TableName())...).
@@ -77,7 +79,7 @@ func (s *SQLiteStore) Update(ctx context.Context, record Record, expectedRevisio
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, key string) (Record, error) {
-	outcomeRecord := query.Use(s.db).OutcomeRecord
+	outcomeRecord := s.q.OutcomeRecord
 	row, err := outcomeRecord.WithContext(ctx).
 		Where(outcomeRecord.IdempotenceKey.Eq(key)).
 		Where(ownerConditions(ctx, outcomeRecord.TableName())...).

@@ -32,7 +32,7 @@ const copy = {
     aiKicker: "AI 助手", aiTitle: "不止给出建议，还能动手排查", aiText: "AI 读取当前主机的上下文，执行排查与修复，每一步都可查看。",
     aiPoints: [["先确认，再执行", "命令和文件改动先给你看；也可按主机和路径限时授权。"], ["计划、定时与记忆", "计划模式先出方案，可按 cron 定时巡检，长期记忆保存环境约定。"], ["任意模型", "OpenAI 兼容接口或 Anthropic Messages API，内置 DeepSeek、Kimi、GLM、Ollama、Anthropic 预设。"]] as Item[],
     replayKicker: "命令块与回放", replayTitle: "回看任意时刻的终端输出", replayText: "每条命令和输出折叠成块，完整录制可以搜索并按时间轴回放。",
-    replayPoints: [["命令块", "按命令查看输出，快速定位哪一步出了问题。"], ["时间轴回放", "拖动时间轴，回到任意时刻的终端画面。"], ["历史搜索", "跨会话搜索命令历史和主机上已录制的输出。"]] as Item[],
+    replayPoints: [["命令块", "按命令查看输出，快速定位哪一步出了问题。"], ["时间轴回放", "拖动时间轴，回到任意时刻的终端画面。"], ["历史搜索", "跨会话搜索命令历史和主机上已录制的输出。"], ["限时回放链接", "为已同步的记录生成限时链接，对方无需登录即可在浏览器观看回放；回放在本机加密，密钥只在链接里，不含键盘输入。"]] as Item[],
     platformKicker: "下载", platformTitle: "桌面安装、服务器部署，也可在手机上预览",
     faqKicker: "FAQ", faqTitle: "常见问题",
     faq: [
@@ -62,7 +62,7 @@ const copy = {
     aiKicker: "AI assistant", aiTitle: "Not just advice. It investigates.", aiText: "The assistant reads the current host's context, then investigates and fixes, with every step visible.",
     aiPoints: [["Approve, then run", "Commands and file changes are shown to you first, or granted per host and path for a set time."], ["Plans, schedules, memory", "Plan mode proposes first, cron jobs run checks, and long-term memory keeps your conventions."], ["Bring any model", "Any OpenAI-compatible endpoint or the Anthropic Messages API, with DeepSeek, Kimi, GLM, Ollama, and Anthropic presets."]] as Item[],
     replayKicker: "Command blocks and replay", replayTitle: "See the terminal at any moment", replayText: "Each command and its output fold into a block, and full recordings can be searched and replayed on a timeline.",
-    replayPoints: [["Command blocks", "Read output command by command to find the step that failed."], ["Timeline replay", "Drag the timeline back to any moment of the session."], ["History search", "Search command history and a host's recorded output across sessions."]] as Item[],
+    replayPoints: [["Command blocks", "Read output command by command to find the step that failed."], ["Timeline replay", "Drag the timeline back to any moment of the session."], ["History search", "Search command history and a host's recorded output across sessions."], ["Time-limited replay links", "Turn a synced recording into an expiring link anyone can replay in a browser without signing in; the replay is encrypted on your device, the key lives only in the link, and keyboard input is left out."]] as Item[],
     platformKicker: "Download", platformTitle: "On your desktop, on your server, and in preview on your phone",
     faqKicker: "FAQ", faqTitle: "Frequently asked questions",
     faq: [
@@ -180,7 +180,7 @@ function App() {
           </div>
           <div className="point-grid point-grid-single">
             {t.replayPoints.map(([title, text], index) => {
-              const Icon = [SquareTerminal, History, Search][index];
+              const Icon = [SquareTerminal, History, Search, Share2][index];
               return <article className="point" key={title}>{Icon && <Icon size={18} />}<div><h3>{title}</h3><p>{text}</p></div></article>;
             })}
           </div>

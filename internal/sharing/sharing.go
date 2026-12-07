@@ -111,10 +111,13 @@ type AgentProbeFunc func(ctx context.Context, deviceID string) error
 
 type Service struct {
 	db             *gorm.DB
+	q              *query.Query
 	accounts       *account.Accounts
 	now            func() int64
 	agentStaleness time.Duration
 	agentProbe     AgentProbeFunc
+	// transcriptDir holds the ciphertext of transcript share links; empty disables them.
+	transcriptDir string
 }
 
 type Option func(*Service)
@@ -150,6 +153,7 @@ func New(config Config, options ...Option) (*Service, error) {
 	}
 	s := &Service{
 		db:             config.DB,
+		q:              store.NewQuery(config.DB),
 		accounts:       config.Accounts,
 		now:            ids.NowMS,
 		agentStaleness: defaultAgentStaleness,
@@ -218,7 +222,7 @@ func (s *Service) writeAudit(ctx context.Context, kind string, payload any) erro
 		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
-	if err := query.Use(s.db).AuditRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -234,7 +238,7 @@ type deviceGrant struct {
 }
 
 func (s *Service) loadGrant(ctx context.Context, deviceID string) (*deviceGrant, error) {
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ipc.NewError(ipc.CodeNotFound, "设备不存在")
@@ -283,7 +287,7 @@ func (s *Service) authorize(ctx context.Context, identity *account.Identity, dev
 // and the current owner must match Grant.OwnerID (old authorizations become invalid immediately after the device changes hands); it returns a machine-
 // readable denial reason ("" means pass).
 func (s *Service) checkDeviceBinding(ctx context.Context, grant *Grant) (string, error) {
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(grant.DeviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "device_not_found", ipc.NewError(ipc.CodeForbidden, "设备不存在")
@@ -306,7 +310,7 @@ func (s *Service) checkDeviceBinding(ctx context.Context, grant *Grant) (string,
 // requireDaemon limits share targets to daemon hosts: a device_agent row must exist with the terminal
 // feature enabled; last_seen beyond the staleness window counts as the agent being offline.
 func (s *Service) requireDaemon(ctx context.Context, deviceID string) error {
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	agent, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ipc.NewError(ipc.CodeForbidden, "设备未接入代理")

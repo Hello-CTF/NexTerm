@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 func snippetBodyHash(body string) string {
@@ -216,7 +215,7 @@ func (e *Engine) applySnippetStepsObject(ctx context.Context, plaintext []byte, 
 		}
 		return false, false
 	}
-	marker := query.Use(e.store.GORM()).SyncTombstone
+	marker := e.store.Query().SyncTombstone
 	if _, err := marker.WithContext(ctx).Where(marker.ID.Eq(payload.ID)).Where(ownerConditions(ctx, marker.TableName())...).Delete(); err != nil {
 		report.warnf("片段 %s 的步骤删除标记清理失败：%v", payload.SnippetID, err)
 	}

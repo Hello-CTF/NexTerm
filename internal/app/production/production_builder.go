@@ -26,6 +26,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hostprocs"
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/localhelper"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/session"
@@ -97,18 +98,26 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	}
 	var sessionManager *session.Manager
 	var services ProductionServices
+	// Components built before services is filled are closed through these
+	// locals, so a failure on the way does not leak them.
+	var dockerService *docker.Service
+	var forwardService *forward.Service
+	var localHelper *localhelper.Service
 	defer func() {
 		if returnErr == nil {
 			return
 		}
-		if services.Docker != nil {
-			_ = services.Docker.Close()
+		if dockerService != nil {
+			_ = dockerService.Close()
 		}
-		if services.Forward != nil {
-			_ = services.Forward.Close()
+		if forwardService != nil {
+			_ = forwardService.Close()
 		}
 		if sessionManager != nil {
 			_ = sessionManager.Close()
+		}
+		if localHelper != nil {
+			localHelper.Close()
 		}
 		if services.RemoteDesktop != nil {
 			services.RemoteDesktop.Close()
@@ -151,11 +160,10 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		hostKeys = defaultConnector.hostKeys
 		sshConnector = defaultConnector
 	}
-	dockerService := config.Docker
+	dockerService = config.Docker
 	var hostPortsService *hostports.Service
 	var hostProcsService *hostprocs.Service
 	var hostMonitorService *hostmonitor.Service
-	var forwardService *forward.Service
 	var forwardRuntime *forwardRuntime
 	fsUploads := newFSChunkUploadRegistry(config.Config.Logger)
 	emitter := session.AdaptEmitter(config.Config.Events)
@@ -179,7 +187,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		config.Config.Logger.Warn("resolve executable for the remote session daemon; SSH durable tabs are disabled", "error", executableErr)
 	}
 	stateRules := newStateRulesRuntime(database, config.Config.Logger, loadStateRulesIdentity(config.DataDir, config.Config.Logger), !shared)
-	localHelper := newProductionLocalHelper(config, config.Desktop || owner.OpenAccess(ctx), config.Config.Logger, config.Config.Events, stateRules.localSource())
+	localHelper = newProductionLocalHelper(config, config.Desktop || owner.OpenAccess(ctx), config.Config.Logger, config.Config.Events, stateRules.localSource())
 	if localHelper != nil {
 		stateRules.bindLocal(localHelper.SyncStateRules)
 	}

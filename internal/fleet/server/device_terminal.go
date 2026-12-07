@@ -10,7 +10,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -179,7 +178,7 @@ func (s *Service) OnlineAgents() int {
 
 // DevicePlatform returns the agent's enrolled platform (GOOS) for the exec wrapper selection.
 func (s *Service) DevicePlatform(ctx context.Context, deviceID string) (string, error) {
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	row, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ipc.NewError(ipc.CodeNotFound, "设备代理不存在")

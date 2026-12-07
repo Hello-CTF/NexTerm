@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -173,16 +174,57 @@ func (s *sessionAggregateService) list(ctx context.Context, input sessionAggrega
 		return session.AggregateList{}, terminalIPCError(err)
 	}
 	owner := ipc.OwnerID(ctx)
-	wait := aggregateWait(input.WaitMS)
 	config := s.deviceConfig()
 	if config != nil && config.Devices != nil && config.Dial != nil {
 		targets = append(targets, s.deviceTargets(ctx, owner, config, targets)...)
 	}
+	return s.listTargets(ctx, owner, targets, aggregateWait(input.WaitMS), config), nil
+}
+
+func (s *sessionAggregateService) listTargets(ctx context.Context, owner string, targets []session.AggregateTarget, wait time.Duration, config *DeviceConnectorConfig) session.AggregateList {
+	// A refresh the listing starts can emit before the listing returns; forgetting owner's signatures first lets that
+	// emit through, at the cost of at most one repeated update per host per listing.
+	s.forgetOwner(owner)
 	result := s.aggregator.List(ctx, owner, targets, wait)
+	s.forgetUnsettled(owner, result.Hosts)
 	if config != nil && config.RemoteSessions != nil {
 		result = mergeAggregateLists(result, s.remoteSessions(ctx, config, wait))
 	}
-	return s.filterShared(result), nil
+	return s.filterShared(result)
+}
+
+// forgetUnsettled drops the published signature of every host a listing
+// answered as stale or pending on owner's event stream. The client now shows
+// that answer, so the refresh that settles it must be published even when
+// its content equals the last update emitted.
+func (s *sessionAggregateService) forgetUnsettled(owner string, hosts []session.AggregateHostStatus) {
+	s.mu.Lock()
+	s.forgetUnsettledLocked(owner, hosts)
+	s.mu.Unlock()
+}
+
+func (s *sessionAggregateService) forgetUnsettledLocked(owner string, hosts []session.AggregateHostStatus) {
+	for _, host := range hosts {
+		if host.Stale || host.Status == session.AggregateHostPending {
+			delete(s.publishedSigs, aggregatePublishedKey(owner, host.Key))
+		}
+	}
+}
+
+// forgetOwner drops every published signature on owner's event stream.
+func (s *sessionAggregateService) forgetOwner(owner string) {
+	prefix := aggregatePublishedKey(owner, "")
+	s.mu.Lock()
+	for key := range s.publishedSigs {
+		if strings.HasPrefix(key, prefix) {
+			delete(s.publishedSigs, key)
+		}
+	}
+	s.mu.Unlock()
+}
+
+func aggregatePublishedKey(owner, hostKey string) string {
+	return owner + "\x00" + hostKey
 }
 
 func (s *sessionAggregateService) localHelperInstance() string {
@@ -330,6 +372,10 @@ func (s *sessionAggregateService) remoteSessions(ctx context.Context, config *De
 	s.mu.Lock()
 	cached := s.remote
 	if cached.good && now.Sub(cached.at) < session.DefaultAggregateRetain {
+		result := markRemoteStale(cached.list, cached.failed || now.Sub(cached.at) >= session.DefaultAggregateTTL)
+		// publishRemote emits on the empty owner's stream; forget before the
+		// refresh below can emit.
+		s.forgetUnsettledLocked("", result.Hosts)
 		due := now.Sub(cached.at) >= session.DefaultAggregateTTL || !cached.list.Complete
 		if due && !cached.refreshing && s.startLocked() {
 			s.remote.refreshing = true
@@ -342,11 +388,12 @@ func (s *sessionAggregateService) remoteSessions(ctx context.Context, config *De
 			}()
 		}
 		s.mu.Unlock()
-		return markRemoteStale(cached.list, cached.failed || now.Sub(cached.at) >= session.DefaultAggregateTTL)
+		return result
 	}
 	epoch := s.epoch
 	s.mu.Unlock()
 	list, _ := s.fetchRemote(ctx, config, wait, epoch)
+	s.forgetUnsettled("", list.Hosts)
 	return list
 }
 
@@ -445,7 +492,7 @@ func (s *sessionAggregateService) emit(owner string, update session.AggregateUpd
 	}
 	update.Host = filtered.Hosts[0]
 	sig := aggregateUpdateSignature(update.Host, update.Sessions)
-	key := owner + "\x00" + update.Host.Key
+	key := aggregatePublishedKey(owner, update.Host.Key)
 	s.mu.Lock()
 	if s.publishedSigs[key] == sig {
 		s.mu.Unlock()

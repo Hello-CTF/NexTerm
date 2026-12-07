@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { aiApi } from "../../../ipc/commands";
+import { startPolling } from "../../../app/usePolling";
 import type { MessageDto } from "../../../ipc/types";
 import { describeError } from "../../../ui/errorText";
 import { createConversation, historyToItems, type ChatItem } from "../conversation";
@@ -56,8 +57,8 @@ export function useConversationRecord(conversationId: string | null, running: bo
 
   useEffect(() => {
     if (!conversationId || !running) return;
-    const timer = setInterval(() => setRevision((value) => value + 1), RUNNING_REFRESH_MS);
-    return () => clearInterval(timer);
+    // The load effect above already read the record; the poll pauses while the page is hidden.
+    return startPolling(() => setRevision((value) => value + 1), { intervalMs: RUNNING_REFRESH_MS, immediate: false });
   }, [conversationId, running]);
 
   const items = useMemo(() => (messages ? historyToItems(createConversation(), messages) : []), [messages]);

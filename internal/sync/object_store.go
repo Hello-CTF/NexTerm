@@ -64,6 +64,12 @@ func hashBlobHex(blob []byte) string {
 
 type objectStore struct {
 	db *gorm.DB
+	// q is built once: the head long-poll re-reads the head every few seconds per client.
+	q *query.Query
+}
+
+func newObjectStore(db *gorm.DB) *objectStore {
+	return &objectStore{db: db, q: store.NewQuery(db)}
 }
 
 func validObjectID(id string) bool {
@@ -79,7 +85,7 @@ func validObjectID(id string) bool {
 }
 
 func (o *objectStore) currentHead(ctx context.Context, userID string) (string, error) {
-	head := query.Use(o.db).UserSyncHead
+	head := o.q.UserSyncHead
 	row, err := head.WithContext(ctx).Where(head.UserID.Eq(userID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return genesisHead(userID), nil
@@ -91,7 +97,7 @@ func (o *objectStore) currentHead(ctx context.Context, userID string) (string, e
 }
 
 func (o *objectStore) maxSeq(ctx context.Context, userID string) (int64, error) {
-	object := query.Use(o.db).UserSyncObject
+	object := o.q.UserSyncObject
 	var maxSeq int64
 	if err := object.WithContext(ctx).
 		Where(object.UserID.Eq(userID)).
@@ -118,7 +124,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		return 0, 0, "", 0, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("单批推送对象数超过 %d", maxPushObjects))
 	}
 	err := o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		headModel := query.Use(tx).UserSyncHead
+		headModel := o.q.UserSyncHead
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoNothing: true}).
 			Create(&store.UserSyncHead{UserID: userID, HeadHash: genesisHead(userID)}).Error; err != nil {
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
@@ -126,7 +132,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		// Serialize sequence allocation on the per-user head row. Without a row
 		// lock, concurrent transactions can observe the same MAX(seq) and
 		// allocate duplicate sequence numbers on PostgreSQL.
-		q := headModel.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where(headModel.UserID.Eq(userID))
+		q := store.QueryOn(o.db, tx, headModel.WithContext(ctx)).Clauses(clause.Locking{Strength: "UPDATE"}).Where(headModel.UserID.Eq(userID))
 		row, err := q.First()
 		if err != nil {
 			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
@@ -135,8 +141,8 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		if current != knownHead {
 			return errHeadMismatch
 		}
-		objectModel := query.Use(tx).UserSyncObject
-		if err := objectModel.WithContext(ctx).
+		objectModel := o.q.UserSyncObject
+		if err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
 			Where(objectModel.UserID.Eq(userID)).
 			UnderlyingDB().
 			Select("COALESCE(MAX(seq), 0)").
@@ -156,7 +162,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				return ipc.NewError(ipc.CodeBadParam, "同一批推送包含重复对象 ID")
 			}
 			seen[object.ID] = true
-			existing, err := objectModel.WithContext(ctx).
+			existing, err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
 				Where(objectModel.UserID.Eq(userID), objectModel.ID.Eq(object.ID)).
 				First()
 			switch {
@@ -218,8 +224,8 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		return "", 0, ipc.NewError(ipc.CodeBadParam, "同步对象摘要不合法")
 	}
 	err = o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		headModel := query.Use(tx).UserSyncHead
-		row, err := headModel.WithContext(ctx).
+		headModel := o.q.UserSyncHead
+		row, err := store.QueryOn(o.db, tx, headModel.WithContext(ctx)).
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where(headModel.UserID.Eq(userID)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -231,8 +237,8 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		if row.HeadHash != knownHead {
 			return errHeadMismatch
 		}
-		objectModel := query.Use(tx).UserSyncObject
-		object, err := objectModel.WithContext(ctx).
+		objectModel := o.q.UserSyncObject
+		object, err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
 			Where(objectModel.UserID.Eq(userID), objectModel.ID.Eq(id)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errHeadMismatch
@@ -244,14 +250,14 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 			return errHeadMismatch
 		}
 		var previousMax int64
-		if err := objectModel.WithContext(ctx).
+		if err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
 			Where(objectModel.UserID.Eq(userID)).UnderlyingDB().
 			Select("COALESCE(MAX(seq), 0)").Scan(&previousMax).Error; err != nil {
 			return err
 		}
 		maxSeq = previousMax + 1
 		emptyHash := hashBlob(nil)
-		if _, err := objectModel.WithContext(ctx).
+		if _, err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
 			Where(objectModel.UserID.Eq(userID), objectModel.ID.Eq(id)).
 			UpdateColumns(map[string]any{"seq": maxSeq, "blob": []byte{}, "blob_hash": emptyHash[:]}); err != nil {
 			return err
@@ -260,7 +266,7 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		fmt.Fprintf(batch, "%d\x00%s\x00%s\n", maxSeq, id, hex.EncodeToString(emptyHash[:]))
 		sum := sha256.Sum256(append([]byte(knownHead+"\x00"), batch.Sum(nil)...))
 		head = hex.EncodeToString(sum[:])
-		_, err = headModel.WithContext(ctx).Where(headModel.UserID.Eq(userID)).
+		_, err = store.QueryOn(o.db, tx, headModel.WithContext(ctx)).Where(headModel.UserID.Eq(userID)).
 			UpdateColumns(map[string]any{"head_hash": head})
 		return err
 	})
@@ -291,7 +297,7 @@ func (o *objectStore) pull(ctx context.Context, userID string, sinceSeq int64, i
 	seen := map[string]bool{}
 	budget := maxBytes
 	nextSeq = sinceSeq
-	objectModel := query.Use(o.db).UserSyncObject
+	objectModel := o.q.UserSyncObject
 	rows := []store.UserSyncObject{}
 	if err := objectModel.WithContext(ctx).
 		Where(objectModel.UserID.Eq(userID), objectModel.Seq.Gt(sinceSeq)).
@@ -354,7 +360,7 @@ func (o *objectStore) idList(ctx context.Context, userID string) (entries []IDEn
 	if maxSeq, err = o.maxSeq(ctx, userID); err != nil {
 		return nil, "", 0, err
 	}
-	objectModel := query.Use(o.db).UserSyncObject
+	objectModel := o.q.UserSyncObject
 	rows := []store.UserSyncObject{}
 	if err := objectModel.WithContext(ctx).
 		Where(objectModel.UserID.Eq(userID), objectModel.Blob.Neq([]byte{})).

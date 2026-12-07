@@ -39,8 +39,8 @@ import { isDirtyFileEditor } from "../../features/files/editorGuards";
 import { t } from "../../i18n";
 
 // LazyDevicesView loads device management lazily: it reaches env through the auth store, and lazy loading keeps it out of the desktop test module graph.
-function LazyDevicesView() {
-  const [view, setView] = useState<React.ComponentType | null>(null);
+function LazyDevicesView({ visible }: { visible: boolean }) {
+  const [view, setView] = useState<React.ComponentType<{ visible?: boolean }> | null>(null);
   useEffect(() => {
     let alive = true;
     void import("../../features/fleet/DevicesView").then((m) => {
@@ -52,7 +52,7 @@ function LazyDevicesView() {
   }, []);
   if (!view) return null;
   const View = view;
-  return <View />;
+  return <View visible={visible} />;
 }
 
 // Shared manual-restore placeholder for restorePending tabs: nothing mounts and no
@@ -254,7 +254,7 @@ export const PaneForTab = memo(function PaneForTab({
     case "audit":
       return <Lazy><AuditView /></Lazy>;
     case "devices":
-      return <LazyDevicesView />;
+      return <LazyDevicesView visible={active} />;
     case "browser":
       return tab.url ? <BrowserPane url={tab.url} /> : null;
     case "host":
