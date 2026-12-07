@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/leg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/natprobe"
@@ -123,6 +124,47 @@ func clientPubText(key ed25519.PrivateKey) string {
 	return grant.Key(key.Public().(ed25519.PublicKey)).String()
 }
 
+var (
+	errAgentKey = errors.New("invalid agent public key")
+	errAnswer   = errors.New("invalid signal answer")
+)
+
+// preLegFailure logs a failure before leg.Dial once per distinct reason; upstream errors are reduced to a
+// structured code because their text can carry URLs, tokens or server details.
+func (d *device) preLegFailure(reason string, err error) (*directSession, string) {
+	d.mu.Lock()
+	changed := d.preLegReason != reason
+	d.preLegReason = reason
+	d.mu.Unlock()
+	if changed {
+		if code := failureCode(err); code != "" {
+			d.m.logger.Debug("direct connection stopped before leg dial", "device_id", d.id, "reason", reason, "code", code)
+		} else {
+			d.m.logger.Debug("direct connection stopped before leg dial", "device_id", d.id, "reason", reason)
+		}
+	}
+	return nil, reason
+}
+
+func failureCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	var ipcErr *ipc.Error
+	if errors.As(err, &ipcErr) {
+		return string(ipcErr.Code)
+	}
+	var netErr net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	default:
+		return "error"
+	}
+}
+
 // connect runs one attempt: config, device key state, grant, signal bridge, NAT probe, offer/answer and the leg.
 // It returns the session, or nil and the status reason of the failure.
 func (d *device) connect() (*directSession, string) {
@@ -131,17 +173,17 @@ func (d *device) connect() (*directSession, string) {
 	m := d.m
 	config, err := m.loadConfig(ctx)
 	if err != nil {
-		return nil, grantReason(err)
+		return d.preLegFailure(grantReason(err), err)
 	}
 	d.mu.Lock()
 	d.serverPolicy = serverPolicy(config)
 	d.mu.Unlock()
 	if !config.Enabled {
-		return nil, ReasonServerDisabled
+		return d.preLegFailure(ReasonServerDisabled, nil)
 	}
 	state, err := m.backend.DeviceKeyState(ctx, d.id)
 	if err != nil {
-		return nil, grantReason(err)
+		return d.preLegFailure(grantReason(err), err)
 	}
 	d.mu.Lock()
 	d.devicePolicy, d.deviceKey = devicePolicy(state), state
@@ -149,24 +191,24 @@ func (d *device) connect() (*directSession, string) {
 	switch state {
 	case agent.P2PKeyStateBound:
 	case agent.P2PKeyStatePending:
-		return nil, ReasonKeyPending
+		return d.preLegFailure(ReasonKeyPending, nil)
 	default:
-		return nil, ReasonDeviceUnsupported
+		return d.preLegFailure(ReasonDeviceUnsupported, nil)
 	}
 	endpoint, err := m.backend.Endpoint(ctx)
 	if err != nil {
-		return nil, grantReason(err)
+		return d.preLegFailure(grantReason(err), err)
 	}
 	if reason := endpointReason(endpoint); reason != "" {
-		return nil, reason
+		return d.preLegFailure(reason, nil)
 	}
 	g, err := m.backend.Grant(ctx, d.id, m.key.Public().(ed25519.PublicKey))
 	if err != nil {
-		return nil, grantReason(err)
+		return d.preLegFailure(grantReason(err), err)
 	}
 	agentPub := ed25519.PublicKey(g.AgentPub)
 	if len(agentPub) != ed25519.PublicKeySize {
-		return nil, ReasonConnectFailed
+		return d.preLegFailure(ReasonConnectFailed, errAgentKey)
 	}
 	stun := agent.STUNServers(config, endpoint.URL, false)
 	local := m.opts.Probe(ctx, stun)
@@ -178,14 +220,14 @@ func (d *device) connect() (*directSession, string) {
 
 	conn, err := m.backend.DialSignal(ctx, d.id)
 	if err != nil {
-		return nil, grantReason(err)
+		return d.preLegFailure(grantReason(err), err)
 	}
 	sc := signal.NewConn(conn)
 	sess := &directSession{agentPub: agentPub, localNAT: local, stunOK: stunOK, probed: probed, grant: g, sig: sc, closed: make(chan struct{})}
 	creds := leg.NewCredentials()
 	if err := sc.Write(ctx, signal.Frame{Type: signal.TypeOffer, Grant: g.Grant, ClientPub: clientPubText(m.key), Ufrag: creds.Ufrag, Pwd: creds.Pwd, NAT: string(local)}); err != nil {
 		_ = sc.Close()
-		return nil, ReasonConnectFailed
+		return d.preLegFailure(ReasonConnectFailed, err)
 	}
 	answers := make(chan signal.Frame, 1)
 	candidates := signal.NewCandidates(sc)
@@ -195,15 +237,15 @@ func (d *device) connect() (*directSession, string) {
 	case answer = <-answers:
 	case <-ctx.Done():
 		_ = sc.Close()
-		return nil, ReasonConnectFailed
+		return d.preLegFailure(ReasonConnectFailed, ctx.Err())
 	}
 	if answer.Type == signal.TypeClose {
 		_ = sc.Close()
-		return nil, ReasonServerDisabled
+		return d.preLegFailure(ReasonServerDisabled, nil)
 	}
 	if !signal.VerifyAnswer(agentPub, g.GrantID, creds.Ufrag, answer) {
 		_ = sc.Close()
-		return nil, ReasonConnectFailed
+		return d.preLegFailure(ReasonConnectFailed, errAnswer)
 	}
 	remote := natprobe.Mapping(answer.NAT)
 	sess.remoteNAT = remote
@@ -230,6 +272,9 @@ func (d *device) connect() (*directSession, string) {
 		return nil, ReasonConnectFailed
 	}
 	sess.leg = l
+	d.mu.Lock()
+	d.preLegReason = ""
+	d.mu.Unlock()
 	return sess, ""
 }
 

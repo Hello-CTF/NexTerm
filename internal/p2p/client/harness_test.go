@@ -56,6 +56,7 @@ type harness struct {
 	keyErr     error
 	scope      []string
 	grantErr   error
+	signalErr  error
 	relayDials int
 	resumes    int
 	grants     int
@@ -180,6 +181,13 @@ func (h *harness) DialRelay(_ context.Context, _ string, purpose string, resume 
 }
 
 func (h *harness) DialSignal(_ context.Context, _ string) (net.Conn, error) {
+	h.mu.Lock()
+	if h.signalErr != nil {
+		err := h.signalErr
+		h.mu.Unlock()
+		return nil, err
+	}
+	h.mu.Unlock()
 	client, agentEnd := net.Pipe()
 	h.mu.Lock()
 	h.bridgeN++

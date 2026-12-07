@@ -27,6 +27,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
+	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	sshdaemon "github.com/Hello-CTF/NexTerm/internal/ssh"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -270,12 +271,14 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	deviceInstall := loadDeviceInstall(config.DataDir, config.Config.Logger)
 	syncService := syncservice.New(database, credentialVault, syncservice.WithDeviceInstall(deviceInstall), syncservice.WithMetadata(config.Config.Version, config.Desktop), syncservice.WithGatewayAuthKey(os.Getenv("NEXTERM_GATEWAY_AUTH")), syncservice.WithEvents(config.Config.Events), syncservice.WithProfilesReload(profileManager.Reload), syncservice.WithLogger(config.Config.Logger))
 	syncService.SetStateRulesChanged(func(ctx context.Context) { stateRules.changed(ipc.OwnerID(ctx)) })
+	deviceModes := newDeviceModeStore(database)
+	var devicePaths *p2pclient.Manager
 	if config.Desktop && sshConnector != nil {
 		// Device streams start on the relay and move to a direct leg when one can be built (desktop and mobile;
 		// the browser-mode server and host shares keep the relay).
-		services.DevicePaths = newDevicePathManager(syncService.Remote(), database, config.Config.Events, config.Config.Logger)
+		devicePaths = newDevicePathManager(syncService.Remote(), deviceModes, config.Config.Events, config.Config.Logger)
 		sshConnector.device.Store(&DeviceConnectorConfig{
-			Dial: services.DevicePaths.Dial,
+			Dial: devicePaths.Dial,
 			Platform: func(ctx context.Context, deviceID string) (string, error) {
 				devices, err := syncService.Remote().ListDevices(ctx)
 				if err != nil {
@@ -426,6 +429,8 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		Transcripts:    transcriptWriter,
 		aiRetention:    newAIRetentionComponent(database, config.RetentionInterval),
 		Events:         config.Config.Events,
+		DevicePaths:    devicePaths,
+		deviceModes:    deviceModes,
 	}
 	services.LocalHelperExposure = newProductionLocalHelperExposure(config.Desktop, config.DataDir, config.Config.Version, localHelper, database, credentialVault, syncService, config.Config.Logger)
 	services.channelBridge = newTerminalBridge(sessionManager, streams)

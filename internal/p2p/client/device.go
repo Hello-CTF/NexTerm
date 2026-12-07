@@ -100,6 +100,8 @@ type device struct {
 	hasLoss             bool
 	// The policy layers last read by an attempt; see P2PPolicy.
 	serverPolicy, devicePolicy, deviceKey string
+	// preLegReason is the last logged pre-leg failure reason, reset when an attempt succeeds.
+	preLegReason string
 
 	// Loop-owned state.
 	sel          selector.Selector
