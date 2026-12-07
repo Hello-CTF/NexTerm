@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -181,6 +182,9 @@ func (s *sessionAggregateService) list(ctx context.Context, input sessionAggrega
 }
 
 func (s *sessionAggregateService) listTargets(ctx context.Context, owner string, targets []session.AggregateTarget, wait time.Duration, config *DeviceConnectorConfig) session.AggregateList {
+	// A refresh the listing starts can emit before the listing returns; forgetting owner's signatures first lets that
+	// emit through, at the cost of at most one repeated update per host per listing.
+	s.forgetOwner(owner)
 	result := s.aggregator.List(ctx, owner, targets, wait)
 	s.forgetUnsettled(owner, result.Hosts)
 	if config != nil && config.RemoteSessions != nil {
@@ -205,6 +209,18 @@ func (s *sessionAggregateService) forgetUnsettledLocked(owner string, hosts []se
 			delete(s.publishedSigs, aggregatePublishedKey(owner, host.Key))
 		}
 	}
+}
+
+// forgetOwner drops every published signature on owner's event stream.
+func (s *sessionAggregateService) forgetOwner(owner string) {
+	prefix := aggregatePublishedKey(owner, "")
+	s.mu.Lock()
+	for key := range s.publishedSigs {
+		if strings.HasPrefix(key, prefix) {
+			delete(s.publishedSigs, key)
+		}
+	}
+	s.mu.Unlock()
 }
 
 func aggregatePublishedKey(owner, hostKey string) string {
