@@ -8,7 +8,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -74,7 +73,7 @@ func (a *Accounts) InsertUserDEKEnvelopes(ctx context.Context, userID string, en
 }
 
 func (a *Accounts) GetUserDEKEnvelopes(ctx context.Context, userID string) (*vault.UserDEKEnvelopes, error) {
-	userDEK := query.Use(a.db).UserDEK
+	userDEK := a.q.UserDEK
 	row, err := userDEK.WithContext(ctx).Where(userDEK.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
 		return nil, ipc.NewError(ipc.CodeNotFound, "数据密钥不存在")
@@ -97,8 +96,8 @@ func (a *Accounts) ChangePassword(ctx context.Context, userID, oldPassword, newP
 	}
 	var activated *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := query.Use(tx).AppUser
-		user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
+		appUser := a.q.AppUser
+		user, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
 			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
 		}
@@ -120,7 +119,7 @@ func (a *Accounts) ChangePassword(ctx context.Context, userID, oldPassword, newP
 		if user.Role == string(RoleSuperadmin) && user.State == string(StateResetRequired) {
 			activated = &User{Role: RoleSuperadmin, State: State(state)}
 		}
-		info, err := appUser.WithContext(ctx).
+		info, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).
 			Where(appUser.ID.Eq(userID), appUser.PasswordHash.Eq(user.PasswordHash)).
 			UpdateColumns(map[string]any{"password_hash": newHash, "must_change_password": false, "state": state, "updated_at": now})
 		if err != nil {
@@ -138,8 +137,8 @@ func (a *Accounts) ChangePassword(ctx context.Context, userID, oldPassword, newP
 		}).Error; err != nil {
 			return dbError(err)
 		}
-		userSession := query.Use(tx).UserSession
-		q := userSession.WithContext(ctx).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
+		userSession := a.q.UserSession
+		q := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
 		if keepSessionID != "" {
 			q = q.Where(userSession.ID.Neq(keepSessionID))
 		}
@@ -166,8 +165,8 @@ func (a *Accounts) ResetPasswordWithRecovery(ctx context.Context, username, reco
 	var resetUserID string
 	var activated *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := query.Use(tx).AppUser
-		user, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
+		appUser := a.q.AppUser
+		user, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
 		if err == gorm.ErrRecordNotFound {
 			return ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
 		}
@@ -178,8 +177,8 @@ func (a *Accounts) ResetPasswordWithRecovery(ctx context.Context, username, reco
 		if user.State == string(StateDisabled) {
 			return ipc.NewError(ipc.CodeForbidden, "账号已禁用")
 		}
-		userDEK := query.Use(tx).UserDEK
-		dek, err := userDEK.WithContext(ctx).Where(userDEK.UserID.Eq(user.ID)).First()
+		userDEK := a.q.UserDEK
+		dek, err := store.QueryOn(a.db, tx, userDEK.WithContext(ctx)).Where(userDEK.UserID.Eq(user.ID)).First()
 		if err == gorm.ErrRecordNotFound {
 			return ipc.NewError(ipc.CodeForbidden, "账号未设置数据密钥，不能使用恢复密钥")
 		}
@@ -201,12 +200,12 @@ func (a *Accounts) ResetPasswordWithRecovery(ctx context.Context, username, reco
 		if user.Role == string(RoleSuperadmin) && user.State == string(StateResetRequired) {
 			activated = &User{Role: RoleSuperadmin, State: State(state)}
 		}
-		if _, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(user.ID)).UpdateColumns(map[string]any{
+		if _, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(user.ID)).UpdateColumns(map[string]any{
 			"password_hash": newHash, "must_change_password": false, "state": state, "updated_at": now,
 		}); err != nil {
 			return dbError(err)
 		}
-		info, err := userDEK.WithContext(ctx).
+		info, err := store.QueryOn(a.db, tx, userDEK.WithContext(ctx)).
 			Where(userDEK.UserID.Eq(user.ID), userDEK.RecoveryHash.Eq(dek.RecoveryHash)).
 			UpdateColumns(map[string]any{
 				"dek_envelope": envelopes.DEKEnvelope, "kdf_salt": envelopes.KDFSalt, "kdf_params": envelopes.KDFParams,
@@ -218,8 +217,8 @@ func (a *Accounts) ResetPasswordWithRecovery(ctx context.Context, username, reco
 		if info.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
 		}
-		userSession := query.Use(tx).UserSession
-		if _, err := userSession.WithContext(ctx).
+		userSession := a.q.UserSession
+		if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
 			Where(userSession.UserID.Eq(user.ID), userSession.RevokedAt.IsNull()).
 			UpdateColumns(map[string]any{"revoked_at": now}); err != nil {
 			return dbError(err)
@@ -236,8 +235,8 @@ func (a *Accounts) ResetPasswordWithRecovery(ctx context.Context, username, reco
 
 func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := query.Use(tx).AppUser
-		info, err := appUser.WithContext(ctx).
+		appUser := a.q.AppUser
+		info, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).
 			Where(appUser.ID.Eq(userID)).
 			UpdateColumns(map[string]any{"state": string(StateResetRequired), "must_change_password": true, "updated_at": a.now()})
 		if err != nil {
@@ -246,32 +245,32 @@ func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 		if info.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
 		}
-		if _, err := query.Use(tx).UserDEK.WithContext(ctx).Where(query.Use(tx).UserDEK.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Where(a.q.UserDEK.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).UserTOTP.WithContext(ctx).Where(query.Use(tx).UserTOTP.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTP.WithContext(ctx)).Where(a.q.UserTOTP.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).UserTOTPRecoveryCode.WithContext(ctx).Where(query.Use(tx).UserTOTPRecoveryCode.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTPRecoveryCode.WithContext(ctx)).Where(a.q.UserTOTPRecoveryCode.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).UserSyncObject.WithContext(ctx).Where(query.Use(tx).UserSyncObject.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserSyncObject.WithContext(ctx)).Where(a.q.UserSyncObject.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).UserSyncHead.WithContext(ctx).Where(query.Use(tx).UserSyncHead.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserSyncHead.WithContext(ctx)).Where(a.q.UserSyncHead.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).SyncState.WithContext(ctx).Where(query.Use(tx).SyncState.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.SyncState.WithContext(ctx)).Where(a.q.SyncState.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).CredentialTombstone.WithContext(ctx).Where(query.Use(tx).CredentialTombstone.OwnerID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.CredentialTombstone.WithContext(ctx)).Where(a.q.CredentialTombstone.OwnerID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).SyncTombstone.WithContext(ctx).Where(query.Use(tx).SyncTombstone.OwnerID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.SyncTombstone.WithContext(ctx)).Where(a.q.SyncTombstone.OwnerID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		userSession := query.Use(tx).UserSession
-		if _, err := userSession.WithContext(ctx).
+		userSession := a.q.UserSession
+		if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
 			Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull()).
 			UpdateColumns(map[string]any{"revoked_at": a.now()}); err != nil {
 			return dbError(err)

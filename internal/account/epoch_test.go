@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"gorm.io/gorm"
 )
 
 func TestAccountEpochBumpEvents(t *testing.T) {
@@ -158,7 +156,7 @@ func TestRevokeSessionOwnerReadFailureAbortsRevocation(t *testing.T) {
 	epoch := a.Epoch(user.ID)
 
 	original := accountSessionOwnerRead
-	accountSessionOwnerRead = func(context.Context, *gorm.DB, string) (string, error) {
+	accountSessionOwnerRead = func(context.Context, *Accounts, string) (string, error) {
 		return "", errors.New("injected owner read failure")
 	}
 	if err := a.RevokeSession(ctx, session.ID); err == nil {

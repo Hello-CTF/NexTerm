@@ -6,7 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 )
 
@@ -23,8 +23,8 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, e
 	}
 	var target *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := query.Use(tx).AppUser
-		row, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
+		appUser := a.q.AppUser
+		row, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
 			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
 		}
@@ -32,7 +32,7 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, e
 			return dbError(err)
 		}
 		if row.Role == string(RoleSuperadmin) && row.State == string(StateActive) {
-			others, err := appUser.WithContext(ctx).Where(
+			others, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(
 				appUser.Role.Eq(string(RoleSuperadmin)),
 				appUser.State.Eq(string(StateActive)),
 				appUser.ID.Neq(userID),
@@ -44,12 +44,12 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, e
 				return ipc.NewError(ipc.CodeBadParam, "不能删除最后一个可用的超级管理员")
 			}
 		}
-		if _, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).
+		if _, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).
 			UpdateColumns(map[string]any{"state": string(StateDisabled), "updated_at": a.now()}); err != nil {
 			return dbError(err)
 		}
-		userSession := query.Use(tx).UserSession
-		if _, err := userSession.WithContext(ctx).
+		userSession := a.q.UserSession
+		if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
 			Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull()).
 			UpdateColumns(map[string]any{"revoked_at": a.now()}); err != nil {
 			return dbError(err)
@@ -76,7 +76,7 @@ func (a *Accounts) PurgeUser(ctx context.Context, userID string) error {
 		return ipc.NewError(ipc.CodeBadParam, "参数错误: 用户 ID 无效")
 	}
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return purgeUserRows(ctx, tx, userID)
+		return a.purgeUserRows(ctx, tx, userID)
 	})
 	if err != nil {
 		return dbError(err)
@@ -86,42 +86,42 @@ func (a *Accounts) PurgeUser(ctx context.Context, userID string) error {
 	return nil
 }
 
-func purgeUserRows(ctx context.Context, tx *gorm.DB, userID string) error {
-	q := query.Use(tx)
+func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string) error {
+	q := a.q
 
 	// Rows keyed only by a device ID: resolve the user's devices before their rows go.
 	var deviceIDs []string
-	if err := q.UserDevice.WithContext(ctx).Where(q.UserDevice.UserID.Eq(userID)).Pluck(q.UserDevice.ID, &deviceIDs); err != nil {
+	if err := store.QueryOn(a.db, tx, q.UserDevice.WithContext(ctx)).Where(q.UserDevice.UserID.Eq(userID)).Pluck(q.UserDevice.ID, &deviceIDs); err != nil {
 		return err
 	}
 	if len(deviceIDs) > 0 {
 		steps := []func() error{
 			func() error {
-				_, err := q.DeviceAgent.WithContext(ctx).Where(q.DeviceAgent.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.DeviceAgent.WithContext(ctx)).Where(q.DeviceAgent.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 			func() error {
-				_, err := q.DeviceMetrics.WithContext(ctx).Where(q.DeviceMetrics.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.DeviceMetrics.WithContext(ctx)).Where(q.DeviceMetrics.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 			func() error {
-				_, err := q.DeviceMetricsHourly.WithContext(ctx).Where(q.DeviceMetricsHourly.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.DeviceMetricsHourly.WithContext(ctx)).Where(q.DeviceMetricsHourly.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 			func() error {
-				_, err := q.HostShare.WithContext(ctx).Where(q.HostShare.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.HostShare.WithContext(ctx)).Where(q.HostShare.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 			func() error {
-				_, err := q.DeviceAlertSettings.WithContext(ctx).Where(q.DeviceAlertSettings.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.DeviceAlertSettings.WithContext(ctx)).Where(q.DeviceAlertSettings.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 			func() error {
-				_, err := q.DeviceAlertState.WithContext(ctx).Where(q.DeviceAlertState.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.DeviceAlertState.WithContext(ctx)).Where(q.DeviceAlertState.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 			func() error {
-				_, err := q.DeviceAlertEvent.WithContext(ctx).Where(q.DeviceAlertEvent.DeviceID.In(deviceIDs...)).Delete()
+				_, err := store.QueryOn(a.db, tx, q.DeviceAlertEvent.WithContext(ctx)).Where(q.DeviceAlertEvent.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
 		}
@@ -134,7 +134,7 @@ func purgeUserRows(ctx context.Context, tx *gorm.DB, userID string) error {
 
 	// Per-user settings live in the global key/value table under keys that embed the user ID.
 	var keys []string
-	if err := q.Setting.WithContext(ctx).Where(q.Setting.Key.Like("%"+userID+"%")).Pluck(q.Setting.Key, &keys); err != nil {
+	if err := store.QueryOn(a.db, tx, q.Setting.WithContext(ctx)).Where(q.Setting.Key.Like("%"+userID+"%")).Pluck(q.Setting.Key, &keys); err != nil {
 		return err
 	}
 	owned := keys[:0]
@@ -144,7 +144,7 @@ func purgeUserRows(ctx context.Context, tx *gorm.DB, userID string) error {
 		}
 	}
 	if len(owned) > 0 {
-		if _, err := q.Setting.WithContext(ctx).Where(q.Setting.Key.In(owned...)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, q.Setting.WithContext(ctx)).Where(q.Setting.Key.In(owned...)).Delete(); err != nil {
 			return err
 		}
 	}
@@ -152,229 +152,232 @@ func purgeUserRows(ctx context.Context, tx *gorm.DB, userID string) error {
 	steps := []func() error{
 		// Account, credentials and sync state.
 		func() error {
-			_, err := q.UserSession.WithContext(ctx).Where(q.UserSession.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserSession.WithContext(ctx)).Where(q.UserSession.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserDevice.WithContext(ctx).Where(q.UserDevice.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserDevice.WithContext(ctx)).Where(q.UserDevice.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.SyncCredential.WithContext(ctx).Where(q.SyncCredential.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.SyncCredential.WithContext(ctx)).Where(q.SyncCredential.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.DeviceEnrollCode.WithContext(ctx).Where(q.DeviceEnrollCode.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.DeviceEnrollCode.WithContext(ctx)).Where(q.DeviceEnrollCode.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserDEK.WithContext(ctx).Where(q.UserDEK.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserDEK.WithContext(ctx)).Where(q.UserDEK.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserTOTP.WithContext(ctx).Where(q.UserTOTP.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserTOTP.WithContext(ctx)).Where(q.UserTOTP.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserTOTPRecoveryCode.WithContext(ctx).Where(q.UserTOTPRecoveryCode.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserTOTPRecoveryCode.WithContext(ctx)).Where(q.UserTOTPRecoveryCode.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserSetting.WithContext(ctx).Where(q.UserSetting.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserSetting.WithContext(ctx)).Where(q.UserSetting.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserSyncObject.WithContext(ctx).Where(q.UserSyncObject.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserSyncObject.WithContext(ctx)).Where(q.UserSyncObject.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.UserSyncHead.WithContext(ctx).Where(q.UserSyncHead.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.UserSyncHead.WithContext(ctx)).Where(q.UserSyncHead.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.SyncState.WithContext(ctx).Where(q.SyncState.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.SyncState.WithContext(ctx)).Where(q.SyncState.UserID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.CredentialTombstone.WithContext(ctx).Where(q.CredentialTombstone.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.CredentialTombstone.WithContext(ctx)).Where(q.CredentialTombstone.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.SyncTombstone.WithContext(ctx).Where(q.SyncTombstone.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.SyncTombstone.WithContext(ctx)).Where(q.SyncTombstone.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// Assets and workspace data.
 		func() error {
-			_, err := q.AssetRow.WithContext(ctx).Where(q.AssetRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AssetRow.WithContext(ctx)).Where(q.AssetRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AssetGroupRow.WithContext(ctx).Where(q.AssetGroupRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AssetGroupRow.WithContext(ctx)).Where(q.AssetGroupRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.CredentialRow.WithContext(ctx).Where(q.CredentialRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.CredentialRow.WithContext(ctx)).Where(q.CredentialRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.SnippetRow.WithContext(ctx).Where(q.SnippetRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.SnippetRow.WithContext(ctx)).Where(q.SnippetRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.KnownHostRow.WithContext(ctx).Where(q.KnownHostRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.KnownHostRow.WithContext(ctx)).Where(q.KnownHostRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.ForwardRuleRow.WithContext(ctx).Where(q.ForwardRuleRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.ForwardRuleRow.WithContext(ctx)).Where(q.ForwardRuleRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.StateRuleRow.WithContext(ctx).Where(q.StateRuleRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.StateRuleRow.WithContext(ctx)).Where(q.StateRuleRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// Terminal history: audit records, recordings, transcripts and the command log.
 		func() error {
-			_, err := q.AuditRow.WithContext(ctx).Where(q.AuditRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AuditRow.WithContext(ctx)).Where(q.AuditRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.RecordingRow.WithContext(ctx).Where(q.RecordingRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.RecordingRow.WithContext(ctx)).Where(q.RecordingRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.TranscriptRow.WithContext(ctx).Where(q.TranscriptRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.TranscriptRow.WithContext(ctx)).Where(q.TranscriptRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.TranscriptChunkRow.WithContext(ctx).Where(q.TranscriptChunkRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.TranscriptChunkRow.WithContext(ctx)).Where(q.TranscriptChunkRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.TranscriptChunkTS.WithContext(ctx).Where(q.TranscriptChunkTS.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.TranscriptChunkTS.WithContext(ctx)).Where(q.TranscriptChunkTS.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.TranscriptTSIndex.WithContext(ctx).Where(q.TranscriptTSIndex.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.TranscriptTSIndex.WithContext(ctx)).Where(q.TranscriptTSIndex.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.TranscriptKeyframe.WithContext(ctx).Where(q.TranscriptKeyframe.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.TranscriptKeyframe.WithContext(ctx)).Where(q.TranscriptKeyframe.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.CommandLog.WithContext(ctx).Where(q.CommandLog.UserID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.CommandLog.WithContext(ctx)).Where(q.CommandLog.UserID.Eq(userID)).Delete()
 			return err
 		},
 		// Sharing, in both directions.
 		func() error {
-			_, err := q.HostShare.WithContext(ctx).Where(q.HostShare.OwnerID.Eq(userID)).Or(q.HostShare.RecipientID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.HostShare.WithContext(ctx)).Where(q.HostShare.OwnerID.Eq(userID)).Or(q.HostShare.RecipientID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.SharePreviewLink.WithContext(ctx).Where(q.SharePreviewLink.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.SharePreviewLink.WithContext(ctx)).Where(q.SharePreviewLink.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// Batch execution and runbooks.
 		func() error {
-			_, err := q.ExecBatchRow.WithContext(ctx).Where(q.ExecBatchRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.ExecBatchRow.WithContext(ctx)).Where(q.ExecBatchRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.ExecBatchResultRow.WithContext(ctx).Where(q.ExecBatchResultRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.ExecBatchResultRow.WithContext(ctx)).Where(q.ExecBatchResultRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.ExecTargetSetRow.WithContext(ctx).Where(q.ExecTargetSetRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.ExecTargetSetRow.WithContext(ctx)).Where(q.ExecTargetSetRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.ExecTargetSetItemRow.WithContext(ctx).Where(q.ExecTargetSetItemRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.ExecTargetSetItemRow.WithContext(ctx)).Where(q.ExecTargetSetItemRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.RunbookTemplateRow.WithContext(ctx).Where(q.RunbookTemplateRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.RunbookTemplateRow.WithContext(ctx)).Where(q.RunbookTemplateRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// AI assistant: conversations, runs, scheduled jobs, memory, watches and agent state.
 		func() error {
-			_, err := q.ConversationRow.WithContext(ctx).Where(q.ConversationRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.ConversationRow.WithContext(ctx)).Where(q.ConversationRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.MessageRow.WithContext(ctx).Where(q.MessageRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.MessageRow.WithContext(ctx)).Where(q.MessageRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.RunRow.WithContext(ctx).Where(q.RunRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.RunRow.WithContext(ctx)).Where(q.RunRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.RunEventRow.WithContext(ctx).Where(q.RunEventRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.RunEventRow.WithContext(ctx)).Where(q.RunEventRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.HitlRunRow.WithContext(ctx).Where(q.HitlRunRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.HitlRunRow.WithContext(ctx)).Where(q.HitlRunRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.CheckpointRow.WithContext(ctx).Where(q.CheckpointRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.CheckpointRow.WithContext(ctx)).Where(q.CheckpointRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.OutcomeRecord.WithContext(ctx).Where(q.OutcomeRecord.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.OutcomeRecord.WithContext(ctx)).Where(q.OutcomeRecord.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.CronJob.WithContext(ctx).Where(q.CronJob.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.CronJob.WithContext(ctx)).Where(q.CronJob.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.MemoryEntry.WithContext(ctx).Where(q.MemoryEntry.Tenant.Eq(memoryUserTenant), q.MemoryEntry.Subject.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.MemoryEntry.WithContext(ctx)).Where(q.MemoryEntry.Tenant.Eq(memoryUserTenant), q.MemoryEntry.Subject.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.MemorySettings.WithContext(ctx).Where(q.MemorySettings.Tenant.Eq(memoryUserTenant), q.MemorySettings.Subject.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.MemorySettings.WithContext(ctx)).Where(q.MemorySettings.Tenant.Eq(memoryUserTenant), q.MemorySettings.Subject.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AgentWatchRow.WithContext(ctx).Where(q.AgentWatchRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AgentWatchRow.WithContext(ctx)).Where(q.AgentWatchRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AgentWatchOutboxRow.WithContext(ctx).Where(q.AgentWatchOutboxRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AgentWatchOutboxRow.WithContext(ctx)).Where(q.AgentWatchOutboxRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AgentWatchTargetRow.WithContext(ctx).Where(q.AgentWatchTargetRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AgentWatchTargetRow.WithContext(ctx)).Where(q.AgentWatchTargetRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AgentOutcomeRow.WithContext(ctx).Where(q.AgentOutcomeRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AgentOutcomeRow.WithContext(ctx)).Where(q.AgentOutcomeRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AgentEvidenceKeyRow.WithContext(ctx).Where(q.AgentEvidenceKeyRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AgentEvidenceKeyRow.WithContext(ctx)).Where(q.AgentEvidenceKeyRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.AgentEvidenceAnchorRow.WithContext(ctx).Where(q.AgentEvidenceAnchorRow.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.AgentEvidenceAnchorRow.WithContext(ctx)).Where(q.AgentEvidenceAnchorRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// Device alerting owned by the user.
 		func() error {
-			_, err := q.DeviceAlertSettings.WithContext(ctx).Where(q.DeviceAlertSettings.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.DeviceAlertSettings.WithContext(ctx)).Where(q.DeviceAlertSettings.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.DeviceAlertState.WithContext(ctx).Where(q.DeviceAlertState.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.DeviceAlertState.WithContext(ctx)).Where(q.DeviceAlertState.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		func() error {
-			_, err := q.DeviceAlertEvent.WithContext(ctx).Where(q.DeviceAlertEvent.OwnerID.Eq(userID)).Delete()
+			_, err := store.QueryOn(a.db, tx, q.DeviceAlertEvent.WithContext(ctx)).Where(q.DeviceAlertEvent.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// The account itself goes last.
-		func() error { _, err := q.AppUser.WithContext(ctx).Where(q.AppUser.ID.Eq(userID)).Delete(); return err },
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.AppUser.WithContext(ctx)).Where(q.AppUser.ID.Eq(userID)).Delete()
+			return err
+		},
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

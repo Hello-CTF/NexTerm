@@ -196,7 +196,7 @@ func TestEvaluatorSettingsOverrideDatabase(t *testing.T) {
 		t.Fatalf("fired at default threshold: %d", n)
 	}
 	thr := 50.0
-	if err := putSettings(context.Background(), h.db, &Settings{DeviceID: dev, OwnerID: owner, CPUThreshold: &thr, UpdatedAt: baseTS}); err != nil {
+	if err := newAlertDB(h.db).putSettings(context.Background(), &Settings{DeviceID: dev, OwnerID: owner, CPUThreshold: &thr, UpdatedAt: baseTS}); err != nil {
 		t.Fatal(err)
 	}
 	h.tick(e, baseTS+2*minMS)
@@ -204,14 +204,14 @@ func TestEvaluatorSettingsOverrideDatabase(t *testing.T) {
 		t.Fatalf("events = %+v", evs)
 	}
 	off := false
-	if err := putSettings(context.Background(), h.db, &Settings{DeviceID: dev, OwnerID: owner, CPUEnabled: &off, UpdatedAt: baseTS + 1}); err != nil {
+	if err := newAlertDB(h.db).putSettings(context.Background(), &Settings{DeviceID: dev, OwnerID: owner, CPUEnabled: &off, UpdatedAt: baseTS + 1}); err != nil {
 		t.Fatal(err)
 	}
 	h.tick(e, baseTS+3*minMS)
 	if evs := h.events(dev); len(evs) != 1 {
 		t.Fatalf("disable emitted events: %+v", evs)
 	}
-	states, err := loadStates(context.Background(), h.db)
+	states, err := newAlertDB(h.db).loadStates(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestEvaluatorRevokedDeviceDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tick(e, baseTS+3*minMS)
-	states, err := loadStates(context.Background(), h.db)
+	states, err := newAlertDB(h.db).loadStates(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,11 +312,11 @@ func TestEvaluatorConcurrentSettingsDatabase(t *testing.T) {
 		defer wg.Done()
 		for i := range 5 {
 			thr := float64(80 + i)
-			if err := putSettings(context.Background(), h.db, &Settings{DeviceID: dev, OwnerID: owner, CPUThreshold: &thr, UpdatedAt: int64(i)}); err != nil {
+			if err := newAlertDB(h.db).putSettings(context.Background(), &Settings{DeviceID: dev, OwnerID: owner, CPUThreshold: &thr, UpdatedAt: int64(i)}); err != nil {
 				errs <- err
 				return
 			}
-			if _, err := loadSettings(context.Background(), h.db); err != nil {
+			if _, err := newAlertDB(h.db).loadSettings(context.Background()); err != nil {
 				errs <- err
 				return
 			}

@@ -67,14 +67,14 @@ func (h *harness) settings(owner, deviceID string, mutate func(*Settings)) {
 	h.t.Helper()
 	s := &Settings{DeviceID: deviceID, OwnerID: owner, UpdatedAt: baseTS}
 	mutate(s)
-	if err := putSettings(context.Background(), h.db, s); err != nil {
+	if err := newAlertDB(h.db).putSettings(context.Background(), s); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
 func (h *harness) offlineState(deviceID string) *model.DeviceAlertState {
 	h.t.Helper()
-	states, err := loadStates(context.Background(), h.db)
+	states, err := newAlertDB(h.db).loadStates(context.Background())
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -741,7 +741,7 @@ func TestServiceListSkipsRevokedDeviceEventsDatabase(t *testing.T) {
 // offlineStateAny reports whether the device has any persisted alert state row.
 func (h *harness) offlineStateAny(deviceID string) bool {
 	h.t.Helper()
-	states, err := loadStates(context.Background(), h.db)
+	states, err := newAlertDB(h.db).loadStates(context.Background())
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -970,7 +970,7 @@ func TestOfflineStaleBaselineDatabase(t *testing.T) {
 		h := newHarness(t)
 		owner, dev := h.device("stale-baseline")
 		h.agentRow(owner, dev, ptr(baseTS-5*hourMS)) // after prevLastTick, long before the start
-		if err := saveLastTick(context.Background(), h.db, baseTS-prevAgo); err != nil {
+		if err := newAlertDB(h.db).saveLastTick(context.Background(), baseTS-prevAgo); err != nil {
 			t.Fatal(err)
 		}
 		e := h.offlineEvaluator(&presenceSet{})

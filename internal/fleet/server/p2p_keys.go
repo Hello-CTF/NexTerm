@@ -8,7 +8,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm/clause"
 )
 
@@ -39,7 +38,7 @@ func (k *p2pKeyRing) load(ctx context.Context, s *Service) ([]*store.P2PSigningK
 	if k.rows != nil && now-k.loadedAt < p2pKeyCacheTTL.Milliseconds() && now-k.rows[0].CreatedAt < p2pKeyRotation.Milliseconds() {
 		return k.rows, nil
 	}
-	table := query.Use(s.db).P2PSigningKey
+	table := s.q.P2PSigningKey
 	rows, err := table.WithContext(ctx).Order(table.CreatedAt.Desc(), table.KID).Find()
 	if err != nil {
 		return nil, dbError(err)

@@ -12,7 +12,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -82,8 +81,8 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 	}
 	err := a.withBusyRetry(ctx, func() error {
 		return a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			appUser := query.Use(tx).AppUser
-			user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
+			appUser := a.q.AppUser
+			user, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 			if err == gorm.ErrRecordNotFound {
 				return ipc.NewError(ipc.CodeNotFound, "用户不存在")
 			}
@@ -94,8 +93,8 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 				return ipc.NewError(ipc.CodeForbidden, "账号已禁用")
 			}
 			if deviceID != "" {
-				userDevice := query.Use(tx).UserDevice
-				device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
+				userDevice := a.q.UserDevice
+				device, err := store.QueryOn(a.db, tx, userDevice.WithContext(ctx)).Where(userDevice.ID.Eq(deviceID)).First()
 				if err == gorm.ErrRecordNotFound {
 					return ipc.NewError(ipc.CodeNotFound, "设备不存在")
 				}
@@ -117,11 +116,11 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 			if session.DeviceID != "" {
 				row.DeviceID = &session.DeviceID
 			}
-			if err := query.Use(tx).UserSession.WithContext(ctx).Create(&row); err != nil {
+			if err := store.QueryOn(a.db, tx, a.q.UserSession.WithContext(ctx)).Create(&row); err != nil {
 				return err
 			}
 			if session.DeviceID != "" {
-				return touchDeviceAt(ctx, tx, session.DeviceID, now)
+				return a.touchDeviceAt(ctx, tx, session.DeviceID, now)
 			}
 			return nil
 		})
@@ -134,7 +133,7 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 
 func (a *Accounts) ListUserSessions(ctx context.Context, userID string) ([]SessionInfo, error) {
 	now := a.now()
-	userSession := query.Use(a.db).UserSession
+	userSession := a.q.UserSession
 	rows := []store.UserSession{}
 	if err := userSession.WithContext(ctx).
 		Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull(),
@@ -172,7 +171,7 @@ func (a *Accounts) ValidateSession(ctx context.Context, token string) (*Identity
 	if err != nil {
 		return nil, err
 	}
-	userSession := query.Use(a.db).UserSession
+	userSession := a.q.UserSession
 	if now-session.TouchedAt >= sessionSlidePersist.Milliseconds() {
 		expiresAt := now + SessionSlidingTTL.Milliseconds()
 		if absolute := session.CreatedAt + SessionAbsoluteTTL.Milliseconds(); expiresAt > absolute {
@@ -188,7 +187,7 @@ func (a *Accounts) ValidateSession(ctx context.Context, token string) (*Identity
 			return nil, dbError(err)
 		}
 		if updated.RowsAffected > 0 && session.DeviceID != "" {
-			if err := touchDeviceAt(ctx, a.db, session.DeviceID, now); err != nil {
+			if err := a.touchDeviceAt(ctx, a.db, session.DeviceID, now); err != nil {
 				return nil, err
 			}
 		}
@@ -210,7 +209,7 @@ func (a *Accounts) CheckSession(ctx context.Context, token string) (*Identity, e
 // checkSessionState loads the session and rejects it when revoked, expired,
 // bound to a revoked device or owned by a disabled user. It is read-only.
 func (a *Accounts) checkSessionState(ctx context.Context, token string) (Session, *store.AppUser, int64, error) {
-	userSession := query.Use(a.db).UserSession
+	userSession := a.q.UserSession
 	row, err := userSession.WithContext(ctx).Where(userSession.TokenHash.Eq(sessionTokenHash(token))).First()
 	if err == gorm.ErrRecordNotFound {
 		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "会话无效，请重新登录")
@@ -227,14 +226,14 @@ func (a *Accounts) checkSessionState(ctx context.Context, token string) (Session
 	if row.RevokedAt != nil {
 		session.RevokedAt = *row.RevokedAt
 	}
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(session.UserID)).First()
 	if err != nil {
 		return Session{}, nil, 0, dbError(err)
 	}
 	deviceRevoked := false
 	if session.DeviceID != "" {
-		userDevice := query.Use(a.db).UserDevice
+		userDevice := a.q.UserDevice
 		device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(session.DeviceID)).First()
 		if err != nil {
 			return Session{}, nil, 0, dbError(err)
@@ -259,7 +258,7 @@ func (a *Accounts) checkSessionState(ctx context.Context, token string) (Session
 
 func (a *Accounts) sessionIdentity(ctx context.Context, session Session, user *store.AppUser) (*Identity, error) {
 	mfaEnabled := false
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	if _, err := userTOTP.WithContext(ctx).Where(userTOTP.UserID.Eq(session.UserID), userTOTP.SecretEnvelope.IsNotNull()).First(); err == nil {
 		mfaEnabled = true
 	} else if err != gorm.ErrRecordNotFound {
@@ -273,8 +272,8 @@ func (a *Accounts) sessionIdentity(ctx context.Context, session Session, user *s
 
 // accountSessionOwnerRead resolves the session's owner before revocation; tests
 // replace it to inject owner-read failures.
-var accountSessionOwnerRead = func(ctx context.Context, db *gorm.DB, sessionID string) (string, error) {
-	userSession := query.Use(db).UserSession
+var accountSessionOwnerRead = func(ctx context.Context, a *Accounts, sessionID string) (string, error) {
+	userSession := a.q.UserSession
 	row, err := userSession.WithContext(ctx).Where(userSession.ID.Eq(sessionID)).First()
 	if err != nil {
 		return "", err
@@ -286,14 +285,14 @@ func (a *Accounts) RevokeSession(ctx context.Context, sessionID string) error {
 	// Read the owner before revoking: a failed lookup aborts the revocation
 	// (the session stays active and the caller retries) instead of silently
 	// skipping the epoch bump after the revoke already committed.
-	ownerID, err := accountSessionOwnerRead(ctx, a.db, sessionID)
+	ownerID, err := accountSessionOwnerRead(ctx, a, sessionID)
 	if err == gorm.ErrRecordNotFound {
 		return ipc.NewError(ipc.CodeNotFound, "会话不存在")
 	}
 	if err != nil {
 		return dbError(err)
 	}
-	userSession := query.Use(a.db).UserSession
+	userSession := a.q.UserSession
 	info, err := userSession.WithContext(ctx).
 		Where(userSession.ID.Eq(sessionID), userSession.RevokedAt.IsNull()).
 		UpdateColumns(map[string]any{"revoked_at": a.now()})
@@ -308,7 +307,7 @@ func (a *Accounts) RevokeSession(ctx context.Context, sessionID string) error {
 }
 
 func (a *Accounts) RevokeUserSession(ctx context.Context, userID, sessionID string) error {
-	userSession := query.Use(a.db).UserSession
+	userSession := a.q.UserSession
 	info, err := userSession.WithContext(ctx).
 		Where(userSession.ID.Eq(sessionID), userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull()).
 		UpdateColumns(map[string]any{"revoked_at": a.now()})
@@ -333,8 +332,8 @@ func (a *Accounts) RevokeUserSessionsWithIDs(ctx context.Context, userID, except
 	err := a.withBusyRetry(ctx, func() error {
 		sessionIDs = nil
 		return a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			userSession := query.Use(tx).UserSession
-			q := userSession.WithContext(ctx).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
+			userSession := a.q.UserSession
+			q := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
 			if exceptSessionID != "" {
 				q = q.Where(userSession.ID.Neq(exceptSessionID))
 			}
@@ -356,7 +355,7 @@ func (a *Accounts) RevokeUserSessionsWithIDs(ctx context.Context, userID, except
 					}
 				}
 			}
-			updateQ := userSession.WithContext(ctx).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
+			updateQ := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
 			if exceptSessionID != "" {
 				updateQ = updateQ.Where(userSession.ID.Neq(exceptSessionID))
 			}
