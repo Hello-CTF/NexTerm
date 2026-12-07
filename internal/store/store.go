@@ -234,6 +234,10 @@ func (s *Store) GORM() *gorm.DB {
 	return s.db
 }
 
+// Query returns this Store's cached GORM Gen query template, bound to GORM().
+// Bind its DAOs to a transaction with QueryOn(s.GORM(), tx, dao).
+func (s *Store) Query() *query.Query { return s.q }
+
 func (s *Store) Backend() Backend { return s.backend }
 
 func (s *Store) Close() error {
