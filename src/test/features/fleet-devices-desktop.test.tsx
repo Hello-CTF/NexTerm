@@ -4,7 +4,8 @@
 // online state refreshes only via 30-second polling, no device://status subscription.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
-import { click, flush, flushUntil as flushUntilRaw, mountWithClient, setInputValue, type MountedView } from "./reactTestUtils";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { click, flush, flushUntil as flushUntilRaw, mount, mountWithClient, setInputValue, type MountedView } from "./reactTestUtils";
 
 async function flushUntil(predicate: () => boolean): Promise<void> {
   if (predicate()) {
@@ -264,6 +265,29 @@ describe("Device management - desktop logged in", () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(mocks.devices.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("does not poll while its tab is in the background and refreshes at once when shown again", async () => {
+    vi.useFakeTimers();
+    seedLoggedIn();
+    seedFleet();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const render = (visible: boolean) =>
+      createElement(QueryClientProvider, { client }, createElement(DevicesView, { visible }));
+    mounted = mount(render(false));
+    await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
+    const before = mocks.devices.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000);
+    });
+    expect(mocks.devices.mock.calls.length).toBe(before);
+
+    act(() => mounted!.root.render(render(true)));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.devices.mock.calls.length).toBe(before + 1);
   });
 
   it("loads independent latest and window metadata through remote metrics", async () => {
