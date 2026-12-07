@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useTerminalPrefs } from "../../app/preferences";
 import { useSessionById } from "../../app/store";
+import { startPolling } from "../../app/usePolling";
 import { hostPortsApi, type HostListener } from "../../ipc/hostPortsApi";
 
 export const POLL_INTERVAL_MS = 10_000;
@@ -23,7 +24,8 @@ const EMPTY: PortDiscoverySnapshot = { fresh: [], all: [] };
 
 interface Poller {
   refs: number;
-  timer: ReturnType<typeof setInterval> | null;
+  // Stops the shared poll (startPolling: paused while the page is hidden).
+  stopPoll: (() => void) | null;
   inflight: boolean;
   failures: number;
   stopped: boolean;
@@ -81,8 +83,8 @@ async function poll(sessionId: string, p: Poller) {
     p.failures += 1;
     if (p.failures >= MAX_FAILURES) {
       p.stopped = true;
-      if (p.timer) clearInterval(p.timer);
-      p.timer = null;
+      p.stopPoll?.();
+      p.stopPoll = null;
     }
   } finally {
     p.inflight = false;
@@ -95,7 +97,7 @@ export function acquirePortDiscovery(sessionId: string): () => void {
   if (!p) {
     p = {
       refs: 0,
-      timer: null,
+      stopPoll: null,
       inflight: false,
       failures: 0,
       stopped: false,
@@ -108,8 +110,7 @@ export function acquirePortDiscovery(sessionId: string): () => void {
     };
     pollers.set(sessionId, p);
     const created = p;
-    created.timer = setInterval(() => void poll(sessionId, created), POLL_INTERVAL_MS);
-    void poll(sessionId, created);
+    created.stopPoll = startPolling(() => poll(sessionId, created), { intervalMs: POLL_INTERVAL_MS });
   }
   p.refs += 1;
   const owner = p;
@@ -119,8 +120,8 @@ export function acquirePortDiscovery(sessionId: string): () => void {
     released = true;
     owner.refs -= 1;
     if (owner.refs > 0) return;
-    if (owner.timer) clearInterval(owner.timer);
-    owner.timer = null;
+    owner.stopPoll?.();
+    owner.stopPoll = null;
     if (pollers.get(sessionId) === owner) pollers.delete(sessionId);
     owner.snapshot = EMPTY;
     notify(sessionId);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUi } from "../../app/store";
+import { startPolling } from "../../app/usePolling";
 import { filterAssetsForProject, projectFocusLabel } from "../../app/projectFocus";
 import { assetApi, type Asset, type SessionInfo } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
@@ -188,9 +189,13 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
 
   useEffect(() => {
     if (!visible || !settings.autoPoll || probeHosts.length === 0) return;
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), settings.intervalMs);
-    return () => window.clearInterval(timer);
+    // Probes run on the hosts: none while the page is hidden, and focus or a return to the page probes again only once
+    // a full interval has passed.
+    return startPolling(() => refresh(), {
+      intervalMs: settings.intervalMs,
+      focusMinGapMs: settings.intervalMs,
+      resumeMinGapMs: settings.intervalMs,
+    });
   }, [visible, activeProject, settings.autoPoll, settings.intervalMs, targetSignature, probeHosts.length, refresh]);
 
   const updateSettings = (patch: Partial<FleetHealthProjectSettings>) => {

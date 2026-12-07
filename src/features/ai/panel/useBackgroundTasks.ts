@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cronApi } from "../../../ipc/cron";
 import { watchPanelApi } from "../../../ipc/watchApi";
+import { startPolling } from "../../../app/usePolling";
 import type { AiChatBase } from "./aiSidebarShared";
 import type { UseChatRunSessionOut } from "./useChatRunSession";
 import type { UseChatActionsOut } from "./useChatActions";
@@ -48,11 +49,10 @@ export function useBackgroundTasks(p: AiChatBase & UseChatRunSessionOut & UseCha
 
   useEffect(() => {
     if (!visible) return;
-    void refreshBackgroundTasks();
-    const timer = window.setInterval(() => void refreshBackgroundTasks(), POLL_MS);
+    const stopPoll = startPolling(() => refreshBackgroundTasks(), { intervalMs: POLL_MS });
     const gen = genRef;
     return () => {
-      window.clearInterval(timer);
+      stopPoll();
       gen.current++;
     };
   }, [visible, busy, refreshBackgroundTasks, tasksOpen]);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { aiApi } from "../../../ipc/commands";
+import { startPolling } from "../../../app/usePolling";
 import type { AiConversationSummaryDto } from "../../../ipc/types";
 import type { ConversationPages } from "./useConversationPages";
 import { RUNNING_REFRESH_MS, useConversationRecord, type ConversationRecord } from "./useConversationRecord";
@@ -25,18 +26,19 @@ export function useSelectedConversation(pages: ConversationPages, visible: boole
 
   useEffect(() => {
     if (!id || !running || !visible) return;
-    const timer = setInterval(() => {
-      aiApi.conversationOverview({ ids: [id], limit: 1 }).then(
-        (result) => {
-          const fresh = result?.items?.[0];
-          if (!fresh) return;
-          setSummary((previous) => (previous?.id === fresh.id ? fresh : previous));
-          patch(fresh);
-        },
-        () => {},
-      );
-    }, RUNNING_REFRESH_MS);
-    return () => clearInterval(timer);
+    return startPolling(
+      () =>
+        aiApi.conversationOverview({ ids: [id], limit: 1 }).then(
+          (result) => {
+            const fresh = result?.items?.[0];
+            if (!fresh) return;
+            setSummary((previous) => (previous?.id === fresh.id ? fresh : previous));
+            patch(fresh);
+          },
+          () => {},
+        ),
+      { intervalMs: RUNNING_REFRESH_MS, immediate: false },
+    );
   }, [id, running, visible, patch]);
 
   const deleted = useCallback(
