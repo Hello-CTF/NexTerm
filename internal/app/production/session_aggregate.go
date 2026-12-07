@@ -2,8 +2,12 @@ package production
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
+	"sort"
 	"sync"
 	"time"
 
@@ -79,6 +83,8 @@ type sessionAggregateService struct {
 	closed  bool
 	devices map[string]aggregateDeviceListing
 	remote  aggregateRemoteListing
+	// publishedSigs is the last content signature emitted per owner and host.
+	publishedSigs map[string]string
 	// epoch discards background results that a reset overtook.
 	epoch uint64
 	// wg tracks background refreshes.
@@ -373,8 +379,19 @@ func (s *sessionAggregateService) fetchRemote(ctx context.Context, config *Devic
 	return session.AggregateList{Hosts: []session.AggregateHostStatus{failed}, Sessions: []session.AggregateSession{}}, current
 }
 
+// aggregateUpdateSignature identifies what one host update tells the UI, apart from when it was read and session order.
+func aggregateUpdateSignature(host session.AggregateHostStatus, sessions []session.AggregateSession) string {
+	host.FetchedAt, host.AnsweredAt = 0, 0
+	ordered := append([]session.AggregateSession(nil), sessions...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].TabID < ordered[j].TabID })
+	rawHost, _ := json.Marshal(host)
+	rawSessions, _ := json.Marshal(ordered)
+	sum := sha256.Sum256(append(append(rawHost, 0), rawSessions...))
+	return hex.EncodeToString(sum[:])
+}
+
 // publishRemote publishes each device of a refreshed server listing, so a
-// client that showed the earlier answer fills in the rest.
+// client that showed the earlier answer fills in the rest. emit drops hosts whose content did not change.
 func (s *sessionAggregateService) publishRemote(next session.AggregateList) {
 	sessionsByHost := make(map[string][]session.AggregateSession)
 	for _, item := range next.Sessions {
@@ -416,8 +433,8 @@ func (s *sessionAggregateService) filterShared(list session.AggregateList) sessi
 }
 
 // emit is the single choke point of every terminal://sessions event: it
-// drops an update of a device host that the local host lists already, and
-// clears the helper identity of the rest.
+// drops an update of a device host that the local host lists already,
+// clears the helper identity of the rest, and skips unchanged host content.
 func (s *sessionAggregateService) emit(owner string, update session.AggregateUpdate) {
 	s.noteLocalHost(update.Host)
 	filtered := s.filterShared(session.AggregateList{
@@ -427,6 +444,18 @@ func (s *sessionAggregateService) emit(owner string, update session.AggregateUpd
 		return
 	}
 	update.Host = filtered.Hosts[0]
+	sig := aggregateUpdateSignature(update.Host, update.Sessions)
+	key := owner + "\x00" + update.Host.Key
+	s.mu.Lock()
+	if s.publishedSigs[key] == sig {
+		s.mu.Unlock()
+		return
+	}
+	if s.publishedSigs == nil {
+		s.publishedSigs = make(map[string]string)
+	}
+	s.publishedSigs[key] = sig
+	s.mu.Unlock()
 	s.publish(owner, update)
 }
 
@@ -535,6 +564,7 @@ func (s *sessionAggregateService) reset() {
 	s.epoch++
 	s.devices = make(map[string]aggregateDeviceListing)
 	s.remote = aggregateRemoteListing{}
+	s.publishedSigs = nil
 	s.mu.Unlock()
 	s.aggregator.Reset()
 }

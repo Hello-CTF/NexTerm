@@ -141,3 +141,38 @@ describe("web /rpc in-flight read sharing", () => {
     expect(pending.map((p) => p.cmd)).toEqual(["asset_list", "asset_delete", "asset_delete", "asset_list"]);
   });
 });
+
+describe("desktop IPC in-flight read sharing", () => {
+  it("shares concurrent sync_status and sync_link_get calls on desktop and gives each waiter its own copy", async () => {
+    const calls: Array<{ cmd: string; resolve: (value: unknown) => void }> = [];
+    vi.stubGlobal("window", { __NEXTERM_TRANSPORT__: "desktop" });
+    vi.doMock("../ipc/wails", () => ({
+      callDesktop: vi.fn((cmd: string) => new Promise((resolve) => {
+        calls.push({ cmd, resolve });
+      })),
+    }));
+    const commands = await import("../ipc/commands");
+
+    const firstStatus = commands.syncApi.status();
+    const secondStatus = commands.syncApi.status();
+    const firstLink = commands.syncApi.linkGet();
+    const secondLink = commands.syncApi.linkGet();
+    await flush();
+    expect(calls.map((call) => call.cmd).sort()).toEqual(["sync_link_get", "sync_status"]);
+
+    for (const call of calls) {
+      call.resolve(call.cmd === "sync_status" ? { loggedIn: true, username: "alice" } : { url: "https://sync.invalid", username: "alice" });
+    }
+    const [statusA, statusB, linkA, linkB] = await Promise.all([firstStatus, secondStatus, firstLink, secondLink]);
+    expect(statusA).toEqual({ loggedIn: true, username: "alice" });
+    expect(statusA).not.toBe(statusB);
+    expect(linkA).not.toBe(linkB);
+
+    // Settled reads do not cache: a later read goes to the backend again.
+    const next = commands.syncApi.status();
+    await flush();
+    expect(calls).toHaveLength(3);
+    calls[2].resolve({ loggedIn: false });
+    await expect(next).resolves.toEqual({ loggedIn: false });
+  });
+});

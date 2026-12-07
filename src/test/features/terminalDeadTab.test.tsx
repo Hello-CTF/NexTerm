@@ -327,6 +327,24 @@ describe("terminal dead-tab overlay", () => {
 
   // The host is not connected: the pane only waits (the workspace bar reconnects), and a failed attach in that state
   // says nothing about the terminal.
+  it("does not attach a restored terminal before session_list confirms the host session", async () => {
+    seedTab({ durable: true });
+    act(() => useUi.setState({ sessions: [], sessionResyncCompleted: false }));
+    mounted = mountPane();
+    await flush();
+    expect(harness.props?.sessionConnected).toBe(false);
+    expect(hostWait()).toContain("等待主机连接");
+
+    act(() =>
+      useUi.setState({
+        sessions: [{ id: "s1", assetId: "asset-1", name: "web-01", kind: "ssh", status: "connected", tabs: [], createdAt: 0 }],
+        sessionResyncCompleted: true,
+      }),
+    );
+    expect(harness.props?.sessionConnected).toBe(true);
+    expect(harness.props?.resumeTabId).toBe("kernel-1");
+  });
+
   it("waits for a disconnected host without a terminal reconnect or a dead mark", async () => {
     seedTab({ durable: true });
     mounted = mountPane();

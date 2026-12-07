@@ -28,3 +28,18 @@ export function replayPendingWebSyncRequest(): void {
   pendingRequest = false;
   window.dispatchEvent(new Event(WEB_SYNC_REQUEST_EVENT));
 }
+
+type ShellSyncStatusHandler = () => void;
+const shellSyncStatusHandlers = new Set<ShellSyncStatusHandler>();
+
+// onShellSyncStatus fans out AppShell's single sync://status subscription so panes never add per-pane IPC listeners.
+export function onShellSyncStatus(handler: ShellSyncStatusHandler): () => void {
+  shellSyncStatusHandlers.add(handler);
+  return () => {
+    shellSyncStatusHandlers.delete(handler);
+  };
+}
+
+export function emitShellSyncStatus(): void {
+  for (const handler of [...shellSyncStatusHandlers]) handler();
+}

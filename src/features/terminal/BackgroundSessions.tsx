@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { syncApi, terminalApi } from "../../ipc/commands";
+import { terminalApi } from "../../ipc/commands";
+import { useDesktopSyncScope } from "../auth/syncStatusAccess";
 import { STATE_HINTS, STATE_LABELS } from "./backgroundStates";
 import {
   aggregateBackgroundTabs,
@@ -39,7 +40,6 @@ import {
 } from "../../app/store";
 import { aggregateRows, forgetAggregateSession, useSessionAggregate } from "../../app/sessionAggregate";
 import { apiBase, TRANSPORT } from "../../ipc/env";
-import { listenEvent } from "../../ipc/events";
 import { useAuth } from "../auth/store";
 import { ask } from "../../ui/dialogs";
 import { startPolling } from "../../app/usePolling";
@@ -287,8 +287,7 @@ export function BackgroundSessions({
   const mutedSessions = useMutedSessionSet();
   const runtimeEpoch = useUi((s) => s.workspaceRuntimeEpoch);
   const webUserId = useAuth((s) => s.user?.id ?? null);
-  const [desktopScope, setDesktopScope] = useState<{ epoch: number; value: string | null } | null>(null);
-  const [desktopChecking, setDesktopChecking] = useState(false);
+  const { scope: desktopScope, checking: desktopChecking } = useDesktopSyncScope();
   const [knownState, setKnownState] = useState<{
     scope: string | null;
     epoch: number;
@@ -302,7 +301,7 @@ export function BackgroundSessions({
   const [itemsScope, setItemsScope] = useState<string | null>(null);
   const accountScope = TRANSPORT === "web"
     ? (webUserId ? JSON.stringify([apiBase() || window.location.origin, webUserId]) : null)
-    : desktopScope?.epoch === runtimeEpoch ? desktopScope.value : null;
+    : desktopScope;
   const memoryKnown = useMemo(
     () => (!desktopChecking && knownState.scope === accountScope && knownState.epoch === runtimeEpoch ? knownState.tabs : {}),
     [desktopChecking, knownState, accountScope, runtimeEpoch],
@@ -311,44 +310,6 @@ export function BackgroundSessions({
     () => (quickState.scope === accountScope && quickState.epoch === runtimeEpoch ? quickState.sessions : {}),
     [quickState, accountScope, runtimeEpoch],
   );
-  useEffect(() => {
-    if (TRANSPORT !== "desktop") return;
-    let current = true;
-    let request = 0;
-    let unlisten: (() => void) | undefined;
-    const refresh = (maskOldScope: boolean) => {
-      const generation = ++request;
-      if (maskOldScope) {
-        loadGenerationRef.current += 1;
-        ownerGenerationRef.current += 1;
-        setDesktopChecking(true);
-      }
-      void Promise.all([syncApi.status(), syncApi.linkGet()]).then(([status, link]) => {
-        if (current && generation === request) {
-          const value = status.loggedIn && status.userId && status.username && link.url && link.username === status.username
-            ? JSON.stringify([link.url, status.userId, status.username]) : null;
-          // The poll usually finds the same scope; keep the state object so nothing re-renders.
-          setDesktopScope((previous) => (previous?.epoch === runtimeEpoch && previous.value === value ? previous : { epoch: runtimeEpoch, value }));
-          setDesktopChecking(false);
-        }
-      }).catch(() => {
-        if (current && generation === request) {
-          setDesktopScope((previous) => (previous?.epoch === runtimeEpoch && previous.value === null ? previous : { epoch: runtimeEpoch, value: null }));
-          setDesktopChecking(false);
-        }
-      });
-    };
-    // A status event usually leaves the account unchanged; refresh(false) compares the scope first and only a real
-    // change resets the list (via the accountScope effect), so ordinary events never blank or re-poll it.
-    void listenEvent("sync://status", () => refresh(false)).then((off) => {
-      if (!current) { off(); return; }
-      unlisten = off;
-      refresh(false);
-    }).catch(() => { if (current) refresh(false); });
-    // The first refresh is issued once the status listener is attached; polling only backs up missed events.
-    const stopPoll = startPolling(() => refresh(false), { intervalMs: 10_000, immediate: false });
-    return () => { current = false; request += 1; stopPoll(); unlisten?.(); };
-  }, [runtimeEpoch]);
   const ownerWorkspace = useUi((s) => {
     const id = workspaceId ?? (sessionId === undefined ? s.activeWorkspaceId : undefined);
     return id === undefined ? undefined : s.workspaces.find((workspace) => workspace.id === id);

@@ -738,6 +738,101 @@ func TestRecoverRemoteDurable(t *testing.T) {
 	}
 }
 
+type gatedRecoveryProvider struct {
+	*fakeDurableProvider
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (p *gatedRecoveryProvider) ListDurableDescriptors(ctx context.Context) ([]base.DurableDescriptor, error) {
+	descriptors, err := p.fakeDurableProvider.ListDurableDescriptors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.once.Do(func() { close(p.entered) })
+	select {
+	case <-p.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return descriptors, nil
+}
+
+func TestRecoverRemoteDurableConcurrentRecoveryAttachesOnce(t *testing.T) {
+	provider := &gatedRecoveryProvider{
+		fakeDurableProvider: newFakeDurableProvider(),
+		entered:             make(chan struct{}),
+		release:             make(chan struct{}),
+	}
+	tabID := "0123456789abcdef0123456789abcdef"
+	if _, err := provider.Create(t.Context(), base.DurableCreateOptions{ID: tabID, Cols: 80, Rows: 24}); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager(Config{
+		Connector:       newFakeConnector(),
+		Terminals:       newFakeTerminalFactory(),
+		DurableResolver: &countingResolver{provider: provider},
+	})
+	t.Cleanup(func() { _ = manager.Close() })
+	connected, err := manager.Connect(t.Context(), Asset{ID: "ssh-concurrent", Kind: KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const callers = 4
+	type outcome struct {
+		info TabInfo
+		err  error
+	}
+	results := make(chan outcome, callers)
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		channelID := fmt.Sprintf("concurrent-recover-%d", i)
+		go func() {
+			<-start
+			info, err := manager.RecoverRemoteDurable(t.Context(), tabID, OpenTabOptions{
+				SessionID: connected.ID, ClientID: "client-a", ChannelID: channelID, Cols: 80, Rows: 24,
+			})
+			results <- outcome{info: info, err: err}
+		}()
+	}
+	close(start)
+	select {
+	case <-provider.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("recovery never reached the provider listing")
+	}
+	close(provider.release)
+
+	for i := 0; i < callers; i++ {
+		select {
+		case got := <-results:
+			if got.err != nil {
+				t.Fatalf("concurrent recovery %d failed: %v", i, got.err)
+			}
+			if got.info.ID != tabID || got.info.SessionID != connected.ID {
+				t.Fatalf("concurrent recovery %d = %+v", i, got.info)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent recovery did not finish")
+		}
+	}
+	provider.mu.Lock()
+	attaches := provider.attachCalls
+	provider.mu.Unlock()
+	if attaches != 1 {
+		t.Fatalf("provider attach calls = %d; want a single recovered helper attachment", attaches)
+	}
+	tab, err := manager.Tab(tabID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := tab.Info(); info.Subscribers != callers {
+		t.Fatalf("tab subscribers = %d; want %d attached callers", info.Subscribers, callers)
+	}
+}
+
 func TestRecoverRemoteDurableRequiresScopeWhenHostsShareID(t *testing.T) {
 	provider := &listingDurableProvider{fakeDurableProvider: newFakeDurableProvider()}
 	tabID := "0123456789abcdef0123456789abcdef"

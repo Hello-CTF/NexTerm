@@ -11,8 +11,6 @@ const mocks = vi.hoisted(() => {
     linkGet: vi.fn(),
     listLive: vi.fn(),
     listDurable: vi.fn(),
-    syncHandlers: [] as Array<() => void>,
-    registrationGate: null as Promise<void> | null,
   };
 });
 
@@ -25,28 +23,17 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
 });
 vi.mock("../../ipc/events", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/events")>();
-  return {
-    ...actual,
-    listenEvent: vi.fn(async (event: string, handler: () => void) => {
-      await mocks.registrationGate;
-      if (event === "sync://status") mocks.syncHandlers.push(handler);
-      return () => {
-        const index = mocks.syncHandlers.indexOf(handler);
-        if (index >= 0) mocks.syncHandlers.splice(index, 1);
-      };
-    }),
-  };
+  return { ...actual, listenEvent: vi.fn(async () => () => {}) };
 });
 
 import { BackgroundSessions } from "../../features/terminal/BackgroundSessions";
 import { useUi } from "../../app/store";
+import { emitShellSyncStatus } from "../../app/syncEvents";
 
 describe("desktop background durable account scope", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    mocks.syncHandlers.length = 0;
-    mocks.registrationGate = null;
     mocks.listLive.mockResolvedValue([]);
     mocks.listDurable.mockResolvedValue([]);
   });
@@ -82,7 +69,7 @@ describe("desktop background durable account scope", () => {
       const pendingStatus = deferred<unknown>();
       mocks.status.mockImplementationOnce(() => pendingStatus.promise);
       act(() => {
-        for (const handler of [...mocks.syncHandlers]) handler();
+        emitShellSyncStatus();
       });
       await act(async () => {
         pendingStatus.resolve({ loggedIn: true, userId: account, username: account });
@@ -95,17 +82,22 @@ describe("desktop background durable account scope", () => {
         await flush();
       });
       expect(view.container.textContent).not.toContain("账号 A 的任务");
-      expect(mocks.syncHandlers).toHaveLength(1);
+      const activeCalls = mocks.status.mock.calls.length;
+      act(() => { emitShellSyncStatus(); });
+      await flushUntil(() => mocks.status.mock.calls.length > activeCalls);
     } finally {
       view.unmount();
     }
-    expect(mocks.syncHandlers).toHaveLength(0);
+    const unmountedCalls = mocks.status.mock.calls.length;
+    await act(async () => {
+      emitShellSyncStatus();
+      await flush();
+    });
+    expect(mocks.status.mock.calls.length).toBe(unmountedCalls);
   });
 
   it("reads identity after the desktop event subscription becomes active", async () => {
     let account = "account-a";
-    const registration = deferred<void>();
-    mocks.registrationGate = registration.promise;
     mocks.status.mockImplementation(async () => ({ loggedIn: true, userId: account, username: account }));
     mocks.linkGet.mockImplementation(async () => ({ url: "https://sync.invalid", username: account, insecure: false }));
     useUi.setState({
@@ -118,11 +110,9 @@ describe("desktop background durable account scope", () => {
       expect(mocks.status).not.toHaveBeenCalled();
       account = "account-b";
       await act(async () => {
-        registration.resolve();
         await flush();
       });
       await flushUntil(() => mocks.status.mock.calls.length === 1);
-      expect(mocks.syncHandlers).toHaveLength(1);
     } finally {
       view.unmount();
     }
@@ -147,12 +137,12 @@ describe("desktop background durable account scope", () => {
     });
     const view = mount(createElement(BackgroundSessions, { workspaceId: "workspace-a" }));
     try {
-      await flushUntil(() => mocks.syncHandlers.length === 1);
+      await flush();
       await flush();
       expect(view.container.textContent).toContain("尚未查找的终端");
 
       account = { id: "a", username: "alice" };
-      act(() => { for (const handler of [...mocks.syncHandlers]) handler(); });
+      act(() => { emitShellSyncStatus(); });
       await flush();
       act(() => useUi.setState({ sessions: [connected] }));
       await flushUntil(() => view.container.textContent?.includes("账号 A 的私有任务") ?? false);
@@ -160,7 +150,7 @@ describe("desktop background durable account scope", () => {
       expect(view.container.textContent).toContain("账号 A 的私有任务");
 
       account = { id: "b", username: "bob" };
-      act(() => { for (const handler of [...mocks.syncHandlers]) handler(); });
+      act(() => { emitShellSyncStatus(); });
       await flush();
       expect(view.container.textContent).not.toContain("账号 A 的私有任务");
       expect(view.container.textContent).toContain("尚未查找的终端");
@@ -169,7 +159,7 @@ describe("desktop background durable account scope", () => {
       act(() => useUi.setState({ sessions: [{ ...connected, status: "disconnected" }] }));
 
       account = null;
-      act(() => { for (const handler of [...mocks.syncHandlers]) handler(); });
+      act(() => { emitShellSyncStatus(); });
       await flush();
       expect(view.container.textContent).not.toContain("账号 B 的私有任务");
       expect(view.container.textContent).toContain("尚未查找的终端");
@@ -200,7 +190,7 @@ describe("desktop background durable account scope", () => {
       const listCalls = mocks.listDurable.mock.calls.length;
       const pending = deferred<unknown>();
       mocks.status.mockImplementationOnce(() => pending.promise);
-      act(() => { for (const handler of [...mocks.syncHandlers]) handler(); });
+      act(() => { emitShellSyncStatus(); });
       expect(view.container.textContent).toContain("当前账号的任务");
       await act(async () => {
         pending.resolve(status);

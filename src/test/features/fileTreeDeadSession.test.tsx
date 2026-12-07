@@ -760,6 +760,27 @@ describe("FileTree Windows roots and navigation", () => {
 });
 
 describe("FileTree roots errors", () => {
+  it("waits for the session to be connected before requesting roots", async () => {
+    seedWorkspace({ assetId: "asset-1" });
+    act(() =>
+      useUi.setState((state) => ({
+        sessions: state.sessions.map((session) => ({ ...session, status: "connecting" as const })),
+      })),
+    );
+    mocks.roots.mockResolvedValue(WINDOWS_ROOTS);
+    mocks.list.mockResolvedValue([]);
+    mounted = mountTree();
+    await flush();
+    expect(mocks.roots).not.toHaveBeenCalled();
+
+    act(() =>
+      useUi.setState((state) => ({
+        sessions: state.sessions.map((session) => ({ ...session, status: "connected" as const })),
+      })),
+    );
+    await waitForRendered(() => expect(mocks.roots).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps a manual recovery action visible when the roots query loses the session", async () => {
     seedWorkspace({ assetId: "asset-1" });
     mocks.roots.mockRejectedValue(NOT_FOUND);

@@ -266,6 +266,36 @@ afterEach(() => {
 });
 
 describe("terminal control resync compensation", () => {
+  it("uses control events for follower input rechecks and only falls back to listLive when no event arrives", async () => {
+    vi.useFakeTimers();
+    mounted = mountPane();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    deliverControl({ tabId: "kernel-1", sizeOwner: "other", subscribers: 2, viewers: 0, exited: false, cols: 80, rows: 24, version: 1 });
+    expect(harness.xtermProps?.canResize).toBe(false);
+    harness.listLive.mockClear();
+
+    const type = harness.xtermProps?.onData as (data: string) => void;
+    act(() => type("a"));
+    deliverControl({ tabId: "kernel-1", sizeOwner: "me", subscribers: 2, viewers: 0, exited: false, cols: 80, rows: 24, version: 2 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(harness.listLive).not.toHaveBeenCalled();
+    expect(harness.xtermProps?.canResize).toBe(true);
+
+    deliverControl({ tabId: "kernel-1", sizeOwner: "other", subscribers: 2, viewers: 0, exited: false, cols: 80, rows: 24, version: 3 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    act(() => type("b"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(harness.listLive).toHaveBeenCalledTimes(1);
+  });
+
   it("re-fetches live control state through listLive when events resync", async () => {
     harness.listLive
       .mockResolvedValueOnce([liveTab()])

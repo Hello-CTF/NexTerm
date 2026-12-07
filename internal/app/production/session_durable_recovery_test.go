@@ -479,6 +479,60 @@ func TestProductionCloseDiscoveredSSHTabRequiresAuthorizedOwningSession(t *testi
 	}
 }
 
+func TestProductionAttachTabConcurrentDurableRecoveryAttachesEveryChannel(t *testing.T) {
+	fixture := newRemoteDaemonFixture(t)
+	resolver := &recordingDurableResolver{provider: fixture.provider}
+	production, _ := newRemoteRecoveryHarness(t, resolver)
+	connected := connectRemoteSSHAsset(t, production)
+
+	tabID := ids.New()
+	attachment, err := fixture.provider.Create(t.Context(), base.DurableCreateOptions{ID: tabID, Command: []string{"sh"}, Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := attachment.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	const callers = 4
+	responses := make(chan ipc.Response, callers)
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		// Mix scoped and unscoped restores so both single-flight keys converge on one tab.
+		args := `{"tabId":"` + tabID + `","replayBytes":1024}`
+		if i%2 == 0 {
+			args = `{"tabId":"` + tabID + `","sessionId":"` + connected.ID + `","replayBytes":1024}`
+		}
+		channelID := fmt.Sprintf("concurrent-attach-%d", i)
+		go func() {
+			<-start
+			responses <- production.Dispatcher.Dispatch(t.Context(), ipc.Request{
+				Command: "terminal_attach_tab", Args: json.RawMessage(args), Channel: ipc.ChannelRef{ID: channelID}, ClientID: "client-a",
+			}, production.Environment("client-a"))
+		}()
+	}
+	close(start)
+	for i := 0; i < callers; i++ {
+		select {
+		case response := <-responses:
+			var attached attachedTabDTO
+			requireStoreTestResponse(t, response, &attached)
+			if attached.TabID != tabID || attached.SessionID != connected.ID {
+				t.Fatalf("concurrent attach %d = %+v", i, attached)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("concurrent terminal_attach_tab did not finish")
+		}
+	}
+	tab, err := production.Services.Sessions.Tab(tabID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := tab.Info(); info.Subscribers != callers {
+		t.Fatalf("subscribers = %d; want %d", info.Subscribers, callers)
+	}
+}
+
 func TestProductionAttachTabRemoteResolverFailurePropagatesMapping(t *testing.T) {
 	resolver := &recordingDurableResolver{err: durable.ErrUnavailable}
 	production, _ := newRemoteRecoveryHarness(t, resolver)

@@ -68,6 +68,7 @@ type diagnosticsFrontendReport struct {
 	DomNodes      float64                 `json:"domNodes,omitempty"`
 	Xterms        float64                 `json:"xterms,omitempty"`
 	Hidden        bool                    `json:"hidden,omitempty"`
+	Focused       bool                    `json:"focused,omitempty"`
 	LongTasks     float64                 `json:"longTasks,omitempty"`
 	LongTaskMsMax float64                 `json:"longTaskMsMax,omitempty"`
 	HeapUsedMB    float64                 `json:"heapUsedMB,omitempty"`

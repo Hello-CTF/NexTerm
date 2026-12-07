@@ -7,15 +7,18 @@ export interface PollingOptions {
   blurredIntervalMs?: number;
   // Run once right away on start. Callers that already loaded their data pass false.
   immediate?: boolean;
+  // Minimum gap before a window focus event refreshes again (desktop windows regain focus often without going hidden).
+  focusMinGapMs?: number;
 }
 
-// Resuming from hidden/blurred polls at once unless a run just happened.
+// Becoming visible again polls at once unless a run just happened; mere window focus waits longer.
 const RESUME_MIN_GAP_MS = 1000;
+export const FOCUS_MIN_GAP_MS = 15_000;
 
 // startPolling runs `run` repeatedly: the next run is due one interval after the previous one finished (no stacking),
-// nothing runs while document.hidden, and becoming visible or focused again refreshes immediately. Returns a stop function.
+// nothing runs while document.hidden, and becoming visible or focused again refreshes. Returns a stop function.
 export function startPolling(run: () => unknown, options: PollingOptions): () => void {
-  const { intervalMs, blurredIntervalMs, immediate = true } = options;
+  const { intervalMs, blurredIntervalMs, immediate = true, focusMinGapMs = FOCUS_MIN_GAP_MS } = options;
   let stopped = false;
   let running = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,17 +49,19 @@ export function startPolling(run: () => unknown, options: PollingOptions): () =>
       schedule();
     }
   };
-  const resume = () => {
+  const resume = (minGapMs: number) => () => {
     if (document.hidden) {
       clear();
       return;
     }
-    if (Date.now() - lastRunAt >= RESUME_MIN_GAP_MS) void tick();
+    if (Date.now() - lastRunAt >= minGapMs) void tick();
     else schedule();
   };
+  const onVisibility = resume(RESUME_MIN_GAP_MS);
+  const onFocus = resume(focusMinGapMs);
 
-  document.addEventListener("visibilitychange", resume);
-  window.addEventListener("focus", resume);
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("focus", onFocus);
   window.addEventListener("blur", schedule);
   if (immediate) void tick();
   else schedule();
@@ -64,8 +69,8 @@ export function startPolling(run: () => unknown, options: PollingOptions): () =>
   return () => {
     stopped = true;
     clear();
-    document.removeEventListener("visibilitychange", resume);
-    window.removeEventListener("focus", resume);
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("focus", onFocus);
     window.removeEventListener("blur", schedule);
   };
 }
@@ -77,9 +82,9 @@ export function usePolling(
 ): void {
   const runRef = useRef(run);
   runRef.current = run;
-  const { enabled = true, intervalMs, blurredIntervalMs, immediate } = options;
+  const { enabled = true, intervalMs, blurredIntervalMs, immediate, focusMinGapMs } = options;
   useEffect(() => {
     if (!enabled) return;
-    return startPolling(() => runRef.current(), { intervalMs, blurredIntervalMs, immediate });
-  }, [enabled, intervalMs, blurredIntervalMs, immediate]);
+    return startPolling(() => runRef.current(), { intervalMs, blurredIntervalMs, immediate, focusMinGapMs });
+  }, [enabled, intervalMs, blurredIntervalMs, immediate, focusMinGapMs]);
 }

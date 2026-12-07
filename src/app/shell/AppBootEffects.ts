@@ -10,6 +10,7 @@ import { getUpdateState } from "../useUpdate";
 import { promptUpdateIfNeeded } from "../updatePrompt";
 import { listenEvent } from "../../ipc/events";
 import { onAssetDataChanged } from "../../ipc/assetEvents";
+import { emitShellSyncStatus } from "../syncEvents";
 import { TRANSPORT, WEB } from "../../ipc/env";
 import { registerPromptHandler, registerDialogHandlers, registerDialogEpochSource, type ChoiceResult } from "../../ui/dialogs";
 import { t } from "../../i18n";
@@ -135,12 +136,13 @@ export function useAppBootEffects(queryClient: QueryClient): void {
     const offAssetData = onAssetDataChanged(refresh);
     const subscriptions: (() => void)[] = [];
     // Only a sync that applied remote changes can alter asset-backed sessions; plain status and round events cannot.
-    const refreshIfApplied = (payload?: { applied?: boolean }) => {
+    const onSyncStatus = (payload?: { applied?: boolean }) => {
+      emitShellSyncStatus();
       if (payload?.applied === true) refresh();
     };
     for (const topic of ["sync://status"]) {
       try {
-        void Promise.resolve(listenEvent<{ applied?: boolean } | undefined>(topic, refreshIfApplied)).then((off) => {
+        void Promise.resolve(listenEvent<{ applied?: boolean } | undefined>(topic, onSyncStatus)).then((off) => {
           if (typeof off !== "function") return;
           if (disposed) off();
           else subscriptions.push(off);
