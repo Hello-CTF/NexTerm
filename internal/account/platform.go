@@ -8,7 +8,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 const (
@@ -43,7 +42,7 @@ func (a *Accounts) EnsurePlatformOwner(ctx context.Context) (*User, error) {
 		ID: owner.ID, Username: owner.Username, DisplayName: owner.DisplayName, Role: string(owner.Role),
 		PasswordHash: password, State: string(owner.State), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := query.Use(a.db).AppUser.WithContext(ctx).Create(&row); err != nil && !store.IsUniqueErr(err) {
+	if err := a.q.AppUser.WithContext(ctx).Create(&row); err != nil && !store.IsUniqueErr(err) {
 		return nil, translateUserWriteError(err)
 	}
 	owner, err = a.GetUserByUsername(ctx, PlatformOwnerUsername)

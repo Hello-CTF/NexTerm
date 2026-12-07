@@ -153,7 +153,9 @@ type Server struct {
 	deviceTerminals DeviceTerminalHolder
 	deviceHolds     deviceHolds
 	stopSweep       context.CancelFunc
-	previewResolve  *account.LoginThrottle
+	// stopBlobSweep ends the staged blob expiry sweeper and waits for it.
+	stopBlobSweep  func()
+	previewResolve *account.LoginThrottle
 	// previewRevalidateInterval is the authorization recheck interval for preview connections; tests may lower it.
 	previewRevalidateInterval time.Duration
 	// previewNameInterval throttles a preview viewer's display-name changes; tests may lower it.
@@ -383,6 +385,20 @@ func New(config Config) (*Server, error) {
 	}
 
 	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.routes(config))))
+	// routes resolved the staging store; expire its abandoned uploads.
+	if s.blobStore != nil && !s.options.SyncOnly {
+		sweepCtx, stop := context.WithCancel(context.Background())
+		swept := make(chan struct{})
+		blobs := s.blobStore
+		s.stopBlobSweep = func() {
+			stop()
+			<-swept
+		}
+		go func() {
+			defer close(swept)
+			blobs.RunSweeper(sweepCtx)
+		}()
+	}
 	if s.options.AccessLog {
 		s.handler = withAccessLog(s.logger, s.realIP.ClientIP, s.handler)
 	}
@@ -610,6 +626,9 @@ func (s *Server) CloseContext(ctx context.Context) error {
 	s.closeOnce.Do(func() {
 		if s.stopSweep != nil {
 			s.stopSweep()
+		}
+		if s.stopBlobSweep != nil {
+			s.stopBlobSweep()
 		}
 		s.closeDeviceHolds()
 		var fleetErr error

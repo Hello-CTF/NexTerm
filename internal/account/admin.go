@@ -5,7 +5,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -13,7 +12,7 @@ import (
 const registrationSettingKey = "auth.registration_open"
 
 func (a *Accounts) CountUsers(ctx context.Context) (int, error) {
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	count, err := appUser.WithContext(ctx).Count()
 	if err != nil {
 		return 0, dbError(err)
@@ -22,7 +21,7 @@ func (a *Accounts) CountUsers(ctx context.Context) (int, error) {
 }
 
 func (a *Accounts) ListUsers(ctx context.Context) ([]*User, error) {
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	rows := []store.AppUser{}
 	if err := appUser.WithContext(ctx).Order(appUser.CreatedAt, appUser.ID).Scan(&rows); err != nil {
 		return nil, dbError(err)
@@ -41,8 +40,8 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 	}
 	var reenabled *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		appUser := query.Use(tx).AppUser
-		current, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
+		appUser := a.q.AppUser
+		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
 			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
 		}
@@ -53,7 +52,7 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 		if !disabled && current.MustChangePassword {
 			next = StateResetRequired
 		}
-		info, err := appUser.WithContext(ctx).
+		info, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).
 			Where(appUser.ID.Eq(userID)).
 			UpdateColumns(map[string]any{"state": string(next), "updated_at": a.now()})
 		if err != nil {
@@ -66,8 +65,8 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 			reenabled = &User{Role: RoleSuperadmin, State: next}
 		}
 		if disabled {
-			userSession := query.Use(tx).UserSession
-			if _, err := userSession.WithContext(ctx).
+			userSession := a.q.UserSession
+			if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
 				Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull()).
 				UpdateColumns(map[string]any{"revoked_at": a.now()}); err != nil {
 				return dbError(err)
@@ -87,7 +86,7 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 }
 
 func (a *Accounts) RegistrationEnabled(ctx context.Context) (bool, error) {
-	setting := query.Use(a.db).Setting
+	setting := a.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(registrationSettingKey)).First()
 	if err == gorm.ErrRecordNotFound {
 		return false, nil

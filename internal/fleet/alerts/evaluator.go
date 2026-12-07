@@ -13,8 +13,8 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 
 	// Quiet-hours zone names must load on hosts without system zoneinfo.
 	_ "time/tzdata"
@@ -48,6 +48,7 @@ type Config struct {
 // written in one transaction.
 type Evaluator struct {
 	db       *gorm.DB
+	adb      alertDB
 	interval time.Duration
 	now      func() time.Time
 	presence func(deviceID string) bool
@@ -78,7 +79,7 @@ func NewEvaluator(cfg Config) (*Evaluator, error) {
 		return nil, errors.New("alerts: database is required")
 	}
 	e := &Evaluator{
-		db: cfg.DB, interval: cfg.Interval, now: cfg.Now, presence: cfg.Presence, logger: cfg.Logger,
+		db: cfg.DB, adb: newAlertDB(cfg.DB), interval: cfg.Interval, now: cfg.Now, presence: cfg.Presence, logger: cfg.Logger,
 		after: time.After, lastOnline: map[string]int64{},
 		ownerWasUnusable: map[string]bool{}, ownerUsableSince: map[string]int64{},
 	}
@@ -112,25 +113,25 @@ func (e *Evaluator) Tick(ctx context.Context) error {
 		return nil
 	}
 	if !e.tickLoaded {
-		prev, err := loadLastTick(ctx, e.db)
+		prev, err := e.adb.loadLastTick(ctx)
 		if err != nil {
 			return err
 		}
 		e.prevLastTick, e.tickLoaded = prev, true
 	}
-	if err := deleteRevokedStates(ctx, e.db); err != nil {
+	if err := e.adb.deleteRevokedStates(ctx); err != nil {
 		return err
 	}
-	ud := query.Use(e.db).UserDevice
+	ud := e.adb.q.UserDevice
 	devices, err := ud.WithContext(ctx).Where(ud.RevokedAt.IsNull()).Find()
 	if err != nil {
 		return fmt.Errorf("list alert devices: %w", err)
 	}
-	settings, err := loadSettings(ctx, e.db)
+	settings, err := e.adb.loadSettings(ctx)
 	if err != nil {
 		return err
 	}
-	states, err := loadStates(ctx, e.db)
+	states, err := e.adb.loadStates(ctx)
 	if err != nil {
 		return err
 	}
@@ -138,7 +139,7 @@ func (e *Evaluator) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	unusable, err := unusableOwners(ctx, e.db)
+	unusable, err := e.adb.unusableOwners(ctx)
 	if err != nil {
 		return err
 	}
@@ -156,21 +157,21 @@ func (e *Evaluator) Tick(ctx context.Context) error {
 		}
 	}
 	if now >= e.lastCleanup+cleanupEvery.Milliseconds() {
-		if err := deleteEventsBefore(ctx, e.db, now-EventRetention.Milliseconds()); err != nil {
+		if err := e.adb.deleteEventsBefore(ctx, now-EventRetention.Milliseconds()); err != nil {
 			errs = append(errs, err)
 		} else {
 			e.lastCleanup = now
 		}
 	}
-	if err := saveLastTick(ctx, e.db, now); err != nil {
+	if err := e.adb.saveLastTick(ctx, now); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
 
 // unusableOwners returns the ids of accounts that are disabled or must reset their password, in one query.
-func unusableOwners(ctx context.Context, db *gorm.DB) (map[string]bool, error) {
-	u := query.Use(db).AppUser
+func (d alertDB) unusableOwners(ctx context.Context) (map[string]bool, error) {
+	u := d.q.AppUser
 	rows, err := u.WithContext(ctx).Select(u.ID).
 		Where(u.State.In(string(account.StateDisabled), string(account.StateResetRequired))).Find()
 	if err != nil {
@@ -212,25 +213,25 @@ func (e *Evaluator) evaluateDevice(ctx context.Context, now int64, dev *model.Us
 		for i := range changes {
 			c := &changes[i]
 			if c.ackFired {
-				if err := ackFired(ctx, tx, c.state.DeviceID, c.state.RuleKey, now); err != nil {
+				if err := e.adb.ackFired(ctx, tx, c.state.DeviceID, c.state.RuleKey, now); err != nil {
 					return err
 				}
 			}
-			if err := upsertState(ctx, tx, &c.state); err != nil {
+			if err := e.adb.upsertState(ctx, tx, &c.state); err != nil {
 				return err
 			}
 			if c.event != nil {
 				if c.event.Kind == KindResolved {
-					if err := ackFired(ctx, tx, c.event.DeviceID, c.event.RuleKey, now); err != nil {
+					if err := e.adb.ackFired(ctx, tx, c.event.DeviceID, c.event.RuleKey, now); err != nil {
 						return err
 					}
 				}
-				if err := insertEvent(ctx, tx, c.event); err != nil {
+				if err := e.adb.insertEvent(ctx, tx, c.event); err != nil {
 					return err
 				}
 			}
 			if c.audit != nil {
-				if err := query.Use(tx).AuditRow.WithContext(ctx).Create(c.audit); err != nil {
+				if err := store.QueryOn(e.db, tx, e.adb.q.AuditRow.WithContext(ctx)).Create(c.audit); err != nil {
 					return err
 				}
 			}
@@ -250,7 +251,7 @@ func (e *Evaluator) evaluateDevice(ctx context.Context, now int64, dev *model.Us
 func (e *Evaluator) thresholdChanges(ctx context.Context, now int64, dev *model.UserDevice, set *Settings, states map[stateKey]*model.DeviceAlertState) ([]change, error) {
 	gap := GapTolerance(e.interval)
 	from := now - (maxThresholdWindow + gap).Milliseconds()
-	m := query.Use(e.db).DeviceMetrics
+	m := e.adb.q.DeviceMetrics
 	rows, err := m.WithContext(ctx).
 		Where(m.DeviceID.Eq(dev.ID), m.TS.Gte(from), m.TS.Lte(now)).
 		Order(m.TS.Asc()).Find()

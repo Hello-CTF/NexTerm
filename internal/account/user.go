@@ -12,7 +12,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"golang.org/x/crypto/argon2"
 	"gorm.io/gorm"
@@ -178,20 +177,20 @@ func (a *Accounts) createUser(ctx context.Context, username, displayName, passwo
 		PasswordHash: hash, State: string(user.State), CreatedAt: now, UpdatedAt: now,
 	}
 	if envelopes == nil {
-		if err := query.Use(a.db).AppUser.WithContext(ctx).Create(&row); err != nil {
+		if err := a.q.AppUser.WithContext(ctx).Create(&row); err != nil {
 			return nil, translateUserWriteError(err)
 		}
 		return user, nil
 	}
 	err = a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := query.Use(tx).AppUser.WithContext(ctx).Create(&row); err != nil {
+		if err := store.QueryOn(a.db, tx, a.q.AppUser.WithContext(ctx)).Create(&row); err != nil {
 			return translateUserWriteError(err)
 		}
 		dek := store.UserDEK{
 			UserID: user.ID, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
 			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash, CreatedAt: now, UpdatedAt: now,
 		}
-		return query.Use(tx).UserDEK.WithContext(ctx).Create(&dek)
+		return store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Create(&dek)
 	})
 	if err != nil {
 		return nil, dbError(err)
@@ -200,7 +199,7 @@ func (a *Accounts) createUser(ctx context.Context, username, displayName, passwo
 }
 
 func (a *Accounts) GetUser(ctx context.Context, id string) (*User, error) {
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	row, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(id)).First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -212,7 +211,7 @@ func (a *Accounts) GetUser(ctx context.Context, id string) (*User, error) {
 }
 
 func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*User, error) {
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	row, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -261,7 +260,7 @@ func (a *Accounts) ConfirmAuthenticated(ctx context.Context, authenticated *User
 // every factor passed.
 func (a *Accounts) RecordLogin(ctx context.Context, user *User) error {
 	now := a.now()
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	if _, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(user.ID)).UpdateColumns(map[string]any{"last_login_at": now}); err != nil {
 		return dbError(err)
 	}

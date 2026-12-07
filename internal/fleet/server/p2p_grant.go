@@ -14,7 +14,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/coder/websocket"
 )
 
@@ -316,7 +315,7 @@ func (s *Service) auditP2P(ctx context.Context, kind, deviceID string, payload a
 		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceFleet, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx), AssetID: &deviceID}
-	if err := query.Use(s.db).AuditRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil

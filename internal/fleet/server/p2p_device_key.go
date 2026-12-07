@@ -9,7 +9,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -27,7 +26,7 @@ type p2pKeyAudit struct {
 }
 
 func (s *Service) deviceP2PKey(ctx context.Context, deviceID string) (*store.DeviceP2PKey, error) {
-	table := query.Use(s.db).DeviceP2PKey
+	table := s.q.DeviceP2PKey
 	row, err := table.WithContext(ctx).Where(table.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -44,8 +43,8 @@ func (s *Service) deviceP2PKey(ctx context.Context, deviceID string) (*store.Dev
 // Presenting the trusted key again clears a pending key the owner never confirmed.
 func (s *Service) RegisterP2PDeviceKey(ctx context.Context, deviceID string, public grant.Key) (agent.P2PKeyResponse, error) {
 	encoded := public.String()
-	ctx = ipc.WithUserID(ctx, deviceOwnerID(ctx, query.Use(s.db), deviceID))
-	table := query.Use(s.db).DeviceP2PKey
+	ctx = ipc.WithUserID(ctx, s.deviceOwnerID(ctx, s.db, deviceID))
+	table := s.q.DeviceP2PKey
 	now := s.now()
 	row, err := s.deviceP2PKey(ctx, deviceID)
 	if err != nil {
@@ -97,7 +96,7 @@ func (s *Service) ConfirmP2PDeviceKey(ctx context.Context, identity *account.Ide
 	if _, err := s.authorize(ctx, identity, deviceID, "p2p_key_confirm", auditKindDeviceP2PKey); err != nil {
 		return err
 	}
-	table := query.Use(s.db).DeviceP2PKey
+	table := s.q.DeviceP2PKey
 	encoded := public.String()
 	updated, err := table.WithContext(ctx).Where(table.DeviceID.Eq(deviceID), table.PendingKey.Eq(encoded)).
 		UpdateColumns(map[string]any{"public_key": encoded, "pending_key": "", "pending_at": nil, "confirmed_at": s.now()})
@@ -138,7 +137,7 @@ func (s *Service) p2pKeyViews(ctx context.Context, deviceIDs []string) (map[stri
 	if len(deviceIDs) == 0 {
 		return views, nil
 	}
-	table := query.Use(s.db).DeviceP2PKey
+	table := s.q.DeviceP2PKey
 	rows, err := table.WithContext(ctx).Where(table.DeviceID.In(deviceIDs...)).Find()
 	if err != nil {
 		return nil, dbError(err)

@@ -20,7 +20,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -190,7 +189,7 @@ func totpAuthURI(username, secret string) string {
 }
 
 func (a *Accounts) TOTPEnabled(ctx context.Context, userID string) (bool, error) {
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	row, err := userTOTP.WithContext(ctx).Where(userTOTP.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
 		return false, nil
@@ -202,7 +201,7 @@ func (a *Accounts) TOTPEnabled(ctx context.Context, userID string) (bool, error)
 }
 
 func (a *Accounts) TOTPEnabledMap(ctx context.Context) (map[string]bool, error) {
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	rows := []store.UserTOTP{}
 	if err := userTOTP.WithContext(ctx).Where(userTOTP.SecretEnvelope.IsNotNull()).Scan(&rows); err != nil {
 		return nil, dbError(err)
@@ -215,7 +214,7 @@ func (a *Accounts) TOTPEnabledMap(ctx context.Context) (map[string]bool, error) 
 }
 
 func (a *Accounts) TOTPStatus(ctx context.Context, userID string) (enabled bool, pending bool, recoveryLeft int, err error) {
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	row, err := userTOTP.WithContext(ctx).Where(userTOTP.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
 		return false, false, 0, nil
@@ -223,7 +222,7 @@ func (a *Accounts) TOTPStatus(ctx context.Context, userID string) (enabled bool,
 	if err != nil {
 		return false, false, 0, dbError(err)
 	}
-	recoveryCode := query.Use(a.db).UserTOTPRecoveryCode
+	recoveryCode := a.q.UserTOTPRecoveryCode
 	count, err := recoveryCode.WithContext(ctx).Where(recoveryCode.UserID.Eq(userID), recoveryCode.UsedAt.IsNull()).Count()
 	if err != nil {
 		return false, false, 0, dbError(err)
@@ -241,7 +240,7 @@ func (a *Accounts) BeginTOTPSetup(ctx context.Context, userID, reverify string) 
 			return "", "", err
 		}
 	}
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
 		return "", "", ipc.NewError(ipc.CodeNotFound, "用户不存在")
@@ -278,7 +277,7 @@ func (a *Accounts) verifyTOTPRebind(ctx context.Context, userID, reverify string
 	} else if valid {
 		return nil
 	}
-	appUser := query.Use(a.db).AppUser
+	appUser := a.q.AppUser
 	user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
 	if err != nil {
 		return dbError(err)
@@ -290,7 +289,7 @@ func (a *Accounts) verifyTOTPRebind(ctx context.Context, userID, reverify string
 }
 
 func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([]string, error) {
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	row, err := userTOTP.WithContext(ctx).Where(userTOTP.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound || (err == nil && len(row.PendingSecretEnvelope) == 0) {
 		return nil, ipc.NewError(ipc.CodeBadParam, "参数错误: 尚未开始 TOTP 绑定")
@@ -321,15 +320,15 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 	}
 	now := a.now()
 	err = a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		totp := query.Use(tx).UserTOTP
-		current, err := totp.WithContext(ctx).Where(totp.UserID.Eq(userID)).First()
+		totp := a.q.UserTOTP
+		current, err := store.QueryOn(a.db, tx, totp.WithContext(ctx)).Where(totp.UserID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound || (err == nil && !bytes.Equal(current.PendingSecretEnvelope, pending)) {
 			return ipc.NewError(ipc.CodeBadParam, "参数错误：绑定已确认或已失效，请重新开始")
 		}
 		if err != nil {
 			return dbError(err)
 		}
-		info, err := totp.WithContext(ctx).
+		info, err := store.QueryOn(a.db, tx, totp.WithContext(ctx)).
 			Where(totp.UserID.Eq(userID), totp.PendingSecretEnvelope.Eq(pending)).
 			UpdateColumns(map[string]any{"secret_envelope": pending, "pending_secret_envelope": nil, "last_step": step, "updated_at": now})
 		if err != nil {
@@ -338,12 +337,12 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 		if info.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeBadParam, "参数错误：绑定已确认或已失效，请重新开始")
 		}
-		recoveryCode := query.Use(tx).UserTOTPRecoveryCode
-		if _, err := recoveryCode.WithContext(ctx).Where(recoveryCode.UserID.Eq(userID)).Delete(); err != nil {
+		recoveryCode := a.q.UserTOTPRecoveryCode
+		if _, err := store.QueryOn(a.db, tx, recoveryCode.WithContext(ctx)).Where(recoveryCode.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
 		for _, code := range codes {
-			if err := recoveryCode.WithContext(ctx).Create(&store.UserTOTPRecoveryCode{
+			if err := store.QueryOn(a.db, tx, recoveryCode.WithContext(ctx)).Create(&store.UserTOTPRecoveryCode{
 				ID: ids.New(), UserID: userID, CodeHash: recoveryCodeHash(code), CreatedAt: now,
 			}); err != nil {
 				return dbError(err)
@@ -363,7 +362,7 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 }
 
 func (a *Accounts) VerifyTOTPLoginCode(ctx context.Context, userID, code string) (bool, error) {
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	row, err := userTOTP.WithContext(ctx).Where(userTOTP.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
 		return false, nil
@@ -388,7 +387,7 @@ func (a *Accounts) VerifyTOTPLoginCode(ctx context.Context, userID, code string)
 // The conditional update succeeds only when no code of this or a later step
 // was accepted before, so a code is single-use even across concurrent requests.
 func (a *Accounts) claimTOTPStep(ctx context.Context, userID string, envelope []byte, step int64) (bool, error) {
-	userTOTP := query.Use(a.db).UserTOTP
+	userTOTP := a.q.UserTOTP
 	info, err := userTOTP.WithContext(ctx).
 		Where(userTOTP.UserID.Eq(userID), userTOTP.SecretEnvelope.Eq(envelope), userTOTP.LastStep.Lt(step)).
 		UpdateColumns(map[string]any{"last_step": step})
@@ -402,7 +401,7 @@ func (a *Accounts) consumeRecoveryCode(ctx context.Context, userID, code string)
 	if len(normalizeRecoveryCode(code)) != recoveryCodeEncodedLen {
 		return false, nil
 	}
-	recoveryCode := query.Use(a.db).UserTOTPRecoveryCode
+	recoveryCode := a.q.UserTOTPRecoveryCode
 	row, err := recoveryCode.WithContext(ctx).
 		Where(recoveryCode.UserID.Eq(userID), recoveryCode.CodeHash.Eq(recoveryCodeHash(code)), recoveryCode.UsedAt.IsNull()).
 		First()
@@ -434,10 +433,10 @@ func (a *Accounts) DisableTOTP(ctx context.Context, userID, code string) error {
 		return ipc.NewError(ipc.CodeForbidden, "验证码错误")
 	}
 	err = a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := query.Use(tx).UserTOTP.WithContext(ctx).Where(query.Use(tx).UserTOTP.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTP.WithContext(ctx)).Where(a.q.UserTOTP.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		if _, err := query.Use(tx).UserTOTPRecoveryCode.WithContext(ctx).Where(query.Use(tx).UserTOTPRecoveryCode.UserID.Eq(userID)).Delete(); err != nil {
+		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTPRecoveryCode.WithContext(ctx)).Where(a.q.UserTOTPRecoveryCode.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
 		return nil
@@ -450,7 +449,7 @@ func (a *Accounts) DisableTOTP(ctx context.Context, userID, code string) error {
 }
 
 func (a *Accounts) MFARequired(ctx context.Context) (bool, error) {
-	setting := query.Use(a.db).Setting
+	setting := a.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(mfaRequiredSettingKey)).First()
 	if err == gorm.ErrRecordNotFound {
 		return false, nil

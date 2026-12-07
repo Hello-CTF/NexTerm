@@ -19,6 +19,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
+	"github.com/Hello-CTF/NexTerm/internal/fleet/alerts"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
@@ -76,6 +77,8 @@ type Config struct {
 
 type Service struct {
 	db         *gorm.DB
+	q          *query.Query
+	alerts     *alerts.Service
 	accounts   *account.Accounts
 	authOff    bool
 	now        func() int64
@@ -147,6 +150,7 @@ func New(config Config, options ...Option) (*Service, error) {
 	}
 	s := &Service{
 		db:            config.DB,
+		q:             query.Use(config.DB),
 		accounts:      config.Accounts,
 		authOff:       config.AuthOff,
 		now:           ids.NowMS,
@@ -160,6 +164,7 @@ func New(config Config, options ...Option) (*Service, error) {
 		p2p:                     newP2PService(),
 		relay:                   newRelayService(),
 	}
+	s.alerts = newAlertService(s)
 	s.registry.onKick = s.relay.kickAgent
 	s.bridges.onSessionInvalid = func(sessionID string) {
 		s.revokeP2PGrants(func(entry *activeGrant) bool { return entry.sessionID == sessionID }, p2pRevokeSession, true)
@@ -291,7 +296,7 @@ func (s *Service) audit(ctx context.Context, kind string, payload auditPayload) 
 	if payload.DeviceID != "" {
 		row.AssetID = &payload.DeviceID
 	}
-	if err := query.Use(s.db).AuditRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -306,7 +311,7 @@ func (s *Service) refreshAgentAppVersion(ctx context.Context, deviceID, appVersi
 	if deviceID == "" || appVersion == "" || len(appVersion) > maxAppVersionLength {
 		return
 	}
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	if _, err := deviceAgent.WithContext(ctx).
 		Where(deviceAgent.DeviceID.Eq(deviceID), deviceAgent.AppVersion.Neq(appVersion)).
 		UpdateColumns(map[string]any{"app_version": appVersion}); err != nil {
@@ -340,7 +345,7 @@ func (s *Service) transitionPresence(deviceID string, online bool) {
 		kind, action = auditKindDeviceOffline, "offline"
 	}
 	ctx := context.Background()
-	if owner := deviceOwnerID(ctx, query.Use(s.db), deviceID); owner != "" {
+	if owner := s.deviceOwnerID(ctx, s.db, deviceID); owner != "" {
 		ctx = ipc.WithUserID(ctx, owner)
 	}
 	_ = s.audit(ctx, kind, auditPayload{Action: action, DeviceID: deviceID, Requester: deviceID, Outcome: "allow"})
@@ -351,9 +356,9 @@ func (s *Service) transitionPresence(deviceID string, online bool) {
 
 // deviceOwnerID returns the account that owns the device, revoked or not, so device-originated audits stay visible to that owner.
 // An unknown device yields an empty owner and a warning; callers must not fail on it.
-func deviceOwnerID(ctx context.Context, q *query.Query, deviceID string) string {
-	device := q.UserDevice
-	row, err := device.WithContext(ctx).Select(device.UserID).Where(device.ID.Eq(deviceID)).First()
+func (s *Service) deviceOwnerID(ctx context.Context, db *gorm.DB, deviceID string) string {
+	device := s.q.UserDevice
+	row, err := store.QueryOn(s.db, db, device.WithContext(ctx)).Select(device.UserID).Where(device.ID.Eq(deviceID)).First()
 	if err != nil {
 		slog.Warn("failed to resolve device owner for audit", "device", deviceID, "error", err)
 		return ""
@@ -369,7 +374,7 @@ type deviceGrant struct {
 }
 
 func (s *Service) loadGrant(ctx context.Context, deviceID string) (*deviceGrant, error) {
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ipc.NewError(ipc.CodeNotFound, "设备不存在")
@@ -457,7 +462,7 @@ func (s *Service) IssueEnrollCode(ctx context.Context, identity *account.Identit
 	now := s.now()
 	expiresAt := now + ttl.Milliseconds()
 	row := store.DeviceEnrollCode{ID: ids.New(), UserID: ownerID, CodeHash: hashSecret(code), CreatedAt: now, ExpiresAt: expiresAt}
-	if err := query.Use(s.db).DeviceEnrollCode.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.DeviceEnrollCode.WithContext(ctx).Create(&row); err != nil {
 		return "", 0, dbError(err)
 	}
 	return code, expiresAt, nil
@@ -501,10 +506,10 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 	now := s.now()
 	deviceID := ids.New()
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		q := query.Use(tx)
+		q := s.q
 		enrollCode := q.DeviceEnrollCode
 		// Atomically claim the enroll code: only an unconsumed, unexpired row can be updated, and only one of concurrent consumes succeeds.
-		claimed, err := enrollCode.WithContext(ctx).
+		claimed, err := store.QueryOn(s.db, tx, enrollCode.WithContext(ctx)).
 			Where(enrollCode.CodeHash.Eq(hashSecret(code)), enrollCode.ConsumedAt.IsNull(), enrollCode.ExpiresAt.Gt(now)).
 			Update(enrollCode.ConsumedAt, now)
 		if err != nil {
@@ -513,31 +518,31 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 		if claimed.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeForbidden, "设备注册码无效或已过期，请重新生成")
 		}
-		consumed, err := enrollCode.WithContext(ctx).Where(enrollCode.CodeHash.Eq(hashSecret(code))).First()
+		consumed, err := store.QueryOn(s.db, tx, enrollCode.WithContext(ctx)).Where(enrollCode.CodeHash.Eq(hashSecret(code))).First()
 		if err != nil {
 			return dbError(err)
 		}
 		ownerID := consumed.UserID
-		if err := requireOwnerUsable(ctx, tx, ownerID); err != nil {
+		if err := s.requireOwnerUsableOn(ctx, tx, ownerID); err != nil {
 			if isOwnerUnavailable(err) {
 				// A new enrollment is an ordinary denial; only an existing device waits for its owner to recover.
 				return ipc.NewError(ipc.CodeForbidden, "设备所属账号已禁用或需要重置密码")
 			}
 			return err
 		}
-		if err := q.UserDevice.WithContext(ctx).Create(&store.UserDevice{
+		if err := store.QueryOn(s.db, tx, q.UserDevice.WithContext(ctx)).Create(&store.UserDevice{
 			ID: deviceID, UserID: ownerID, Name: name, Kind: deviceKind, CreatedAt: now,
 		}); err != nil {
 			return dbError(err)
 		}
 		credentialID := ids.New()
-		if err := q.SyncCredential.WithContext(ctx).Create(&store.SyncCredential{
+		if err := store.QueryOn(s.db, tx, q.SyncCredential.WithContext(ctx)).Create(&store.SyncCredential{
 			ID: credentialID, UserID: ownerID, DeviceID: deviceID, Purpose: PurposeDeviceAgent,
 			SecretHash: hashSecret(secret), CreatedAt: now,
 		}); err != nil {
 			return dbError(err)
 		}
-		if err := q.DeviceAgent.WithContext(ctx).Create(&store.DeviceAgent{
+		if err := store.QueryOn(s.db, tx, q.DeviceAgent.WithContext(ctx)).Create(&store.DeviceAgent{
 			DeviceID: deviceID, CredentialID: credentialID, Platform: platform, AppVersion: appVersion,
 			DesiredAutostart: desiredAutostart, TerminalEnabled: true, ServiceStateJSON: "{}", CreatedAt: now,
 		}); err != nil {
@@ -551,7 +556,7 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 			TS: now, AssetID: &deviceID, Source: auditSourceFleet, Kind: auditKindDeviceEnroll,
 			PayloadJSON: string(payload), OwnerID: ownerID,
 		}
-		if err := q.AuditRow.WithContext(ctx).Create(&auditRow); err != nil {
+		if err := store.QueryOn(s.db, tx, q.AuditRow.WithContext(ctx)).Create(&auditRow); err != nil {
 			return dbError(err)
 		}
 		return nil
@@ -573,7 +578,7 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 // AuthenticateAgent verifies the device credential triple binding (device_id + secret + purpose);
 // a revoked or expired credential or device is denied; on success it writes back last_used_at/last_seen_at.
 func (s *Service) AuthenticateAgent(ctx context.Context, deviceID, secret string) (string, error) {
-	syncCredential := query.Use(s.db).SyncCredential
+	syncCredential := s.q.SyncCredential
 	credential, err := syncCredential.WithContext(ctx).
 		Where(syncCredential.SecretHash.Eq(hashSecret(secret)), syncCredential.Purpose.Eq(PurposeDeviceAgent)).
 		First()
@@ -583,7 +588,7 @@ func (s *Service) AuthenticateAgent(ctx context.Context, deviceID, secret string
 	if err != nil {
 		return "", dbError(err)
 	}
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(credential.DeviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ipc.NewError(ipc.CodeForbidden, "设备凭据无效")
@@ -614,7 +619,7 @@ func (s *Service) AuthenticateAgent(ctx context.Context, deviceID, secret string
 		UpdateColumns(map[string]any{"last_seen_at": now}); err != nil {
 		return "", dbError(err)
 	}
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	if _, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
 		UpdateColumns(map[string]any{"last_seen_at": now}); err != nil {
 		return "", dbError(err)
@@ -624,12 +629,12 @@ func (s *Service) AuthenticateAgent(ctx context.Context, deviceID, secret string
 
 // requireOwnerUsable rejects devices whose owner account is disabled or must reset its password.
 func (s *Service) requireOwnerUsable(ctx context.Context, ownerID string) error {
-	return requireOwnerUsable(ctx, s.db, ownerID)
+	return s.requireOwnerUsableOn(ctx, s.db, ownerID)
 }
 
-func requireOwnerUsable(ctx context.Context, db *gorm.DB, ownerID string) error {
-	appUser := query.Use(db).AppUser
-	owner, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(ownerID)).First()
+func (s *Service) requireOwnerUsableOn(ctx context.Context, db *gorm.DB, ownerID string) error {
+	appUser := s.q.AppUser
+	owner, err := store.QueryOn(s.db, db, appUser.WithContext(ctx)).Where(appUser.ID.Eq(ownerID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
 	}
@@ -653,7 +658,7 @@ func isOwnerUnavailable(err error) bool {
 // recheckDevice re-reads the device and owner after a channel was registered, closing the window in which a
 // revocation or account disable lands between authentication and registration.
 func (s *Service) recheckDevice(ctx context.Context, deviceID string) error {
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ipc.NewError(ipc.CodeForbidden, "设备凭据无效")
@@ -671,7 +676,7 @@ func (s *Service) recheckDevice(ctx context.Context, deviceID string) error {
 func (s *Service) kickUserDevices(userID string) {
 	// The agent of a kicked channel only waits for its owner, so the direct sessions are revoked first.
 	s.revokeP2PGrantsNow(func(entry *activeGrant) bool { return entry.userID == userID }, p2pRevokeOwner)
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	rows, err := userDevice.WithContext(context.Background()).Where(userDevice.UserID.Eq(userID)).Find()
 	if err != nil {
 		return
@@ -683,7 +688,7 @@ func (s *Service) kickUserDevices(userID string) {
 }
 
 func (s *Service) ListDevices(ctx context.Context, identity *account.Identity) ([]*Device, error) {
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	rows, err := userDevice.WithContext(ctx).
 		Where(userDevice.UserID.Eq(identity.UserID)).
 		Order(userDevice.CreatedAt, userDevice.ID).
@@ -697,7 +702,7 @@ func (s *Service) ListDevices(ctx context.Context, identity *account.Identity) (
 	}
 	agents := map[string]*store.DeviceAgent{}
 	if len(deviceIDs) > 0 {
-		deviceAgent := query.Use(s.db).DeviceAgent
+		deviceAgent := s.q.DeviceAgent
 		agentRows, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.In(deviceIDs...)).Find()
 		if err != nil {
 			return nil, dbError(err)
@@ -712,7 +717,7 @@ func (s *Service) ListDevices(ctx context.Context, identity *account.Identity) (
 		for _, row := range rows {
 			ownerIDs = append(ownerIDs, row.UserID)
 		}
-		appUser := query.Use(s.db).AppUser
+		appUser := s.q.AppUser
 		userRows, err := appUser.WithContext(ctx).Where(appUser.ID.In(ownerIDs...)).Find()
 		if err != nil {
 			return nil, dbError(err)
@@ -766,30 +771,34 @@ func (s *Service) RevokeDevice(ctx context.Context, identity *account.Identity, 
 	// so a device revocation invalidates pending logins, MFA tickets, DEK
 	// uploads, and TOTP bindings exactly like an account-side revocation.
 	s.accounts.RevocationMu().Lock()
-	defer s.accounts.RevocationMu().Unlock()
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		q := query.Use(tx)
-		if _, err := q.UserDevice.WithContext(ctx).
+		q := s.q
+		if _, err := store.QueryOn(s.db, tx, q.UserDevice.WithContext(ctx)).
 			Where(q.UserDevice.ID.Eq(deviceID), q.UserDevice.RevokedAt.IsNull()).
 			UpdateColumns(map[string]any{"revoked_at": now}); err != nil {
 			return dbError(err)
 		}
-		if _, err := q.UserSession.WithContext(ctx).
+		if _, err := store.QueryOn(s.db, tx, q.UserSession.WithContext(ctx)).
 			Where(q.UserSession.DeviceID.Eq(deviceID), q.UserSession.RevokedAt.IsNull()).
 			UpdateColumns(map[string]any{"revoked_at": now}); err != nil {
 			return dbError(err)
 		}
-		if _, err := q.SyncCredential.WithContext(ctx).
+		if _, err := store.QueryOn(s.db, tx, q.SyncCredential.WithContext(ctx)).
 			Where(q.SyncCredential.DeviceID.Eq(deviceID), q.SyncCredential.RevokedAt.IsNull()).
 			UpdateColumns(map[string]any{"revoked_at": now}); err != nil {
 			return dbError(err)
 		}
 		return nil
 	})
+	if err == nil {
+		s.accounts.BumpEpoch(grant.userID)
+	}
+	// Release the server-wide mutex before the socket I/O below: every login
+	// and logout waits on it, and the revocation is already committed.
+	s.accounts.RevocationMu().Unlock()
 	if err != nil {
 		return err
 	}
-	s.accounts.BumpEpoch(grant.userID)
 	s.revokeP2PGrants(func(entry *activeGrant) bool { return entry.deviceID == deviceID }, p2pRevokeDevice, false)
 	s.registry.KickDevice(deviceID)
 	// Revocation means offline: after the control channel is kicked there is no more unregistration callback (KickDevice already removed it from the table),
@@ -801,7 +810,7 @@ func (s *Service) RevokeDevice(ctx context.Context, identity *account.Identity, 
 // AgentDesiredConfig returns the agent config the server desires; the metrics interval is a product-fixed value
 // (the schema has no per-device column), kept consistent with what enroll delivers.
 func (s *Service) AgentDesiredConfig(ctx context.Context, deviceID string) (AgentConfig, error) {
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	agent, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return AgentConfig{}, ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
@@ -831,7 +840,7 @@ func (s *Service) SetDesiredAutostart(ctx context.Context, identity *account.Ide
 	if desired && grant.kind == store.DeviceKindLocalHelper {
 		return ipc.NewError(ipc.CodeBadParam, "该设备随 NexTerm 桌面应用运行，不使用自启动服务")
 	}
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
 		UpdateColumns(map[string]any{"desired_autostart": desired})
 	if err != nil {
@@ -865,7 +874,7 @@ func (s *Service) SetTerminalEnabled(ctx context.Context, identity *account.Iden
 	if _, err := s.authorize(ctx, identity, deviceID, "terminal_toggle", auditKindDeviceTerminalToggle); err != nil {
 		return err
 	}
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
 		UpdateColumns(map[string]any{"terminal_enabled": enabled})
 	if err != nil {
@@ -882,7 +891,7 @@ func (s *Service) SetTerminalEnabled(ctx context.Context, identity *account.Iden
 }
 
 func (s *Service) BaseURLs(ctx context.Context) ([]BaseURLEntry, error) {
-	setting := query.Use(s.db).Setting
+	setting := s.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(baseURLsSettingKey)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return []BaseURLEntry{}, nil
@@ -919,7 +928,7 @@ func (s *Service) SetBaseURLs(ctx context.Context, entries []BaseURLEntry) ([]Ba
 		return nil, ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
 	}
 	row := store.Setting{Key: baseURLsSettingKey, Value: string(encoded), UpdatedAt: s.now()}
-	if err := query.Use(s.db).Setting.WithContext(ctx).
+	if err := s.q.Setting.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
@@ -970,7 +979,7 @@ func isLocalOrPrivate(hostname string) bool {
 }
 
 func (s *Service) RecordMetrics(ctx context.Context, deviceID string, sample MetricsSample) error {
-	userDevice := query.Use(s.db).UserDevice
+	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ipc.NewError(ipc.CodeNotFound, "设备不存在")
@@ -987,7 +996,7 @@ func (s *Service) RecordMetrics(ctx context.Context, deviceID string, sample Met
 		CPUPct: &sample.CPUPct, MemUsed: &sample.MemUsed, MemTotal: &sample.MemTotal,
 		DiskUsed: &sample.DiskUsed, DiskTotal: &sample.DiskTotal, UptimeS: &sample.UptimeS,
 	}
-	if err := query.Use(s.db).DeviceMetrics.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.DeviceMetrics.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -1107,7 +1116,7 @@ func (s *Service) DeviceMetrics(ctx context.Context, identity *account.Identity,
 		since = oldest
 	}
 	result := &DeviceMetricsResult{Samples: []*MetricsSample{}, WindowStart: since, WindowEnd: windowEnd}
-	deviceMetrics := query.Use(s.db).DeviceMetrics
+	deviceMetrics := s.q.DeviceMetrics
 	latestRow, err := deviceMetrics.WithContext(ctx).
 		Where(deviceMetrics.DeviceID.Eq(deviceID), deviceMetrics.TS.Gte(oldest), deviceMetrics.TS.Lte(windowEnd)).
 		Order(deviceMetrics.TS.Desc(), deviceMetrics.ID.Desc()).
@@ -1142,7 +1151,7 @@ func (s *Service) readMetricsWindow(ctx context.Context, deviceID string, window
 	if windowStart > windowEnd {
 		return []*MetricsSample{}, 0, 0, nil
 	}
-	deviceMetrics := query.Use(s.db).DeviceMetrics
+	deviceMetrics := s.q.DeviceMetrics
 	buckets := make([]metricsBucket, bucketCount)
 	all := make([]metricsPoint, 0, maxMetricsSamples)
 	var recentIntervals [recentIntervalCap]int64
@@ -1341,7 +1350,7 @@ func (s *Service) UpdateServiceState(ctx context.Context, deviceID string, state
 	if err != nil {
 		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
 	}
-	deviceAgent := query.Use(s.db).DeviceAgent
+	deviceAgent := s.q.DeviceAgent
 	updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
 		UpdateColumns(map[string]any{"service_state_json": string(encoded)})
 	if err != nil {
@@ -1356,9 +1365,9 @@ func (s *Service) UpdateServiceState(ctx context.Context, deviceID string, state
 // SetCurrentURL records the agent's current access address after a switch and writes a failover audit.
 func (s *Service) SetCurrentURL(ctx context.Context, deviceID, url, reason string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		q := query.Use(tx)
+		q := s.q
 		deviceAgent := q.DeviceAgent
-		updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
+		updated, err := store.QueryOn(s.db, tx, deviceAgent.WithContext(ctx)).Where(deviceAgent.DeviceID.Eq(deviceID)).
 			UpdateColumns(map[string]any{"current_url": url})
 		if err != nil {
 			return dbError(err)
@@ -1372,9 +1381,9 @@ func (s *Service) SetCurrentURL(ctx context.Context, deviceID, url, reason strin
 		}
 		auditRow := store.AuditRow{
 			TS: s.now(), AssetID: &deviceID, Source: auditSourceFleet, Kind: auditKindDeviceFailover,
-			PayloadJSON: string(payload), OwnerID: deviceOwnerID(ctx, q, deviceID),
+			PayloadJSON: string(payload), OwnerID: s.deviceOwnerID(ctx, tx, deviceID),
 		}
-		if err := q.AuditRow.WithContext(ctx).Create(&auditRow); err != nil {
+		if err := store.QueryOn(s.db, tx, q.AuditRow.WithContext(ctx)).Create(&auditRow); err != nil {
 			return dbError(err)
 		}
 		return nil

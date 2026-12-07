@@ -9,7 +9,9 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/alerts"
 )
 
-func (s *Service) alertService() *alerts.Service {
+func (s *Service) alertService() *alerts.Service { return s.alerts }
+
+func newAlertService(s *Service) *alerts.Service {
 	return alerts.NewService(s.db, DefaultMetricsIntervalMS*time.Millisecond, func() time.Time { return time.UnixMilli(s.now()) })
 }
 

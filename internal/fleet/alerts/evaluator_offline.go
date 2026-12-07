@@ -7,7 +7,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 // offlineData is what one Tick reads once for every device's offline rule.
@@ -16,7 +15,7 @@ type offlineData struct {
 }
 
 func (e *Evaluator) loadOffline(ctx context.Context) (*offlineData, error) {
-	rows, err := query.Use(e.db).DeviceAgent.WithContext(ctx).Find()
+	rows, err := e.adb.q.DeviceAgent.WithContext(ctx).Find()
 	if err != nil {
 		return nil, fmt.Errorf("list device agents: %w", err)
 	}

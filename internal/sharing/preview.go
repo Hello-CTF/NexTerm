@@ -10,7 +10,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -119,7 +118,7 @@ func (s *Service) createPreviewLink(ctx context.Context, identity *account.Ident
 		OwnerID: link.OwnerID, Requester: identity.UserID, Outcome: "allow", Permission: string(permission),
 	}
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := query.Use(tx).SharePreviewLink.WithContext(ctx).Create(&row); err != nil {
+		if err := store.QueryOn(s.db, tx, s.q.SharePreviewLink.WithContext(ctx)).Create(&row); err != nil {
 			return dbError(err)
 		}
 		return s.writeAuditTx(ctx, tx, auditKindPreviewCreate, payload)
@@ -137,7 +136,7 @@ func (s *Service) writeAuditTx(ctx context.Context, tx *gorm.DB, kind string, pa
 		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
-	if err := query.Use(tx).AuditRow.WithContext(ctx).Create(&row); err != nil {
+	if err := store.QueryOn(s.db, tx, s.q.AuditRow.WithContext(ctx)).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -146,7 +145,7 @@ func (s *Service) writeAuditTx(ctx context.Context, tx *gorm.DB, kind string, pa
 // ResolvePreview exchanges a public token for an authorization snapshot; invalid, expired, or revoked cases are all denied
 // with an audit record, without distinguishing invalid from nonexistent.
 func (s *Service) ResolvePreview(ctx context.Context, token string) (*PreviewGrant, error) {
-	sharePreviewLink := query.Use(s.db).SharePreviewLink
+	sharePreviewLink := s.q.SharePreviewLink
 	row, err := sharePreviewLink.WithContext(ctx).Where(sharePreviewLink.TokenHash.Eq(hashSecret(token))).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		if auditErr := s.audit(ctx, auditKindPreviewAccess, auditPayload{Action: "access", Requester: "", Outcome: "deny", Reason: "not_found"}); auditErr != nil {
@@ -201,7 +200,7 @@ func (s *Service) revalidatePreview(ctx context.Context, grant *PreviewGrant) (*
 	if grant == nil || grant.ShareID == "" {
 		return nil, "not_found", ErrPreviewInvalid
 	}
-	sharePreviewLink := query.Use(s.db).SharePreviewLink
+	sharePreviewLink := s.q.SharePreviewLink
 	row, err := sharePreviewLink.WithContext(ctx).Where(sharePreviewLink.ID.Eq(grant.ShareID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, "not_found", ErrPreviewInvalid
@@ -276,7 +275,7 @@ func (s *Service) FlushPreviewInputAudit(ctx context.Context, grant *PreviewGran
 // RevokePreviewLink revokes a preview link; the owner may do this, and repeated revocation
 // does not error. Every decision is recorded in an audit entry carrying the share_id.
 func (s *Service) RevokePreviewLink(ctx context.Context, identity *account.Identity, linkID string) error {
-	sharePreviewLink := query.Use(s.db).SharePreviewLink
+	sharePreviewLink := s.q.SharePreviewLink
 	row, err := sharePreviewLink.WithContext(ctx).Where(sharePreviewLink.ID.Eq(linkID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ipc.NewError(ipc.CodeNotFound, "分享链接不存在")
@@ -308,7 +307,7 @@ func (s *Service) RevokePreviewLink(ctx context.Context, identity *account.Ident
 // ListPreviewLinks returns the preview links created by the owner; only the owner can see them.
 // Token hashes are not included.
 func (s *Service) ListPreviewLinks(ctx context.Context, identity *account.Identity) ([]*PreviewLink, error) {
-	sharePreviewLink := query.Use(s.db).SharePreviewLink
+	sharePreviewLink := s.q.SharePreviewLink
 	rows, err := sharePreviewLink.WithContext(ctx).
 		Where(sharePreviewLink.OwnerID.Eq(identity.UserID)).
 		Order(sharePreviewLink.CreatedAt, sharePreviewLink.ID).
