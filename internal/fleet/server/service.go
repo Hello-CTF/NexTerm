@@ -771,7 +771,6 @@ func (s *Service) RevokeDevice(ctx context.Context, identity *account.Identity, 
 	// so a device revocation invalidates pending logins, MFA tickets, DEK
 	// uploads, and TOTP bindings exactly like an account-side revocation.
 	s.accounts.RevocationMu().Lock()
-	defer s.accounts.RevocationMu().Unlock()
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		q := s.q
 		if _, err := store.QueryOn(s.db, tx, q.UserDevice.WithContext(ctx)).
@@ -791,10 +790,15 @@ func (s *Service) RevokeDevice(ctx context.Context, identity *account.Identity, 
 		}
 		return nil
 	})
+	if err == nil {
+		s.accounts.BumpEpoch(grant.userID)
+	}
+	// Release the server-wide mutex before the socket I/O below: every login
+	// and logout waits on it, and the revocation is already committed.
+	s.accounts.RevocationMu().Unlock()
 	if err != nil {
 		return err
 	}
-	s.accounts.BumpEpoch(grant.userID)
 	s.revokeP2PGrants(func(entry *activeGrant) bool { return entry.deviceID == deviceID }, p2pRevokeDevice, false)
 	s.registry.KickDevice(deviceID)
 	// Revocation means offline: after the control channel is kicked there is no more unregistration callback (KickDevice already removed it from the table),
