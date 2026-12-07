@@ -9,7 +9,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -41,8 +40,8 @@ func normalizeTranscriptPageBudget(maxBytes int) int {
 // transcriptGet resolves the transcript row inside a transaction, with the
 // same owner-scoped not-found semantics as TranscriptGet.
 func (s *Store) transcriptGet(ctx context.Context, tx *gorm.DB, transcriptID string) (TranscriptRow, error) {
-	transcript := query.Use(tx).TranscriptRow
-	row, err := transcript.WithContext(ctx).
+	transcript := s.q.TranscriptRow
+	row, err := s.queryOn(tx, transcript.WithContext(ctx)).
 		Where(transcript.ID.Eq(transcriptID)).
 		Where(ownerConditions(ctx, transcript.TableName())...).
 		First()
@@ -82,8 +81,8 @@ func (s *Store) transcriptPageBefore(ctx context.Context, tx *gorm.DB, transcrip
 		return TranscriptPage{}, err
 	}
 	budget := normalizeTranscriptPageBudget(maxBytes)
-	chunk := query.Use(tx).TranscriptChunkRow
-	blocks := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	blocks := s.queryOn(tx, chunk.WithContext(ctx)).
 		Where(chunk.TranscriptID.Eq(transcriptID)).
 		Where(ownerConditions(ctx, chunk.TableName())...)
 	// A block's seq is its last chunk's seq, so the block straddling
@@ -159,8 +158,8 @@ func (s *Store) transcriptPageAfter(ctx context.Context, tx *gorm.DB, transcript
 		return TranscriptPage{}, err
 	}
 	budget := normalizeTranscriptPageBudget(maxBytes)
-	chunk := query.Use(tx).TranscriptChunkRow
-	rows, err := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	rows, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Gte(afterSeq)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
 		Order(chunk.Seq).
@@ -589,8 +588,8 @@ func (s *Store) transcriptBlockBoundaries(ctx context.Context, tx *gorm.DB, tran
 // transcriptBlockBoundary reads the seq and max TS of the oldest (or
 // newest) block of the transcript; found is false for an empty transcript.
 func (s *Store) transcriptBlockBoundary(ctx context.Context, tx *gorm.DB, transcriptID string, last bool) (seq, ts int64, found bool, err error) {
-	chunk := query.Use(tx).TranscriptChunkRow
-	blocks := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	blocks := s.queryOn(tx, chunk.WithContext(ctx)).
 		Select(chunk.Seq, chunk.TS).
 		Where(chunk.TranscriptID.Eq(transcriptID)).
 		Where(ownerConditions(ctx, chunk.TableName())...)
@@ -612,8 +611,8 @@ func (s *Store) transcriptBlockBoundary(ctx context.Context, tx *gorm.DB, transc
 // transcriptBlockAtOrAfter resolves the first block with seq >= the given
 // seq, reporting the block's seq and its stored timestamp.
 func (s *Store) transcriptBlockAtOrAfter(ctx context.Context, tx *gorm.DB, transcriptID string, seq int64) (blockSeq, blockTS int64, ok bool, err error) {
-	chunk := query.Use(tx).TranscriptChunkRow
-	row, err := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	row, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Select(chunk.Seq, chunk.TS).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Gte(seq)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
@@ -631,8 +630,8 @@ func (s *Store) transcriptBlockAtOrAfter(ctx context.Context, tx *gorm.DB, trans
 // transcriptBlockBefore resolves the newest block with seq < the given
 // seq, reporting the block's seq and its stored timestamp.
 func (s *Store) transcriptBlockBefore(ctx context.Context, tx *gorm.DB, transcriptID string, seq int64) (blockSeq, blockTS int64, ok bool, err error) {
-	chunk := query.Use(tx).TranscriptChunkRow
-	row, err := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	row, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Select(chunk.Seq, chunk.TS).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Lt(seq)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
@@ -649,8 +648,8 @@ func (s *Store) transcriptBlockBefore(ctx context.Context, tx *gorm.DB, transcri
 
 // transcriptBlockBySeq fetches one stored block row for decoding.
 func (s *Store) transcriptBlockBySeq(ctx context.Context, tx *gorm.DB, transcriptID string, blockSeq int64) (TranscriptChunkRow, error) {
-	chunk := query.Use(tx).TranscriptChunkRow
-	row, err := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	row, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Eq(blockSeq)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
 		Take()
@@ -668,8 +667,8 @@ func (s *Store) transcriptBlockBySeq(ctx context.Context, tx *gorm.DB, transcrip
 // whose stored seq is below the bound holds only older chunks, and the
 // first block at or above the bound may straddle it and carry older ones.
 func (s *Store) transcriptChunkBeforeExists(ctx context.Context, tx *gorm.DB, transcriptID string, bound int64) (bool, error) {
-	chunk := query.Use(tx).TranscriptChunkRow
-	_, err := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	_, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Select(chunk.Seq).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Lt(bound)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
@@ -681,7 +680,7 @@ func (s *Store) transcriptChunkBeforeExists(ctx context.Context, tx *gorm.DB, tr
 	if err == nil {
 		return true, nil
 	}
-	straddler, err := chunk.WithContext(ctx).
+	straddler, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Gte(bound)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
 		Order(chunk.Seq).
@@ -709,8 +708,8 @@ func (s *Store) transcriptChunkBeforeExists(ctx context.Context, tx *gorm.DB, tr
 // whose stored seq is above the bound ends in a newer chunk, and the block
 // holding the bound may carry newer chunks behind it.
 func (s *Store) transcriptChunkAfterExists(ctx context.Context, tx *gorm.DB, transcriptID string, bound int64) (bool, error) {
-	chunk := query.Use(tx).TranscriptChunkRow
-	_, err := chunk.WithContext(ctx).
+	chunk := s.q.TranscriptChunkRow
+	_, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Select(chunk.Seq).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Gt(bound)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
@@ -722,7 +721,7 @@ func (s *Store) transcriptChunkAfterExists(ctx context.Context, tx *gorm.DB, tra
 	if err == nil {
 		return true, nil
 	}
-	straddler, err := chunk.WithContext(ctx).
+	straddler, err := s.queryOn(tx, chunk.WithContext(ctx)).
 		Where(chunk.TranscriptID.Eq(transcriptID), chunk.Seq.Gte(bound)).
 		Where(ownerConditions(ctx, chunk.TableName())...).
 		Order(chunk.Seq).

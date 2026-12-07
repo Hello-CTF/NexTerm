@@ -9,7 +9,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -52,9 +51,9 @@ func normalizeForwardRuleInput(input ForwardRuleInput) (ForwardRuleInput, error)
 	return input, nil
 }
 
-func forwardRuleAssetAvailable(ctx context.Context, db *gorm.DB, assetID string) error {
-	asset := query.Use(db).AssetRow
-	row, err := asset.WithContext(ctx).
+func (s *Store) forwardRuleAssetAvailable(ctx context.Context, db *gorm.DB, assetID string) error {
+	asset := s.q.AssetRow
+	row, err := s.queryOn(db, asset.WithContext(ctx)).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where(asset.ID.Eq(assetID)).
 		First()
@@ -78,7 +77,7 @@ func (s *Store) ForwardRuleAssetAvailable(ctx context.Context, assetID string) e
 	if assetID == "" {
 		return badParam(errString("转发资产不能为空"))
 	}
-	return forwardRuleAssetAvailable(ctx, s.db, assetID)
+	return s.forwardRuleAssetAvailable(ctx, s.db, assetID)
 }
 
 // ForwardRuleAssetEnvironment reports the canonical environment of the asset a
@@ -88,7 +87,7 @@ func (s *Store) ForwardRuleAssetEnvironment(ctx context.Context, assetID string)
 	if assetID == "" {
 		return "", badParam(errString("转发资产不能为空"))
 	}
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	row, err := asset.WithContext(ctx).
 		Where(asset.ID.Eq(assetID)).
 		First()
@@ -108,7 +107,7 @@ func (s *Store) ForwardRuleAssetEnvironment(ctx context.Context, assetID string)
 }
 
 func (s *Store) ForwardRuleList(ctx context.Context) ([]ForwardRuleRow, error) {
-	rule := query.Use(s.db).ForwardRuleRow
+	rule := s.q.ForwardRuleRow
 	rows := []ForwardRuleRow{}
 	err := rule.WithContext(ctx).
 		Where(rule.OwnerID.Eq(ipc.OwnerID(ctx))).
@@ -121,7 +120,7 @@ func (s *Store) ForwardRuleList(ctx context.Context) ([]ForwardRuleRow, error) {
 }
 
 func (s *Store) ForwardRuleGet(ctx context.Context, id string) (ForwardRuleRow, error) {
-	rule := query.Use(s.db).ForwardRuleRow
+	rule := s.q.ForwardRuleRow
 	row, err := rule.WithContext(ctx).
 		Where(rule.ID.Eq(strings.TrimSpace(id)), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 		First()
@@ -157,10 +156,10 @@ func (s *Store) forwardRuleCreate(ctx context.Context, input ForwardRuleInput) (
 		CreatedAt: now, UpdatedAt: now,
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := forwardRuleAssetAvailable(ctx, tx, input.AssetID); err != nil {
+		if err := s.forwardRuleAssetAvailable(ctx, tx, input.AssetID); err != nil {
 			return err
 		}
-		return query.Use(tx).ForwardRuleRow.WithContext(ctx).Create(&row)
+		return s.queryOn(tx, s.q.ForwardRuleRow.WithContext(ctx)).Create(&row)
 	})
 	if err != nil {
 		return ForwardRuleRow{}, dbError(err)
@@ -171,8 +170,8 @@ func (s *Store) forwardRuleCreate(ctx context.Context, input ForwardRuleInput) (
 func (s *Store) forwardRuleUpdate(ctx context.Context, input ForwardRuleInput) (ForwardRuleRow, error) {
 	var row ForwardRuleRow
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		rule := query.Use(tx).ForwardRuleRow
-		existing, err := rule.WithContext(ctx).
+		rule := s.q.ForwardRuleRow
+		existing, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where(rule.ID.Eq(input.ID), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			First()
@@ -182,13 +181,13 @@ func (s *Store) forwardRuleUpdate(ctx context.Context, input ForwardRuleInput) (
 		if err != nil {
 			return err
 		}
-		if err := forwardRuleAssetAvailable(ctx, tx, input.AssetID); err != nil {
+		if err := s.forwardRuleAssetAvailable(ctx, tx, input.AssetID); err != nil {
 			return err
 		}
 		// AutoStart stays out of the IPC JSON surface until the forward contract
 		// regeneration lands, so updates must keep the persisted flag; explicit
 		// toggles go through ForwardRuleSetAutoStart.
-		if _, err := rule.WithContext(ctx).
+		if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Where(rule.ID.Eq(input.ID), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			UpdateColumns(map[string]any{
 				"asset_id":    input.AssetID,
@@ -201,7 +200,7 @@ func (s *Store) forwardRuleUpdate(ctx context.Context, input ForwardRuleInput) (
 			}); err != nil {
 			return err
 		}
-		updated, err := rule.WithContext(ctx).
+		updated, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Where(rule.ID.Eq(input.ID), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			First()
 		if err != nil {
@@ -228,8 +227,8 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 	}
 	var row ForwardRuleRow
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		rule := query.Use(tx).ForwardRuleRow
-		if _, err := rule.WithContext(ctx).
+		rule := s.q.ForwardRuleRow
+		if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where(rule.ID.Eq(id), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			First(); isNoRows(err) {
@@ -237,7 +236,7 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 		} else if err != nil {
 			return err
 		}
-		if _, err := rule.WithContext(ctx).
+		if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Where(rule.ID.Eq(id), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			UpdateColumns(map[string]any{
 				"auto_start": autoStart,
@@ -245,7 +244,7 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 			}); err != nil {
 			return err
 		}
-		updated, err := rule.WithContext(ctx).
+		updated, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Where(rule.ID.Eq(id), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			First()
 		if err != nil {
@@ -261,7 +260,7 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 }
 
 func (s *Store) ForwardRuleDelete(ctx context.Context, id string) error {
-	rule := query.Use(s.db).ForwardRuleRow
+	rule := s.q.ForwardRuleRow
 	info, err := rule.WithContext(ctx).
 		Where(rule.ID.Eq(strings.TrimSpace(id)), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 		Delete()

@@ -10,17 +10,21 @@ type params struct {
 }
 
 func toParams(p ansi.Params) params {
-	out := params{subs: map[int][]int{}}
+	var buf [8]int
+	out := params{vals: buf[:0]}
 	for i := 0; i < len(p); i++ {
 		out.vals = append(out.vals, p[i].Param(0))
 		top := len(out.vals) - 1
 		for p[i].HasMore() && i+1 < len(p) {
+			if out.subs == nil {
+				out.subs = make(map[int][]int)
+			}
 			i++
 			out.subs[top] = append(out.subs[top], p[i].Param(-1))
 		}
 	}
 	if len(out.vals) == 0 {
-		out.vals = []int{0}
+		out.vals = append(out.vals, 0)
 	}
 	return out
 }

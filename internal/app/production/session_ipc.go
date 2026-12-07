@@ -799,6 +799,11 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					if recoveryErr == nil {
 						return recovered, nil
 					}
+					if errors.Is(recoveryErr, session.ErrTabExists) {
+						if attached, attachErr := s.attachExistingDurableTab(ctx, call, input); attachErr == nil {
+							return attached, nil
+						}
+					}
 					if !errors.Is(recoveryErr, session.ErrTabNotFound) {
 						return attachedTabDTO{}, terminalIPCError(recoveryErr)
 					}
@@ -1368,6 +1373,34 @@ func (s *terminalCommandService) closeSessionTab(ctx context.Context, call *ipc.
 		return s.sessions.BackgroundTab(ctx, input.TabID, call.ClientID)
 	}
 	return s.sessions.CloseTabFor(ctx, input.TabID)
+}
+
+// attachExistingDurableTab downgrades a concurrent recovery's ErrTabExists to an attach when the requested session
+// now holds the durable tab.
+func (s *terminalCommandService) attachExistingDurableTab(ctx context.Context, call *ipc.Call, input attachTerminalRequest) (attachedTabDTO, error) {
+	tab, err := s.sessions.TabFor(ctx, input.TabID)
+	if err != nil || (input.SessionID != "" && tab.SessionID != input.SessionID) || !tab.Info().Durable {
+		return attachedTabDTO{}, session.ErrTabExists
+	}
+	bridged, err := s.bridge.bridge(call.Channel.ID)
+	if err != nil {
+		return attachedTabDTO{}, err
+	}
+	replayBytes := input.ReplayBytes
+	if replayBytes == 0 {
+		replayBytes = -1
+	}
+	info, err := s.sessions.AttachTabFor(ctx, input.TabID, session.AttachOptions{
+		ClientID: call.ClientID, ChannelID: call.Channel.ID, ReplayBytes: replayBytes,
+		FromSeq: input.FromSeq, FromEpoch: input.FromEpoch,
+	})
+	if err != nil {
+		if bridged {
+			s.bridge.Unbridge(call.Channel.ID)
+		}
+		return attachedTabDTO{}, err
+	}
+	return attachedSessionTab(info), nil
 }
 
 func (s *terminalCommandService) recoverRemoteDurable(ctx context.Context, call *ipc.Call, tabID, sessionID string) (attachedTabDTO, error) {

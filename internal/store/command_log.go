@@ -8,7 +8,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen/field"
 )
 
@@ -68,14 +67,14 @@ func (s *Store) CommandLogInsert(ctx context.Context, input CommandLogInput) err
 		SessionID: input.SessionID, TabID: input.TabID, AssetID: input.AssetID, UserID: userID,
 		Command: input.Command, Cwd: commandCwd(input.Cwd), Source: input.Source, ExitCode: exitCode, StartedAt: input.StartedAt, FinishedAt: input.FinishedAt,
 	}
-	if err := query.Use(s.db).CommandLog.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.CommandLog.WithContext(ctx).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
 }
 
 func (s *Store) CommandLogCount(ctx context.Context, filter CommandLogQuery) (int64, error) {
-	command := query.Use(s.db).CommandLog
+	command := s.q.CommandLog
 	q := command.WithContext(ctx)
 	if filter.SessionID != nil {
 		q = q.Where(command.SessionID.Eq(*filter.SessionID))
@@ -98,7 +97,7 @@ func (s *Store) CommandLogQuery(ctx context.Context, filter CommandLogQuery) ([]
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	command := query.Use(s.db).CommandLog
+	command := s.q.CommandLog
 	q := command.WithContext(ctx)
 	if filter.SessionID != nil {
 		q = q.Where(command.SessionID.Eq(*filter.SessionID))
@@ -157,7 +156,7 @@ func (s *Store) CommandLogSearch(ctx context.Context, filter CommandLogSearch) (
 	if limit > 500 {
 		limit = 500
 	}
-	command := query.Use(s.db).CommandLog
+	command := s.q.CommandLog
 	q := command.WithContext(ctx)
 	if owner := ipc.OwnerID(ctx); owner != "" {
 		q = q.Where(command.UserID.Eq(owner))
@@ -218,7 +217,7 @@ func (s *Store) attachCommandTranscripts(ctx context.Context, rows []CommandLogS
 			sessionIDs = append(sessionIDs, row.SessionID)
 		}
 	}
-	transcript := query.Use(s.db).TranscriptRow
+	transcript := s.q.TranscriptRow
 	var transcripts []TranscriptRow
 	if err := transcript.WithContext(ctx).
 		Where(transcript.SessionID.In(sessionIDs...)).

@@ -129,11 +129,13 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
     queryKey: ["sync-link"],
     queryFn: () => syncApi.linkGet(),
     enabled: !WEB,
+    staleTime: 30_000,
   });
   const syncStatus = useQuery({
     queryKey: ["sync-status"],
     queryFn: async () => (await syncApi.status()) as SyncStatusWithHealth,
     enabled: !WEB,
+    staleTime: 30_000,
   });
   const [webSyncHealth, setWebSyncHealth] = useState<WebSyncHealth>({
     error: null, pauseReason: null, warnings: [], lastAttemptAt: null, lastSuccessAt: null,

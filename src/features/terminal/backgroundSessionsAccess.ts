@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { sessionApi, terminalApi, type LiveTabInfo, type SessionAttentionState, type SessionInfo } from "../../ipc/commands";
 import type { AggregateHost, AggregateHostStatus, AttentionEvent } from "../../ipc/generated/types";
 import { toAwareness } from "../../app/sessionAwarenessStore";
+import { startPolling } from "../../app/usePolling";
 import {
   connectDevice,
   deviceAssetId,
@@ -717,54 +718,156 @@ export function useBackgroundSessionsAccess(workspace: Workspace | null | undefi
   return observed || retainable || tabs.some((tab) => tab.kind === "background");
 }
 
-// useBackgroundSessionCount counts takeable background terminals of the workspace host with the same rules the
-// page uses; null means unknown.
-export function useBackgroundSessionCount(workspace: Workspace | null | undefined, enabled: boolean): number | null {
+interface HostListingSnapshot {
+  live: LiveTabInfo[] | null;
+  liveFetchedAt?: number;
+  remote: { session: SessionInfo; tabs: DurableList | null; reason?: unknown; fetchedAt?: number }[];
+  liveFailed: boolean;
+  liveError?: unknown;
+  targetCount: number;
+  loaded: boolean;
+}
+
+interface HostListingEntry {
+  snapshot: HostListingSnapshot;
+  listeners: Set<() => void>;
+  stop: (() => void) | null;
+}
+
+// Every reader of one host's background listing (the rail badge, the empty-pane list) shares a single poll per host.
+// The entry lives only while subscribed, stops while document.hidden, and each reader filters with its own open tabs.
+const hostListingEntries = new Map<string, HostListingEntry>();
+
+function fetchHostListingEntry(key: string, sessionId: string, entry: HostListingEntry): void {
+  const st = useUi.getState();
+  const hostSession = st.sessions.find((session) => session.id === sessionId);
+  if (!hostSession || hostSession.status !== "connected") return;
+  const localDurable = localDurableEnabled(getLocalHelperStatus());
+  const scope: BackgroundScope = { sessions: st.sessions, workspaces: st.workspaces, verified: {}, localDurable };
+  const targets = backgroundTargets(scope, { showAll: false, hostSessionId: sessionId, remoteOwner: false });
+  const received = <T,>(request: () => Promise<T>) => {
+    try {
+      return request().then((value) => ({ value, at: Date.now() }));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+  void Promise.allSettled([
+    received(() => terminalApi.listLive()),
+    ...targets.map((session) => received(() => terminalApi.listDurable(session.id))),
+  ]).then(([live, ...remote]) => {
+    if (hostListingEntries.get(key) !== entry) return;
+    const noneAnswered = live.status === "rejected" && targets.length === remote.length && remote.every((item) => item.status === "rejected");
+    if (noneAnswered && entry.snapshot.loaded) return;
+    entry.snapshot = {
+      live: live.status === "fulfilled" ? (live.value.value as LiveTabInfo[]) : null,
+      liveFetchedAt: live.status === "fulfilled" ? live.value.at : undefined,
+      remote: targets.map((session, index) => {
+        const result = remote[index];
+        return {
+          session,
+          tabs: result.status === "fulfilled" ? (result.value.value as DurableList) : null,
+          reason: result.status === "rejected" ? result.reason : undefined,
+          fetchedAt: result.status === "fulfilled" ? result.value.at : undefined,
+        };
+      }),
+      liveFailed: live.status === "rejected",
+      liveError: live.status === "rejected" ? live.reason : undefined,
+      targetCount: targets.length,
+      loaded: true,
+    };
+    for (const listener of entry.listeners) listener();
+  });
+}
+
+function subscribeHostListing(key: string, sessionId: string, listener: () => void): () => void {
+  let entry = hostListingEntries.get(key);
+  if (!entry) {
+    const created: HostListingEntry = {
+      snapshot: { live: null, remote: [], liveFailed: false, targetCount: 0, loaded: false },
+      listeners: new Set(),
+      stop: null,
+    };
+    hostListingEntries.set(key, created);
+    created.stop = startPolling(() => fetchHostListingEntry(key, sessionId, created), { intervalMs: COUNT_REFRESH_MS });
+    entry = created;
+  }
+  entry.listeners.add(listener);
+  return () => {
+    entry.listeners.delete(listener);
+    if (entry.listeners.size === 0 && hostListingEntries.get(key) === entry) {
+      entry.stop?.();
+      hostListingEntries.delete(key);
+    }
+  };
+}
+
+export interface HostBackgroundListingView {
+  tabs: BackgroundTab[];
+  // null count: nothing has answered yet, or every listing failed.
+  count: number | null;
+}
+
+export function useHostBackgroundListing(
+  workspace: Workspace | null | undefined,
+  enabled: boolean,
+  allWorkspacesOpenTabs: boolean,
+  refreshToken = 0,
+): HostBackgroundListingView {
+  const accountEpoch = useUi((state) => state.accountEpoch);
+  const runtimeEpoch = useUi((state) => state.workspaceRuntimeEpoch);
   const sessionId = workspace?.kind === "session" ? workspace.sessionId : undefined;
   const status = useUi((state) => state.sessions.find((session) => session.id === sessionId)?.status);
   const kind = useUi((state) => state.sessions.find((session) => session.id === sessionId)?.kind);
-  const assetId = useUi((state) => state.sessions.find((session) => session.id === sessionId)?.assetId);
-  const runtimeEpoch = useUi((state) => state.workspaceRuntimeEpoch);
-  const openTabIds = workspace?.panes.flatMap((pane) => pane.tabs)
+  const localHelper = useLocalHelperStatus(kind === "local");
+  const localDurable = localDurableEnabled(localHelper);
+  const active = enabled && Boolean(sessionId) && status === "connected";
+  const key = `${accountEpoch}:${runtimeEpoch}:${localDurable}:${sessionId ?? ""}:${refreshToken}`;
+  const subscribe = useMemo(
+    () => (active && sessionId ? (listener: () => void) => subscribeHostListing(key, sessionId, listener) : () => () => {}),
+    [active, key, sessionId],
+  );
+  const snapshot = useSyncExternalStore(subscribe, () => hostListingEntries.get(key)?.snapshot);
+  const workspaceTabsKey = workspace?.panes.flatMap((pane) => pane.tabs)
     .filter((tab) => tab.kind === "terminal" && tab.tabId)
     .map((tab) => tab.tabId)
     .sort()
     .join("\n") ?? "";
-  const workspaceRef = useRef(workspace);
-  workspaceRef.current = workspace;
-  const [count, setCount] = useState<number | null>(null);
+  const allTabsKey = useUi((state) =>
+    allWorkspacesOpenTabs ? [...openTerminalTabIds(state.workspaces)].sort().join("\n") : "",
+  );
+  const openKey = allWorkspacesOpenTabs ? allTabsKey : workspaceTabsKey;
+  const ownerId = workspace?.id;
+  // ownerKey is a deliberate trigger: the owner's identity fields are read from the store inside the memo.
+  const ownerKey = workspace
+    ? `${workspace.sessionId ?? ""}:${workspace.assetId ?? ""}:${workspace.assetKind ?? ""}:${workspace.quickTarget?.id ?? ""}`
+    : "";
 
-  useEffect(() => {
-    setCount(null);
-    if (!enabled || !sessionId || status !== "connected") return;
-    let cancelled = false;
-    let inFlight = false;
-    const refresh = () => {
-      if (inFlight) return;
-      inFlight = true;
-      const st = useUi.getState();
-      const owner = workspaceRef.current ?? undefined;
-      const hostSession = st.sessions.find((session) => session.id === sessionId);
-      const scope: BackgroundScope = {
-        sessions: st.sessions, workspaces: st.workspaces, verified: {}, localDurable: localDurableEnabled(getLocalHelperStatus()),
-      };
-      const gate = resolveHostGate(owner, hostSession, scope.verified);
-      if (gate.needsReconnect) {
-        inFlight = false;
-        return;
-      }
-      const targets = backgroundTargets(scope, { showAll: false, hostSessionId: sessionId, owner, remoteOwner: gate.remoteOwner });
-      void listBackgroundTabs(scope, targets, new Set(openTabIds.split("\n").filter(Boolean))).then(({ collected, liveFailed }) => {
-        inFlight = false;
-        // Nothing answered, so the count is unknown rather than zero.
-        if (cancelled || (liveFailed && collected.failedRemote.length === targets.length)) return;
-        setCount(visibleBackgroundTabs(collected.list, scope, { hostSessionId: sessionId, showAll: false, blocked: false }).length);
-      });
-    };
-    refresh();
-    const timer = window.setInterval(refresh, COUNT_REFRESH_MS);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [enabled, sessionId, status, kind, assetId, runtimeEpoch, openTabIds]);
+  return useMemo(() => {
+    if (!active || !sessionId || !snapshot?.loaded) return { tabs: [], count: null };
+    const st = useUi.getState();
+    const owner = st.workspaces.find((item) => item.id === ownerId);
+    const scope: BackgroundScope = { sessions: st.sessions, workspaces: st.workspaces, verified: {}, localDurable };
+    const gate = resolveHostGate(owner, st.sessions.find((session) => session.id === sessionId), scope.verified);
+    if (gate.needsReconnect) return { tabs: [], count: null };
+    // Nothing answered, so the count is unknown rather than zero.
+    if (snapshot.liveFailed && snapshot.remote.every((item) => item.tabs === null) && snapshot.targetCount === snapshot.remote.length) {
+      return { tabs: [], count: null };
+    }
+    const collected = collectBackgroundTabs(scope, {
+      live: snapshot.live,
+      liveFetchedAt: snapshot.liveFetchedAt,
+      remote: snapshot.remote,
+      openTabIds: new Set(openKey.split("\n").filter(Boolean)),
+    });
+    const tabs = visibleBackgroundTabs(collected.list, scope, { hostSessionId: sessionId, showAll: false, blocked: false });
+    return { tabs, count: tabs.length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, sessionId, snapshot, localDurable, openKey, ownerId, ownerKey]);
+}
 
-  return count;
+// useBackgroundSessionCount counts takeable background terminals of the workspace host with the same rules the
+// page uses; null means unknown.
+export function useBackgroundSessionCount(workspace: Workspace | null | undefined, enabled: boolean): number | null {
+  return useHostBackgroundListing(workspace, enabled, false).count;
 }

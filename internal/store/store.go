@@ -20,14 +20,20 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
+	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
 type Store struct {
-	backend         Backend
-	db              *gorm.DB
+	backend Backend
+	db      *gorm.DB
+	// q is this Store's immutable GORM Gen template: building all table DAOs on
+	// every call dominated store allocations. Each Store owns its own template,
+	// so handles for different databases or dialects never share one.
+	q *query.Query
+
 	sqlDB           *sql.DB
 	keepAlive       *sql.Conn
 	logger          *slog.Logger
@@ -162,7 +168,7 @@ func newStore(db *gorm.DB, logger *slog.Logger) *Store {
 	registerSlowQueryCallbacks(db, logger)
 	sqlDB, _ := db.DB()
 	backfillCtx, backfillCancel := context.WithCancel(context.Background())
-	s := &Store{db: db, sqlDB: sqlDB, logger: logger, backend: BackendSQLite, backfillCtx: backfillCtx, backfillCancel: backfillCancel}
+	s := &Store{db: db, q: query.Use(db), sqlDB: sqlDB, logger: logger, backend: BackendSQLite, backfillCtx: backfillCtx, backfillCancel: backfillCancel}
 	s.aiHistoryShared.Store(true)
 	return s
 }

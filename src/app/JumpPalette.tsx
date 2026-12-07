@@ -63,7 +63,7 @@ import {
 } from "./jump/jumpSessions";
 import { useJumpCommands, type JumpCommand } from "./jump/useJumpCommands";
 import { CommandHistorySearch, type CommandHistoryKeyHandler } from "./jump/CommandHistorySearch";
-import { historyQueryText } from "./jump/commandHistorySearch";
+import { historyQueryText } from "./jump/commandHistoryQuery";
 import { t } from "../i18n";
 
 const PROBE_DEBOUNCE_MS = 250;

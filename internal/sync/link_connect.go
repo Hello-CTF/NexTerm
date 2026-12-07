@@ -136,19 +136,34 @@ func (e *Engine) CompleteResetPassword(ctx context.Context, config RemoteConfig,
 }
 
 // remoteCall is the session supply and 401 re-login loop for typed remote methods: same semantics as Sync
-// (ensureSession cache reuse, 401 dropSession then re-login with the saved password), and it is mutually exclusive
-// with sync rounds via opMu, so a dropSession clearing the DEK cannot race a running syncOnce.
+// (ensureSession cache reuse, 401 dropSession then re-login with the saved password). Calls holding a valid cached
+// session run fn concurrently without opMu; opMu is taken only to establish or replace a session, so dropSession
+// clearing the DEK stays mutually exclusive with sync rounds, and concurrent 401s on one session share a single re-login.
 func (e *Engine) remoteCall(ctx context.Context, config RemoteConfig, fn func(ctx context.Context, client *remoteClient) error) error {
-	e.opMu.Lock()
-	defer e.opMu.Unlock()
+	var expired *remoteSession
 	for attempt := 0; attempt < maxSyncAttempts; attempt++ {
-		session, err := e.ensureSession(ctx, config)
-		if err != nil {
-			return err
+		session := e.cachedSession(config)
+		if session == nil || session == expired {
+			e.opMu.Lock()
+			current := e.cachedSession(config)
+			if current != nil && current != expired {
+				session = current
+				e.opMu.Unlock()
+			} else {
+				if expired != nil && current == expired {
+					e.dropSession(expired.key)
+				}
+				var err error
+				session, err = e.ensureSession(ctx, config)
+				e.opMu.Unlock()
+				if err != nil {
+					return err
+				}
+			}
 		}
-		err = fn(ctx, session.client)
+		err := fn(ctx, session.client)
 		if errors.Is(err, errSessionExpired) {
-			e.dropSession(session.key)
+			expired = session
 			continue
 		}
 		return err

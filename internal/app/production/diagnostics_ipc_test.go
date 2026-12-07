@@ -155,7 +155,7 @@ func TestDiagnosticsFrontendReportIsValidatedAndOnlyAcceptedDuringACapture(t *te
 		long[i] = 'a'
 	}
 	report := diagnosticsFrontendReport{
-		Kind: "window", Fps: 58.5, Agent: string(long),
+		Kind: "window", Fps: 58.5, Agent: string(long), Focused: true,
 		IPC: []diagnosticsNamedValue{{Name: "terminal_list\n" + string(long), Value: 3}},
 	}
 	line, err := report.encode()
@@ -163,12 +163,16 @@ func TestDiagnosticsFrontendReportIsValidatedAndOnlyAcceptedDuringACapture(t *te
 		t.Fatal(err)
 	}
 	var decoded struct {
-		Agent string                  `json:"agent"`
-		Fps   float64                 `json:"fps"`
-		IPC   []diagnosticsNamedValue `json:"ipc"`
+		Agent   string                  `json:"agent"`
+		Fps     float64                 `json:"fps"`
+		Focused bool                    `json:"focused"`
+		IPC     []diagnosticsNamedValue `json:"ipc"`
 	}
 	if err := json.Unmarshal(line, &decoded); err != nil {
 		t.Fatal(err)
+	}
+	if !decoded.Focused {
+		t.Fatal("focused state must be preserved in the capture")
 	}
 	if len([]rune(decoded.Agent)) != diagnosticsMaxName || len([]rune(decoded.IPC[0].Name)) != diagnosticsMaxName || decoded.Fps != 58.5 {
 		t.Fatalf("report was not bounded: %+v", decoded)

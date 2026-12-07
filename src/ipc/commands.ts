@@ -113,11 +113,11 @@ interface SharedRead {
 
 const sharedReads = new Map<string, SharedRead>();
 
-// callWebShared sends each distinct in-flight read once. The key carries the auth session epoch, so a result is never
-// delivered across an account switch; rejections reach every waiter. Only settled-by-then waiters beyond the first
-// receive a structuredClone, so no waiter can mutate another's result. Any other command clears the table (on start and
-// on settle) so a read issued after a write is never served by a request that may predate it.
-// Requests have no AbortSignal or per-call timeout, so there is nothing per-waiter to preserve.
+// callShared sends each distinct in-flight read once, on web and desktop alike. The key carries the auth session
+// epoch, so a result is never delivered across an account switch; rejections reach every waiter. Only settled-by-then
+// waiters beyond the first receive a structuredClone, so no waiter can mutate another's result. Any other command
+// clears the table (on start and on settle) so a read issued after a write is never served by a request that may
+// predate it. Requests have no AbortSignal or per-call timeout, so there is nothing per-waiter to preserve.
 // Responses are plain JSON, so a JSON round trip is a safe copy where structuredClone does not exist (older iOS and
 // Android WebViews).
 function cloneShared<V>(value: V): V {
@@ -125,21 +125,21 @@ function cloneShared<V>(value: V): V {
   return JSON.parse(JSON.stringify(value)) as V;
 }
 
-function callWebShared<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+function callShared<T>(cmd: string, args: Record<string, unknown> | undefined, execute: () => Promise<T>): Promise<T> {
   if (!SHAREABLE_READS.has(cmd)) {
     sharedReads.clear();
-    return callWeb<T>(cmd, args).finally(() => sharedReads.clear());
+    return execute().finally(() => sharedReads.clear());
   }
   let key: string;
   try {
     key = `${currentAuthSessionEpoch()}\u0000${cmd}\u0000${args ? JSON.stringify(args) : ""}`;
   } catch {
-    return callWeb<T>(cmd, args);
+    return execute();
   }
   let entry = sharedReads.get(key);
   if (!entry) {
     const created: SharedRead = { promise: Promise.resolve(), waiters: 0 };
-    created.promise = callWeb<T>(cmd, args).finally(() => {
+    created.promise = execute().finally(() => {
       if (sharedReads.get(key) === created) sharedReads.delete(key);
     });
     // Waiters observe rejections themselves; this keeps the shared promise from reporting as unhandled.
@@ -156,9 +156,9 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   noteIpcCall(cmd);
   try {
     if (WEB) {
-      return await callWebShared<T>(cmd, args);
+      return await callShared<T>(cmd, args, () => callWeb<T>(cmd, args));
     }
-    const result = await callDesktop<T>(cmd, args);
+    const result = await callShared<T>(cmd, args, () => callDesktop<T>(cmd, args));
     scheduleSyncWake(cmd);
     return result;
   } catch (e) {

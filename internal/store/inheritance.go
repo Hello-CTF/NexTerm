@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 )
 
 // Group connection defaults.
@@ -135,7 +134,7 @@ func groupHasAuth(group AssetGroupRow) bool {
 
 // loadOwnerGroups reads every group of one owner, keyed by ID.
 func (s *Store) loadOwnerGroups(ctx context.Context, ownerID string) (map[string]AssetGroupRow, error) {
-	group := query.Use(s.db).AssetGroupRow
+	group := s.q.AssetGroupRow
 	rows := []AssetGroupRow{}
 	if err := group.WithContext(ctx).Where(group.OwnerID.Eq(ownerID)).Scan(&rows); err != nil {
 		return nil, dbError(err)
@@ -266,7 +265,7 @@ func (s *Store) resolveInheritance(ctx context.Context, draft InheritanceDraft, 
 }
 
 func (s *Store) groupCredential(ctx context.Context, group AssetGroupRow, credID string) (CredentialRow, error) {
-	credential := query.Use(s.db).CredentialRow
+	credential := s.q.CredentialRow
 	row, err := credential.WithContext(ctx).Where(credential.ID.Eq(credID)).First()
 	if isNoRows(err) {
 		return CredentialRow{}, groupError(group, "默认凭据不存在，请在分组连接默认值中重新选择")
@@ -360,7 +359,7 @@ func authKindLabel(kind string) string {
 
 func (s *Store) applyGroupJump(ctx context.Context, draft InheritanceDraft, group AssetGroupRow, jumpID string, outcome *inheritanceOutcome) error {
 	item := InheritedValue{Field: InheritJump, GroupID: group.ID, GroupName: group.Name}
-	asset := query.Use(s.db).AssetRow
+	asset := s.q.AssetRow
 	jump, err := asset.WithContext(ctx).Where(asset.ID.Eq(jumpID)).First()
 	if isNoRows(err) {
 		return groupError(group, "默认跳板机不存在，请在分组连接默认值中重新选择")
@@ -570,7 +569,7 @@ func (s *Store) validateGroupDefaults(ctx context.Context, ownerID string, defau
 	}
 	var credential CredentialRow
 	if defaults.CredID != "" {
-		table := query.Use(s.db).CredentialRow
+		table := s.q.CredentialRow
 		row, err := table.WithContext(ctx).Where(table.ID.Eq(defaults.CredID)).First()
 		if isNoRows(err) {
 			return badParam(fmt.Errorf("分组默认凭据不存在"))
@@ -605,7 +604,7 @@ func (s *Store) validateGroupDefaults(ctx context.Context, ownerID string, defau
 		}
 	}
 	if defaults.JumpAssetID != "" {
-		table := query.Use(s.db).AssetRow
+		table := s.q.AssetRow
 		jump, err := table.WithContext(ctx).Where(table.ID.Eq(defaults.JumpAssetID)).First()
 		if isNoRows(err) {
 			return badParam(fmt.Errorf("分组默认跳板机不存在"))
@@ -639,7 +638,7 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 	var messages []string
 	values := map[string]any{}
 	if defaults.CredID != "" {
-		table := query.Use(s.db).CredentialRow
+		table := s.q.CredentialRow
 		credential, err := table.WithContext(ctx).Where(table.ID.Eq(defaults.CredID)).First()
 		if err != nil && !isNoRows(err) {
 			return nil, dbError(err)
@@ -650,7 +649,7 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 		}
 	}
 	if defaults.JumpAssetID != "" {
-		table := query.Use(s.db).AssetRow
+		table := s.q.AssetRow
 		jump, err := table.WithContext(ctx).Where(table.ID.Eq(defaults.JumpAssetID)).First()
 		if err != nil && !isNoRows(err) {
 			return nil, dbError(err)
@@ -663,7 +662,7 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 	if len(values) == 0 {
 		return nil, nil
 	}
-	group := query.Use(s.db).AssetGroupRow
+	group := s.q.AssetGroupRow
 	if _, err := group.WithContext(ctx).
 		Where(group.ID.Eq(id)).
 		Where(ownerConditions(ctx, group.TableName())...).

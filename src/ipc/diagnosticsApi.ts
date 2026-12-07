@@ -43,6 +43,7 @@ export interface FrontendPerfReport {
   domNodes?: number;
   xterms?: number;
   hidden?: boolean;
+  focused?: boolean;
   longTasks?: number;
   longTaskMsMax?: number;
   heapUsedMB?: number;

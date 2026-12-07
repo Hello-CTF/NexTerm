@@ -7,7 +7,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 )
 
@@ -60,14 +59,14 @@ func (s *Store) RunInsert(ctx context.Context, run RunRow) error {
 		return err
 	}
 	run.OwnerID = ipc.OwnerID(ctx)
-	if err := query.Use(s.db).RunRow.WithContext(ctx).Create(&run); err != nil {
+	if err := s.q.RunRow.WithContext(ctx).Create(&run); err != nil {
 		return dbError(err)
 	}
 	return nil
 }
 
 func (s *Store) RunGet(ctx context.Context, id string) (RunRow, error) {
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	row, err := run.WithContext(ctx).
 		Where(run.ID.Eq(id)).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
@@ -82,7 +81,7 @@ func (s *Store) RunGet(ctx context.Context, id string) (RunRow, error) {
 }
 
 func (s *Store) RunList(ctx context.Context, conversationID string, limit int) ([]RunRow, error) {
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	q := run.WithContext(ctx).
 		Where(run.Source.Neq(RunSourceTitle)).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...)
@@ -101,7 +100,7 @@ func (s *Store) RunList(ctx context.Context, conversationID string, limit int) (
 }
 
 func (s *Store) RunsActive(ctx context.Context) ([]RunRow, error) {
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	result := []RunRow{}
 	err := run.WithContext(ctx).
 		Where(run.Status.In(RunStatusRunning, RunStatusInterrupted)).
@@ -121,10 +120,10 @@ func (s *Store) RunAppendEvent(ctx context.Context, runID, eventType string, pay
 	}
 	var seq uint64
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		run := queries.RunRow
 		now := ids.NowMS()
-		info, err := run.WithContext(ctx).
+		info, err := s.queryOn(tx, run.WithContext(ctx)).
 			Where(run.ID.Eq(runID)).
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			UpdateColumns(map[string]any{"seq": gorm.Expr("seq + 1"), "updated_at": now})
@@ -134,7 +133,7 @@ func (s *Store) RunAppendEvent(ctx context.Context, runID, eventType string, pay
 		if info.RowsAffected == 0 {
 			return notFound("AI 运行")
 		}
-		row, err := run.WithContext(ctx).
+		row, err := s.queryOn(tx, run.WithContext(ctx)).
 			Where(run.ID.Eq(runID)).
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			First()
@@ -150,7 +149,7 @@ func (s *Store) RunAppendEvent(ctx context.Context, runID, eventType string, pay
 			return err
 		}
 		event := queries.RunEventRow
-		if err := event.WithContext(ctx).Create(&RunEventRow{
+		if err := s.queryOn(tx, event.WithContext(ctx)).Create(&RunEventRow{
 			RunID: runID, Seq: seq, Type: eventType, PayloadJSON: string(encoded), CreatedAt: now, OwnerID: row.OwnerID,
 		}); err != nil {
 			return dbError(err)
@@ -171,7 +170,7 @@ func (s *Store) RunEventsAfterLimit(ctx context.Context, runID string, afterSeq 
 	if _, err := s.RunGet(ctx, runID); err != nil {
 		return nil, err
 	}
-	event := query.Use(s.db).RunEventRow
+	event := s.q.RunEventRow
 	q := event.WithContext(ctx).
 		Where(event.RunID.Eq(runID), event.Seq.Gt(afterSeq)).
 		Where(s.aiHistoryOwnerConditions(ctx, event.TableName())...).
@@ -191,7 +190,7 @@ func (s *Store) RunErrorCounts(ctx context.Context, runIDs []string) (map[string
 	if len(runIDs) == 0 {
 		return result, nil
 	}
-	event := query.Use(s.db).RunEventRow
+	event := s.q.RunEventRow
 	rows := []RunEventRow{}
 	err := event.WithContext(ctx).
 		Where(event.Type.Eq("error"), event.RunID.In(runIDs...)).
@@ -222,7 +221,7 @@ func (s *Store) RunDelete(ctx context.Context, id string) error {
 	if _, err := s.RunGet(ctx, id); err != nil {
 		return err
 	}
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	_, err := run.WithContext(ctx).
 		Where(run.ID.Eq(id)).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
@@ -237,7 +236,7 @@ func (s *Store) RunUpdateStatus(ctx context.Context, runID, status string) error
 	if _, err := s.RunGet(ctx, runID); err != nil {
 		return err
 	}
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	info, err := run.WithContext(ctx).
 		Where(run.ID.Eq(runID)).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
@@ -260,7 +259,7 @@ func (s *Store) RunFinishUsage(ctx context.Context, runID, status, answer, errMs
 		return err
 	}
 	now := ids.NowMS()
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	info, err := run.WithContext(ctx).
 		Where(run.ID.Eq(runID), run.FinishedAt.IsNull()).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
@@ -281,7 +280,7 @@ func (s *Store) RunFinishUsage(ctx context.Context, runID, status, answer, errMs
 }
 
 func (s *Store) RunUsageSummary(ctx context.Context) ([]RunUsageSummaryRow, error) {
-	run := query.Use(s.db).RunRow
+	run := s.q.RunRow
 	q := run.WithContext(ctx).
 		Where(run.FinishedAt.IsNotNull()).
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...)
@@ -298,7 +297,7 @@ func (s *Store) RunUsageSummary(ctx context.Context) ([]RunUsageSummaryRow, erro
 }
 
 func (s *Store) CheckpointGet(ctx context.Context, id string) ([]byte, bool, error) {
-	checkpoint := query.Use(s.db).CheckpointRow
+	checkpoint := s.q.CheckpointRow
 	row, err := checkpoint.WithContext(ctx).
 		Where(checkpoint.ID.Eq(id)).
 		Where(s.aiHistoryOwnerConditions(ctx, checkpoint.TableName())...).
@@ -318,7 +317,7 @@ func (s *Store) CheckpointSet(ctx context.Context, id string, data []byte) error
 }
 
 func (s *Store) CheckpointDelete(ctx context.Context, id string) error {
-	checkpoint := query.Use(s.db).CheckpointRow
+	checkpoint := s.q.CheckpointRow
 	_, err := checkpoint.WithContext(ctx).
 		Where(checkpoint.ID.Eq(id)).
 		Where(ownerConditions(ctx, checkpoint.TableName())...).
@@ -335,7 +334,7 @@ func (s *Store) HitlRunSave(ctx context.Context, id string, data []byte) error {
 }
 
 func (s *Store) HitlRunList(ctx context.Context) ([]HitlRunRow, error) {
-	hitl := query.Use(s.db).HitlRunRow
+	hitl := s.q.HitlRunRow
 	result := []HitlRunRow{}
 	err := hitl.WithContext(ctx).
 		Where(s.aiHistoryOwnerConditions(ctx, hitl.TableName())...).
@@ -351,7 +350,7 @@ func (s *Store) HitlRunList(ctx context.Context) ([]HitlRunRow, error) {
 }
 
 func (s *Store) HitlRunDelete(ctx context.Context, id string) error {
-	hitl := query.Use(s.db).HitlRunRow
+	hitl := s.q.HitlRunRow
 	_, err := hitl.WithContext(ctx).
 		Where(hitl.ID.Eq(id)).
 		Where(s.aiHistoryOwnerConditions(ctx, hitl.TableName())...).

@@ -3,11 +3,15 @@ package sync
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+	"gorm.io/gorm"
 )
 
 func TestRecordProbeLeavesLegacyPlaintextUntouched(t *testing.T) {
@@ -343,6 +347,160 @@ func TestServiceSyncEmitsChangedStatus(t *testing.T) {
 	payload, ok := events[0].Payload.(ipc.SyncStatusEvent)
 	if !ok || payload.OwnerID != "" || !payload.Applied {
 		t.Fatalf("desktop sync status payload = %+v, want an ownerless notification flagged applied", events[0].Payload)
+	}
+}
+
+func TestServiceStatusUsesCachedCursorAcrossSyncImportAndLinkChanges(t *testing.T) {
+	ctx := context.Background()
+	instance := newTestInstance(t, true)
+	server := newTestSyncServer(t)
+	aliceID, _ := seedTestSyncUser(t, server.db, "alice", "alice-password")
+	bobID, _ := seedTestSyncUser(t, server.db, "bob", "bob-password")
+
+	var aliceReads, bobReads atomic.Int64
+	if err := instance.db.GORM().Callback().Query().After("gorm:query").Register("test:count_sync_cursor_reads", func(tx *gorm.DB) {
+		if tx.Statement == nil {
+			return
+		}
+		for _, value := range tx.Statement.Vars {
+			switch value {
+			case cursorSettingKey(aliceID):
+				aliceReads.Add(1)
+			case cursorSettingKey(bobID):
+				bobReads.Add(1)
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := instance.service.LinkSet(ctx, linkPatch(server.URL, "alice", "alice-password")); err != nil {
+		t.Fatal(err)
+	}
+	status, err := instance.service.Status(ctx)
+	if err != nil || !status.LoggedIn || status.UserID != aliceID {
+		t.Fatalf("initial status = %+v, err=%v", status, err)
+	}
+	if got := aliceReads.Load(); got != 1 {
+		t.Fatalf("cursor reads after first Status = %d, want 1", got)
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := instance.service.Status(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := aliceReads.Load(); got != 1 {
+		t.Fatalf("unchanged Status polling re-read cursor: reads = %d, want 1", got)
+	}
+
+	bundle := SyncBundle{
+		Protocol: BundleProtocolVersion,
+		Groups:   []SyncBundleGroup{{ID: ids.New(), Name: "imported", CreatedAt: 1, UpdatedAt: 1}},
+	}
+	if _, err := instance.service.ImportBundle(ctx, ImportBundleRequest{Bundle: bundle}); err != nil {
+		t.Fatal(err)
+	}
+	beforeSync, err := instance.service.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := instance.service.Sync(ctx)
+	if err != nil || report.Pushed == 0 || report.Head == "" || report.Seq == 0 {
+		t.Fatalf("sync report = %+v, err=%v", report, err)
+	}
+	afterSync, err := instance.service.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterSync.Head != report.Head || afterSync.Seq != report.Seq || afterSync.Head == beforeSync.Head {
+		t.Fatalf("status after sync = %+v, want head %q seq %d", afterSync, report.Head, report.Seq)
+	}
+	_, waitHead, ok, err := instance.service.engine.remoteWaitTarget(ctx)
+	if err != nil || !ok || waitHead != report.Head {
+		t.Fatalf("remoteWaitTarget head = %q ok=%v err=%v, want %q", waitHead, ok, err, report.Head)
+	}
+	if got := aliceReads.Load(); got != 1 {
+		t.Fatalf("Sync/Import/Status re-read cursor from DB: reads = %d, want 1", got)
+	}
+
+	freshEngine := NewEngine(instance.db, instance.vault, nil)
+	persistedCursor, err := freshEngine.loadCursor(ctx, aliceID)
+	if err != nil || persistedCursor.Head != report.Head || persistedCursor.Seq != report.Seq {
+		t.Fatalf("persisted cursor = %+v, err=%v", persistedCursor, err)
+	}
+	if got := aliceReads.Load(); got != 2 {
+		t.Fatalf("fresh engine cursor reads = %d, want 2", got)
+	}
+
+	if _, err := instance.service.LinkSet(ctx, LinkPatch{Username: testPtr(""), Password: testPtr("")}); err != nil {
+		t.Fatal(err)
+	}
+	disconnected, err := instance.service.Status(ctx)
+	if err != nil || disconnected.LoggedIn || disconnected.Head != "" || disconnected.Seq != 0 {
+		t.Fatalf("disconnected status = %+v, err=%v", disconnected, err)
+	}
+
+	if _, err := instance.service.LinkSet(ctx, linkPatch(server.URL, "alice", "alice-password")); err != nil {
+		t.Fatal(err)
+	}
+	reconnected, err := instance.service.Status(ctx)
+	if err != nil || !reconnected.LoggedIn || reconnected.Head != report.Head || reconnected.Seq != report.Seq {
+		t.Fatalf("reconnected status = %+v, err=%v", reconnected, err)
+	}
+	if got := aliceReads.Load(); got != 2 {
+		t.Fatalf("reconnect re-read alice cursor: reads = %d, want 2", got)
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_, _ = instance.service.Sync(ctx)
+		}()
+		go func() {
+			defer wg.Done()
+			polled, pollErr := instance.service.Status(ctx)
+			if pollErr != nil || !polled.LoggedIn {
+				t.Errorf("concurrent Status = %+v, err=%v", polled, pollErr)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := aliceReads.Load(); got != 2 {
+		t.Fatalf("concurrent Sync/Status re-read alice cursor: reads = %d, want 2", got)
+	}
+
+	if _, err := instance.service.LinkSet(ctx, linkPatch(server.URL, "bob", "bob-password")); err != nil {
+		t.Fatal(err)
+	}
+	switched, err := instance.service.Status(ctx)
+	if err != nil || !switched.LoggedIn || switched.UserID != bobID || switched.Head != "" || switched.Seq != 0 {
+		t.Fatalf("switched status = %+v, err=%v", switched, err)
+	}
+	if aliceReads.Load() != 2 || bobReads.Load() != 1 {
+		t.Fatalf("cursor reads after account switch: alice=%d bob=%d, want 2 and 1", aliceReads.Load(), bobReads.Load())
+	}
+}
+
+func TestEngineLoadCursorDoesNotCacheReadFailures(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := NewEngine(db, nil, nil)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.loadCursor(ctx, "user-1"); err == nil {
+		t.Fatal("loadCursor on a closed store must fail")
+	}
+	engine.cursorMu.RLock()
+	cached := len(engine.cursors)
+	engine.cursorMu.RUnlock()
+	if cached != 0 {
+		t.Fatalf("failed loadCursor cached %d entries", cached)
 	}
 }
 

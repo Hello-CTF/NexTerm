@@ -992,6 +992,7 @@ export type DiagnosticsFrontendReport = {
   domNodes?: number;
   xterms?: number;
   hidden?: boolean;
+  focused?: boolean;
   longTasks?: number;
   longTaskMsMax?: number;
   heapUsedMB?: number;

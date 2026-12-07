@@ -8,9 +8,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -423,7 +425,7 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 	}
 	if *verbose {
 		fmt.Fprintf(stdout, "服务详情：installed=%t enabled=%t active=%t\n", status.Installed, status.Enabled, status.Active)
-		printRuntimeShell(stdout, dir, getenv, 8*time.Second)
+		printStatusShell(stdout, dir, getenv, 8*time.Second, runtime.GOOS, exec.LookPath)
 	}
 	stateDir, stateNote := statusStateDir(ctx, dir)
 	if *verbose {
@@ -454,6 +456,29 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 		fmt.Fprintln(stdout, "指标采集：正常")
 	}
 	return ExitOK
+}
+
+// printStatusShell reports the shell new terminals would use. On Windows without an explicit shell the
+// terminal component launches PowerShell (pwsh.exe when installed, else powershell.exe), not shellenv's
+// Unix /bin/sh fallback.
+func printStatusShell(stdout io.Writer, dataDir string, getenv func(string) string, resolveWait time.Duration, goos string, lookPath func(string) (string, error)) {
+	if goos != "windows" || statusExplicitShell(dataDir, getenv) != "" {
+		printRuntimeShell(stdout, dataDir, getenv, resolveWait)
+		return
+	}
+	shell := "powershell.exe"
+	if path, err := lookPath("pwsh.exe"); err == nil && strings.TrimSpace(path) != "" {
+		shell = path
+	}
+	fmt.Fprintf(stdout, "新终端 shell: %s (来源: default)\n", shell)
+	fmt.Fprintln(stdout, "环境解析: 使用进程环境 (Windows)")
+}
+
+func statusExplicitShell(dataDir string, getenv func(string) string) string {
+	if value := strings.TrimSpace(getenv(shellenv.ShellEnv)); value != "" {
+		return value
+	}
+	return shellenv.ReadShellFile(shellFile(dataDir))
 }
 
 // serviceStateText is the one-word state of the background service.

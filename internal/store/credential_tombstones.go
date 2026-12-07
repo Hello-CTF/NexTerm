@@ -5,14 +5,13 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm/clause"
 )
 
 type CredentialTombstone = model.CredentialTombstone
 
 func (s *Store) CredentialTombstoneList(ctx context.Context) ([]CredentialTombstone, error) {
-	tombstone := query.Use(s.db).CredentialTombstone
+	tombstone := s.q.CredentialTombstone
 	result := []CredentialTombstone{}
 	err := tombstone.WithContext(ctx).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
@@ -25,7 +24,7 @@ func (s *Store) CredentialTombstoneList(ctx context.Context) ([]CredentialTombst
 }
 
 func (s *Store) CredentialTombstoneGet(ctx context.Context, id string) (CredentialTombstone, error) {
-	tombstone := query.Use(s.db).CredentialTombstone
+	tombstone := s.q.CredentialTombstone
 	row, err := tombstone.WithContext(ctx).
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
@@ -56,7 +55,7 @@ func (s *Store) CredentialTombstonePut(ctx context.Context, id string, deletedAt
 }
 
 func (s *Store) CredentialTombstoneClear(ctx context.Context, id string) error {
-	tombstone := query.Use(s.db).CredentialTombstone
+	tombstone := s.q.CredentialTombstone
 	_, err := tombstone.WithContext(ctx).
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).

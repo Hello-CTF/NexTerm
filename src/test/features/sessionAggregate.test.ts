@@ -12,6 +12,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
 
 import type { Workspace } from "../../app/store";
 import {
+  AGGREGATE_FOLLOW_UP_DELAYS_MS,
   AGGREGATE_FOLLOW_UP_MS,
   aggregateRows,
   applyAggregateList,
@@ -123,6 +124,73 @@ describe("session aggregate store", () => {
       expect(aggregateRows(useSessionAggregate.getState()).map((row) => row.session.tabId)).toEqual(["t1"]);
       await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_MS * 2);
       expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("backs off pending follow-ups exponentially and resets once complete", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = listing([host("device:slow", { status: "pending", fetchedAt: undefined })], []);
+      mocks.sessionsAggregate.mockResolvedValue(pending);
+      await reloadSessionAggregate();
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_DELAYS_MS[0] - 1);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_DELAYS_MS[1] - 1);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(3);
+
+      await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_DELAYS_MS[2]);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_DELAYS_MS[2]);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(5);
+
+      mocks.sessionsAggregate.mockResolvedValue(listing([host("device:slow")], [item("device:slow", "t1")]));
+      await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_DELAYS_MS[2]);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(6);
+
+      mocks.sessionsAggregate.mockResolvedValue(pending);
+      resetSessionAggregateForTest();
+      await reloadSessionAggregate();
+      await vi.advanceTimersByTimeAsync(AGGREGATE_FOLLOW_UP_MS);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(8);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips state updates for identical host content and stops following up once events resolve pending hosts", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.sessionsAggregate.mockResolvedValueOnce(
+        listing([host("device:a", { status: "pending", fetchedAt: undefined }), host("device:b", { status: "pending", fetchedAt: undefined })], []),
+      );
+      await reloadSessionAggregate();
+      const before = useSessionAggregate.getState();
+      const listener = vi.fn();
+      const unsubscribe = useSessionAggregate.subscribe(listener);
+
+      applyAggregateUpdate({ host: host("device:a", { fetchedAt: 10 }), sessions: [item("device:a", "t1")] });
+      expect(listener).toHaveBeenCalledTimes(1);
+      const afterFirst = useSessionAggregate.getState();
+      applyAggregateUpdate({ host: host("device:a", { fetchedAt: 20 }), sessions: [item("device:a", "t1")] });
+      expect(useSessionAggregate.getState()).toBe(afterFirst);
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      // Resolving the last pending host cancels the scheduled follow-up and resets the backoff.
+      applyAggregateUpdate({ host: host("device:b", { fetchedAt: 21 }), sessions: [] });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(1);
+      expect(useSessionAggregate.getState().hosts.get("device:a")?.fetchedAt).toBe(10);
+      expect(useSessionAggregate.getState()).not.toBe(before);
+      unsubscribe();
     } finally {
       vi.useRealTimers();
     }

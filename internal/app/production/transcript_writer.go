@@ -32,7 +32,11 @@ const (
 
 // transcriptBatchLinger lets a busy terminal's output chunks share one append transaction instead of
 // committing each chunk on its own; a full batch or shutdown flushes without waiting.
-const transcriptBatchLinger = 250 * time.Millisecond
+const transcriptBatchLinger = time.Second
+
+// transcriptBatchLogEvery samples routine flush debug logs so busy sessions do
+// not emit one log line per batch; errors and session summaries still log unconditionally.
+const transcriptBatchLogEvery = 64
 
 var transcriptTruncationMarker = []byte("\r\n\x1b[33m[NexTerm] 录制已达大小上限，之后的输出不再录制\x1b[0m\r\n")
 
@@ -690,7 +694,9 @@ func (w *transcriptWriter) flushPending(period *transcriptPeriod) {
 		period.flushedChunks += int64(chunks)
 		batches := w.stats.batches.Add(1)
 		flushedChunks := w.stats.flushedChunks.Add(uint64(chunks))
-		w.logger.Debug("transcript batch flushed", "sessionId", period.info.SessionID, "transcriptId", period.transcriptID, "chunks", chunks, "batches", batches, "flushedChunks", flushedChunks)
+		if batches == 1 || batches%transcriptBatchLogEvery == 0 {
+			w.logger.Debug("transcript batch flushed", "sessionId", period.info.SessionID, "transcriptId", period.transcriptID, "chunks", chunks, "batches", batches, "flushedChunks", flushedChunks)
+		}
 	}
 	period.pending = nil
 }

@@ -72,7 +72,10 @@ func (h *wailsHandler) Handle(ctx context.Context, record slog.Record) error {
 		h.rememberStart(record)
 		return nil
 	case "Binding call complete:":
-		return h.next.Handle(ctx, h.sanitizeCall(record))
+		if call, ok := h.sanitizeCall(record); ok {
+			return h.next.Handle(ctx, call)
+		}
+		return nil
 	case "Asset Request:":
 		return h.handleAsset(ctx, record)
 	case "Registering bound method:", "Starting up service:":
@@ -115,12 +118,14 @@ func (h *wailsHandler) rememberStart(record slog.Record) {
 	h.shared.starts[id.String()] = record.Time
 }
 
-func (h *wailsHandler) sanitizeCall(record slog.Record) slog.Record {
-	var id, args, result string
+func (h *wailsHandler) sanitizeCall(record slog.Record) (slog.Record, bool) {
+	var id, method, args, result string
 	record.Attrs(func(attr slog.Attr) bool {
 		switch attr.Key {
 		case "id":
 			id = attr.Value.Resolve().String()
+		case "method":
+			method = attr.Value.Resolve().String()
 		case "args":
 			args = attr.Value.Resolve().String()
 		case "result":
@@ -136,10 +141,17 @@ func (h *wailsHandler) sanitizeCall(record slog.Record) slog.Record {
 	}
 	h.shared.mu.Unlock()
 
+	// Only Service.Call returns the {"ok":...} IPC envelope; ordinary bound methods
+	// (such as Service.ConsumeDeepLinks returning null) are not failed IPC commands.
+	if !isIPCServiceCall(method, args) {
+		return slog.Record{}, false
+	}
+
+	cmd := callCommand(args)
 	out := slog.NewRecord(record.Time, slog.LevelDebug, "ipc call", record.PC)
 	ok := strings.HasPrefix(result, `{"ok":true`)
 	out.AddAttrs(
-		slog.String("cmd", callCommand(args)),
+		slog.String("cmd", cmd),
 		slog.Int64("elapsed_ms", elapsed),
 		slog.Bool("ok", ok),
 		slog.Int("args_bytes", len(args)),
@@ -149,9 +161,18 @@ func (h *wailsHandler) sanitizeCall(record slog.Record) slog.Record {
 		out.AddAttrs(slog.String("err_code", quotedField(result, `"code":"`)))
 	}
 	if observe := ipcObserver.Load(); observe != nil {
-		(*observe)(IPCCall{Cmd: quotedField(args, `"cmd":"`), ElapsedMs: elapsed, OK: ok, ArgsBytes: len(args), ResultBytes: len(result), Time: record.Time})
+		(*observe)(IPCCall{Cmd: cmd, ElapsedMs: elapsed, OK: ok, ArgsBytes: len(args), ResultBytes: len(result), Time: record.Time})
 	}
-	return out
+	return out, true
+}
+
+// isIPCServiceCall reports whether a completed Wails binding call went through the IPC dispatcher
+// (Service.Call); without a method attribute, the [ {"cmd": ...} ] argument envelope is the fallback.
+func isIPCServiceCall(method, args string) bool {
+	if method != "" {
+		return method == "main.Service.Call" || strings.HasSuffix(method, ".Service.Call")
+	}
+	return strings.HasPrefix(args, `[{"cmd":"`)
 }
 
 // callCommand returns the command name of a call whose arguments look like `[{"cmd":"name",...`. Anything else

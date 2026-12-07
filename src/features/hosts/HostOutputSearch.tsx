@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { COMMAND_RANGE_OPTIONS, rangeStart, type CommandRange } from "../../app/jump/commandHistorySearch";
+import { COMMAND_RANGE_OPTIONS, rangeStart, type CommandRange } from "../../app/jump/commandHistoryQuery";
 import { transcriptHostSearchApi, type TranscriptHostSearchResult } from "../../ipc/searchApi";
 import { describeError } from "../../ui/errorText";
 import { IconAlert, IconHistory, IconLoader, IconSearch } from "../../ui/icons";

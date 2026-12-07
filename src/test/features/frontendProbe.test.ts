@@ -12,6 +12,7 @@ import {
   mutationLabel,
   percentile,
   shortAgent,
+  skipMutationChurnLabel,
   startFrontendProbe,
   startFrontendProbeIfCapturing,
   type ProbeEnv,
@@ -88,6 +89,34 @@ describe("helpers", () => {
     expect(mutationLabel(document.querySelector("p"))).toBe("body");
   });
 
+  it("skips churn labelling for xterm attribute and text mutations but keeps UI mutations", () => {
+    document.body.innerHTML = '<div class="xterm"><textarea class="xterm-helper-textarea"></textarea><div class="xterm-rows"><span>out</span></div></div><button class="nx-btn">ok</button>';
+    const textarea = document.querySelector("textarea")!;
+    const span = document.querySelector(".xterm-rows span")!;
+    const button = document.querySelector("button")!;
+    const record = (type: string, target: Node) => ({ type, target }) as unknown as MutationRecord;
+    expect(skipMutationChurnLabel(record("attributes", textarea))).toBe(true);
+    expect(skipMutationChurnLabel(record("characterData", span.firstChild!))).toBe(true);
+    expect(skipMutationChurnLabel(record("childList", span))).toBe(false);
+    expect(skipMutationChurnLabel(record("attributes", button))).toBe(false);
+  });
+
+  it("marks windows spent hidden or unfocused", () => {
+    const stats = new WindowStats();
+    stats.noteVisibility(3000, false, false);
+    const unfocused = stats.snapshot({ windowMs: 5000, hidden: false, focused: true });
+    expect(unfocused.focused).toBe(false);
+    expect(unfocused.hidden).toBe(false);
+
+    stats.noteVisibility(4000, true, false);
+    const hidden = stats.snapshot({ windowMs: 5000, hidden: false, focused: true });
+    expect(hidden.hidden).toBe(true);
+
+    stats.noteVisibility(500, false, true);
+    const active = stats.snapshot({ windowMs: 5000, hidden: false, focused: true });
+    expect(active).toMatchObject({ hidden: false, focused: true });
+  });
+
   it("keeps only the engine tokens of the user agent", () => {
     const agent = shortAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15");
     expect(agent).toBe("AppleWebKit/605.1.15 Version/18.1");
@@ -148,6 +177,33 @@ describe("startFrontendProbe", () => {
     await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS * 2);
     expect(sent).toHaveLength(3);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("buckets xterm attribute churn without walking ancestors and ignores clamped background lag", async () => {
+    document.body.innerHTML = '<div class="xterm"><textarea class="xterm-helper-textarea"></textarea></div>';
+    const textarea = document.querySelector("textarea")!;
+    let focused = false;
+    let deliver: ((records: MutationRecord[]) => void) | undefined;
+    const sent: FrontendPerfReport[] = [];
+    const env: ProbeEnv = {
+      ...fakeEnv((r) => (sent.push(r), Promise.resolve())),
+      focused: () => focused,
+      observeMutations: (onRecords) => {
+        deliver = onRecords;
+        return () => undefined;
+      },
+    };
+    const stop = startFrontendProbe(env);
+    deliver!(Array.from({ length: 12 }, () => ({ type: "attributes", target: textarea }) as unknown as MutationRecord));
+    // Unfocused: three ~1s WebKit timer clamps must not be reported as foreground lag.
+    for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(1000);
+    focused = true;
+    await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS - 3000);
+
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({ kind: "window", mutations: 12, lagMaxMs: 0, focused: false });
+    expect(sent[1].domChurn).toEqual([{ name: "xterm", value: 12 }]);
+    stop();
   });
 
   it("stops itself after repeated send failures", async () => {

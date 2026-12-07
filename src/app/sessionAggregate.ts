@@ -16,9 +16,10 @@ import type { RemoteStatus } from "../features/remote/remoteTypes";
 // The first answer waits this long for slow hosts; the rest arrive as terminal://sessions events.
 export const AGGREGATE_WAIT_MS = 1500;
 export const AGGREGATE_REFRESH_MS = 30_000;
-// An answer with hosts still pending is asked again after this long, for hosts whose result arrives as no event
-// (devices a desktop or phone lists through its server).
-export const AGGREGATE_FOLLOW_UP_MS = 1000;
+// An answer with hosts still pending is asked again with backoff, for hosts whose result arrives as no event
+// (devices a desktop or phone lists through its server). A complete answer resets the backoff.
+export const AGGREGATE_FOLLOW_UP_DELAYS_MS = [2000, 5000, 15_000] as const;
+export const AGGREGATE_FOLLOW_UP_MS = AGGREGATE_FOLLOW_UP_DELAYS_MS[0];
 
 export interface AggregateRow {
   session: AggregateSession;
@@ -46,6 +47,7 @@ let inFlightLoad: Promise<void> | null = null;
 // Events that arrive while a reload is in flight are applied after its reply, which may predate them.
 let buffered: TerminalSessionsEvent[] | null = null;
 let followUp: ReturnType<typeof setTimeout> | undefined;
+let pendingFollowUps = 0;
 // Sessions this client ended (forgetAggregateSession), newest last; a listing read before the end still names them.
 const ENDED_LIMIT = 256;
 const ended = new Set<string>();
@@ -62,6 +64,32 @@ function newer(a: AggregateHostStatus | undefined, b: AggregateHostStatus): bool
   return a !== undefined && (a.answeredAt ?? 0) > (b.answeredAt ?? 0);
 }
 
+// Content equality ignores fetchedAt/answeredAt: a refresh that learned the same state is not a state change.
+function sameHostContent(a: AggregateHostStatus, b: AggregateHostStatus): boolean {
+  return a.key === b.key && a.kind === b.kind && a.name === b.name &&
+    a.sessionId === b.sessionId && a.assetId === b.assetId && a.deviceId === b.deviceId && a.deviceKind === b.deviceKind &&
+    a.stateDigest === b.stateDigest && a.helperInstanceId === b.helperInstanceId &&
+    a.status === b.status && a.error === b.error && a.errorCode === b.errorCode && Boolean(a.stale) === Boolean(b.stale);
+}
+
+function sameSessionContent(a: AggregateSession, b: AggregateSession): boolean {
+  const pa = a.attention, pb = b.attention;
+  return a.hostKey === b.hostKey && a.tabId === b.tabId && a.title === b.title && a.windowTitle === b.windowTitle &&
+    a.createdAt === b.createdAt && a.cols === b.cols && a.rows === b.rows && Boolean(a.dead) === Boolean(b.dead) &&
+    (a.exitCode ?? null) === (b.exitCode ?? null) && a.lastOutputAt === b.lastOutputAt &&
+    a.detachedAt === b.detachedAt && Boolean(a.attached) === Boolean(b.attached) &&
+    pa.tabId === pb.tabId && pa.state === pb.state && pa.confidence === pb.confidence && pa.source === pb.source &&
+    pa.reason === pb.reason && pa.since === pb.since && Boolean(pa.seen) === Boolean(pb.seen) &&
+    Boolean(pa.notable) === Boolean(pb.notable) && (pa.exitCode ?? null) === (pb.exitCode ?? null) &&
+    pa.title === pb.title && pa.body === pb.body && pa.progress?.state === pb.progress?.state &&
+    (pa.progress?.value ?? null) === (pb.progress?.value ?? null) && pa.lastInputClient === pb.lastInputClient &&
+    pa.version === pb.version;
+}
+
+function sameSessionsContent(a: readonly AggregateSession[], b: readonly AggregateSession[]): boolean {
+  return a.length === b.length && a.every((item, index) => sameSessionContent(item, b[index]));
+}
+
 // applyAggregateList replaces the listing with a reply. A host whose known listing was read after the reply's keeps
 // it: an event delivered it while the request was in flight.
 export function applyAggregateList(list: AggregateList): void {
@@ -74,34 +102,52 @@ export function applyAggregateList(list: AggregateList): void {
       group.push(session);
       replied.set(session.hostKey, group);
     }
+    let changed = !current.loaded || current.error || current.hosts.size !== list.hosts.length;
     for (const host of list.hosts) {
       const known = current.hosts.get(host.key);
+      const previous = current.sessionsByHost.get(host.key) ?? [];
       if (known && newer(known, host)) {
         hosts.set(host.key, known);
-        sessionsByHost.set(host.key, current.sessionsByHost.get(host.key) ?? []);
+        sessionsByHost.set(host.key, previous);
         continue;
       }
+      const sessions = withoutEnded(replied.get(host.key) ?? []);
+      if (known && sameHostContent(known, host) && sameSessionsContent(previous, sessions)) {
+        hosts.set(host.key, known);
+        sessionsByHost.set(host.key, previous);
+        continue;
+      }
+      changed = true;
       hosts.set(host.key, host);
-      sessionsByHost.set(host.key, withoutEnded(replied.get(host.key) ?? []));
+      sessionsByHost.set(host.key, sessions);
     }
-    return { hosts, sessionsByHost, loaded: true, error: false };
+    return changed ? { hosts, sessionsByHost, loaded: true, error: false } : current;
   });
 }
 
-// applyAggregateUpdate replaces what is known of one host, unless what is known was read later.
+// applyAggregateUpdate replaces what is known of one host, unless what is known was read later or already matches.
 export function applyAggregateUpdate(update: TerminalSessionsEvent): void {
   if (buffered) {
     buffered.push(update);
     return;
   }
   useSessionAggregate.setState((current) => {
-    if (newer(current.hosts.get(update.host.key), update.host)) return current;
+    const known = current.hosts.get(update.host.key);
+    if (newer(known, update.host)) return current;
+    const sessions = withoutEnded(update.sessions);
+    if (known && sameHostContent(known, update.host) && sameSessionsContent(current.sessionsByHost.get(update.host.key) ?? [], sessions)) {
+      return current;
+    }
     const hosts = new Map(current.hosts);
     hosts.set(update.host.key, update.host);
     const sessionsByHost = new Map(current.sessionsByHost);
-    sessionsByHost.set(update.host.key, withoutEnded(update.sessions));
+    sessionsByHost.set(update.host.key, sessions);
     return { hosts, sessionsByHost, loaded: current.loaded, error: current.error };
   });
+  if (update.host.status !== "pending" && ![...useSessionAggregate.getState().hosts.values()].some((host) => host.status === "pending")) {
+    pendingFollowUps = 0;
+    clearFollowUp();
+  }
 }
 
 // forgetAggregateSession drops a session this client just ended. Terminal ids are never reused, so a reply or a
@@ -166,11 +212,15 @@ async function runReload(waitMs: number): Promise<void> {
   buffered = null;
   if (list) applyAggregateList(list);
   for (const update of pending) applyAggregateUpdate(update);
-  if (list && list.hosts.some((host) => host.status === "pending")) {
+  if (list && [...useSessionAggregate.getState().hosts.values()].some((host) => host.status === "pending")) {
+    const delay = AGGREGATE_FOLLOW_UP_DELAYS_MS[Math.min(pendingFollowUps, AGGREGATE_FOLLOW_UP_DELAYS_MS.length - 1)];
+    pendingFollowUps += 1;
     followUp = setTimeout(() => {
       followUp = undefined;
       void reloadSessionAggregate();
-    }, AGGREGATE_FOLLOW_UP_MS);
+    }, delay);
+  } else if (list) {
+    pendingFollowUps = 0;
   }
 }
 
@@ -188,6 +238,7 @@ function resetState(): void {
   inFlight = false;
   buffered = null;
   ended.clear();
+  pendingFollowUps = 0;
   clearFollowUp();
   useSessionAggregate.setState(EMPTY);
 }

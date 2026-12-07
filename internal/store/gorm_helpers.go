@@ -19,6 +19,23 @@ func ownerConditions(ctx context.Context, table string) []gen.Condition {
 	return nil
 }
 
+type queryConnPoolBinder interface {
+	ReplaceConnPool(gorm.ConnPool)
+}
+
+// queryOn binds a DAO obtained from s.q to db's connection pool. It is a no-op
+// on the Store's base pool; for a transaction it swaps only the ConnPool of the
+// single DAO being executed, preserving the cached Statement.Model and Table.
+// (Query.ReplaceDB cannot be used here: it resets each DAO's *gorm.DB to a bare
+// session, dropping Model/Table and breaking UpdateColumns(map) and Count.)
+// db must be this Store's base handle or a transaction/session derived from it.
+func (s *Store) queryOn[T queryConnPoolBinder](db *gorm.DB, do T) T {
+	if db != nil && db.Statement != nil && db.Statement.ConnPool != s.db.Statement.ConnPool {
+		do.ReplaceConnPool(db.Statement.ConnPool)
+	}
+	return do
+}
+
 func (s *Store) upsert(ctx context.Context, values any, columns []string) error {
 	return s.upsertWithDB(ctx, s.db, values, columns)
 }

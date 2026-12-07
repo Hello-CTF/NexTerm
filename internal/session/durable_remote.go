@@ -668,9 +668,105 @@ func (m *Manager) RecoverRemoteDurable(ctx context.Context, tabID string, option
 	return m.RecoverRemoteDurableInSessions(ctx, tabID, options, nil)
 }
 
+type remoteDurableRecoveryKey struct {
+	manager   *Manager
+	sessionID string
+	tabID     string
+}
+
+// remoteDurableRecoveries serializes discovery and OpenTab for one (sessionID, tabID), so two panes restoring the
+// same persistent terminal at startup attach to one recovered tab instead of racing into ErrTabExists.
+var remoteDurableRecoveries = struct {
+	sync.Mutex
+	entries map[remoteDurableRecoveryKey]chan struct{}
+}{entries: make(map[remoteDurableRecoveryKey]chan struct{})}
+
 // RecoverRemoteDurableInSessions restricts discovery to session IDs already
 // authorized by the caller. A nil list searches all manager sessions.
 func (m *Manager) RecoverRemoteDurableInSessions(ctx context.Context, tabID string, options OpenTabOptions, sessionIDs []string) (TabInfo, error) {
+	key := remoteDurableRecoveryKey{manager: m, sessionID: options.SessionID, tabID: tabID}
+	for {
+		if info, done, err := m.attachSameSessionDurable(ctx, tabID, options, sessionIDs); done {
+			return info, err
+		}
+		remoteDurableRecoveries.Lock()
+		wait := remoteDurableRecoveries.entries[key]
+		if wait != nil {
+			remoteDurableRecoveries.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return TabInfo{}, context.Cause(ctx)
+			}
+		}
+		done := make(chan struct{})
+		remoteDurableRecoveries.entries[key] = done
+		remoteDurableRecoveries.Unlock()
+
+		info, err := m.recoverRemoteDurableInSessions(ctx, tabID, options, sessionIDs)
+
+		remoteDurableRecoveries.Lock()
+		delete(remoteDurableRecoveries.entries, key)
+		close(done)
+		remoteDurableRecoveries.Unlock()
+		if errors.Is(err, ErrTabExists) {
+			if attached, ok, attachErr := m.attachSameSessionDurable(ctx, tabID, options, sessionIDs); ok {
+				return attached, attachErr
+			}
+		}
+		return info, err
+	}
+}
+
+// attachSameSessionDurable attaches an already-active durable tab of the requested session instead of recovering it
+// again. done is false when no such tab is held, so cross-session holds keep their ErrTabOpenElsewhere rules.
+func (m *Manager) attachSameSessionDurable(ctx context.Context, tabID string, options OpenTabOptions, sessionIDs []string) (info TabInfo, done bool, err error) {
+	m.mu.Lock()
+	tab := m.tabs[tabID]
+	m.mu.Unlock()
+	if tab == nil {
+		return TabInfo{}, false, nil
+	}
+	if options.SessionID != "" {
+		if tab.SessionID != options.SessionID {
+			return TabInfo{}, false, nil
+		}
+	} else if sessionIDs != nil {
+		allowed := false
+		for _, id := range sessionIDs {
+			if id == tab.SessionID {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return TabInfo{}, false, nil
+		}
+	}
+	tab.mu.Lock()
+	active := tab.durable != nil && !tab.closed && !tab.destroying
+	tab.mu.Unlock()
+	if !active {
+		return TabInfo{}, false, nil
+	}
+	tab.session.mu.Lock()
+	allowed := sessionOwnerAllowed(tab.session, userIDFromContext(ctx))
+	tab.session.mu.Unlock()
+	if !allowed {
+		return TabInfo{}, true, ErrForbidden
+	}
+	if options.Detached {
+		return tab.Info(), true, nil
+	}
+	attached, err := m.AttachTab(ctx, tabID, AttachOptions{ClientID: options.ClientID, ChannelID: options.ChannelID, ReplayBytes: -1})
+	if errors.Is(err, ErrTabNotFound) || errors.Is(err, ErrTabClosed) {
+		return TabInfo{}, false, nil
+	}
+	return attached, true, err
+}
+
+func (m *Manager) recoverRemoteDurableInSessions(ctx context.Context, tabID string, options OpenTabOptions, sessionIDs []string) (TabInfo, error) {
 	m.reclaimStaleLocalTab(ctx, tabID)
 	infos := m.ListSessions()
 	if options.SessionID != "" {

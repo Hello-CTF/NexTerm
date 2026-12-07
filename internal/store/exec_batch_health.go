@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 )
 
@@ -32,7 +31,7 @@ func (s *Store) ExecBatchHistoryLatestByAssets(ctx context.Context, assetIDs []s
 		seen[assetID] = struct{}{}
 	}
 
-	queries := query.Use(s.db)
+	queries := s.q
 	result := queries.ExecBatchResultRow.As("result")
 	batch := queries.ExecBatchRow.As("batch")
 	conditions := []gen.Condition{result.AssetID.In(assetIDs...)}

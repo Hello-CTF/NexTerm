@@ -212,6 +212,10 @@ type Engine struct {
 	// device is the in-memory copy of the saved login device token.
 	device *persistedDevice
 
+	// cursors caches per-user sync cursors written by saveCursor or read from settings, so Status polling does not re-read the DB.
+	cursorMu sync.RWMutex
+	cursors  map[string]syncCursor
+
 	transcriptCacheMu sync.RWMutex
 	transcriptCache   map[string]transcriptCacheEntry
 	aiShared          bool
@@ -240,6 +244,7 @@ func NewEngine(database *store.Store, credentialVault *vault.Vault, logger *slog
 	}
 	return &Engine{
 		store: database, vault: credentialVault, logger: logger, pending: map[string]*pendingLinkLogin{},
+		cursors:         map[string]syncCursor{},
 		transcriptCache: map[string]transcriptCacheEntry{}, aiShared: true,
 		relay: relayclient.New(relayclient.Options{}),
 	}
@@ -345,15 +350,27 @@ func (e *Engine) logSyncRound(userID string, report SyncReport, syncErr error) {
 	}
 }
 
+// cachedSession returns the cached session matching config's identity and credential hash, or nil.
+// The DEK is read under sessionMu because dropSession, resetSession and Shutdown clear it under sessionMu.
+func (e *Engine) cachedSession(config RemoteConfig) *remoteSession {
+	key := remoteConfigKey(config)
+	e.sessionMu.Lock()
+	defer e.sessionMu.Unlock()
+	cached := e.session
+	if cached != nil && cached.key == key && subtle.ConstantTimeCompare(
+		[]byte(cached.credentialHash), []byte(linkCredentialHash(config, cached.dek))) == 1 {
+		return cached
+	}
+	return nil
+}
+
 func (e *Engine) ensureSession(ctx context.Context, config RemoteConfig) (*remoteSession, error) {
-	key := config.URL + "\x00" + config.Username
+	if cached := e.cachedSession(config); cached != nil {
+		return cached, nil
+	}
 	e.sessionMu.Lock()
 	cached := e.session
 	e.sessionMu.Unlock()
-	if cached != nil && cached.key == key && subtle.ConstantTimeCompare(
-		[]byte(cached.credentialHash), []byte(linkCredentialHash(config, cached.dek))) == 1 {
-		return cached, nil
-	}
 	if cached != nil {
 		e.dropSession(cached.key)
 	}
@@ -377,7 +394,7 @@ func (e *Engine) ensureSession(ctx context.Context, config RemoteConfig) (*remot
 // establishSession completes session onboarding after the password channel has passed: fetch the identity and DEK envelope, unwrap the DEK,
 // cache the session, and persist it as a durable session.
 func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, client *remoteClient, password string) (*remoteSession, error) {
-	e.rememberDevice(ctx, config, client.deviceToken)
+	e.rememberDevice(ctx, config, client.deviceTokenValue())
 	userID, err := client.me(ctx)
 	if err != nil {
 		return nil, err
@@ -406,9 +423,10 @@ func (e *Engine) persistSession(ctx context.Context, config RemoteConfig, sessio
 	if e.vault == nil {
 		return
 	}
+	cookie, csrf := session.client.sessionTokens()
 	encoded, err := json.Marshal(persistedSession{
 		URL: config.URL, Username: config.Username,
-		CookieToken: session.client.cookieToken, CSRFToken: session.client.csrfToken,
+		CookieToken: cookie, CSRFToken: csrf,
 		UserID: session.userID, DEK: session.dek, EnvelopeHash: session.envelopeHash, CredentialHash: session.credentialHash,
 	})
 	if err != nil {
@@ -475,8 +493,7 @@ func (e *Engine) restoreSession(ctx context.Context, config RemoteConfig, persis
 	if err != nil {
 		return nil, err
 	}
-	client.cookieToken = persisted.CookieToken
-	client.csrfToken = persisted.CSRFToken
+	client.setSessionTokens(persisted.CookieToken, persisted.CSRFToken)
 	userID, err := client.me(ctx)
 	if err != nil {
 		return nil, err
@@ -787,18 +804,29 @@ func cursorSettingKey(userID string) string {
 }
 
 func (e *Engine) loadCursor(ctx context.Context, userID string) (syncCursor, error) {
-	cursor := syncCursor{}
+	e.cursorMu.RLock()
+	cursor, cached := e.cursors[userID]
+	e.cursorMu.RUnlock()
+	if cached {
+		return cursor, nil
+	}
+	e.cursorMu.Lock()
+	defer e.cursorMu.Unlock()
+	if cursor, cached := e.cursors[userID]; cached {
+		return cursor, nil
+	}
+	cursor = syncCursor{}
 	raw, found, err := e.store.SettingGet(ctx, cursorSettingKey(userID))
 	if err != nil {
 		return cursor, err
 	}
-	if !found || raw == "" {
-		return cursor, nil
+	if found && raw != "" {
+		if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
+			e.logger.Warn("sync cursor corrupted; resetting", "error", err)
+			cursor = syncCursor{}
+		}
 	}
-	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
-		e.logger.Warn("sync cursor corrupted; resetting", "error", err)
-		return syncCursor{}, nil
-	}
+	e.cursors[userID] = cursor
 	return cursor, nil
 }
 
@@ -807,7 +835,13 @@ func (e *Engine) saveCursor(ctx context.Context, userID string, cursor syncCurso
 	if err != nil {
 		return ipc.WrapError(ipc.CodeInternal, "无法编码同步游标", err)
 	}
-	return e.store.SettingSet(ctx, cursorSettingKey(userID), string(encoded))
+	if err := e.store.SettingSet(ctx, cursorSettingKey(userID), string(encoded)); err != nil {
+		return err
+	}
+	e.cursorMu.Lock()
+	e.cursors[userID] = cursor
+	e.cursorMu.Unlock()
+	return nil
 }
 
 type syncStateSnapshot struct {

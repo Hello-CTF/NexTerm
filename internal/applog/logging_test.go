@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -237,6 +238,121 @@ func TestWailsCallCommandIgnoresNestedCmdFields(t *testing.T) {
 	} {
 		if got := callCommand(args); got != want {
 			t.Errorf("callCommand(%q) = %q, want %q", args, got, want)
+		}
+	}
+}
+
+func TestSensitiveLogKeyVariantsAndConcurrentUse(t *testing.T) {
+	cases := map[string]bool{
+		"password":            true,
+		"Proxy.Password":      true,
+		"api_key":             true,
+		"API-KEY":             true,
+		"access.key":          true,
+		"apiKey":              true,
+		"refresh_token":       true,
+		"sessionCookie":       true,
+		"Authorization":       true,
+		"credential_blob":     true,
+		"private-key":         true,
+		"ssh_key":             true,
+		"pwd":                 true,
+		"auth":                true,
+		"user":                false,
+		"tab_id":              false,
+		"elapsed_ms":          false,
+		"args_bytes":          false,
+		"keyboard":            false,
+		"author":              false,
+		"pass":                false,
+		"tokens_revoked_at":   true,
+		"credentials.enabled": true,
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for key, want := range cases {
+				if got := sensitiveLogKey(key); got != want {
+					t.Errorf("sensitiveLogKey(%q) = %v, want %v", key, got, want)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestWailsLoggerSkipsOrdinaryBindingCompletions(t *testing.T) {
+	paths := platform.NewPaths(t.TempDir())
+	logger, err := NewLogger(paths, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logger.Close()
+	wails := logger.WailsLogger()
+	var tee bytes.Buffer
+	detach := logger.AttachDebugTee(&tee)
+	defer detach()
+
+	var mu sync.Mutex
+	var observed []IPCCall
+	SetIPCObserver(func(call IPCCall) {
+		mu.Lock()
+		observed = append(observed, call)
+		mu.Unlock()
+	})
+	defer SetIPCObserver(nil)
+
+	callBinding := func(id, method, args, result string) {
+		start := time.Unix(1_700_000_000, 0)
+		started := slog.NewRecord(start, slog.LevelDebug, "Binding call started:", 0)
+		started.AddAttrs(slog.String("id", id), slog.String("method", method))
+		_ = wails.Handler().Handle(context.Background(), started)
+		complete := slog.NewRecord(start.Add(3*time.Millisecond), slog.LevelDebug, "Binding call complete:", 0)
+		complete.AddAttrs(slog.String("id", id), slog.String("method", method), slog.String("args", args), slog.String("result", result))
+		_ = wails.Handler().Handle(context.Background(), complete)
+	}
+
+	callBinding("b1", "main.Service.ConsumeDeepLinks", `[]`, `null`)
+	callBinding("b2", "main.Service.ConsumeDeepLinks", `[]`, `["nexterm://open"]`)
+	callBinding("c1", "main.Service.Call", `[{"args":{"cmd":"rm_rf"},"cmd":"x"}]`, `{"ok":false,"error":{"code":"bad_param","message":"bad"}}`)
+	callBinding("c2", "main.Service.Call", `[{"cmd":"vault_unlock"}]`, `null`)
+	callBinding("c3", "main.Service.Call", `[{"cmd":"sync_status"}]`, `{"ok":true,"data":{}}`)
+
+	got := tee.String()
+	if strings.Contains(got, "ConsumeDeepLinks") || strings.Contains(got, "rm_rf") {
+		t.Fatalf("ordinary binding or nested cmd leaked into IPC timeline: %q", got)
+	}
+	if strings.Count(got, "ipc call") != 3 {
+		t.Fatalf("expected exactly 3 IPC records, got: %q", got)
+	}
+	for _, want := range []string{
+		"cmd=unknown elapsed_ms=3 ok=false",
+		"err_code=bad_param",
+		"cmd=vault_unlock elapsed_ms=3 ok=false",
+		"cmd=sync_status elapsed_ms=3 ok=true",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("capture is missing %q: %q", want, got)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	wantCalls := []IPCCall{
+		{Cmd: "unknown", ElapsedMs: 3, OK: false, ArgsBytes: len(`[{"args":{"cmd":"rm_rf"},"cmd":"x"}]`), ResultBytes: len(`{"ok":false,"error":{"code":"bad_param","message":"bad"}}`)},
+		{Cmd: "vault_unlock", ElapsedMs: 3, OK: false, ArgsBytes: len(`[{"cmd":"vault_unlock"}]`), ResultBytes: len(`null`)},
+		{Cmd: "sync_status", ElapsedMs: 3, OK: true, ArgsBytes: len(`[{"cmd":"sync_status"}]`), ResultBytes: len(`{"ok":true,"data":{}}`)},
+	}
+	if len(observed) != len(wantCalls) {
+		t.Fatalf("observed IPC calls = %+v, want %d calls", observed, len(wantCalls))
+	}
+	for i, want := range wantCalls {
+		gotCall := observed[i]
+		gotCall.Time = time.Time{}
+		if gotCall != want {
+			t.Errorf("observed[%d] = %+v, want %+v", i, gotCall, want)
 		}
 	}
 }

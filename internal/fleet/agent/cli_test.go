@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -351,5 +352,87 @@ func TestCLIRunProtocolMismatchExitCode(t *testing.T) {
 	}
 	if strings.Contains(stderr.String(), "control channel protocol version mismatch") {
 		t.Fatalf("run stderr = %q, reason must not repeat the sentinel text", stderr.String())
+	}
+}
+
+func TestCLIStatusShellWindowsDefault(t *testing.T) {
+	dir := t.TempDir()
+	noEnv := envGetter(nil)
+	t.Run("pwsh installed", func(t *testing.T) {
+		pwsh := executableShell(t, "pwsh.exe")
+		lookPath := func(name string) (string, error) {
+			if name != "pwsh.exe" {
+				t.Fatalf("LookPath(%q), want pwsh.exe", name)
+			}
+			return pwsh, nil
+		}
+		var out bytes.Buffer
+		printStatusShell(&out, dir, noEnv, 50*time.Millisecond, "windows", lookPath)
+		text := out.String()
+		if !strings.Contains(text, "新终端 shell: "+pwsh+" (来源: default)") {
+			t.Fatalf("status shell output:\n%s", text)
+		}
+		if strings.Contains(text, "/bin/sh") || strings.Contains(text, "fallback") {
+			t.Fatalf("windows status reported the Unix fallback:\n%s", text)
+		}
+	})
+	t.Run("pwsh missing falls back to powershell.exe", func(t *testing.T) {
+		lookPath := func(string) (string, error) { return "", errors.New("not found") }
+		var out bytes.Buffer
+		printStatusShell(&out, dir, noEnv, 50*time.Millisecond, "windows", lookPath)
+		if !strings.Contains(out.String(), "新终端 shell: powershell.exe (来源: default)") {
+			t.Fatalf("status shell output:\n%s", out.String())
+		}
+	})
+	t.Run("explicit shell wins", func(t *testing.T) {
+		custom := executableShell(t, "custom-shell")
+		lookPath := func(string) (string, error) {
+			t.Fatal("LookPath must not run when an explicit shell is set")
+			return "", nil
+		}
+		var out bytes.Buffer
+		printStatusShell(&out, dir, envGetter(map[string]string{"NEXTERM_SHELL": custom}), 50*time.Millisecond, "windows", lookPath)
+		if !strings.Contains(out.String(), "新终端 shell: "+custom+" (来源: explicit)") {
+			t.Fatalf("status shell output with NEXTERM_SHELL:\n%s", out.String())
+		}
+
+		fileDir := t.TempDir()
+		if _, err := applyShellFlag(fileDir, custom); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		printStatusShell(&out, fileDir, noEnv, 50*time.Millisecond, "windows", lookPath)
+		if !strings.Contains(out.String(), "新终端 shell: "+custom+" (来源: explicit)") {
+			t.Fatalf("status shell output with shell file:\n%s", out.String())
+		}
+	})
+}
+
+func TestCLIStatusShellUnixUnchanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix shell resolution")
+	}
+	dir := t.TempDir()
+	getenv := envGetter(map[string]string{"PATH": os.Getenv("PATH")})
+	lookPath := func(string) (string, error) {
+		t.Fatal("LookPath must not run on Unix")
+		return "", nil
+	}
+	var want, got bytes.Buffer
+	printRuntimeShell(&want, dir, getenv, 0)
+	printStatusShell(&got, dir, getenv, 0, "linux", lookPath)
+	wantLine, _, _ := strings.Cut(want.String(), "\n")
+	gotLine, _, _ := strings.Cut(got.String(), "\n")
+	if gotLine != wantLine || gotLine == "" {
+		t.Fatalf("unix shell line = %q, want %q", gotLine, wantLine)
+	}
+
+	stubCLIManager(t)
+	var stdout, stderr bytes.Buffer
+	if code := RunCLI([]string{"status", "--verbose", "--data-dir", dir}, envGetter(map[string]string{"PATH": os.Getenv("PATH")}), &stdout, &stderr); code != ExitOK {
+		t.Fatalf("status --verbose = %d, stderr %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), wantLine) {
+		t.Fatalf("status --verbose missing %q:\n%s", wantLine, stdout.String())
 	}
 }

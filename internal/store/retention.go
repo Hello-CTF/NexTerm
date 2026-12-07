@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -302,14 +301,14 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 		cutoff := now.Add(-policy.AuditMaxAge).UnixMilli()
 		deleted, err := retentionDeleteBatches(ctx, s, "audit_log", "age",
 			func(tx *gorm.DB) ([]int64, error) {
-				audit := query.Use(tx).AuditRow
+				audit := s.q.AuditRow
 				ids := make([]int64, 0, retentionBatchSize)
-				err := audit.WithContext(ctx).Where(audit.TS.Lt(cutoff)).Order(audit.ID.Asc()).Limit(retentionBatchSize).Pluck(audit.ID, &ids)
+				err := s.queryOn(tx, audit.WithContext(ctx)).Where(audit.TS.Lt(cutoff)).Order(audit.ID.Asc()).Limit(retentionBatchSize).Pluck(audit.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []int64) (int64, error) {
-				audit := query.Use(tx).AuditRow
-				info, err := audit.WithContext(ctx).Where(audit.ID.In(ids...), audit.TS.Lt(cutoff)).Delete()
+				audit := s.q.AuditRow
+				info, err := s.queryOn(tx, audit.WithContext(ctx)).Where(audit.ID.In(ids...), audit.TS.Lt(cutoff)).Delete()
 				return info.RowsAffected, err
 			},
 		)
@@ -321,14 +320,14 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 	if policy.AuditMaxCount > 0 {
 		deleted, err := retentionDeleteBatches(ctx, s, "audit_log", "count",
 			func(tx *gorm.DB) ([]int64, error) {
-				audit := query.Use(tx).AuditRow
+				audit := s.q.AuditRow
 				ids := make([]int64, 0, retentionBatchSize)
-				err := audit.WithContext(ctx).Order(audit.TS.Desc(), audit.ID.Desc()).Limit(retentionBatchSize).Offset(int(policy.AuditMaxCount)).Pluck(audit.ID, &ids)
+				err := s.queryOn(tx, audit.WithContext(ctx)).Order(audit.TS.Desc(), audit.ID.Desc()).Limit(retentionBatchSize).Offset(int(policy.AuditMaxCount)).Pluck(audit.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []int64) (int64, error) {
-				audit := query.Use(tx).AuditRow
-				info, err := audit.WithContext(ctx).Where(audit.ID.In(ids...)).Delete()
+				audit := s.q.AuditRow
+				info, err := s.queryOn(tx, audit.WithContext(ctx)).Where(audit.ID.In(ids...)).Delete()
 				return info.RowsAffected, err
 			},
 		)
@@ -341,16 +340,16 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 		cutoff := now.Add(-policy.RecordingMaxAge).UnixMilli()
 		deleted, err := retentionDeleteBatches(ctx, s, "terminal_recording", "age",
 			func(tx *gorm.DB) ([]string, error) {
-				recording := query.Use(tx).RecordingRow
+				recording := s.q.RecordingRow
 				ids := make([]string, 0, retentionBatchSize)
-				err := recording.WithContext(ctx).
+				err := s.queryOn(tx, recording.WithContext(ctx)).
 					Where(recording.EndedAt.IsNotNull(), recording.EndedAt.Lt(cutoff)).
 					Order(recording.ID.Asc()).Limit(retentionBatchSize).Pluck(recording.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []string) (int64, error) {
-				recording := query.Use(tx).RecordingRow
-				info, err := recording.WithContext(ctx).
+				recording := s.q.RecordingRow
+				info, err := s.queryOn(tx, recording.WithContext(ctx)).
 					Where(recording.ID.In(ids...), recording.EndedAt.IsNotNull(), recording.EndedAt.Lt(cutoff)).Delete()
 				return info.RowsAffected, err
 			},
@@ -363,17 +362,17 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 	if policy.RecordingMaxCount > 0 {
 		deleted, err := retentionDeleteBatches(ctx, s, "terminal_recording", "count",
 			func(tx *gorm.DB) ([]string, error) {
-				recording := query.Use(tx).RecordingRow
+				recording := s.q.RecordingRow
 				ids := make([]string, 0, retentionBatchSize)
-				err := recording.WithContext(ctx).
+				err := s.queryOn(tx, recording.WithContext(ctx)).
 					Where(recording.EndedAt.IsNotNull()).
 					Order(recording.EndedAt.Desc(), recording.ID.Desc()).
 					Limit(retentionBatchSize).Offset(int(policy.RecordingMaxCount)).Pluck(recording.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []string) (int64, error) {
-				recording := query.Use(tx).RecordingRow
-				info, err := recording.WithContext(ctx).Where(recording.ID.In(ids...), recording.EndedAt.IsNotNull()).Delete()
+				recording := s.q.RecordingRow
+				info, err := s.queryOn(tx, recording.WithContext(ctx)).Where(recording.ID.In(ids...), recording.EndedAt.IsNotNull()).Delete()
 				return info.RowsAffected, err
 			},
 		)
@@ -386,14 +385,14 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 		cutoff := now.Add(-policy.CommandMaxAge).UnixMilli()
 		deleted, err := retentionDeleteBatches(ctx, s, "command_log", "age",
 			func(tx *gorm.DB) ([]int64, error) {
-				command := query.Use(tx).CommandLog
+				command := s.q.CommandLog
 				ids := make([]int64, 0, retentionBatchSize)
-				err := command.WithContext(ctx).Where(command.StartedAt.Lt(cutoff)).Order(command.ID.Asc()).Limit(retentionBatchSize).Pluck(command.ID, &ids)
+				err := s.queryOn(tx, command.WithContext(ctx)).Where(command.StartedAt.Lt(cutoff)).Order(command.ID.Asc()).Limit(retentionBatchSize).Pluck(command.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []int64) (int64, error) {
-				command := query.Use(tx).CommandLog
-				info, err := command.WithContext(ctx).Where(command.ID.In(ids...), command.StartedAt.Lt(cutoff)).Delete()
+				command := s.q.CommandLog
+				info, err := s.queryOn(tx, command.WithContext(ctx)).Where(command.ID.In(ids...), command.StartedAt.Lt(cutoff)).Delete()
 				return info.RowsAffected, err
 			},
 		)
@@ -405,14 +404,14 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 	if policy.CommandMaxCount > 0 {
 		deleted, err := retentionDeleteBatches(ctx, s, "command_log", "count",
 			func(tx *gorm.DB) ([]int64, error) {
-				command := query.Use(tx).CommandLog
+				command := s.q.CommandLog
 				ids := make([]int64, 0, retentionBatchSize)
-				err := command.WithContext(ctx).Order(command.StartedAt.Desc(), command.ID.Desc()).Limit(retentionBatchSize).Offset(int(policy.CommandMaxCount)).Pluck(command.ID, &ids)
+				err := s.queryOn(tx, command.WithContext(ctx)).Order(command.StartedAt.Desc(), command.ID.Desc()).Limit(retentionBatchSize).Offset(int(policy.CommandMaxCount)).Pluck(command.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []int64) (int64, error) {
-				command := query.Use(tx).CommandLog
-				info, err := command.WithContext(ctx).Where(command.ID.In(ids...)).Delete()
+				command := s.q.CommandLog
+				info, err := s.queryOn(tx, command.WithContext(ctx)).Where(command.ID.In(ids...)).Delete()
 				return info.RowsAffected, err
 			},
 		)
@@ -431,16 +430,16 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 		cutoff := now.Add(-policy.AIRunMaxAge).UnixMilli()
 		deleted, err := retentionDeleteBatches(ctx, s, "ai_run", "age",
 			func(tx *gorm.DB) ([]string, error) {
-				run := query.Use(tx).RunRow
+				run := s.q.RunRow
 				ids := make([]string, 0, retentionBatchSize)
-				err := run.WithContext(ctx).
+				err := s.queryOn(tx, run.WithContext(ctx)).
 					Where(run.FinishedAt.IsNotNull(), run.FinishedAt.Lt(cutoff)).Where(noPendingHITL).
 					Order(run.ID.Asc()).Limit(retentionBatchSize).Pluck(run.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []string) (int64, error) {
-				run := query.Use(tx).RunRow
-				info, err := run.WithContext(ctx).
+				run := s.q.RunRow
+				info, err := s.queryOn(tx, run.WithContext(ctx)).
 					Where(run.ID.In(ids...), run.FinishedAt.IsNotNull(), run.FinishedAt.Lt(cutoff)).Where(noPendingHITL).Delete()
 				return info.RowsAffected, err
 			},
@@ -453,17 +452,17 @@ func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPoli
 	if policy.AIRunMaxCount > 0 {
 		deleted, err := retentionDeleteBatches(ctx, s, "ai_run", "count",
 			func(tx *gorm.DB) ([]string, error) {
-				run := query.Use(tx).RunRow
+				run := s.q.RunRow
 				ids := make([]string, 0, retentionBatchSize)
-				err := run.WithContext(ctx).
+				err := s.queryOn(tx, run.WithContext(ctx)).
 					Where(run.FinishedAt.IsNotNull()).Where(noPendingHITL).
 					Order(run.FinishedAt.Desc(), run.ID.Desc()).
 					Limit(retentionBatchSize).Offset(int(policy.AIRunMaxCount)).Pluck(run.ID, &ids)
 				return ids, err
 			},
 			func(tx *gorm.DB, ids []string) (int64, error) {
-				run := query.Use(tx).RunRow
-				info, err := run.WithContext(ctx).
+				run := s.q.RunRow
+				info, err := s.queryOn(tx, run.WithContext(ctx)).
 					Where(run.ID.In(ids...), run.FinishedAt.IsNotNull()).Where(noPendingHITL).Delete()
 				return info.RowsAffected, err
 			},
@@ -489,8 +488,8 @@ func (s *Store) cleanupRetentionHITL(ctx context.Context) error {
 			return ids, err
 		},
 		func(tx *gorm.DB, ids []string) (int64, error) {
-			hitl := query.Use(tx).HitlRunRow
-			info, err := hitl.WithContext(ctx).Where(hitl.ID.In(ids...)).Where(finishedHITL).Delete()
+			hitl := s.q.HitlRunRow
+			info, err := s.queryOn(tx, hitl.WithContext(ctx)).Where(hitl.ID.In(ids...)).Where(finishedHITL).Delete()
 			return info.RowsAffected, err
 		},
 	); err != nil {
@@ -499,14 +498,14 @@ func (s *Store) cleanupRetentionHITL(ctx context.Context) error {
 	orphanHITL := field.NewUnsafeFieldRaw("NOT EXISTS (SELECT 1 FROM ai_run WHERE ai_run.id = ai_hitl_run.id)")
 	_, err := retentionDeleteBatches(ctx, s, "ai_hitl_run", "orphan",
 		func(tx *gorm.DB) ([]string, error) {
-			hitl := query.Use(tx).HitlRunRow
+			hitl := s.q.HitlRunRow
 			ids := make([]string, 0, retentionBatchSize)
-			err := hitl.WithContext(ctx).Where(orphanHITL).Order(hitl.ID.Asc()).Limit(retentionBatchSize).Pluck(hitl.ID, &ids)
+			err := s.queryOn(tx, hitl.WithContext(ctx)).Where(orphanHITL).Order(hitl.ID.Asc()).Limit(retentionBatchSize).Pluck(hitl.ID, &ids)
 			return ids, err
 		},
 		func(tx *gorm.DB, ids []string) (int64, error) {
-			hitl := query.Use(tx).HitlRunRow
-			info, err := hitl.WithContext(ctx).Where(hitl.ID.In(ids...)).Where(orphanHITL).Delete()
+			hitl := s.q.HitlRunRow
+			info, err := s.queryOn(tx, hitl.WithContext(ctx)).Where(hitl.ID.In(ids...)).Where(orphanHITL).Delete()
 			return info.RowsAffected, err
 		},
 	)
@@ -531,21 +530,21 @@ func (s *Store) enforceUserSessionRetention(ctx context.Context, maxAge time.Dur
 	revokedBefore := now.Add(-UserSessionRevokedGrace).UnixMilli()
 	createdBefore := now.Add(-maxAge).UnixMilli()
 	eligible := func(ctx context.Context, tx *gorm.DB) gen.Condition {
-		session := query.Use(tx).UserSession
-		return session.WithContext(ctx).Where(session.ExpiresAt.Lt(expiredBefore)).
+		session := s.q.UserSession
+		return s.queryOn(tx, session.WithContext(ctx)).Where(session.ExpiresAt.Lt(expiredBefore)).
 			Or(session.RevokedAt.IsNotNull(), session.RevokedAt.Lt(revokedBefore)).
 			Or(session.CreatedAt.Lt(createdBefore))
 	}
 	return retentionDeleteBatches(ctx, s, "user_session", "expired",
 		func(tx *gorm.DB) ([]string, error) {
-			session := query.Use(tx).UserSession
+			session := s.q.UserSession
 			ids := make([]string, 0, retentionBatchSize)
-			err := session.WithContext(ctx).Where(eligible(ctx, tx)).Order(session.ID.Asc()).Limit(retentionBatchSize).Pluck(session.ID, &ids)
+			err := s.queryOn(tx, session.WithContext(ctx)).Where(eligible(ctx, tx)).Order(session.ID.Asc()).Limit(retentionBatchSize).Pluck(session.ID, &ids)
 			return ids, err
 		},
 		func(tx *gorm.DB, ids []string) (int64, error) {
-			session := query.Use(tx).UserSession
-			info, err := session.WithContext(ctx).Where(session.ID.In(ids...)).Where(eligible(ctx, tx)).Delete()
+			session := s.q.UserSession
+			info, err := s.queryOn(tx, session.WithContext(ctx)).Where(session.ID.In(ids...)).Where(eligible(ctx, tx)).Delete()
 			return info.RowsAffected, err
 		},
 	)

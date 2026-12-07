@@ -659,20 +659,78 @@ func TestSharedDeviceReappearsWhileLocalListingFails(t *testing.T) {
 	service, drain := newDigestService(&digest)
 	service.emit("", localUpdate(session.AggregateHostFailed))
 	drain()
-	service.emit("", deviceUpdate("agent", "mine"))
-	if got := drain(); len(got) != 1 {
-		t.Fatalf("published %+v; a failed local listing keeps the device route", got)
-	}
-	remote := digestList(map[string]string{"agent": "mine"}, false)
-	service.publishRemote(remote)
-	if got := drain(); len(got) != 1 {
-		t.Fatalf("publishRemote published %+v while the local host failed; want the device", got)
-	}
 	service.emit("", localUpdate(session.AggregateHostOK))
 	drain()
+	remote := digestList(map[string]string{"agent": "mine"}, false)
 	service.publishRemote(remote)
 	if got := drain(); len(got) != 0 {
-		t.Fatalf("publishRemote published %+v once the local host answered", got)
+		t.Fatalf("publishRemote published %+v while the local host answered", got)
+	}
+	// Once the local listing fails, the suppressed device route must be published even though its own content did not change.
+	service.emit("", localUpdate(session.AggregateHostFailed))
+	drain()
+	service.publishRemote(remote)
+	if got := drain(); len(got) != 1 {
+		t.Fatalf("publishRemote published %+v after the local host failed; want the device", got)
+	}
+	service.publishRemote(remote)
+	if got := drain(); len(got) != 0 {
+		t.Fatalf("publishRemote re-published %+v with unchanged content", got)
+	}
+}
+
+func TestSessionAggregateEmitSkipsUnchangedHostContent(t *testing.T) {
+	var digest atomic.Value
+	digest.Store("")
+	service, drain := newDigestService(&digest)
+	service.aggregator = session.NewAggregator(session.AggregatorConfig{Describe: describeAggregateError, Publish: service.emit})
+	t.Cleanup(service.aggregator.Close)
+	makeUpdate := func(fetchedAt int64, state string) session.AggregateUpdate {
+		return session.AggregateUpdate{
+			Host: session.AggregateHostStatus{
+				AggregateHost: session.AggregateHost{Key: "device:box", Kind: session.KindDevice, Name: "box", DeviceID: "box"},
+				Status:        session.AggregateHostOK,
+				FetchedAt:     fetchedAt,
+				AnsweredAt:    fetchedAt,
+			},
+			Sessions: []session.AggregateSession{{
+				HostKey: "device:box", TabID: "t1", Title: "build",
+				Attention: session.AttentionEvent{TabID: "t1", State: state, Confidence: "signal", Source: "helper"},
+			}},
+		}
+	}
+
+	service.emit("", makeUpdate(100, "running"))
+	if got := drain(); len(got) != 1 {
+		t.Fatalf("first publish = %+v; want 1 update", got)
+	}
+	// Only the read timestamps moved: no WebView event.
+	service.emit("", makeUpdate(200, "running"))
+	service.publishRemote(session.AggregateList{
+		Hosts:    []session.AggregateHostStatus{makeUpdate(300, "running").Host},
+		Sessions: makeUpdate(300, "running").Sessions,
+	})
+	if got := drain(); len(got) != 0 {
+		t.Fatalf("unchanged host published %+v", got)
+	}
+	// Another owner has its own stream.
+	service.emit("bob", makeUpdate(200, "running"))
+	if got := drain(); len(got) != 1 {
+		t.Fatalf("bob's first publish = %+v; want 1 update", got)
+	}
+	// A real state change and a stale-flag change both publish.
+	service.emit("", makeUpdate(300, "needs_me"))
+	stale := makeUpdate(300, "needs_me")
+	stale.Host.Stale = true
+	service.emit("", stale)
+	got := drain()
+	if len(got) != 2 || got[0].Sessions[0].Attention.State != "needs_me" || !got[1].Host.Stale {
+		t.Fatalf("changed publishes = %+v; want needs_me then stale", got)
+	}
+	service.reset()
+	service.emit("", makeUpdate(400, "needs_me"))
+	if got := drain(); len(got) != 1 {
+		t.Fatalf("after reset = %+v; want a fresh publish", got)
 	}
 }
 

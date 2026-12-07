@@ -5,13 +5,12 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 func (s *Store) SnippetList(ctx context.Context) ([]SnippetRow, error) {
-	snippet := query.Use(s.db).SnippetRow
+	snippet := s.q.SnippetRow
 	result := []SnippetRow{}
 	err := snippet.WithContext(ctx).
 		Where(ownerConditions(ctx, snippet.TableName())...).
@@ -42,14 +41,14 @@ func (s *Store) SnippetCreateContent(ctx context.Context, name string, content S
 	id := ids.New()
 	now := ids.NowMS()
 	row := SnippetRow{ID: id, GroupID: groupID, Name: name, Body: body, Description: description, Steps: steps, Sort: sort, CreatedAt: now, UpdatedAt: now, OwnerID: ipc.OwnerID(ctx)}
-	if err := query.Use(s.db).SnippetRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.q.SnippetRow.WithContext(ctx).Create(&row); err != nil {
 		return SnippetRow{}, dbError(err)
 	}
 	return s.SnippetGet(ctx, id)
 }
 
 func (s *Store) SnippetGet(ctx context.Context, id string) (SnippetRow, error) {
-	snippet := query.Use(s.db).SnippetRow
+	snippet := s.q.SnippetRow
 	row, err := snippet.WithContext(ctx).
 		Where(snippet.ID.Eq(id)).
 		Where(ownerConditions(ctx, snippet.TableName())...).
@@ -69,8 +68,8 @@ func (s *Store) SnippetUpdate(ctx context.Context, id, name, body string) error 
 		if err := s.recordSnippetStepsRemoved(ctx, tx, id, false, now); err != nil {
 			return err
 		}
-		snippet := query.Use(tx).SnippetRow
-		_, err := snippet.WithContext(ctx).
+		snippet := s.q.SnippetRow
+		_, err := s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.ID.Eq(id)).
 			Where(ownerConditions(ctx, snippet.TableName())...).
 			UpdateColumns(map[string]any{"name": name, "body": body, "steps": "", "updated_at": now})
@@ -89,8 +88,8 @@ func (s *Store) recordSnippetStepsRemoved(ctx context.Context, tx *gorm.DB, snip
 	if keepsSteps {
 		return nil
 	}
-	snippet := query.Use(tx).SnippetRow
-	row, err := snippet.WithContext(ctx).
+	snippet := s.q.SnippetRow
+	row, err := s.queryOn(tx, snippet.WithContext(ctx)).
 		Where(snippet.ID.Eq(snippetID)).
 		Where(ownerConditions(ctx, snippet.TableName())...).
 		First()
@@ -145,8 +144,8 @@ func (s *Store) SnippetUpdateFields(ctx context.Context, id string, patch Snippe
 		if err := s.recordSnippetStepsRemoved(ctx, tx, id, steps != "", now); err != nil {
 			return err
 		}
-		snippet := query.Use(tx).SnippetRow
-		_, err := snippet.WithContext(ctx).
+		snippet := s.q.SnippetRow
+		_, err := s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.ID.Eq(id)).
 			Where(ownerConditions(ctx, snippet.TableName())...).
 			UpdateColumns(map[string]any{"name": row.Name, "body": row.Body, "description": row.Description, "steps": row.Steps, "group_id": row.GroupID, "sort": row.Sort, "updated_at": now})
@@ -171,20 +170,20 @@ func (s *Store) SnippetDeleteSynced(ctx context.Context, id string) error {
 
 func (s *Store) snippetDelete(ctx context.Context, id string, markSteps bool) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		queries := query.Use(tx)
+		queries := s.q
 		snippet := queries.SnippetRow
 		now := ids.NowMS()
 		if err := s.recordSnippetStepsRemoved(ctx, tx, id, !markSteps, now); err != nil {
 			return err
 		}
-		if _, err := snippet.WithContext(ctx).
+		if _, err := s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.ID.Eq(id)).
 			Where(ownerConditions(ctx, snippet.TableName())...).
 			Delete(); err != nil {
 			return err
 		}
 		tombstone := queries.SyncTombstone
-		return tombstone.WithContext(ctx).
+		return s.queryOn(tx, tombstone.WithContext(ctx)).
 			Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoNothing: true}).
 			Create(&SyncTombstone{ID: id, Kind: "snippet", DeletedAt: now, OwnerID: ipc.OwnerID(ctx)})
 	})

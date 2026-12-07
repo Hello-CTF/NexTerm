@@ -8,7 +8,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -31,7 +30,7 @@ var ErrStateRuleLimit = errors.New("store: state rule limit reached")
 // StateRuleGet returns the owner's rule by ID; found is false when the owner
 // has no such rule.
 func (s *Store) StateRuleGet(ctx context.Context, id string) (row StateRuleRow, found bool, err error) {
-	rule := query.Use(s.db).StateRuleRow
+	rule := s.q.StateRuleRow
 	current, err := rule.WithContext(ctx).
 		Where(rule.ID.Eq(id)).
 		Where(ownerConditions(ctx, rule.TableName())...).
@@ -64,8 +63,8 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 	err = retryStateRulePosition(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			if normalized.Scope == StateRuleScopeHost {
-				asset := query.Use(tx).AssetRow
-				host, err := asset.WithContext(ctx).
+				asset := s.q.AssetRow
+				host, err := s.queryOn(tx, asset.WithContext(ctx)).
 					Where(asset.ID.Eq(normalized.AssetID)).
 					Where(ownerConditions(ctx, asset.TableName())...).
 					First()
@@ -78,8 +77,8 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 					return ErrStateRuleAssetDeleted
 				}
 			}
-			rule := query.Use(tx).StateRuleRow
-			current, err := rule.WithContext(ctx).
+			rule := s.q.StateRuleRow
+			current, err := s.queryOn(tx, rule.WithContext(ctx)).
 				Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where(rule.ID.Eq(normalized.ID)).
 				Where(ownerConditions(ctx, rule.TableName())...).
@@ -92,19 +91,19 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 			if (current == nil) != (expected == nil) || current != nil && !sameStateRuleRow(*current, *expected) {
 				return ErrWriteConflict
 			}
-			if err := checkStateRuleLimits(ctx, tx, []StateRuleInput{normalized}); err != nil {
+			if err := s.checkStateRuleLimits(ctx, tx, []StateRuleInput{normalized}); err != nil {
 				return fmt.Errorf("%w: %s", ErrStateRuleLimit, err.Error())
 			}
 			if current == nil {
-				position, err := nextStateRulePosition(ctx, tx)
+				position, err := s.nextStateRulePosition(ctx, tx)
 				if err != nil {
 					return err
 				}
 				row = stateRuleRow(ctx, normalized, createdAt, normalized.UpdatedAt)
 				row.Position = position
-				if err := rule.WithContext(ctx).Create(&row); err != nil {
+				if err := s.queryOn(tx, rule.WithContext(ctx)).Create(&row); err != nil {
 					if IsUniqueErr(err) && !isBusyErr(err) {
-						taken, countErr := rule.WithContext(ctx).Where(rule.ID.Eq(normalized.ID), rule.OwnerID.Neq(ipc.OwnerID(ctx))).Count()
+						taken, countErr := s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(normalized.ID), rule.OwnerID.Neq(ipc.OwnerID(ctx))).Count()
 						if countErr == nil && taken > 0 {
 							return badParam(errors.New("状态规则 ID 已被其他用户占用"))
 						}
@@ -112,7 +111,7 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 					return err
 				}
 			} else {
-				if _, err := rule.WithContext(ctx).
+				if _, err := s.queryOn(tx, rule.WithContext(ctx)).
 					Where(rule.ID.Eq(normalized.ID), rule.OwnerID.Eq(current.OwnerID), rule.UpdatedAt.Eq(current.UpdatedAt)).
 					UpdateColumns(stateRuleAssignments(normalized, normalized.UpdatedAt)); err != nil {
 					return err
@@ -120,7 +119,7 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 				row = stateRuleRow(ctx, normalized, current.CreatedAt, normalized.UpdatedAt)
 				row.OwnerID, row.Position = current.OwnerID, current.Position
 			}
-			return deleteSyncTombstone(ctx, tx, normalized.ID)
+			return s.deleteSyncTombstone(ctx, tx, normalized.ID)
 		})
 	})
 	if err != nil {
@@ -139,8 +138,8 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 func (s *Store) StateRuleSyncDelete(ctx context.Context, id string, deletedAt int64) (bool, error) {
 	applied := false
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		rule := query.Use(tx).StateRuleRow
-		current, err := rule.WithContext(ctx).
+		rule := s.q.StateRuleRow
+		current, err := s.queryOn(tx, rule.WithContext(ctx)).
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where(rule.ID.Eq(id)).
 			Where(ownerConditions(ctx, rule.TableName())...).
@@ -152,7 +151,7 @@ func (s *Store) StateRuleSyncDelete(ctx context.Context, id string, deletedAt in
 			if current.UpdatedAt > deletedAt {
 				return nil
 			}
-			if _, err := rule.WithContext(ctx).Where(rule.ID.Eq(id), rule.OwnerID.Eq(current.OwnerID)).Delete(); err != nil {
+			if _, err := s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(id), rule.OwnerID.Eq(current.OwnerID)).Delete(); err != nil {
 				return err
 			}
 		}
@@ -174,9 +173,9 @@ func sameStateRuleRow(current, expected StateRuleRow) bool {
 
 // deleteSyncTombstone clears the caller's tombstone for id: a newer live
 // object replaces it.
-func deleteSyncTombstone(ctx context.Context, tx *gorm.DB, id string) error {
-	tombstone := query.Use(tx).SyncTombstone
-	_, err := tombstone.WithContext(ctx).
+func (s *Store) deleteSyncTombstone(ctx context.Context, tx *gorm.DB, id string) error {
+	tombstone := s.q.SyncTombstone
+	_, err := s.queryOn(tx, tombstone.WithContext(ctx)).
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete()

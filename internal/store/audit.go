@@ -7,7 +7,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/outcome"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 	"gorm.io/gorm"
 )
@@ -56,7 +55,7 @@ func (s *Store) auditInsert(ctx context.Context, db *gorm.DB, input AuditInput) 
 		TS: ids.NowMS(), SessionID: input.SessionID, AssetID: input.AssetID, Source: input.Source, Kind: input.Kind,
 		PayloadJSON: string(payload), ExitCode: input.ExitCode, DurationMS: input.DurationMS, OwnerID: ipc.OwnerID(ctx),
 	}
-	if err := query.Use(db).AuditRow.WithContext(ctx).Create(&row); err != nil {
+	if err := s.queryOn(db, s.q.AuditRow.WithContext(ctx)).Create(&row); err != nil {
 		return dbError(err)
 	}
 	return nil
@@ -69,7 +68,7 @@ func (s *Store) auditInsert(ctx context.Context, db *gorm.DB, input AuditInput) 
 const auditSourceAuth = "auth"
 
 func (s *Store) auditOwnerConditions(ctx context.Context, filter AuditQuery) []gen.Condition {
-	audit := query.Use(s.db).AuditRow
+	audit := s.q.AuditRow
 	conditions := ownerConditions(ctx, audit.TableName())
 	ownerID := ipc.OwnerID(ctx)
 	if ownerID == "" || filter.Source == nil || *filter.Source != auditSourceAuth {
@@ -82,7 +81,7 @@ func (s *Store) auditOwnerConditions(ctx context.Context, filter AuditQuery) []g
 }
 
 func (s *Store) AuditCount(ctx context.Context, filter AuditQuery) (int64, error) {
-	audit := query.Use(s.db).AuditRow
+	audit := s.q.AuditRow
 	q := audit.WithContext(ctx).Where(s.auditOwnerConditions(ctx, filter)...)
 	if filter.SessionID != nil {
 		q = q.Where(audit.SessionID.Eq(*filter.SessionID))
@@ -108,7 +107,7 @@ func (s *Store) AuditQuery(ctx context.Context, filter AuditQuery) ([]AuditRow, 
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	audit := query.Use(s.db).AuditRow
+	audit := s.q.AuditRow
 	q := audit.WithContext(ctx).Where(s.auditOwnerConditions(ctx, filter)...)
 	if filter.SessionID != nil {
 		q = q.Where(audit.SessionID.Eq(*filter.SessionID))

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -21,16 +20,16 @@ func (s *Store) enforceExecBatchRetention(ctx context.Context, policy RetentionP
 		cutoff := now.Add(-policy.ExecBatchMaxAge).UnixMilli()
 		deleted, err := retentionDeleteBatches(ctx, s, "exec_batch", "age",
 			func(tx *gorm.DB) ([]ExecBatchRow, error) {
-				batch := query.Use(tx).ExecBatchRow
+				batch := s.q.ExecBatchRow
 				rows := make([]ExecBatchRow, 0, retentionBatchSize)
-				err := batch.WithContext(ctx).
+				err := s.queryOn(tx, batch.WithContext(ctx)).
 					Where(batch.FinishedAt.IsNotNull(), batch.StartedAt.Lt(cutoff)).
 					Order(batch.StartedAt.Asc(), batch.ID.Asc(), batch.OwnerID.Asc()).
 					Limit(retentionBatchSize).Scan(&rows)
 				return rows, err
 			},
 			func(tx *gorm.DB, rows []ExecBatchRow) (int64, error) {
-				return deleteExecBatchRetentionRows(ctx, tx, rows, now, &cutoff)
+				return s.deleteExecBatchRetentionRows(ctx, tx, rows, now, &cutoff)
 			},
 		)
 		total += deleted
@@ -41,16 +40,16 @@ func (s *Store) enforceExecBatchRetention(ctx context.Context, policy RetentionP
 	if policy.ExecBatchMaxCount > 0 {
 		deleted, err := retentionDeleteBatches(ctx, s, "exec_batch", "count",
 			func(tx *gorm.DB) ([]ExecBatchRow, error) {
-				batch := query.Use(tx).ExecBatchRow
+				batch := s.q.ExecBatchRow
 				rows := make([]ExecBatchRow, 0, retentionBatchSize)
-				err := batch.WithContext(ctx).
+				err := s.queryOn(tx, batch.WithContext(ctx)).
 					Where(batch.FinishedAt.IsNotNull()).
 					Order(batch.StartedAt.Desc(), batch.ID.Desc(), batch.OwnerID.Desc()).
 					Limit(retentionBatchSize).Offset(int(policy.ExecBatchMaxCount)).Scan(&rows)
 				return rows, err
 			},
 			func(tx *gorm.DB, rows []ExecBatchRow) (int64, error) {
-				return deleteExecBatchRetentionRows(ctx, tx, rows, now, nil)
+				return s.deleteExecBatchRetentionRows(ctx, tx, rows, now, nil)
 			},
 		)
 		total += deleted
@@ -61,7 +60,7 @@ func (s *Store) enforceExecBatchRetention(ctx context.Context, policy RetentionP
 	return total, nil
 }
 
-func deleteExecBatchRetentionRows(ctx context.Context, tx *gorm.DB, rows []ExecBatchRow, now time.Time, startedBefore *int64) (int64, error) {
+func (s *Store) deleteExecBatchRetentionRows(ctx context.Context, tx *gorm.DB, rows []ExecBatchRow, now time.Time, startedBefore *int64) (int64, error) {
 	tombstones := make([]*SyncTombstone, 0, len(rows))
 	for _, row := range rows {
 		if row.SyncOptIn {
@@ -71,15 +70,15 @@ func deleteExecBatchRetentionRows(ctx context.Context, tx *gorm.DB, rows []ExecB
 		}
 	}
 	if len(tombstones) > 0 {
-		tombstone := query.Use(tx).SyncTombstone
-		if err := tombstone.WithContext(ctx).Clauses(clause.OnConflict{
+		tombstone := s.q.SyncTombstone
+		if err := s.queryOn(tx, tombstone.WithContext(ctx)).Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoNothing: true,
 		}).CreateInBatches(tombstones, retentionBatchSize); err != nil {
 			return 0, err
 		}
 	}
-	batch := query.Use(tx).ExecBatchRow
-	q := batch.WithContext(ctx).Where(execBatchRetentionIdentities(rows), batch.FinishedAt.IsNotNull())
+	batch := s.q.ExecBatchRow
+	q := s.queryOn(tx, batch.WithContext(ctx)).Where(execBatchRetentionIdentities(rows), batch.FinishedAt.IsNotNull())
 	if startedBefore != nil {
 		q = q.Where(batch.StartedAt.Lt(*startedBefore))
 	}

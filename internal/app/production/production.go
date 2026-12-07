@@ -90,6 +90,7 @@ type ProductionServices struct {
 	LocalHelperExposure *exposure.Controller
 	// DevicePaths moves device streams between the relay and direct legs; desktop and mobile only.
 	DevicePaths      *p2pclient.Manager
+	deviceModes      deviceModeStore
 	stateRules       *stateRulesRuntime
 	Events           ipc.Emitter
 	Update           *update.Manager
@@ -287,7 +288,11 @@ func productionModules(services ProductionServices) []Module {
 		})
 	}
 	if services.Store != nil {
-		paths := &devicePathService{manager: services.DevicePaths, modes: deviceModeStore{store: services.Store}}
+		modes := services.deviceModes
+		if modes.store == nil {
+			modes = newDeviceModeStore(services.Store)
+		}
+		paths := &devicePathService{manager: services.DevicePaths, modes: modes}
 		if services.Sync != nil && services.DevicePaths != nil {
 			remote := services.Sync.Remote()
 			paths.deviceName = func(ctx context.Context, deviceID string) string {

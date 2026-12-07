@@ -543,6 +543,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const leftOpen = useUi((s) => s.leftOpen);
   const leftWidth = useUi((s) => s.leftWidth);
   const sessionKind = useUi((s) => s.sessions.find((x) => x.id === sessionId)?.kind);
+  const sessionStatus = useUi((s) => s.sessions.find((x) => x.id === sessionId)?.status);
   const [initialView] = useState(() => treeViews(qc).get(sessionId));
   const [showHidden, setShowHidden] = useState(initialView?.showHidden ?? false);
   const [rootChoice, setRoot] = useState<string | null>(initialView?.root ?? null);
@@ -567,7 +568,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     staleTime: LISTING_STALE_MS,
     gcTime: LISTING_GC_MS,
     refetchOnMount: initialView === undefined,
-    enabled: typeof fsApi.roots === "function",
+    // A restored workspace may name a session before session_list or session_connect has established it.
+    enabled: typeof fsApi.roots === "function" && sessionStatus === "connected",
     refetchOnWindowFocus: false,
     retry: false,
   });

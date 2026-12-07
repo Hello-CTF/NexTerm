@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -1085,5 +1086,34 @@ func TestTranscriptWriterIgnoresDroppedScreensAndResizes(t *testing.T) {
 	shutdownTestWriter(t, writer, 10*time.Second)
 	if rows := listTestTranscripts(t, database); len(rows) != 0 {
 		t.Fatalf("dropped screens and resizes created a recording: %+v", rows)
+	}
+}
+
+type sampledFlushStore struct{}
+
+func (sampledFlushStore) TranscriptStart(context.Context, store.TranscriptRow) error { return nil }
+func (sampledFlushStore) TranscriptAppendChunks(context.Context, string, []store.TranscriptChunkRow) error {
+	return nil
+}
+func (sampledFlushStore) TranscriptEnd(context.Context, string, int64, bool) error { return nil }
+
+func TestTranscriptBatchFlushDebugLogIsSampled(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	writer := newTranscriptWriter(transcriptWriterConfig{Database: sampledFlushStore{}, Logger: logger})
+	period := &transcriptPeriod{
+		info:         transcriptIdentity("session-1", "tab-1"),
+		writeCtx:     context.Background(),
+		transcriptID: "tr-1",
+		created:      true,
+	}
+	for batch := 1; batch <= 2*transcriptBatchLogEvery; batch++ {
+		logs.Reset()
+		period.pending = []store.TranscriptChunkRow{{TabID: "tab-1", Data: []byte("x")}}
+		writer.flushPending(period)
+		wantLogged := batch == 1 || batch%transcriptBatchLogEvery == 0
+		if got := strings.Contains(logs.String(), "transcript batch flushed"); got != wantLogged {
+			t.Fatalf("batch %d debug logged = %v, want %v", batch, got, wantLogged)
+		}
 	}
 }

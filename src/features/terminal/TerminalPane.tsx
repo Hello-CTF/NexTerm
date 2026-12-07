@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useCollapseOnOverflow } from "./toolbarCollapse";
 import { XtermView, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi } from "./XtermView";
 import { SEARCH_HIGHLIGHT_LIMIT, type TerminalSearchFlags, type TerminalSearchResults } from "./xtermAddons";
@@ -70,10 +70,10 @@ import {
   terminalApi,
   fsApi,
   assetApi,
-  syncApi,
   type HelperOperationResult,
   type HelperReplaceFailureInfo,
 } from "../../ipc/commands";
+import { useDesktopSyncLoggedIn } from "../auth/syncStatusAccess";
 import type { BroadcastEnvironmentConfirmation, BroadcastProductionChallenge } from "../production/productionChallenge";
 import {
   listenEvent,
@@ -281,51 +281,12 @@ function rollbackResultFromError(error: unknown): HelperOperationResult | null {
   return candidate as HelperOperationResult;
 }
 
-// Desktop read-only preview depends on a logged-in server account ("account sync" link): a shared singleton polls
-// syncApi.status; the first subscribing TerminalPane starts it and it stops after all unmount; login/disconnect
-// reflects in the entry's visibility within at most PREVIEW_STATUS_POLL_MS. TerminalPane's mount environment does not guarantee
-// a react-query Provider, so useQuery is not used. Transport has only web/desktop values;
-// only WEB is used here (some existing tests' env mocks lack the DESKTOP export). A logged-out desktop
-// returns false and TerminalPane does not render the preview menu entry, i.e. the gating formula
+// Desktop read-only preview depends on a logged-in server account ("account sync" link), read through the shared
+// desktop sync status subscription (TerminalPane's mount environment does not guarantee a react-query Provider).
+// A logged-out desktop returns false and TerminalPane does not render the preview menu entry, i.e. the gating formula
 // (WEB || (DESKTOP && logged in)) && kernelTabId.
-const PREVIEW_STATUS_POLL_MS = 5_000;
-
-let previewStatusLoggedIn = false;
-let previewStatusKnown = false;
-const previewStatusListeners = new Set<() => void>();
-let previewStatusTimer: ReturnType<typeof setInterval> | null = null;
-
-async function pollPreviewStatus(): Promise<void> {
-  let loggedIn = false;
-  try {
-    loggedIn = (await syncApi.status()).loggedIn;
-  } catch {
-    loggedIn = false;
-  }
-  if (previewStatusKnown && loggedIn === previewStatusLoggedIn) return;
-  previewStatusLoggedIn = loggedIn;
-  previewStatusKnown = true;
-  for (const listener of previewStatusListeners) listener();
-}
-
-function subscribePreviewStatus(listener: () => void): () => void {
-  if (WEB) return () => {};
-  previewStatusListeners.add(listener);
-  if (previewStatusTimer === null) {
-    void pollPreviewStatus();
-    previewStatusTimer = setInterval(() => void pollPreviewStatus(), PREVIEW_STATUS_POLL_MS);
-  }
-  return () => {
-    previewStatusListeners.delete(listener);
-    if (previewStatusListeners.size === 0 && previewStatusTimer !== null) {
-      clearInterval(previewStatusTimer);
-      previewStatusTimer = null;
-    }
-  };
-}
-
 export function usePreviewShareEnabled(): boolean {
-  const loggedIn = useSyncExternalStore(subscribePreviewStatus, () => previewStatusLoggedIn);
+  const loggedIn = useDesktopSyncLoggedIn();
   return WEB || loggedIn;
 }
 
@@ -457,6 +418,9 @@ export function TerminalPane({
   const broadcastVisibleRef = useRef(visible !== false);
   broadcastVisibleRef.current = visible !== false;
   const controlRefreshGen = useRef(0);
+  // Advances on every accepted control snapshot for this tab, so a follower whose event stream is live does not
+  // re-read the whole live list to learn a handoff that already arrives as an event.
+  const controlEventSeq = useRef(0);
   const kernelTabIdRef = useRef<string | null>(null);
   kernelTabIdRef.current = kernelTabId;
   const searchApi = useRef<TerminalSearchApi | null>(null);
@@ -856,9 +820,11 @@ export function TerminalPane({
         followerRecheckTimer.current === null &&
         Date.now() - followerRecheckAt.current >= FOLLOWER_RECHECK_GAP_MS
       ) {
+        const seqAtInput = controlEventSeq.current;
         followerRecheckTimer.current = setTimeout(() => {
           followerRecheckTimer.current = null;
           followerRecheckAt.current = Date.now();
+          if (controlEventSeq.current !== seqAtInput) return;
           void refreshControl();
         }, FOLLOWER_RECHECK_MS);
       }
@@ -1023,6 +989,11 @@ export function TerminalPane({
   const applyControl = useCallback((p: TerminalControlEvent) => {
     if (!controlVersions.current.accept(p.tabId, p.version)) return;
     controlRefreshGen.current += 1;
+    controlEventSeq.current += 1;
+    if (p.sizeOwner === me && followerRecheckTimer.current !== null) {
+      clearTimeout(followerRecheckTimer.current);
+      followerRecheckTimer.current = null;
+    }
     setControl({
       sizeOwner: p.sizeOwner,
       subscribers: p.subscribers,
@@ -1056,7 +1027,7 @@ export function TerminalPane({
     );
     // Control snapshots never write back (rename is null), so there is no promise.
     void reconcileBackendTabTitle(storeTabId, p, null);
-  }, [storeTabId]);
+  }, [storeTabId, me]);
   useEffect(() => {
     setCwd(null);
     setDurable(false);
@@ -3223,7 +3194,8 @@ export function TerminalPane({
               resumeDurable={storeTabDurable}
               forceRegular={forceRegular}
               requestRegular={regularReason !== undefined}
-              sessionConnected={sessionStatus === undefined ? undefined : sessionStatus === "connected"}
+              // Until session_list confirms this session exists and is connected, attaching only hits not_found.
+              sessionConnected={sessionStatus === "connected"}
               canResize={canResize}
               remoteGrid={remoteGrid ?? undefined}
               followerZoom={followerZoom}

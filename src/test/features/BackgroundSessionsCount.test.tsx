@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement, Fragment } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, createElement, Fragment } from "react";
 
 const mocks = vi.hoisted(() => ({ listLive: vi.fn(), listDurable: vi.fn() }));
 vi.mock("../../ipc/commands", async (importOriginal) => {
@@ -49,6 +49,19 @@ function Probe({ id }: { id: string }) {
     createElement("span", { "data-testid": "badge" }, count === null ? "?" : String(count)),
     createElement(BackgroundSessions, { workspaceId: id, sessionId: ws?.sessionId }));
 }
+
+function DualBadge({ id, testId }: { id: string; testId: string }) {
+  const ws = useUi((s) => s.workspaces.find((w) => w.id === id));
+  const count = useBackgroundSessionCount(ws, true);
+  return createElement("span", { "data-testid": testId }, count === null ? "?" : String(count));
+}
+
+let hidden = false;
+Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+
+afterEach(() => {
+  hidden = false;
+});
 
 describe("background session badge and page share one rule", () => {
   beforeEach(() => {
@@ -109,6 +122,44 @@ describe("background session badge and page share one rule", () => {
       }
     } finally {
       view.unmount();
+    }
+  });
+
+  it("shares one poll across host readers and pauses while the page is hidden", async () => {
+    vi.useFakeTimers();
+    const view = mount(createElement(Fragment, null,
+      createElement(DualBadge, { id: "wA", testId: "rail" }),
+      createElement(DualBadge, { id: "wA", testId: "empty" }),
+    ));
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(view.container.querySelector('[data-testid="rail"]')?.textContent).toBe("2");
+      expect(view.container.querySelector('[data-testid="empty"]')?.textContent).toBe("2");
+      expect(mocks.listDurable).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(mocks.listDurable).toHaveBeenCalledTimes(2);
+
+      hidden = true;
+      await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(mocks.listDurable).toHaveBeenCalledTimes(2);
+
+      hidden = false;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocks.listDurable).toHaveBeenCalledTimes(3);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
     }
   });
 

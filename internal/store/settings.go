@@ -38,7 +38,7 @@ func settingUpsert(ctx context.Context, db *gorm.DB, key, value string, updatedA
 }
 
 func (s *Store) SettingGet(ctx context.Context, key string) (string, bool, error) {
-	setting := query.Use(s.db).Setting
+	setting := s.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
 	if isNoRows(err) {
 		return "", false, nil
@@ -86,9 +86,9 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 				return err
 			}
 		}
-		setting := query.Use(tx).Setting
+		setting := s.q.Setting
 		for _, key := range deleteKeys {
-			if _, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete(); err != nil {
+			if _, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(key)).Delete(); err != nil {
 				return err
 			}
 		}
@@ -101,7 +101,7 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 }
 
 func (s *Store) SettingDelete(ctx context.Context, key string) error {
-	setting := query.Use(s.db).Setting
+	setting := s.q.Setting
 	_, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete()
 	if err != nil {
 		return dbError(err)
@@ -165,7 +165,7 @@ func (s *Store) SettingContainsValue(ctx context.Context, substring string) (boo
 
 // SettingValuesContaining returns every setting value that contains substring literally.
 func (s *Store) SettingValuesContaining(ctx context.Context, substring string) ([]string, error) {
-	setting := query.Use(s.db).Setting
+	setting := s.q.Setting
 	rows := []Setting{}
 	err := setting.WithContext(ctx).
 		Where(settingLike("value", "%"+EscapeLikePrefix(substring)+"%")).
@@ -190,7 +190,7 @@ type SettingTx interface {
 func (s *Store) SettingTx(ctx context.Context, fn func(SettingTx) error) error {
 	var callbackErr error
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		callbackErr = fn(&txSetting{tx: tx})
+		callbackErr = fn(&txSetting{store: s, tx: tx})
 		return callbackErr
 	})
 	if callbackErr != nil {
@@ -203,12 +203,13 @@ func (s *Store) SettingTx(ctx context.Context, fn func(SettingTx) error) error {
 }
 
 type txSetting struct {
-	tx *gorm.DB
+	store *Store
+	tx    *gorm.DB
 }
 
 func (t *txSetting) SettingGet(ctx context.Context, key string) (string, bool, error) {
-	setting := query.Use(t.tx).Setting
-	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
+	setting := t.store.q.Setting
+	row, err := t.store.queryOn(t.tx, setting.WithContext(ctx)).Where(setting.Key.Eq(key)).First()
 	if isNoRows(err) {
 		return "", false, nil
 	}
@@ -219,8 +220,8 @@ func (t *txSetting) SettingGet(ctx context.Context, key string) (string, bool, e
 }
 
 func (t *txSetting) SettingDelete(ctx context.Context, key string) error {
-	setting := query.Use(t.tx).Setting
-	_, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete()
+	setting := t.store.q.Setting
+	_, err := t.store.queryOn(t.tx, setting.WithContext(ctx)).Where(setting.Key.Eq(key)).Delete()
 	if err != nil {
 		return dbError(err)
 	}
@@ -228,7 +229,7 @@ func (t *txSetting) SettingDelete(ctx context.Context, key string) error {
 }
 
 func (s *Store) LayoutLoad(ctx context.Context) (int64, int64, json.RawMessage, error) {
-	setting := query.Use(s.db).Setting
+	setting := s.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(LayoutSettingKeyForUser(ipc.OwnerID(ctx)))).First()
 	if isNoRows(err) {
 		return 0, 0, nil, nil
@@ -246,7 +247,7 @@ func (s *Store) LayoutSave(ctx context.Context, expected int64, dataJSON string)
 		return false, 0, badParam(fmt.Errorf("布局不是合法 JSON: %w", err))
 	}
 	key := LayoutSettingKeyForUser(ipc.OwnerID(ctx))
-	setting := query.Use(s.db).Setting
+	setting := s.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
 	if err != nil && !isNoRows(err) {
 		return false, 0, dbError(err)

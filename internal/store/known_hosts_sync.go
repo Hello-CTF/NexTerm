@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -245,8 +244,8 @@ func (s *Store) AIProfilesDeleteTx(ctx context.Context, stateJSON string, tombst
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		optIn := hasIdentity
 		if hasIdentity {
-			setting := query.Use(tx).Setting
-			row, err := setting.WithContext(ctx).Where(setting.Key.Eq(aiProfileOptInKey(userID))).First()
+			setting := s.q.Setting
+			row, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(aiProfileOptInKey(userID))).First()
 			if err != nil && !isNoRows(err) {
 				return err
 			}

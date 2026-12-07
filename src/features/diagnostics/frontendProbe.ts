@@ -30,6 +30,7 @@ const round = (value: number) => Math.round(value * 10) / 10;
 export interface WindowExtras {
   windowMs: number;
   hidden: boolean;
+  focused?: boolean;
   domNodes?: number;
   xterms?: number;
   animations?: number;
@@ -50,9 +51,18 @@ export class WindowStats {
   private storeKeys = new Map<string, number>();
   private longTasks = 0;
   private longTaskMax = 0;
+  private hiddenMs = 0;
+  private unfocusedMs = 0;
 
   noteLag(ms: number): void {
     this.lags.push(ms);
+  }
+
+  // noteVisibility records how much of the window the page spent hidden or unfocused, where WebKit clamps timers.
+  noteVisibility(elapsedMs: number, hidden: boolean, focused: boolean): void {
+    if (elapsedMs <= 0) return;
+    if (hidden) this.hiddenMs += elapsedMs;
+    if (!focused) this.unfocusedMs += elapsedMs;
   }
 
   noteFrame(timestamp: number): void {
@@ -107,8 +117,10 @@ export class WindowStats {
       storeKeys: topN(this.storeKeys),
       longTasks: this.longTasks,
       longTaskMsMax: round(this.longTaskMax),
-      hidden: extras.hidden,
+      // A window spent mostly hidden or unfocused is marked so timer clamping is not read as foreground jank.
+      hidden: extras.hidden || this.hiddenMs * 2 >= extras.windowMs,
     };
+    if (extras.focused !== undefined) report.focused = extras.focused && this.unfocusedMs * 2 < extras.windowMs;
     if (extras.domNodes !== undefined) report.domNodes = extras.domNodes;
     if (extras.xterms !== undefined) report.xterms = extras.xterms;
     if (extras.animations !== undefined) report.animations = extras.animations;
@@ -124,8 +136,19 @@ export class WindowStats {
     this.storeKeys = new Map();
     this.longTasks = 0;
     this.longTaskMax = 0;
+    this.hiddenMs = 0;
+    this.unfocusedMs = 0;
     return report;
   }
+}
+
+// skipMutationChurnLabel avoids walking 8 ancestors for xterm's per-frame cursor/textarea attribute and text writes.
+// Those records are bucketed as "xterm" instead of resolving a DOM-region label per mutation.
+export function skipMutationChurnLabel(record: MutationRecord): boolean {
+  if (record.type === "childList") return false;
+  const node = record.target;
+  const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  return element !== null && element.closest(".xterm") !== null;
 }
 
 // mutationLabel names the region a DOM change happened in without ever reading text or attribute values:
@@ -152,6 +175,7 @@ export interface ProbeEnv {
   report: (report: FrontendPerfReport) => Promise<unknown>;
   now: () => number;
   hidden: () => boolean;
+  focused?: () => boolean;
   domNodes: () => number | undefined;
   xterms: () => number | undefined;
   animations: () => number | undefined;
@@ -170,6 +194,7 @@ function browserEnv(): ProbeEnv {
     report: (report) => diagnosticsApi.reportFrontend(report),
     now: () => performance.now(),
     hidden: () => document.hidden,
+    focused: () => document.hasFocus(),
     domNodes: () => document.getElementsByTagName("*").length,
     xterms: () => document.querySelectorAll(".xterm").length,
     animations: () => (typeof document.getAnimations === "function" ? document.getAnimations().length : undefined),
@@ -248,10 +273,17 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
   );
   cleanup.push(() => setProbeSinks(null, null));
 
-  let expected = env.now() + LAG_TICK_MS;
+  const isFocused = () => env.focused?.() ?? true;
+  let lastTick = env.now();
+  let expected = lastTick + LAG_TICK_MS;
   const lagTimer = setInterval(() => {
     const now = env.now();
-    stats.noteLag(Math.max(0, now - expected));
+    const hidden = env.hidden();
+    const focused = isFocused();
+    stats.noteVisibility(now - lastTick, hidden, focused);
+    lastTick = now;
+    // Background and occluded webviews clamp timers (to ~1s on macOS WebKit); only foreground lag is UI jank.
+    if (!hidden && focused) stats.noteLag(Math.max(0, now - expected));
     expected = now + LAG_TICK_MS;
   }, LAG_TICK_MS);
   cleanup.push(() => clearInterval(lagTimer));
@@ -259,7 +291,7 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
   let frameId = 0;
   const onFrame = (timestamp: number) => {
     if (stopped) return;
-    if (env.hidden()) stats.resetFrameClock();
+    if (env.hidden() || !isFocused()) stats.resetFrameClock();
     else stats.noteFrame(timestamp);
     frameId = env.requestFrame(onFrame);
   };
@@ -271,8 +303,10 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
     const step = records.length > 200 ? Math.ceil(records.length / 200) : 1;
     let counted = 0;
     for (let index = 0; index < records.length; index += step) {
-      stats.noteMutations(Math.min(step, records.length - index), mutationLabel(records[index].target));
-      counted += Math.min(step, records.length - index);
+      const size = Math.min(step, records.length - index);
+      const record = records[index];
+      stats.noteMutations(size, skipMutationChurnLabel(record) ? "xterm" : mutationLabel(record.target));
+      counted += size;
     }
     if (counted < records.length) stats.noteMutations(records.length - counted);
   });
@@ -288,6 +322,7 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
       stats.snapshot({
         windowMs: now - windowStart,
         hidden: env.hidden(),
+        focused: isFocused(),
         domNodes: env.domNodes(),
         xterms: env.xterms(),
         animations: env.animations(),

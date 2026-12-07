@@ -2,7 +2,7 @@
 
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startPolling, usePolling } from "../app/usePolling";
+import { FOCUS_MIN_GAP_MS, startPolling, usePolling } from "../app/usePolling";
 import { mount } from "./features/reactTestUtils";
 
 let hidden = false;
@@ -60,9 +60,9 @@ describe("startPolling", () => {
     stop();
   });
 
-  it("slows down while the window is unfocused and refreshes on focus", async () => {
+  it("slows down while the window is unfocused and refreshes on focus after the focus gap", async () => {
     const run = vi.fn();
-    const stop = startPolling(run, { intervalMs: 1000, blurredIntervalMs: 4000, immediate: false });
+    const stop = startPolling(run, { intervalMs: 1000, blurredIntervalMs: 4000, immediate: false, focusMinGapMs: 1500 });
     focused = false;
     window.dispatchEvent(new Event("blur"));
     await vi.advanceTimersByTimeAsync(3999);
@@ -70,11 +70,37 @@ describe("startPolling", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(run).toHaveBeenCalledTimes(1);
 
+    await vi.advanceTimersByTimeAsync(1500);
     focused = true;
-    await vi.advanceTimersByTimeAsync(2000);
     window.dispatchEvent(new Event("focus"));
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("throttles repeated window focus events while still resuming promptly from hidden", async () => {
+    const run = vi.fn();
+    const stop = startPolling(run, { intervalMs: 60_000 });
+    expect(run).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    focused = false;
+    window.dispatchEvent(new Event("blur"));
+    focused = true;
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(FOCUS_MIN_GAP_MS - 5000);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(3);
     stop();
   });
 
