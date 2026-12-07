@@ -23,6 +23,63 @@ func TestFrameRoundTrip(t *testing.T) {
 	}
 }
 
+// The reused frame buffer and the split output payload keep the wire format:
+// a 4-byte big-endian length, the kind, then the payload.
+func TestFrameWriterWireFormat(t *testing.T) {
+	var frames frameWriter
+	var reader frameReader
+	var wire bytes.Buffer
+	big := bytes.Repeat([]byte("x"), 4096)
+	if err := frames.write(&wire, frameOutput, []byte{0, 0, 0, 0, 0, 0, 0, 7}, big); err != nil {
+		t.Fatal(err)
+	}
+	if err := frames.write(&wire, frameOutput, []byte{0, 0, 0, 0, 0, 0, 0x10, 0x07}, []byte("ab")); err != nil {
+		t.Fatal(err)
+	}
+	if err := frames.write(&wire, frameKeepalive, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	encoded := wire.Bytes()
+	if want := append([]byte{0, 0, 0x10, 0x08, byte(frameOutput), 0, 0, 0, 0, 0, 0, 0, 7}, big...); !bytes.Equal(encoded[:len(want)], want) {
+		t.Fatalf("first frame = % x", encoded[:13])
+	}
+	encoded = encoded[5+8+len(big):]
+	if want := []byte{0, 0, 0, 10, byte(frameOutput), 0, 0, 0, 0, 0, 0, 0x10, 0x07, 'a', 'b', 0, 0, 0, 0, byte(frameKeepalive)}; !bytes.Equal(encoded, want) {
+		t.Fatalf("later frames = % x, want % x", encoded, want)
+	}
+
+	var plain bytes.Buffer
+	if err := writeFrame(&plain, frameOutput, outputPayload(4103, []byte("ab"))); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(plain.Bytes(), encoded[:15]) {
+		t.Fatalf("writeFrame = % x; want the frameWriter bytes % x", plain.Bytes(), encoded[:15])
+	}
+	for _, want := range []struct {
+		kind frameType
+		seq  uint64
+		data []byte
+	}{{frameOutput, 7, big}, {frameOutput, 4103, []byte("ab")}, {frameKeepalive, 0, nil}} {
+		kind, payload, err := reader.read(&wire)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind != want.kind {
+			t.Fatalf("kind = %d, want %d", kind, want.kind)
+		}
+		if kind != frameOutput {
+			if len(payload) != 0 {
+				t.Fatalf("keepalive payload = % x", payload)
+			}
+			continue
+		}
+		seq, data, err := parseOutput(payload)
+		if err != nil || seq != want.seq || !bytes.Equal(data, want.data) {
+			t.Fatalf("output = %d, %d bytes, %v; want %d, %d bytes", seq, len(data), err, want.seq, len(want.data))
+		}
+	}
+}
+
 func TestReadFrameRejectsOversize(t *testing.T) {
 	header := make([]byte, 5)
 	binary.BigEndian.PutUint32(header, maxFramePayload+1)

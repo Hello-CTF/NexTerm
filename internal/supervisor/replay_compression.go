@@ -3,6 +3,7 @@ package supervisor
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/binary"
 	"fmt"
 	"io"
 )
@@ -18,7 +19,9 @@ type replayCompressor struct {
 
 func (c *replayCompressor) encode(seq uint64, data []byte) ([]byte, error) {
 	c.buffer.Reset()
-	c.buffer.Write(outputPayload(seq, nil))
+	var prefix [8]byte
+	binary.BigEndian.PutUint64(prefix[:], seq)
+	c.buffer.Write(prefix[:])
 	if c.writer == nil {
 		writer, err := gzip.NewWriterLevel(&c.buffer, gzip.BestSpeed)
 		if err != nil {

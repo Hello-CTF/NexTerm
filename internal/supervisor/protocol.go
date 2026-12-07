@@ -448,13 +448,30 @@ func errorSentinel(code string) error {
 }
 
 func writeFrame(writer io.Writer, kind frameType, payload []byte) error {
-	if len(payload) > maxFramePayload {
-		return fmt.Errorf("%w: frame payload of %d bytes exceeds limit", ErrProtocol, len(payload))
+	var frames frameWriter
+	return frames.write(writer, kind, nil, payload)
+}
+
+// frameWriter assembles each frame in one reused buffer; its owner
+// serializes the writes.
+type frameWriter struct {
+	buf []byte
+}
+
+// write sends one frame whose payload is prefix followed by payload.
+func (w *frameWriter) write(writer io.Writer, kind frameType, prefix, payload []byte) error {
+	length := len(prefix) + len(payload)
+	if length > maxFramePayload {
+		return fmt.Errorf("%w: frame payload of %d bytes exceeds limit", ErrProtocol, length)
 	}
-	header := make([]byte, 5)
-	binary.BigEndian.PutUint32(header, uint32(len(payload)))
-	header[4] = byte(kind)
-	frame := append(header, payload...)
+	if cap(w.buf) < 5+length {
+		w.buf = make([]byte, 0, 5+length)
+	}
+	frame := binary.BigEndian.AppendUint32(w.buf[:0], uint32(length))
+	frame = append(frame, byte(kind))
+	frame = append(frame, prefix...)
+	frame = append(frame, payload...)
+	w.buf = frame
 	for len(frame) > 0 {
 		count, err := writer.Write(frame)
 		if err != nil {
@@ -466,11 +483,21 @@ func writeFrame(writer io.Writer, kind frameType, payload []byte) error {
 }
 
 func readFrame(reader io.Reader) (frameType, []byte, error) {
-	header := make([]byte, 5)
-	if _, err := io.ReadFull(reader, header); err != nil {
+	var frames frameReader
+	return frames.read(reader)
+}
+
+// frameReader keeps the frame header buffer of one read loop, so reading a
+// frame allocates only its payload.
+type frameReader struct {
+	header [5]byte
+}
+
+func (r *frameReader) read(reader io.Reader) (frameType, []byte, error) {
+	if _, err := io.ReadFull(reader, r.header[:]); err != nil {
 		return 0, nil, err
 	}
-	length := binary.BigEndian.Uint32(header)
+	length := binary.BigEndian.Uint32(r.header[:4])
 	if length > maxFramePayload {
 		return 0, nil, fmt.Errorf("%w: frame payload of %d bytes exceeds limit", ErrProtocol, length)
 	}
@@ -478,7 +505,7 @@ func readFrame(reader io.Reader) (frameType, []byte, error) {
 	if _, err := io.ReadFull(reader, payload); err != nil {
 		return 0, nil, err
 	}
-	return frameType(header[4]), payload, nil
+	return frameType(r.header[4]), payload, nil
 }
 
 func marshalFrame(kind frameType, message any) ([]byte, error) {
