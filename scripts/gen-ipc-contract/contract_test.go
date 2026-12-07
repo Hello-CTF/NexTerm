@@ -284,6 +284,9 @@ func TestRemoteDesktopVerticalContracts(t *testing.T) {
 		{name: "remote_share_host_revoke", scope: "remote", nested: true},
 		{name: "remote_share_preview_list", scope: "remote"},
 		{name: "remote_share_preview_revoke", scope: "remote", nested: true},
+		{name: "remote_share_transcript_create", scope: "remote", nested: true},
+		{name: "remote_share_transcript_list", scope: "remote", nested: true},
+		{name: "remote_share_transcript_revoke", scope: "remote", nested: true},
 		{name: "preview_share_active", scope: "preview-share", nested: true},
 		{name: "preview_share_create", scope: "preview-share", nested: true},
 		{name: "sync_compare", scope: "sync"},
@@ -310,8 +313,8 @@ func TestRemoteDesktopVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 32 {
-		t.Fatalf("selected remote desktop command count = %d, want 32", len(selected))
+	if len(selected) != 35 {
+		t.Fatalf("selected remote desktop command count = %d, want 35", len(selected))
 	}
 	for name, command := range commands {
 		if (command.Scope == "remote" || command.Scope == "preview-share") && !selected[name] {
