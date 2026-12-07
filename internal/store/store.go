@@ -168,7 +168,7 @@ func newStore(db *gorm.DB, logger *slog.Logger) *Store {
 	registerSlowQueryCallbacks(db, logger)
 	sqlDB, _ := db.DB()
 	backfillCtx, backfillCancel := context.WithCancel(context.Background())
-	s := &Store{db: db, q: query.Use(db), sqlDB: sqlDB, logger: logger, backend: BackendSQLite, backfillCtx: backfillCtx, backfillCancel: backfillCancel}
+	s := &Store{db: db, q: NewQuery(db), sqlDB: sqlDB, logger: logger, backend: BackendSQLite, backfillCtx: backfillCtx, backfillCancel: backfillCancel}
 	s.aiHistoryShared.Store(true)
 	return s
 }
