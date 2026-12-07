@@ -62,6 +62,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		RunbookTemplateRow:     newRunbookTemplateRow(db, opts...),
 		Setting:                newSetting(db, opts...),
 		SharePreviewLink:       newSharePreviewLink(db, opts...),
+		ShareTranscriptLink:    newShareTranscriptLink(db, opts...),
 		SnippetRow:             newSnippetRow(db, opts...),
 		StateRuleRow:           newStateRuleRow(db, opts...),
 		SyncCredential:         newSyncCredential(db, opts...),
@@ -130,6 +131,7 @@ type Query struct {
 	RunbookTemplateRow     runbookTemplateRow
 	Setting                setting
 	SharePreviewLink       sharePreviewLink
+	ShareTranscriptLink    shareTranscriptLink
 	SnippetRow             snippetRow
 	StateRuleRow           stateRuleRow
 	SyncCredential         syncCredential
@@ -201,6 +203,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		RunbookTemplateRow:     q.RunbookTemplateRow.clone(db),
 		Setting:                q.Setting.clone(db),
 		SharePreviewLink:       q.SharePreviewLink.clone(db),
+		ShareTranscriptLink:    q.ShareTranscriptLink.clone(db),
 		SnippetRow:             q.SnippetRow.clone(db),
 		StateRuleRow:           q.StateRuleRow.clone(db),
 		SyncCredential:         q.SyncCredential.clone(db),
@@ -277,6 +280,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		RunbookTemplateRow:     q.RunbookTemplateRow.replaceDB(db),
 		Setting:                q.Setting.replaceDB(db),
 		SharePreviewLink:       q.SharePreviewLink.replaceDB(db),
+		ShareTranscriptLink:    q.ShareTranscriptLink.replaceDB(db),
 		SnippetRow:             q.SnippetRow.replaceDB(db),
 		StateRuleRow:           q.StateRuleRow.replaceDB(db),
 		SyncCredential:         q.SyncCredential.replaceDB(db),
@@ -343,6 +347,7 @@ type queryCtx struct {
 	RunbookTemplateRow     *runbookTemplateRowDo
 	Setting                *settingDo
 	SharePreviewLink       *sharePreviewLinkDo
+	ShareTranscriptLink    *shareTranscriptLinkDo
 	SnippetRow             *snippetRowDo
 	StateRuleRow           *stateRuleRowDo
 	SyncCredential         *syncCredentialDo
@@ -409,6 +414,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		RunbookTemplateRow:     q.RunbookTemplateRow.WithContext(ctx),
 		Setting:                q.Setting.WithContext(ctx),
 		SharePreviewLink:       q.SharePreviewLink.WithContext(ctx),
+		ShareTranscriptLink:    q.ShareTranscriptLink.WithContext(ctx),
 		SnippetRow:             q.SnippetRow.WithContext(ctx),
 		StateRuleRow:           q.StateRuleRow.WithContext(ctx),
 		SyncCredential:         q.SyncCredential.WithContext(ctx),
