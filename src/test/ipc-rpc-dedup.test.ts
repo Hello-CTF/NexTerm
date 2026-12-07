@@ -94,6 +94,20 @@ describe("web /rpc in-flight read sharing", () => {
     expect(pending.map((p) => p.cmd)).toEqual(["asset_get", "asset_get", "asset_list"]);
   });
 
+  it("shares polled list reads such as the forward list and the privacy status", async () => {
+    const pending = deferredRpc();
+    const { commands } = await load();
+
+    const lists = [commands.forwardApi.list(), commands.forwardApi.list()];
+    const statuses = [commands.call("ai_privacy_status", {}), commands.call("ai_privacy_status", {})];
+    await flush();
+    expect(pending.map((p) => p.cmd).sort()).toEqual(["ai_privacy_status", "forward_list"]);
+    for (const p of pending) p.respond({ ok: true, data: p.cmd === "forward_list" ? [] : { config: {} } });
+
+    await expect(Promise.all(lists)).resolves.toEqual([[], []]);
+    await expect(Promise.all(statuses)).resolves.toEqual([{ config: {} }, { config: {} }]);
+  });
+
   it("rejects every waiter when the shared request fails", async () => {
     const pending = deferredRpc();
     const { commands } = await load();

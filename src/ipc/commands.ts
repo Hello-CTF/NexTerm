@@ -103,7 +103,9 @@ const SHAREABLE_READS = new Set([
   "terminal_list", "session_list", "ai_get_permission", "ai_model_profiles",
   "sync_status", "sync_link_get", "docker_ps", "docker_images", "docker_compose_stacks",
   "fs_list", "fs_roots", "production_settings_get", "vault_status", "app_platform",
-  "known_host_list", "forward_env", "mount_capability",
+  "known_host_list", "forward_env", "mount_capability", "ai_privacy_status",
+  // Polled lists and probes: pure reads (host_ports_list runs a read-only listing on the host).
+  "forward_list", "cron_list", "ai_watch_list", "host_ports_list", "remote_fleet_devices", "remote_account_me",
 ]);
 
 interface SharedRead {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { FOCUS_MIN_GAP_MS } from "../../app/usePolling";
 import { onPrivacyStatus, privacyApi, privacyBroken, type PrivacyStatus } from "../../ipc/privacy";
 import { useUi } from "../../app/store";
 import { modelApi, type ModelProfilesView } from "../../ipc/commands";
@@ -25,18 +26,51 @@ export function privacyUsable(status: PrivacyStatus): boolean {
   return Boolean(status.config.revision) && status.selection?.available !== false;
 }
 
+// Every indicator shares one privacy status: one fetch when the first one mounts, and one focus listener that refetches
+// at most once per FOCUS_MIN_GAP_MS, however many chats and settings views show the guard.
+let privacyStatus: PrivacyStatus | null = null;
+let privacyLoadedAt = Number.NEGATIVE_INFINITY;
+const privacySubscribers = new Set<() => void>();
+let stopPrivacyFollow: (() => void) | null = null;
+
+function loadPrivacyStatus(): void {
+  privacyLoadedAt = Date.now();
+  Promise.resolve().then(() => privacyApi.status()).catch(() => undefined);
+}
+
+function subscribePrivacyStatus(listener: () => void): () => void {
+  privacySubscribers.add(listener);
+  if (!stopPrivacyFollow) {
+    const unsubscribe = onPrivacyStatus((next) => {
+      privacyStatus = next;
+      for (const notify of [...privacySubscribers]) notify();
+    });
+    const onFocus = () => {
+      if (Date.now() - privacyLoadedAt >= FOCUS_MIN_GAP_MS) loadPrivacyStatus();
+    };
+    window.addEventListener("focus", onFocus);
+    stopPrivacyFollow = () => {
+      unsubscribe();
+      window.removeEventListener("focus", onFocus);
+    };
+    loadPrivacyStatus();
+  }
+  return () => {
+    privacySubscribers.delete(listener);
+    if (privacySubscribers.size > 0 || !stopPrivacyFollow) return;
+    stopPrivacyFollow();
+    stopPrivacyFollow = null;
+    // The next first indicator fetches afresh instead of showing a status from another session or account.
+    privacyStatus = null;
+    privacyLoadedAt = Number.NEGATIVE_INFINITY;
+  };
+}
+
+const getPrivacyStatus = () => privacyStatus;
+
 /** Follows the privacy status IPC; null until the first status arrives. */
 export function usePrivacyStatus(): PrivacyStatus | null {
-  const [status, setStatus] = useState<PrivacyStatus | null>(null);
-  useEffect(() => {
-    let active = true;
-    const unsubscribe = onPrivacyStatus((next) => { if (active) setStatus(next); });
-    const load = () => { Promise.resolve().then(() => privacyApi.status()).catch(() => undefined); };
-    load();
-    window.addEventListener("focus", load);
-    return () => { active = false; unsubscribe(); window.removeEventListener("focus", load); };
-  }, []);
-  return status;
+  return useSyncExternalStore(subscribePrivacyStatus, getPrivacyStatus);
 }
 
 /** Follows the privacy guard through the status IPC; unknown state counts as off. */
