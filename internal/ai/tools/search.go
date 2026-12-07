@@ -985,15 +985,17 @@ func parseSearchRecords(request searchRequest, data string, nul, timed, truncate
 			continue
 		}
 		var name, rest string
+		separated := false
 		if nul {
-			var ok bool
-			name, rest, ok = strings.Cut(line, "\x00")
-			if !ok {
+			name, rest, separated = strings.Cut(line, "\x00")
+			if !separated && request.mode != searchOutputCount {
 				continue
 			}
 		}
 		if request.mode == searchOutputCount {
-			if !nul {
+			// BSD grep --null omits the NUL in count mode; prefer it when present so
+			// GNU grep paths containing ':' stay intact.
+			if !separated {
 				cut := strings.LastIndexByte(line, ':')
 				if cut < 0 {
 					continue

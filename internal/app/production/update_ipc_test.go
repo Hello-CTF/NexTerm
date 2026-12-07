@@ -442,7 +442,7 @@ func TestUpdateRestartReportsPlatformInstallerFailure(t *testing.T) {
 	restarted := false
 	manager := &update.Manager{
 		CurrentVersion: "0.2.2", GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, CanInstall: true, StageDir: t.TempDir(),
-		ExePath: executable, APIURL: server.URL + "/releases",
+		ExePath: executable, APIURL: server.URL + "/releases", MinisignPublicKey: updateIPCKey.PublicKeyFile(),
 		RestartFunc: func(context.Context, string) error {
 			restarted = true
 			return nil

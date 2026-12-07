@@ -49,7 +49,7 @@ vi.mock("../../features/files/cwdFollow", async (importOriginal) => {
 });
 
 import { JumpPalette } from "../../app/JumpPalette";
-import { COMMAND_SEARCH_DEBOUNCE_MS } from "../../app/jump/commandHistorySearch";
+import { COMMAND_SEARCH_DEBOUNCE_MS } from "../../app/jump/commandHistoryQuery";
 import { resetTabRecency } from "../../app/jump/tabRecency";
 import { resetAwarenessStore } from "../../app/sessionAwarenessStore";
 import { useUi, type AppTab, type Workspace } from "../../app/store";
