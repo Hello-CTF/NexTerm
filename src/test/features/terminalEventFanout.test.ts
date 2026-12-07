@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   unlisten: vi.fn(),
   handlers: new Map<string, (payload: unknown) => void>(),
   resyncRecording: vi.fn(),
+  recordings: {} as Record<string, { state: string }>,
 }));
 
 vi.mock("../../ipc/events", async (importOriginal) => ({
@@ -16,7 +17,7 @@ vi.mock("../../ipc/events", async (importOriginal) => ({
   listenEvent: mocks.listenEvent,
 }));
 vi.mock("../../app/store", () => ({
-  useUi: { getState: () => ({ resyncRecording: mocks.resyncRecording }) },
+  useUi: { getState: () => ({ resyncRecording: mocks.resyncRecording, recordings: mocks.recordings }) },
 }));
 
 import {
@@ -54,6 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetTerminalEventsForTest();
   mocks.handlers.clear();
+  for (const key of Object.keys(mocks.recordings)) delete mocks.recordings[key];
   mocks.listenEvent.mockImplementation((topic: string, handler: (payload: unknown) => void) => {
     mocks.handlers.set(topic, handler);
     return Promise.resolve(mocks.unlisten);
@@ -115,7 +117,17 @@ describe("terminal event fan-out", () => {
     expect(mocks.resyncRecording).toHaveBeenCalledWith("tab-a");
   });
 
-  it("does not reread the recording status of a tab no pane shows, but keeps its state for a pane about to attach", async () => {
+  it("rereads the recording status on every control event while a recording runs", async () => {
+    attachTerminalEvents(sink("tab-a"));
+    await flush();
+    emit("terminal://control", control("tab-a", 1));
+    mocks.recordings["tab-a"] = { state: "running" };
+    emit("terminal://control", control("tab-a", 2, { cols: 100 }));
+    emit("terminal://control", control("tab-a", 3, { cols: 110 }));
+    expect(mocks.resyncRecording).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not reread the recording status of a tab no pane shows, but keeps its newest state for a pane about to attach", async () => {
     attachTerminalEvents(sink(null));
     await flush();
 
@@ -123,6 +135,10 @@ describe("terminal event fan-out", () => {
     emit("terminal://control", control("tab-x", 2));
 
     expect(mocks.resyncRecording).not.toHaveBeenCalled();
-    expect(pendingTerminalControl("tab-x")?.cwd).toBe("/home");
+    // The newest state wins: its missing cwd means the directory is unknown again, not the older "/home".
+    expect(pendingTerminalControl("tab-x")?.version).toBe(2);
+    expect(pendingTerminalControl("tab-x")?.cwd).toBeUndefined();
+    emit("terminal://control", control("tab-x", 1, { cwd: "/late" }));
+    expect(pendingTerminalControl("tab-x")?.version).toBe(2);
   });
 });

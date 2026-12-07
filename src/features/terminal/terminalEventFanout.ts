@@ -22,8 +22,8 @@ const PENDING_LIMIT = 64;
 const LAST_CONTROL_LIMIT = 256;
 
 const sinks = new Set<TerminalEventSink>();
-// The latest control event that carried cwd, durability or preview viewers, by tab: a pane about to attach a tab
-// applies it, since viewers watching through a preview link are only announced by control events.
+// The latest control event of each tab (each one carries the tab's full state): a pane about to attach a tab applies
+// it, since viewers watching through a preview link are only announced by control events.
 const pendingControl = new Map<string, TerminalControlEvent>();
 // The last control event of each tab a pane showed, to tell recording notifications apart from ordinary updates.
 const lastControl = new Map<string, TerminalControlEvent>();
@@ -47,21 +47,22 @@ function withoutVersion(event: TerminalControlEvent): string {
 // A recording status change (started elsewhere, stopped at its size limit or by an error) reaches the frontend only as
 // a control event that repeats the tab's current state with a new version: the payload has no recording field. So
 // the recording status is reread for such a repeat, for an exit (which ends a recording) and for the first event a
-// pane sees, but not for the resize, title, directory and viewer updates that make up most control traffic.
+// pane sees, but not for the resize, title, directory and viewer updates that make up most control traffic. While a
+// recording runs every control event rereads it, so a stop is never missed when its notification was merged.
 function recordingRelevant(event: TerminalControlEvent): boolean {
   const previous = lastControl.get(event.tabId);
   if (previous && event.version <= previous.version) return false;
   remember(lastControl, event, LAST_CONTROL_LIMIT);
   if (!previous) return true;
+  if (useUi.getState().recordings[event.tabId]?.state === "running") return true;
   if (previous.exited !== event.exited) return true;
   return withoutVersion(previous) === withoutVersion(event);
 }
 
 function onControl(event: TerminalControlEvent): void {
   if (!event || typeof event.tabId !== "string") return;
-  if (event.cwd !== undefined || event.durable !== undefined || event.previewViewers !== undefined) {
-    remember(pendingControl, event, PENDING_LIMIT);
-  }
+  const pending = pendingControl.get(event.tabId);
+  if (!pending || event.version > pending.version) remember(pendingControl, event, PENDING_LIMIT);
   let owned = false;
   for (const sink of [...sinks]) {
     if (sink.tabId() !== event.tabId) continue;

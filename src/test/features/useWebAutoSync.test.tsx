@@ -4,7 +4,7 @@
 // and round events leave the ["sync-link"] account queries alone unless the shared sync store sees the account change.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { flush, mount, type MountedView } from "./reactTestUtils";
 import { useDesktopAutoSync } from "../../features/settings/useWebAutoSync";
 import { resetDesktopSyncAccessForTest } from "../../features/auth/syncStatusAccess";
@@ -131,6 +131,35 @@ describe("useDesktopAutoSync cache refresh after sync", () => {
     expect(qc.getQueryState(["sync-link", "identity"])?.isInvalidated).toBe(true);
     view.unmount();
     view = undefined;
+  });
+
+  it("does not let the backup poll report a logged-out read, which can fall inside a re-login", async () => {
+    vi.useFakeTimers();
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      qc.setQueryData(["sync-link", "identity"], null);
+      view = mount(createElement(QueryClientProvider, { client: qc }, createElement(Probe)));
+      await flush();
+      await flush();
+
+      mocks.status.mockResolvedValue({ configured: true, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
+      const reads = mocks.status.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(mocks.status.mock.calls.length).toBeGreaterThan(reads);
+      expect(qc.getQueryState(["sync-link", "identity"])?.isInvalidated).toBe(false);
+
+      // The next event-caused read still sees the change.
+      mocks.roundHandlers.at(-1)?.();
+      await flush();
+      await flush();
+      expect(qc.getQueryState(["sync-link", "identity"])?.isInvalidated).toBe(true);
+    } finally {
+      view?.unmount();
+      view = undefined;
+      vi.useRealTimers();
+    }
   });
 
   it("does not treat a failed status read as an account change", async () => {

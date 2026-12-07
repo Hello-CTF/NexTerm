@@ -146,7 +146,9 @@ function refreshStatus(markDirty = false): Promise<void> {
 }
 
 // refreshFull reads status and link together for scope, health and identity consumers (see refreshStatus for markDirty).
-function refreshFull(force = false, markDirty = false): Promise<void> {
+// fromEvent marks a read caused by a sync event: only such a read may report an account change. The backup poll can
+// land inside a 401 re-login, where the session reads as logged out for a moment, so it never reports one.
+function refreshFull(force = false, markDirty = false, fromEvent = false): Promise<void> {
   if (fullInFlight) {
     if (markDirty) fullDirty = true;
     return fullInFlight;
@@ -174,10 +176,12 @@ function refreshFull(force = false, markDirty = false): Promise<void> {
         linkError: linkRead.ok ? null : linkRead.error,
       };
       const healthChanged = healthSignature(nextHealth) !== healthSignature(snapshot.health);
-      // Only a pair of successful reads names an account: a failed read is unknown, not logged out.
-      const identity = status && link
+      // Only a pair of successful reads names an account: a failed read is unknown, not logged out. A read that no
+      // event caused only sets the first baseline, so the next event-caused read still sees any change.
+      const observed = status && link
         ? JSON.stringify([status.loggedIn, status.userId ?? "", status.username ?? "", link.url, link.username])
-        : snapshot.identity;
+        : undefined;
+      const identity = observed !== undefined && (fromEvent || snapshot.identity === undefined) ? observed : snapshot.identity;
       const identityChanged = snapshot.identity !== undefined && identity !== snapshot.identity;
       snapshot = {
         ...snapshot,
@@ -197,7 +201,7 @@ function refreshFull(force = false, markDirty = false): Promise<void> {
       if (current !== generation) return;
       if (fullDirty) {
         fullDirty = false;
-        if (needsFullRead()) void refreshFull(true);
+        if (needsFullRead()) void refreshFull(true, false, true);
         else if (statusListeners.size > 0) void refreshStatus();
         return;
       }
@@ -207,8 +211,9 @@ function refreshFull(force = false, markDirty = false): Promise<void> {
   return read;
 }
 
+// markDirty is set for event-caused refreshes (see refreshStatus and refreshFull).
 function refreshActive(markDirty: boolean): Promise<void> {
-  if (needsFullRead()) return refreshFull(true, markDirty);
+  if (needsFullRead()) return refreshFull(true, markDirty, markDirty);
   if (statusListeners.size > 0) return refreshStatus(markDirty);
   return Promise.resolve();
 }
