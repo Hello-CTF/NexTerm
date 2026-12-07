@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -82,11 +81,7 @@ func TestChangedOptInsInvalidateTheReconciledCursor(t *testing.T) {
 
 	cursor := deviceCursor(t, deviceA, userID)
 	cursor.ReconciledFor = "optin:00000"
-	encoded, err := json.Marshal(cursor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := deviceA.db.SettingSet(context.Background(), cursorSettingKey(userID), string(encoded)); err != nil {
+	if err := deviceA.engine.saveCursor(context.Background(), userID, cursor); err != nil {
 		t.Fatal(err)
 	}
 	full := server.idsFull.Load()

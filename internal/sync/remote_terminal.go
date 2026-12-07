@@ -24,8 +24,8 @@ import (
 // The device terminal bridge (GET /fleet/devices/{id}/bridge) and the remote session feed endpoint (GET
 // /share/remote-sessions/{id}/feed) share one WS dial helper carrying session credentials: the handshake
 // carries both the session cookie and the CSRF header (the feed endpoint enforces CSRF), auth completes during the upgrade,
-// and the server does not re-check the session after connecting, so dialing only completes the handshake inside the remoteCall lock; the returned
-// connection lives independently and does not hold opMu long-term.
+// and the server does not re-check the session after connecting, so dialing only completes the handshake inside remoteCall; the returned
+// connection lives independently of remoteCall.
 
 // DialDeviceBridge completes the WS upgrade against the server device bridge endpoint with the logged-in session and returns a byte-stream connection;
 // purpose selects the bridge kind ("terminal"/"file"/"forward"/"listen"/"accept", empty means terminal). 401 goes through remoteCall's dropSession re-login loop,
@@ -158,10 +158,14 @@ type RemoteHostShareIdentity struct {
 }
 
 func hostShareSessionGeneration(client *remoteClient) string {
-	if client == nil || client.cookieToken == "" {
+	if client == nil {
 		return ""
 	}
-	digest := sha256.Sum256([]byte(client.cookieToken))
+	cookie := client.cookieValue()
+	if cookie == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte(cookie))
 	return hex.EncodeToString(digest[:])
 }
 
@@ -279,11 +283,12 @@ func (c *remoteClient) dialRemoteWSWith(ctx context.Context, path, endpoint stri
 // dialRemoteWSResponse is dialRemoteWSWith that also returns the upgrade response.
 func (c *remoteClient) dialRemoteWSResponse(ctx context.Context, path, endpoint string, compression wscompress.Purpose) (*websocket.Conn, *http.Response, error) {
 	header := http.Header{}
-	if c.cookieToken != "" {
-		header.Set("Cookie", sessionCookieName+"="+c.cookieToken)
+	cookie, csrf := c.sessionTokens()
+	if cookie != "" {
+		header.Set("Cookie", sessionCookieName+"="+cookie)
 	}
-	if c.csrfToken != "" {
-		header.Set(csrfHeaderName, c.csrfToken)
+	if csrf != "" {
+		header.Set(csrfHeaderName, csrf)
 	}
 	wsClient := &http.Client{
 		Transport:     c.httpClient().Transport,
@@ -333,7 +338,7 @@ func (c *remoteClient) relaySession() relayclient.Session {
 		Transport: c.httpClient().Transport,
 		Insecure:  c.insecure,
 		Proxied:   c.proxied(),
-		Token:     c.cookieToken,
+		Token:     c.cookieValue(),
 	}
 }
 

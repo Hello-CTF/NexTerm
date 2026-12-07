@@ -42,7 +42,7 @@ func (e *Engine) newLoginClient(ctx context.Context, config RemoteConfig) (*remo
 	if err != nil {
 		return nil, err
 	}
-	client.deviceToken = e.loadDeviceToken(ctx, config)
+	client.setDeviceToken(e.loadDeviceToken(ctx, config))
 	return client, nil
 }
 

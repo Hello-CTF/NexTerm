@@ -215,7 +215,7 @@ func TestCaptureWritesNewFiles(t *testing.T) {
 		wails.Debug("Binding call started:", "id", id)
 		time.Sleep(2 * time.Millisecond)
 		wails.Debug("Binding call complete:", "id", id,
-			"args", `{"cmd":"term.write","data":"`+secret+`"}`, "result", `{"ok":true,"data":"`+secret+`"}`)
+			"args", `[{"cmd":"term.write","data":"`+secret+`"}]`, "result", `{"ok":true,"data":"`+secret+`"}`)
 	}
 	RecordEvent("terminal.output", PayloadSize(secret))
 	RecordEvent("stream:binary", PayloadSize([]byte(secret)))

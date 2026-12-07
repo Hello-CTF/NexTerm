@@ -37,13 +37,46 @@ const (
 var errSessionExpired = errors.New("sync session expired")
 
 type remoteClient struct {
-	base        string
-	insecure    bool
-	proxy       netproxy.Manual
+	base     string
+	insecure bool
+	proxy    netproxy.Manual
+	// authMu guards the mutable session credentials: concurrent remoteCalls share one client, and me() refreshes the CSRF token in place.
+	authMu      stdsync.RWMutex
 	cookieToken string
 	csrfToken   string
 	// deviceToken is the login device token; it outlives the session cookie across logout and expiry.
 	deviceToken string
+}
+
+func (c *remoteClient) sessionTokens() (cookie, csrf string) {
+	c.authMu.RLock()
+	defer c.authMu.RUnlock()
+	return c.cookieToken, c.csrfToken
+}
+
+func (c *remoteClient) cookieValue() string {
+	c.authMu.RLock()
+	defer c.authMu.RUnlock()
+	return c.cookieToken
+}
+
+func (c *remoteClient) setSessionTokens(cookie, csrf string) {
+	c.authMu.Lock()
+	defer c.authMu.Unlock()
+	c.cookieToken = cookie
+	c.csrfToken = csrf
+}
+
+func (c *remoteClient) deviceTokenValue() string {
+	c.authMu.RLock()
+	defer c.authMu.RUnlock()
+	return c.deviceToken
+}
+
+func (c *remoteClient) setDeviceToken(token string) {
+	c.authMu.Lock()
+	defer c.authMu.Unlock()
+	c.deviceToken = token
 }
 
 // RemoteConfig holds the remote account connection parameters needed for one sync.
@@ -98,8 +131,8 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-NexTerm-Client", "desktop")
-	if c.deviceToken != "" {
-		request.AddCookie(&http.Cookie{Name: loginDeviceCookieName, Value: c.deviceToken})
+	if deviceToken := c.deviceTokenValue(); deviceToken != "" {
+		request.AddCookie(&http.Cookie{Name: loginDeviceCookieName, Value: deviceToken})
 	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
@@ -160,21 +193,29 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 // holdSession takes the login response's session cookie, login device token and CSRF token into memory.
 func (c *remoteClient) holdSession(response *http.Response, csrfToken string) error {
 	cookie := ""
+	deviceToken := ""
+	hasDeviceToken := false
 	for _, candidate := range response.Cookies() {
 		switch candidate.Name {
 		case sessionCookieName:
 			cookie = candidate.Value
 		case loginDeviceCookieName:
 			if candidate.Value != "" && candidate.MaxAge >= 0 {
-				c.deviceToken = candidate.Value
+				deviceToken = candidate.Value
+				hasDeviceToken = true
 			}
 		}
 	}
 	if cookie == "" {
 		return ipc.NewError(ipc.CodeInternal, "远端登录响应缺少会话 cookie")
 	}
+	c.authMu.Lock()
+	if hasDeviceToken {
+		c.deviceToken = deviceToken
+	}
 	c.cookieToken = cookie
 	c.csrfToken = csrfToken
+	c.authMu.Unlock()
 	return nil
 }
 
@@ -186,7 +227,9 @@ func (c *remoteClient) me(ctx context.Context) (string, error) {
 	if session.User.ID == "" {
 		return "", ipc.NewError(ipc.CodeInternal, "远端会话响应缺少用户 ID")
 	}
+	c.authMu.Lock()
 	c.csrfToken = session.CSRFToken
+	c.authMu.Unlock()
 	return session.User.ID, nil
 }
 
@@ -489,11 +532,12 @@ func isCSRFRejection(status int, rpcErr *ipc.Error) bool {
 }
 
 func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, http.Header, *ipc.Error, error) {
-	if c.cookieToken != "" {
-		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: c.cookieToken})
+	cookie, csrfToken := c.sessionTokens()
+	if cookie != "" {
+		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: cookie})
 	}
-	if csrf && c.csrfToken != "" {
-		request.Header.Set(csrfHeaderName, c.csrfToken)
+	if csrf && csrfToken != "" {
+		request.Header.Set(csrfHeaderName, csrfToken)
 	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {

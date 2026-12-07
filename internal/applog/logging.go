@@ -170,8 +170,11 @@ func redactLogAttr(attr slog.Attr, sensitiveGroup bool) slog.Attr {
 	return attr
 }
 
+// logKeySeparatorReplacer is safe for concurrent use once built.
+var logKeySeparatorReplacer = strings.NewReplacer("_", "", "-", "", ".", "")
+
 func sensitiveLogKey(key string) bool {
-	key = strings.ToLower(strings.NewReplacer("_", "", "-", "", ".", "").Replace(key))
+	key = strings.ToLower(logKeySeparatorReplacer.Replace(key))
 	for _, marker := range []string{"password", "passwd", "passphrase", "secret", "token", "apikey", "accesskey", "privatekey", "credential", "authorization", "cookie"} {
 		if strings.Contains(key, marker) {
 			return true

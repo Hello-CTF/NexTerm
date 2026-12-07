@@ -36,3 +36,93 @@ func TestRedactText(t *testing.T) {
 		t.Fatalf("redacted JSON is invalid or changed unrelated fields: %q, %v", redacted, err)
 	}
 }
+
+func redactAllRules(input string) string {
+	for _, rule := range redactions {
+		input = rule.pattern.ReplaceAllString(input, rule.replacement)
+	}
+	return input
+}
+
+func TestRedactTextMatchesUnfilteredRulesOnEveryRuleAndBoundary(t *testing.T) {
+	inputs := []string{
+		"",
+		"plain log line without secrets",
+		"docker ps -a",
+		"b",
+		"B",
+		"bear",
+		"BEARE",
+		"bearer",
+		"Bearer",
+		"unbearerable",
+		"bearer abc123",
+		"prefix BEARER tok.en+~/_ suffix",
+		"bearer\ttoken123",
+		"bearer\nTOKEN456",
+		"bearer   abc/def==",
+		"中文日志：连接正常，耗时 12ms",
+		"invalid utf8 \xff\xfe without triggers",
+		"invalid utf8 bearer \xffabc",
+		"https://user:p%40ss@example.com/path",
+		"postgres://admin:s3cr3t@db.local:5432/app?sslmode=disable",
+		`{"password":"json-value","role":"admin"}`,
+		`{"API_KEY" : "sk-live-123"}`,
+		`{"access-key":"\t"}`,
+		`{"token":""}`,
+		`{"pwd":"prefix\"suffix"}`,
+		"password='two words' role=admin",
+		`SECRET = "quoted secret"`,
+		"pwd=''",
+		"api-key : 'x y'",
+		"password=hunter2 x=1",
+		"token: abc123",
+		"access_key=xyz",
+		"passwd:foo",
+		"ſecret=UnicodeLongSSecret",
+		"apiKey=UnicodeKelvinSecret",
+		"-pSup3rSecret",
+		"-PSup3rSecret",
+		"mysql -uroot -pSup3rSecret db",
+		"\t-pSecret\n",
+		"--password=Secret",
+		"--PASSWORD Secret",
+		"cmd --password Secret",
+		"redis -a Sup3rSecret",
+		"redis -A Sup3rSecret",
+		"cli -a\tSup3rSecret",
+		"Authorization: Bearer abc.def.ghi",
+		"authorization : Basic dXNlcjpwYXNz",
+		"AUTHORIZATION:xyz\nnext-line-visible",
+		"-----BEGIN OPENSSH PRIVATE KEY-----\nabc\ndef\n-----END OPENSSH PRIVATE KEY-----",
+		"-----BEGIN RSA PRIVATE KEY-----\r\nabc\r\n-----END RSA PRIVATE KEY-----",
+		"-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----",
+	}
+	for _, input := range inputs {
+		want := redactAllRules(input)
+		got := RedactText(input)
+		if got != want {
+			t.Errorf("RedactText(%q) = %q, want unfiltered result %q", input, got, want)
+		}
+		if want != input && !mayNeedRedaction(input) {
+			t.Errorf("mayNeedRedaction(%q) = false, but redaction changed it to %q", input, want)
+		}
+	}
+
+	// Cross punctuation and keyword fragments with prefixes/suffixes to guard against
+	// any rule gaining a match path that the prefilter could miss.
+	fragments := []string{
+		"", "a", "B", "BEARER", "bearer", "ſ", "K", "secret", "password", "pwd", "token", "api_key", "accesskey", "authorization",
+		":", "=", "@", "-", "--", "\"", "'", " ", "\t", "\n", "://", "-p", "-P", "-a", "-A", "--password=", "PRIVATE KEY",
+	}
+	for _, prefix := range fragments {
+		for _, core := range fragments {
+			for _, suffix := range fragments {
+				input := prefix + core + suffix
+				if got, want := RedactText(input), redactAllRules(input); got != want {
+					t.Fatalf("RedactText(%q) = %q, want %q", input, got, want)
+				}
+			}
+		}
+	}
+}
