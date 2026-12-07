@@ -6186,7 +6186,7 @@
   "范围": "Scope",
   "范围 {min}-{max}，默认 {max}": "Range {min}-{max}, default {max}",
   "草稿引用了屏幕的最后一行文字，可让 AI 起草更通用的规则，或直接修改。{value}": "The draft quotes the last line of text on the screen. You can have the AI draft a more general rule, or edit it directly. {value}",
-  "获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密，解密密钥只在链接里，服务器无法查看内容；键盘输入不会包含在内。": "Anyone with the link can watch a replay of this record in a browser without signing in, until the link expires. The replay is encrypted on this device and the decryption key exists only in the link, so the server cannot read it; keyboard input is not included.",
+  "获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密后上传，解密密钥只在链接里，不会发送给服务器；键盘输入不会包含在内。": "Anyone with the link can watch a replay of this record in a browser without signing in, until the link expires. The replay is encrypted on this device before upload, and the decryption key exists only in the link and is never sent to the server; keyboard input is not included.",
   "蓝色": "Blue",
   "虚拟触控板": "Virtual trackpad",
   "行尾": "End of line",

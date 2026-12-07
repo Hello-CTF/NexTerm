@@ -23,7 +23,7 @@
 
 - **Persistent terminals**: keep running when the app closes or the network drops
 - **Terminal tools**: command blocks, history replay, broadcast, splits, keyword highlighting
-- **Replay links**: share a synced terminal history as an expiring link anyone can watch in a browser without signing in; the replay is encrypted on your device, the key stays in the link's `#` fragment, the server stores only ciphertext, and keyboard input is left out (requires the self-hosted server; open the link over HTTPS)
+- **Replay links**: share a synced terminal history as an expiring link anyone can watch in a browser without signing in; the replay is encrypted on your device, the key stays in the link's `#` fragment, the server stores the shared copy only as ciphertext, and keyboard input is left out (requires the self-hosted server; open the link over HTTPS)
 - **AI assistant**: diagnoses from terminal, files, and containers; writes wait for you
 - **Layout templates**: save a split layout, then reopen a host's terminals with it and run startup snippets
 - **Everyday ops**: remote files (text editing; previews of images, PDF, audio/video, Markdown and HTML; including trzsz in-terminal transfer), Docker, MySQL / PostgreSQL / Redis, port forwarding, live host monitoring

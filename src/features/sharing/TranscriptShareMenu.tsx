@@ -231,7 +231,7 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
           className="fixed left-0 top-0 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none"
         >
           <p className="text-xs text-neutral-300">
-            {t("获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密，解密密钥只在链接里，服务器无法查看内容；键盘输入不会包含在内。")}
+            {t("获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密后上传，解密密钥只在链接里，不会发送给服务器；键盘输入不会包含在内。")}
           </p>
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
             <Select

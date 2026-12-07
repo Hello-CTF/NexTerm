@@ -69,7 +69,7 @@
 
   <h2>5. 分享链接</h2>
   <p>你可以主动为已有终端会话创建限时公开预览链接。链接默认只读，可显式授权写入（桌面中继创建的预览需服务器支持，且仅在分享端在线时有效；设备代理托管的持久终端由服务器直接连接设备提供预览，分享端离线后仍然有效，此时无人在场收回控制，可写链接的访客可直接输入），均可随时吊销。获得链接的人在有效期内无需登录即可访问，请仅授予可信对象。访客可自行填写显示名称，分享者和同一终端的其他访客可以看到；可写预览的输入审计记录会包含访客标识和该名称。</p>
-  <p>你也可以为已开启同步、已结束的终端历史记录创建限时回放链接。回放只包含终端输出和窗口尺寸，不含键盘输入；它在你的设备或浏览器中加密后才上传，解密密钥只放在链接的 # 片段中，浏览器不会把这一部分发送给服务器，因此服务器只保存密文。链接到期或被吊销后，服务器会删除对应的密文；持有完整链接的人在有效期内无需登录即可观看。</p>
+  <p>你也可以为已开启同步、已结束的终端历史记录创建限时回放链接。回放只包含终端输出和窗口尺寸，不含键盘输入；它在你的设备或浏览器中加密后才上传，解密密钥只放在链接的 # 片段中，浏览器不会把这一部分发送给服务器，因此服务器保存的分享副本只是密文（浏览器模式下终端历史本身就保存在服务器上，这层加密保护的是分享副本）。链接到期或被吊销后，服务器会删除对应的密文；持有完整链接的人在有效期内无需登录即可观看。</p>
 
   <h2>6. 第三方共享</h2>
   <p>本官网不加载第三方分析、广告或追踪脚本，项目维护者不出售用户数据。你主动使用远程连接、同步、AI 或更新功能时，相关请求会发送至相应的主机或服务。</p>
@@ -110,7 +110,7 @@
 
     <h2>5. Sharing Links</h2>
     <p>You may create time-limited public preview links to existing live terminal sessions. Links are read-only by default and may explicitly grant write access (for previews relayed from the desktop app, only when the server supports it and while the sharer is online; for persistent terminals hosted by the device agent, the server connects to the device itself, so the link keeps working while the sharer is offline, and with nobody there to take control back, viewers of a writable link can type freely). Links can be revoked at any time. Anyone with the link can access it within its validity period without signing in — share only with trusted parties. Viewers may enter a display name, which the sharer and other viewers of the same terminal can see; input audits of writable previews record the viewer's identifier and that name.</p>
-    <p>You may also create time-limited replay links for terminal history records that have ended and have sync turned on. A replay contains only terminal output and window sizes, never keyboard input; it is encrypted on your device or in your browser before upload, and the decryption key is placed only in the link's # fragment, which browsers do not send to the server, so the server stores only ciphertext. When a link expires or is revoked, the server deletes its ciphertext; anyone holding the complete link can watch it without signing in until then.</p>
+    <p>You may also create time-limited replay links for terminal history records that have ended and have sync turned on. A replay contains only terminal output and window sizes, never keyboard input; it is encrypted on your device or in your browser before upload, and the decryption key is placed only in the link's # fragment, which browsers do not send to the server, so the server holds the shared copy only as ciphertext (in browser mode the terminal history itself is already stored on the server; this encryption protects the shared copy). When a link expires or is revoked, the server deletes its ciphertext; anyone holding the complete link can watch it without signing in until then.</p>
 
     <h2>6. Third Parties</h2>
     <p>This website loads no third-party analytics, advertising, or tracking scripts. The project maintainers do not sell user data. When you use remote connections, sync, AI, or updates, related requests go to the respective hosts or services.</p>

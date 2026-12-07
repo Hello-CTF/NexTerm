@@ -6171,7 +6171,7 @@
   "范围": "Bereich",
   "范围 {min}-{max}，默认 {max}": "Bereich {min}-{max}, Standard {max}",
   "草稿引用了屏幕的最后一行文字，可让 AI 起草更通用的规则，或直接修改。{value}": "Der Entwurf verweist auf die letzte Textzeile des Bildschirms. Die KI kann eine allgemeinere Regel entwerfen, oder Sie ändern ihn direkt. {value}",
-  "获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密，解密密钥只在链接里，服务器无法查看内容；键盘输入不会包含在内。": "Wer den Link hat, kann bis zum Ablauf ohne Anmeldung eine Wiedergabe dieser Aufzeichnung im Browser ansehen. Die Wiedergabe wird auf diesem Gerät verschlüsselt und der Schlüssel steht nur im Link, daher kann der Server den Inhalt nicht lesen; Tastatureingaben sind nicht enthalten.",
+  "获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密后上传，解密密钥只在链接里，不会发送给服务器；键盘输入不会包含在内。": "Wer den Link hat, kann bis zum Ablauf ohne Anmeldung eine Wiedergabe dieser Aufzeichnung im Browser ansehen. Die Wiedergabe wird vor dem Hochladen auf diesem Gerät verschlüsselt, und der Schlüssel steht nur im Link und wird nie an den Server gesendet; Tastatureingaben sind nicht enthalten.",
   "蓝色": "Blau",
   "虚拟触控板": "Virtuelles Touchpad",
   "行尾": "Zeilenende",
