@@ -1580,8 +1580,9 @@ func (s *Stream) requestRaw(ctx context.Context, kind frameType, payload []byte)
 
 func (s *Stream) readLoop() {
 	defer close(s.closed)
+	var frames frameReader
 	for {
-		kind, payload, err := readFrame(s.conn.conn)
+		kind, payload, err := frames.read(s.conn.conn)
 		if err != nil {
 			s.mu.Lock()
 			dead := s.dead

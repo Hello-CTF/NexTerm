@@ -808,3 +808,113 @@ func TestDeviceTargetsCarryTheHelperInstanceID(t *testing.T) {
 		t.Fatalf("targets = %+v; want the device host with its digest and instance id", targets)
 	}
 }
+
+// A reload answered from an expired server listing shows its devices stale;
+// the background refresh that follows must clear that even when the devices
+// did not change since the last published update.
+func TestSessionAggregateStaleRemoteAnswerIsSettledByUnchangedRefresh(t *testing.T) {
+	clock := newAggregateTestClock()
+	remote := session.AggregateList{
+		Hosts: []session.AggregateHostStatus{
+			{AggregateHost: session.AggregateHost{Key: "device:box", Kind: session.KindDevice, Name: "box", DeviceID: "box"}, Status: session.AggregateHostOK},
+		},
+		Sessions: []session.AggregateSession{{HostKey: "device:box", TabID: "t1"}},
+		Complete: true,
+	}
+	config := &DeviceConnectorConfig{
+		RemoteSessions: func(context.Context, int) (session.AggregateList, error) { return remote, nil },
+	}
+	events := make(chan session.AggregateUpdate, 8)
+	service := newAggregateTestService(t, config, ipc.EmitterFunc(func(_ context.Context, event ipc.Event) error {
+		if update, ok := event.Payload.(session.AggregateUpdate); ok {
+			events <- update
+		}
+		return nil
+	}))
+	service.now = clock.Now
+	ctx := session.WithOpenAccess(context.Background())
+
+	if _, err := service.list(ctx, sessionAggregateRequest{WaitMS: -1}); err != nil {
+		t.Fatal(err)
+	}
+	// An earlier refresh already published this content.
+	service.publishRemote(remote)
+	if got := (<-events).Host; got.Stale {
+		t.Fatalf("first publish = %+v; want a fresh host", got)
+	}
+
+	clock.Advance(session.DefaultAggregateTTL)
+	stale, err := service.list(ctx, sessionAggregateRequest{WaitMS: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host := hostsByKey(stale)["device:box"]; !host.Stale {
+		t.Fatalf("expired answer = %+v; want the device stale", host)
+	}
+	service.wg.Wait()
+	select {
+	case update := <-events:
+		if update.Host.Key != "device:box" || update.Host.Stale {
+			t.Fatalf("refresh published %+v; want the device fresh", update.Host)
+		}
+	default:
+		t.Fatal("the unchanged refresh was not published after a stale answer")
+	}
+}
+
+// The same holds for a host this process lists itself whose refresh outlasts
+// the listing's wait.
+func TestSessionAggregateStaleLocalAnswerIsSettledByUnchangedRefresh(t *testing.T) {
+	clock := newAggregateTestClock()
+	events := make(chan session.AggregateUpdate, 8)
+	service := newAggregateTestService(t, nil, ipc.EmitterFunc(func(_ context.Context, event ipc.Event) error {
+		if update, ok := event.Payload.(session.AggregateUpdate); ok {
+			events <- update
+		}
+		return nil
+	}))
+	service.aggregator.Close()
+	service.aggregator = session.NewAggregator(session.AggregatorConfig{Describe: describeAggregateError, Publish: service.emit, Now: clock.Now})
+	t.Cleanup(service.aggregator.Close)
+
+	var gate atomic.Pointer[chan struct{}]
+	list := func(ctx context.Context) ([]base.DurableDescriptor, error) {
+		if wait := gate.Load(); wait != nil {
+			select {
+			case <-*wait:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return nil, nil
+	}
+	targets := []session.AggregateTarget{{Host: session.AggregateHost{Key: session.AggregateKeyLocal, Kind: session.KindLocal, Name: "本机"}, List: list}}
+	ctx := session.WithOpenAccess(context.Background())
+
+	first := service.listTargets(ctx, "", targets, sessionAggregateMaxWait, nil)
+	if host := hostsByKey(first)[session.AggregateKeyLocal]; host.Status != session.AggregateHostOK || host.Stale {
+		t.Fatalf("first answer = %+v", host)
+	}
+	select {
+	case <-events:
+	case <-time.After(10 * time.Second):
+		t.Fatal("first refresh was not published")
+	}
+
+	release := make(chan struct{})
+	gate.Store(&release)
+	clock.Advance(session.DefaultAggregateTTL)
+	stale := service.listTargets(ctx, "", targets, 0, nil)
+	if host := hostsByKey(stale)[session.AggregateKeyLocal]; !host.Stale {
+		t.Fatalf("answer during a held refresh = %+v; want the local host stale", host)
+	}
+	close(release)
+	select {
+	case update := <-events:
+		if update.Host.Stale || update.Host.Status != session.AggregateHostOK {
+			t.Fatalf("refresh published %+v; want the local host fresh", update.Host)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the unchanged refresh was not published after a stale answer")
+	}
+}

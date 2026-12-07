@@ -173,7 +173,9 @@ type serverConn struct {
 	server *Server
 	conn   net.Conn
 
-	writeMu   sync.Mutex
+	writeMu sync.Mutex
+	// frames is the reused frame buffer; writeMu guards it.
+	frames    frameWriter
 	closeOnce sync.Once
 
 	sessionMu  sync.Mutex
@@ -215,6 +217,7 @@ type serverConn struct {
 
 func (c *serverConn) serve() {
 	defer c.close()
+	var frames frameReader
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			c.replyError(frameError, errorMsg{Code: codeInternal, Message: "internal supervisor error"})
@@ -229,7 +232,7 @@ func (c *serverConn) serve() {
 	if c.server.keepalive > 0 {
 		_ = c.conn.SetReadDeadline(time.Now().Add(c.server.keepalive))
 	}
-	kind, payload, err := readFrame(c.conn)
+	kind, payload, err := frames.read(c.conn)
 	if err != nil {
 		return
 	}
@@ -279,7 +282,7 @@ func (c *serverConn) serve() {
 		if c.keepalive > 0 {
 			_ = c.conn.SetReadDeadline(time.Now().Add(c.keepalive))
 		}
-		kind, payload, err := readFrame(c.conn)
+		kind, payload, err := frames.read(c.conn)
 		if err != nil {
 			var netErr net.Error
 			if c.keepalive > 0 && errors.As(err, &netErr) && netErr.Timeout() {
@@ -899,9 +902,10 @@ func (c *serverConn) streamOutput(attachment *Attachment) {
 					return
 				}
 			}
-			kind, payload := frameOutput, outputPayload(seq, buffer[:count])
+			// The plain payload is written only when no compression wins.
+			kind, payload := frameOutput, []byte(nil)
 			if seq < replayEnd && count >= 1024 {
-				if compressed, compressErr := compressor.encode(seq, buffer[:count]); compressErr == nil && len(compressed) < len(payload) {
+				if compressed, compressErr := compressor.encode(seq, buffer[:count]); compressErr == nil && len(compressed) < 8+count {
 					kind, payload = frameReplayGzip, compressed
 				}
 			}
@@ -918,7 +922,13 @@ func (c *serverConn) streamOutput(attachment *Attachment) {
 			c.creditMu.Lock()
 			c.sent = expected - base
 			c.creditMu.Unlock()
-			if writeErr := c.replyRaw(kind, payload); writeErr != nil {
+			var writeErr error
+			if kind == frameOutput {
+				writeErr = c.replyOutput(seq, buffer[:count])
+			} else {
+				writeErr = c.replyRaw(kind, payload)
+			}
+			if writeErr != nil {
 				return
 			}
 			if expected >= replayEnd {
@@ -953,7 +963,16 @@ func (c *serverConn) reply(kind frameType, message any) error {
 func (c *serverConn) replyRaw(kind frameType, payload []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	return writeFrame(c.conn, kind, payload)
+	return c.frames.write(c.conn, kind, nil, payload)
+}
+
+// replyOutput sends a frameOutput of data at seq without building its payload.
+func (c *serverConn) replyOutput(seq uint64, data []byte) error {
+	var prefix [8]byte
+	binary.BigEndian.PutUint64(prefix[:], seq)
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	return c.frames.write(c.conn, frameOutput, prefix[:], data)
 }
 
 func (c *serverConn) replyError(kind frameType, msg errorMsg) {
