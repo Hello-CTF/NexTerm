@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 	"math"
 	"time"
 
@@ -40,7 +41,7 @@ func NewService(db *gorm.DB, interval time.Duration, now func() time.Time) *Serv
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{db: db, q: query.Use(db), interval: interval, now: now}
+	return &Service{db: db, q: store.NewQuery(db), interval: interval, now: now}
 }
 
 // ActiveAlert is a firing alert.

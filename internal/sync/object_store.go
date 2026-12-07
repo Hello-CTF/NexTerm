@@ -69,7 +69,7 @@ type objectStore struct {
 }
 
 func newObjectStore(db *gorm.DB) *objectStore {
-	return &objectStore{db: db, q: query.Use(db)}
+	return &objectStore{db: db, q: store.NewQuery(db)}
 }
 
 func validObjectID(id string) bool {

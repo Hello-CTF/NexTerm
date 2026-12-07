@@ -20,7 +20,7 @@ type alertDB struct {
 	q    *query.Query
 }
 
-func newAlertDB(db *gorm.DB) alertDB { return alertDB{root: db, q: query.Use(db)} }
+func newAlertDB(db *gorm.DB) alertDB { return alertDB{root: db, q: store.NewQuery(db)} }
 
 type stateKey struct {
 	device string

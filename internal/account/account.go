@@ -84,7 +84,7 @@ func (a *Accounts) notifyActiveSuperadmin(ctx context.Context, user *User) {
 func New(db *gorm.DB, options ...Option) *Accounts {
 	a := &Accounts{db: db, now: ids.NowMS, epochs: newEpochTracker()}
 	if db != nil {
-		a.q = query.Use(db)
+		a.q = store.NewQuery(db)
 	}
 	for _, option := range options {
 		option(a)

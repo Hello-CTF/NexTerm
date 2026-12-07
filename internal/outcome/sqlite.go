@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
+	"github.com/Hello-CTF/NexTerm/internal/store/querycache"
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -25,7 +26,7 @@ func NewSQLiteStore(db *gorm.DB) (*SQLiteStore, error) {
 	if db == nil {
 		return nil, errors.New("outcome: db is required")
 	}
-	return &SQLiteStore{db: db, q: query.Use(db)}, nil
+	return &SQLiteStore{db: db, q: querycache.New(db)}, nil
 }
 
 func (s *SQLiteStore) Reserve(ctx context.Context, record Record) (Record, bool, error) {

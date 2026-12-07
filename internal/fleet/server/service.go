@@ -150,7 +150,7 @@ func New(config Config, options ...Option) (*Service, error) {
 	}
 	s := &Service{
 		db:            config.DB,
-		q:             query.Use(config.DB),
+		q:             store.NewQuery(config.DB),
 		accounts:      config.Accounts,
 		authOff:       config.AuthOff,
 		now:           ids.NowMS,
