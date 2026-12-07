@@ -63,9 +63,12 @@ func TestMountCommandsDoNotBlockOtherMountPoints(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mount of another point: %v", err)
 	}
-	if _, err := service.Create(ctx, CreateArgs{SessionID: "session-1", RemotePath: "box:/srv", LocalPoint: "/mnt/slow", Username: "alice"}); err == nil {
-		t.Fatal("a second mount of a point being mounted was accepted")
-	}
+	// A second mount of the same point waits for the first and is then refused.
+	duplicate := make(chan error, 1)
+	go func() {
+		_, err := service.Create(ctx, CreateArgs{SessionID: "session-1", RemotePath: "box:/srv", LocalPoint: "/mnt/slow", Username: "alice"})
+		duplicate <- err
+	}()
 	listed := within(t, "listing", func() []Entry {
 		entries, err := service.ListFor(ctx, listRequest{SessionID: "session-1"})
 		if err != nil {
@@ -80,6 +83,9 @@ func TestMountCommandsDoNotBlockOtherMountPoints(t *testing.T) {
 	close(release)
 	if err := <-slow; err != nil {
 		t.Fatalf("held mount: %v", err)
+	}
+	if err := <-duplicate; err == nil {
+		t.Fatal("a second mount of a point being mounted was accepted")
 	}
 	entries, err := service.ListFor(ctx, listRequest{SessionID: "session-1"})
 	if err != nil {

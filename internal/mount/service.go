@@ -29,8 +29,9 @@ type Service struct {
 	// mu guards owned, busy and seq; it is never held while a command runs.
 	mu    sync.Mutex
 	owned map[string]ownedMount
-	// busy reserves the mount keys whose create or remove command is running.
-	busy map[string]struct{}
+	// busy holds the mount keys whose create or remove is running; the channel
+	// closes when it ends.
+	busy map[string]chan struct{}
 	// seq numbers owned entries, so a listing does not prune a mount that was
 	// recorded after it read the system table.
 	seq uint64
@@ -62,20 +63,34 @@ func NewService(config Config) *Service {
 		onError:     config.OnError,
 		sessionHost: config.SessionHost,
 		owned:       make(map[string]ownedMount),
-		busy:        make(map[string]struct{}),
+		busy:        make(map[string]chan struct{}),
 	}
 }
 
-const mountBusyMessage = "该挂载点正在挂载或断开，请稍后重试"
-
-// reserveLocked marks key busy unless another create or remove holds it.
-// The caller holds s.mu.
-func (s *Service) reserveLocked(key string) bool {
-	if _, busy := s.busy[key]; busy {
-		return false
+// reserve waits until no create or remove of key runs and then claims it, so
+// operations on one mount point stay ordered while others proceed.
+func (s *Service) reserve(ctx context.Context, key string) error {
+	for {
+		s.mu.Lock()
+		done, busy := s.busy[key]
+		if !busy {
+			s.busy[key] = make(chan struct{})
+			s.mu.Unlock()
+			return nil
+		}
+		s.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ipc.WrapError(ipc.CodeIO, "已取消", ctx.Err())
+		}
 	}
-	s.busy[key] = struct{}{}
-	return true
+}
+
+// releaseLocked ends the claim reserve took. The caller holds s.mu.
+func (s *Service) releaseLocked(key string) {
+	close(s.busy[key])
+	delete(s.busy, key)
 }
 
 // recordLocked stores an owned mount. The caller holds s.mu.
@@ -136,19 +151,19 @@ func (s *Service) Create(ctx context.Context, args CreateArgs) (Entry, error) {
 	}
 	start := time.Now()
 	key := s.mountKey(args.LocalPoint)
+	if err := s.reserve(ctx, key); err != nil {
+		return Entry{}, err
+	}
 	s.mu.Lock()
 	if _, exists := s.owned[key]; exists {
+		s.releaseLocked(key)
 		s.mu.Unlock()
 		return Entry{}, ipc.NewError(ipc.CodeBadParam, "该挂载点已有本应用管理的挂载；请先断开原挂载")
-	}
-	if !s.reserveLocked(key) {
-		s.mu.Unlock()
-		return Entry{}, ipc.NewError(ipc.CodeBadParam, mountBusyMessage)
 	}
 	s.mu.Unlock()
 	entry, err := s.create(ctx, args)
 	s.mu.Lock()
-	delete(s.busy, key)
+	s.releaseLocked(key)
 	if err == nil {
 		entry.Managed = true
 		s.recordLocked(key, ownedMount{entry: entry, hostID: hostID})
@@ -231,22 +246,24 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 		return err
 	}
 	key := s.mountKey(args.LocalPoint)
+	if err := s.reserve(ctx, key); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	owned, exists := s.owned[key]
 	if !exists {
+		s.releaseLocked(key)
 		s.mu.Unlock()
 		return ipc.NewError(ipc.CodeNotFound, "无法确认挂载归属；应用重启后请使用系统工具卸载")
 	}
 	if owned.entry.SessionID == nil || *owned.entry.SessionID != args.SessionID || owned.hostID != hostID {
+		s.releaseLocked(key)
 		s.mu.Unlock()
 		return ipc.NewError(ipc.CodeForbidden, "只能断开当前会话创建的挂载")
 	}
-	if !s.reserveLocked(key) {
-		s.mu.Unlock()
-		return ipc.NewError(ipc.CodeBadParam, mountBusyMessage)
-	}
 	s.mu.Unlock()
-	// forget drops the entry this call checked, unless it was replaced meanwhile.
+	// forget drops the entry this call checked unless a listing pruned it
+	// meanwhile. The caller holds s.mu.
 	forget := func() {
 		if current, ok := s.owned[key]; ok && current.seq == owned.seq {
 			delete(s.owned, key)
@@ -256,13 +273,13 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 		entries, listErr := s.List(ctx, true)
 		if listErr != nil {
 			s.mu.Lock()
-			delete(s.busy, key)
+			s.releaseLocked(key)
 			s.mu.Unlock()
 			return listErr
 		}
 		if !s.mountPresent(entries, owned.entry) {
 			s.mu.Lock()
-			delete(s.busy, key)
+			s.releaseLocked(key)
 			forget()
 			s.mu.Unlock()
 			return ipc.NewError(ipc.CodeNotFound, "原挂载已不存在或挂载点已被其他挂载占用；未执行卸载")
@@ -270,7 +287,7 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 	}
 	err = s.remove(ctx, args.LocalPoint)
 	s.mu.Lock()
-	delete(s.busy, key)
+	s.releaseLocked(key)
 	if err == nil {
 		forget()
 	}
