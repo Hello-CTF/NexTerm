@@ -7,6 +7,7 @@ import { clipText } from "../ui/textClip";
 import { fileEditorCaseInsensitive, isDirtyFileEditor } from "../features/files/editorGuards";
 import { useAuth } from "../features/auth/store";
 import {
+  AI_CONSOLE_BOARD_KEY,
   GLOBAL_AI_BOARD_KEY,
   LEFT_WIDTH_RANGE,
   RIGHT_WIDTH_RANGE,
@@ -48,6 +49,7 @@ import { useRemoteStatus } from "../features/remote/remoteStatus";
 import {
   hasPersistentLayoutChange,
   LAYOUT_VERSION,
+  PREVIOUS_LAYOUT_VERSION,
   mergeLayout,
   normalizeMergedWorkspace,
   projectSharedLayout,
@@ -177,7 +179,7 @@ function sanitizeWorkspace(raw: unknown): Workspace | null {
   if (!isObj(raw)) return null;
   const id = optStr(raw.id);
   const kind = raw.kind;
-  if (!id || (kind !== "session" && kind !== "db" && kind !== "tools" && kind !== "remote")) return null;
+  if (!id || (kind !== "session" && kind !== "db" && kind !== "tools" && kind !== "remote" && kind !== "ai")) return null;
   const parsed = uniquePanes(
     Array.isArray(raw.panes) ? raw.panes.map(sanitizePane).filter((p): p is Pane => p !== null) : [],
   );
@@ -191,7 +193,7 @@ function sanitizeWorkspace(raw: unknown): Workspace | null {
   // leftovers and go, as long as some pane remains.
   const placed = new Set(layoutTree ? paneIdsInOrder(layoutTree) : []);
   const kept = parsed.filter((p) => p.tabs.length > 0 || placed.has(p.id));
-  let panes = kind === "tools" ? parsed : kept.length > 0 ? kept : parsed.slice(0, 1);
+  let panes = kind === "tools" || kind === "ai" ? parsed : kept.length > 0 ? kept : parsed.slice(0, 1);
   if (panes.length === 0) panes = [{ id: fallbackPaneId, tabs: [], activeTabId: null }];
   const activePaneId = panes.some((p) => p.id === raw.activePaneId)
     ? (raw.activePaneId as string)
@@ -223,7 +225,12 @@ function sanitizeAiDockTab(raw: unknown): AiDockTab | null {
   const id = optStr(raw.id);
   if (!id) return null;
   const title = typeof raw.title === "string" ? clipText(raw.title.trim(), 80) : "";
-  return { id, title: title || tr("新对话"), conversationId: optStr(raw.conversationId) };
+  return {
+    id,
+    title: title || tr("新对话"),
+    conversationId: optStr(raw.conversationId),
+    ...(raw.renamedByUser === true ? { renamedByUser: true } : {}),
+  };
 }
 
 function sanitizeAiBoard(raw: unknown): AiBoard | null {
@@ -244,7 +251,7 @@ function sanitizeAiBoards(
   const wsIds = new Set(workspaces.map((w) => w.id));
   const out: Record<string, AiBoard> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (key !== GLOBAL_AI_BOARD_KEY && !wsIds.has(key)) continue;
+    if (key !== GLOBAL_AI_BOARD_KEY && key !== AI_CONSOLE_BOARD_KEY && !wsIds.has(key)) continue;
     const board = sanitizeAiBoard(value);
     if (board) out[key] = board;
   }
@@ -444,12 +451,12 @@ export function newerLayoutVersion(raw: unknown): number | null {
 }
 
 /**
- * Parses a stored layout document. Version 4 is read as is; any other version is rejected rather
+ * Parses a stored layout document. Versions 4 and 5 are read; any other version is rejected rather
  * than guessed.
  */
 export function sanitizeLayout(raw: unknown): PersistedLayout | null {
   if (!isObj(raw)) return null;
-  if (raw.v !== LAYOUT_VERSION) return null;
+  if (raw.v !== LAYOUT_VERSION && raw.v !== PREVIOUS_LAYOUT_VERSION) return null;
   if (!Array.isArray(raw.workspaces)) return null;
   if (!isObj(raw.aiBoards)) return null;
   const sanitized = raw.workspaces
@@ -684,6 +691,7 @@ async function restoreSummary(layout: PersistedLayout): Promise<{ text: string; 
     else if (workspace.assetId && !assets?.has(workspace.assetId)) status = tr("原资产已不存在，旧连接将跳过");
     else if (workspace.kind === "db") status = tr("数据库目标，连接状态需重新确认");
     else if (workspace.kind === "remote") status = tr("远程桌面，恢复后需手动重新连接");
+    else if (workspace.kind === "ai") status = tr("AI 助手工作区");
     else if (workspace.kind === "session") status = tr("资产目标，连接状态需重新确认");
     return `• ${workspace.title}：${status}`;
   });
@@ -698,7 +706,7 @@ function prepareRestoredLayout(layout: PersistedLayout, assets: Set<string> | nu
   return {
     ...layout,
     workspaces: layout.workspaces.map((workspace) => {
-      if (workspace.kind === "tools") return workspace;
+      if (workspace.kind === "tools" || workspace.kind === "ai") return workspace;
       const missingAsset = Boolean(
         assets && workspace.assetId && !workspace.assetId.startsWith("device/") && !assets.has(workspace.assetId),
       );

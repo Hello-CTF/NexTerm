@@ -29,13 +29,18 @@ export interface AppKeybindingHandlers {
 }
 
 // The AI panel may mount only after the dock opens, so retry for a few frames before giving up.
-function focusAiInput(attempt = 0): void {
-  const input = document.querySelector<HTMLTextAreaElement>("aside textarea.nx-textarea");
+function focusAiInput(attempt = 0, selector = "aside textarea.nx-textarea"): void {
+  const input = document.querySelector<HTMLTextAreaElement>(selector);
   if (input) {
     input.focus();
     return;
   }
-  if (attempt < 10) window.requestAnimationFrame(() => focusAiInput(attempt + 1));
+  if (attempt < 10) window.requestAnimationFrame(() => focusAiInput(attempt + 1, selector));
+}
+
+function aiWorkspaceActive(): boolean {
+  const state = useUi.getState();
+  return state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId)?.kind === "ai";
 }
 
 // useAppKeybindings handles the app-level rebindable shortcuts on window keydown.
@@ -91,6 +96,11 @@ export function useAppKeybindings({
           return;
         case "focusAiInput":
           e.preventDefault();
+          // In the AI workspace the sidebar stays closed and the selected assistant's composer is the input.
+          if (aiWorkspaceActive()) {
+            focusAiInput(0, "[data-ai-console] textarea.nx-textarea");
+            return;
+          }
           if (!rightDockOpen) setRightOpen(true);
           focusAiInput();
           return;
@@ -100,6 +110,7 @@ export function useAppKeybindings({
           return;
         case "toggleAiSidebar":
           e.preventDefault();
+          if (aiWorkspaceActive()) return;
           setRightOpen(!rightDockOpen);
           return;
         case "newTerminal":

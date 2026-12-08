@@ -75,7 +75,7 @@ function roundTrip(workspaces: Workspace[]) {
 describe("layout document v4", () => {
   it("round-trips a nested split tree with its ratios, panes and layout time", () => {
     const restored = roundTrip([workspace()]);
-    expect(restored?.v).toBe(4);
+    expect(restored?.v).toBe(5);
     const ws = restored!.workspaces[0];
     expect(ws.layoutTree).toEqual(nestedTree);
     expect(ws.layoutUpdatedAt).toBe(1700);
@@ -114,13 +114,17 @@ describe("layout document v4", () => {
 
   it("rejects versions it does not know instead of guessing", () => {
     const raw = JSON.parse(JSON.stringify(serializeLayout(source([workspace()]))));
-    for (const v of [1, 2, 3, 5, "4", undefined, null]) {
+    for (const v of [1, 2, 3, 6, "5", undefined, null]) {
       expect(sanitizeLayout({ ...raw, v })).toBeNull();
     }
-    expect(newerLayoutVersion({ ...raw, v: 5 })).toBe(5);
+    expect(newerLayoutVersion({ ...raw, v: 6 })).toBe(6);
     expect(newerLayoutVersion(raw)).toBeNull();
     expect(newerLayoutVersion({ ...raw, v: 3 })).toBeNull();
     expect(newerLayoutVersion({ ...raw, v: "9" })).toBeNull();
     expect(newerLayoutVersion(null)).toBeNull();
+    // The previous format (no AI workspace) stays readable; the current one is written.
+    expect(sanitizeLayout({ ...raw, v: 4 })).not.toBeNull();
+    expect(sanitizeLayout({ ...raw, v: 5 })).not.toBeNull();
+    expect(raw.v).toBe(5);
   });
 });

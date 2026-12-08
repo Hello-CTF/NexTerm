@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useUi, nextTabId, hostHistoryTab, hostAiHistoryTab, aiWorkbenchTab, openTerminalTab, requestKillTab, reconnectWorkspaceConnection, workspaceConnectionState, workspaceNeedsReconnect, type Workspace, useSessionList, useWorkspaceList } from "../store";
+import { useUi, nextTabId, hostHistoryTab, hostAiHistoryTab, aiWorkbenchTab, openAiWorkspace, openTerminalTab, requestKillTab, reconnectWorkspaceConnection, workspaceConnectionState, workspaceNeedsReconnect, type Workspace, useSessionList, useWorkspaceList } from "../store";
 import { formatBinding, useKeybindings, type KeybindingActionId } from "../keybindings";
 import { sessionApi, type Asset } from "../../ipc/commands";
 import type { SnippetDto } from "../../ipc/types";
@@ -37,6 +37,7 @@ import {
   IconNetwork,
   IconRefresh,
   IconSettings,
+  IconSparkles,
   IconShieldCheck,
   IconSplitH,
   IconSplitV,
@@ -70,6 +71,7 @@ function snippetHint(snippet: SnippetDto): string {
 function workspaceIcon(workspace: Workspace) {
   if (workspace.kind === "db") return IconDatabase;
   if (workspace.kind === "tools") return IconSettings;
+  if (workspace.kind === "ai") return IconSparkles;
   return assetIcon(workspace.assetKind ?? "ssh");
 }
 
@@ -143,7 +145,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       section: t("已打开的工作区"),
       hint: [
         workspace.id === currentWorkspace?.id ? t("当前") : null,
-        t("{length} 个标签页", { length: workspace.panes.flatMap((pane) => pane.tabs).length }),
+        workspace.kind === "ai" ? null : t("{length} 个标签页", { length: workspace.panes.flatMap((pane) => pane.tabs).length }),
         workspace.panes.length > 1 ? t("已分屏") : null,
       ].filter(Boolean).join(" · "),
       icon: workspaceIcon(workspace),
@@ -356,6 +358,15 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             current.workspaces.find((item) => item.id === current.activeWorkspaceId) ??
             current.workspaces[current.workspaces.length - 1];
           addTab(hostHistoryTab(active) ?? { id: "history", kind: "history", title: t("终端历史"), closable: true });
+        },
+      },
+      {
+        id: "ai-console",
+        label: t("打开 AI 助手工作区"),
+        hint: t("全屏的多个 AI 助手，不绑定主机"),
+        icon: IconSparkles,
+        run: () => {
+          openAiWorkspace();
         },
       },
       {

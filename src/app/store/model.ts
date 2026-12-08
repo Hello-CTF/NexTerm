@@ -18,6 +18,7 @@ import type {
   PaneKind,
   UiState,
   Workspace,
+  WorkspaceKind,
   WorkspaceRuntime,
   WorkspaceSpec,
 } from "./types";
@@ -105,6 +106,22 @@ export function dbKindOf(kind: string): DbKind | null {
 
 // Without a remote-host workspace (no workspace or the "tools" workspace), the AI board falls into the global group.
 export const GLOBAL_AI_BOARD_KEY = "global";
+
+// The AI workspace keeps its assistants under this fixed key rather than its workspace id, so closing the
+// workspace closes the view without deleting them.
+export const AI_CONSOLE_BOARD_KEY = "ai-console";
+
+// aiBoardKeyForWorkspace is the board whose chats belong to a workspace of this kind.
+export function aiBoardKeyForWorkspace(kind: WorkspaceKind, workspaceId: string): string {
+  if (kind === "ai") return AI_CONSOLE_BOARD_KEY;
+  return kind === "tools" ? GLOBAL_AI_BOARD_KEY : workspaceId;
+}
+
+// aiSidebarBoardKey is the board the right-hand AI sidebar shows while this workspace is active. The AI workspace
+// shows the global board there, never its own assistants, so no chat is mounted twice.
+export function aiSidebarBoardKey(workspace: Pick<Workspace, "kind" | "id"> | null | undefined): string {
+  return workspace && workspace.kind !== "tools" && workspace.kind !== "ai" ? workspace.id : GLOBAL_AI_BOARD_KEY;
+}
 
 let tabSeq = 1;
 
@@ -237,6 +254,7 @@ export function migrateWorkspaceFileLocators(
 }
 
 export function explicitWorkspaceMatchesTab(tab: AppTab, workspace: Workspace): boolean {
+  if (workspace.kind === "ai") return false;
   if (isWorkspaceToolTab(tab)) return workspace.kind === "tools";
   if (tab.kind === "background" && workspace.kind !== "session") return false;
   if (tab.sessionId) return workspace.sessionId === tab.sessionId;

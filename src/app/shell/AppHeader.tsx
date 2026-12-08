@@ -34,6 +34,7 @@ import { t } from "../../i18n";
 export function workspaceIcon(w: Workspace) {
   if (w.kind === "db") return w.dbKind === "redis" ? IconLayers : IconDatabase;
   if (w.kind === "tools") return IconSettings;
+  if (w.kind === "ai") return IconSparkles;
   return assetIcon(w.assetKind ?? "ssh");
 }
 
@@ -186,6 +187,7 @@ export function AppHeader({
         </button>
       )}
       <InboxButton />
+      {ws?.kind !== "ai" && (
       <button
         className={`nx-icon-btn relative ${rightDockOpen ? "is-active" : ""}`} style={wailsNoDragRegionStyle}
         title={aiLabel}
@@ -205,6 +207,7 @@ export function AppHeader({
           </span>
         )}
       </button>
+      )}
       {mobile && (
         <button
           className="nx-icon-btn" style={wailsNoDragRegionStyle}

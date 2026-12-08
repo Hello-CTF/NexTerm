@@ -23,7 +23,10 @@ export function useOverlayDocks(overlaySidebars: boolean): OverlayDocks {
   const connectFocusRevision = useUi((s) => s.connectFocusRevision);
   const [overlayDock, setOverlayDock] = useState<OverlayDock>(null);
   const leftDockOpen = overlaySidebars ? overlayDock === "left" && leftOpen : leftOpen;
-  const rightDockOpen = overlaySidebars ? overlayDock === "right" && rightOpen : rightOpen;
+  // The AI workspace is the assistants' own page: the sidebar is not shown there (its chats would be a second view of
+  // the same assistants' kind of content), whatever the stored rightOpen says.
+  const aiWorkspaceActive = useUi((s) => s.workspaces.find((item) => item.id === s.activeWorkspaceId)?.kind === "ai");
+  const rightDockOpen = aiWorkspaceActive ? false : overlaySidebars ? overlayDock === "right" && rightOpen : rightOpen;
 
   const setLeftOpen = useCallback(
     (open: boolean) => {

@@ -102,6 +102,8 @@ export function filterWorkspacesForProject(
   const resolve = createProjectResolver(inventory.groups);
   const assets = new Map(inventory.assets.map((asset) => [asset.id, asset]));
   return workspaces.filter((workspace) => {
+    // The AI workspace is global, not part of any project, so a project focus never hides it.
+    if (workspace.kind === "ai") return true;
     const asset = workspace.assetId ? assets.get(workspace.assetId) : undefined;
     return resolve(asset?.groupId ?? null) === selected;
   });

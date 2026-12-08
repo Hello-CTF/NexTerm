@@ -19,7 +19,7 @@ import { useWorkspaceAttention } from "./sessionAwarenessStore";
 import { TabAttentionBadge } from "./workspace/tabStrip";
 import { ContextMenu, type ContextMenuState, type MenuItem } from "../ui/ContextMenu";
 import type { AssetGroup } from "../ipc/commands";
-import { IconClose, IconDatabase, IconLayers, IconRefresh, IconSettings, assetIcon } from "../ui/icons";
+import { IconClose, IconDatabase, IconLayers, IconRefresh, IconSettings, IconSparkles, assetIcon } from "../ui/icons";
 import { canSaveLayoutTemplate } from "./layoutTemplates";
 import { saveWorkspaceAsLayoutTemplate } from "./layoutTemplateOpen";
 import { connectionModeMenu, deviceIdOfWorkspace, useDevicePathNote } from "../features/fleet/devicePath";
@@ -30,6 +30,7 @@ const WORKSPACE_DRAG_MIME = "application/x-nexterm-workspace";
 function workspaceIcon(workspace: Workspace) {
   if (workspace.kind === "db") return workspace.dbKind === "redis" ? IconLayers : IconDatabase;
   if (workspace.kind === "tools") return IconSettings;
+  if (workspace.kind === "ai") return IconSparkles;
   return assetIcon(workspace.assetKind ?? "ssh");
 }
 

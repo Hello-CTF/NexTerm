@@ -1,7 +1,7 @@
 import { type AiPermissionMode } from "../../../ipc/commands";
 import { type ChatItem, type ConfirmItem, type StatusLine } from "../conversation";
 import type { AiRunDto } from "../../../ipc/types";
-import { useUi, GLOBAL_AI_BOARD_KEY } from "../../../app/store";
+import { useUi, aiSidebarBoardKey, AI_CONSOLE_BOARD_KEY } from "../../../app/store";
 import { formatBytes } from "../../../ui/format";
 import { describeErrorSource } from "../../../ui/errorText";
 import { t } from "../../../i18n";
@@ -159,7 +159,10 @@ export function aiScopeForWorkspace(
   workspace: AiWorkspaceScope | null,
   sessionId?: string,
   tabId?: string,
+  boardKey?: string,
 ): Record<string, unknown> {
+  // An assistant of the AI workspace has no host, terminal or connection of its own; every target is explicit.
+  if (boardKey === AI_CONSOLE_BOARD_KEY) return { kind: "console" };
   const scope: Record<string, unknown> = { sessionId, tabId };
   if (workspace?.kind === "session" && workspace.assetId) scope.assetId = workspace.assetId;
   if (workspace?.kind !== "db" || !workspace.connId) return scope;
@@ -172,7 +175,8 @@ export function aiScopeForWorkspace(
 // view in front) a message that @-references exactly one terminal targets that terminal, as if it were active;
 // otherwise the run would have no terminal to act on and could only report the closed one.
 export function runScopeForRefs(scope: Record<string, unknown>, refs: readonly RefChip[]): Record<string, unknown> {
-  if (scope.tabId || scope.connId) return scope;
+  // A console chat has no implicit target; an @-referenced terminal stays a reference, not the scope.
+  if (scope.kind === "console" || scope.tabId || scope.connId) return scope;
   const tabs = refs.filter((ref) => ref.kind === "tab" && ref.refId && ref.sessionId);
   if (tabs.length !== 1) return scope;
   return { sessionId: tabs[0].sessionId, tabId: tabs[0].refId };
@@ -200,7 +204,7 @@ export function currentAiBoardKey(): string {
     state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId) ??
     state.workspaces[state.workspaces.length - 1] ??
     null;
-  return active && active.kind !== "tools" ? active.id : GLOBAL_AI_BOARD_KEY;
+  return aiSidebarBoardKey(active);
 }
 
 export function terminalEventOf(run: AiRunDto): Record<string, unknown> | null {
@@ -228,6 +232,9 @@ export interface AiChatTabProps {
   sessionId?: string;
   tabId?: string;
   boardKey: string;
+  // "dock" is the right-hand sidebar, shown while the sidebar is open; "console" is a full-size assistant of the AI
+  // workspace, whose visibility is `active` alone.
+  surface?: "dock" | "console";
   conversationId?: string;
   active: boolean;
   tabKey: string;

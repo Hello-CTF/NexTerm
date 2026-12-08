@@ -102,7 +102,19 @@ export function createAiSlice(set: UiSet, get: UiGet) {
         return {
           aiBoards: {
             ...s.aiBoards,
-            [key]: { ...board, tabs: board.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)) },
+            [key]: {
+              ...board,
+              tabs: board.tabs.map((t) => {
+                if (t.id !== tabId) return t;
+                // A title the user typed is only changed by the user (a patch that also sets renamedByUser);
+                // automatic and regenerated titles are dropped.
+                if (t.renamedByUser && "title" in patch && !("renamedByUser" in patch)) {
+                  const { title: _automatic, ...rest } = patch;
+                  return { ...t, ...rest };
+                }
+                return { ...t, ...patch };
+              }),
+            },
           },
         };
       }),

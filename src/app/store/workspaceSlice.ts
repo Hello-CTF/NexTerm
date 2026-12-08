@@ -20,6 +20,7 @@ import {
   type WorkspaceCloseSummary,
 } from "./closeActions";
 import {
+  aiBoardKeyForWorkspace,
   explicitWorkspaceMatchesTab,
   findTabLocation,
   makePane,
@@ -404,7 +405,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
             ? (workspaceAfterClose(latest, nextWorkspaces, id)?.id ?? null)
             : latest.activeWorkspaceId,
         ...(latest.broadcast ? { broadcast } : {}),
-        ...(deleteWorkspace && latest.aiBoards[id]
+        ...(deleteWorkspace && target.kind !== "ai" && latest.aiBoards[id]
           ? { aiBoards: omitAiBoard(latest.aiBoards, id) }
           : {}),
         ...(deleteWorkspace && latest.workspaceRuntime[id]
@@ -419,7 +420,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
           const entry = closedTabEntryFromTab(tab, { workspaceId: id });
           if (entry) useClosedTabs.getState().capture(entry, closedTabGeneration);
         }
-        const board = latest.aiBoards[id];
+        const board = latest.aiBoards[aiBoardKeyForWorkspace(target.kind, id)];
         if (board) clearAiTabRuns(board.tabs.map((tab) => tab.id));
         releaseUnusedSessions(latestTarget, nextWorkspaces, latest.sessions, get, !closePlan.disconnectAfterDetach);
       }
