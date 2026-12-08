@@ -187,6 +187,9 @@ func (r *Registry) prepareAssetWrite(ctx context.Context, scope Scope, call Call
 		if err != nil {
 			return nil, err
 		}
+		if before.Builtin {
+			return nil, errors.New("内置资产不能通过助手修改")
+		}
 		if before.Version != args.ExpectedVersion {
 			return nil, ErrAssetConflict
 		}

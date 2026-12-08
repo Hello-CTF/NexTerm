@@ -328,3 +328,21 @@ func TestCreateTabRequireDurableLocalKind(t *testing.T) {
 		t.Fatalf("tab = %+v, err = %v; want durable", info, err)
 	}
 }
+
+func TestCreateTabForceRegularSkipsDurable(t *testing.T) {
+	manager, id, release := newGatedDurableManager(t, "ssh-force-regular")
+	release()
+	if readiness, err := manager.WaitDurable(t.Context(), id, 10*time.Second); err != nil || readiness.State != DurableReady {
+		t.Fatalf("readiness = %+v, err = %v", readiness, err)
+	}
+	info, err := manager.CreateTab(t.Context(), CreateTabOptions{SessionID: id, ForceRegular: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Durable {
+		t.Fatalf("tab = %+v; want a regular terminal even though durable is ready", info)
+	}
+	if _, err := manager.CreateTab(t.Context(), CreateTabOptions{SessionID: id, ForceRegular: true, RequireDurable: true}); err == nil {
+		t.Fatal("ForceRegular combined with RequireDurable was accepted")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 )
@@ -142,6 +144,18 @@ type fakeDurable struct {
 	timeouts  []time.Duration
 	creates   int
 	createErr error
+	// commands records every startup command written, per kind of terminal.
+	durableCommands, regularCommands []string
+	regularCreates                   int
+	term                             *tabFakeTerminal
+}
+
+func (f *fakeDurable) CreateRegular(ctx context.Context, sessionID string, options CreateTerminalOptions) (CreatedTab, error) {
+	f.mu.Lock()
+	f.regularCreates++
+	f.regularCommands = append(f.regularCommands, options.Command)
+	f.mu.Unlock()
+	return f.term.Create(ctx, sessionID, options)
 }
 
 func (f *fakeDurable) WaitCap(context.Context) time.Duration { return f.cap }
@@ -159,6 +173,7 @@ func (f *fakeDurable) CreateDurable(_ context.Context, _ string, options CreateT
 	defer f.mu.Unlock()
 	f.creates++
 	if f.createErr != nil {
+		// Like the session layer: nothing is written when durable creation fails.
 		return CreatedTab{}, f.createErr
 	}
 	return CreatedTab{TabID: "tab-durable", Title: options.Title, Durable: true}, nil
@@ -197,7 +212,7 @@ func newConsoleHarness(t *testing.T, mode guard.Mode) *consoleHarness {
 		assets:   newFakeAssets(),
 		clock:    &fakeClock{now: time.Unix(1000, 0)},
 	}
-	h.durable = &fakeDurable{cap: 15 * time.Second, readiness: DurableReadiness{State: DurableStateReady}, clock: h.clock}
+	h.durable = &fakeDurable{cap: 15 * time.Second, readiness: DurableReadiness{State: DurableStateReady}, clock: h.clock, term: h.terminal}
 	h.registry = NewRegistry(Dependencies{
 		Terminal: h.terminal, PollInterval: time.Millisecond, Now: h.clock.Now,
 		Assets: h.assets, DurableTerminals: h.durable,
@@ -687,7 +702,7 @@ func TestTerminalCreateDurableEdgeCases(t *testing.T) {
 	})
 	t.Run("a failed durable create is never silently regular under require", func(t *testing.T) {
 		h := newConsoleHarness(t, guard.ReadWrite)
-		h.durable.createErr = errors.New("helper vanished")
+		h.durable.createErr = fmt.Errorf("helper vanished: %w", session.ErrDurableUnavailable)
 		if output := h.run("c", "terminal_create", `{"session_id":"s1","durable":"require"}`); output.OK || len(h.terminal.created) != 0 {
 			t.Fatalf("require after a failed durable create = %+v", output)
 		}
@@ -721,4 +736,51 @@ func TestTerminalCreateDurableEdgeCases(t *testing.T) {
 			t.Fatalf("cancelled create = %v created=%v", err, h.terminal.created)
 		}
 	})
+}
+
+func TestTerminalCreateWithCommandRunsItExactlyOnce(t *testing.T) {
+	args := func(mode string) string {
+		return `{"session_id":"s1","command":"deploy.sh","durable":"` + mode + `"}`
+	}
+	t.Run("prefer falls back and the command goes to the regular tab only", func(t *testing.T) {
+		h := newConsoleHarness(t, guard.ReadWrite)
+		h.durable.createErr = fmt.Errorf("no helper: %w", session.ErrDurableUnavailable)
+		output := h.run("c", "terminal_create", args("prefer"))
+		if !output.OK || h.durable.regularCreates != 1 || len(h.durable.regularCommands) != 1 || h.durable.regularCommands[0] != "deploy.sh" || h.durable.durableCommands != nil {
+			t.Fatalf("prefer = %+v regular=%v", output, h.durable.regularCommands)
+		}
+		if !strings.Contains(output.Text, "fallback_reason=") || !strings.Contains(output.Text, "waited_ms=") {
+			t.Fatalf("result text = %q", output.Text)
+		}
+	})
+	t.Run("require writes nothing and creates no tab", func(t *testing.T) {
+		h := newConsoleHarness(t, guard.ReadWrite)
+		h.durable.createErr = fmt.Errorf("no helper: %w", session.ErrDurableUnavailable)
+		output := h.run("c", "terminal_create", args("require"))
+		if output.OK || h.durable.regularCreates != 0 || len(h.terminal.created) != 0 {
+			t.Fatalf("require = %+v", output)
+		}
+	})
+	t.Run("a create failure that is not unavailability is never retried", func(t *testing.T) {
+		h := newConsoleHarness(t, guard.ReadWrite)
+		h.durable.createErr = errors.New("write to channel failed")
+		if output := h.run("c", "terminal_create", args("prefer")); output.OK || h.durable.regularCreates != 0 {
+			t.Fatalf("prefer retried a possibly-run command: %+v", output)
+		}
+	})
+	t.Run("off uses the forced regular create", func(t *testing.T) {
+		h := newConsoleHarness(t, guard.ReadWrite)
+		if output := h.run("c", "terminal_create", args("off")); !output.OK || h.durable.regularCreates != 1 || h.durable.creates != 0 || len(h.durable.timeouts) != 0 {
+			t.Fatalf("off = %+v", output)
+		}
+	})
+}
+
+func TestAssetUpdateRejectsBuiltinBeforeConfirmation(t *testing.T) {
+	h := newConsoleHarness(t, guard.ReadWrite)
+	h.assets.assets["a1"].detail.Builtin = true
+	output, err := h.execution.initial(context.Background(), p1Call("b", "asset_update", `{"asset_id":"a1","expected_version":7,"name":"x"}`))
+	if err != nil || output.OK || !strings.Contains(output.Text, "内置资产") {
+		t.Fatalf("builtin update = %+v err=%v", output, err)
+	}
 }

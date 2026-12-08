@@ -797,6 +797,10 @@ type CreateTabOptions struct {
 	// ErrDurableUnavailable; it never falls back to a regular terminal and does
 	// not wait for the helper (use WaitDurable first when it may still deploy).
 	RequireDurable bool
+	// ForceRegular opens a regular terminal even when the asset or account would
+	// use a durable one (ssh and local; device terminals are always durable).
+	// It cannot be combined with RequireDurable.
+	ForceRegular bool
 }
 
 func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabInfo, error) {
@@ -805,6 +809,9 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 		return TabInfo{}, err
 	}
 	kind := session.Asset().Kind
+	if options.ForceRegular && options.RequireDurable {
+		return TabInfo{}, fmt.Errorf("%w: ForceRegular and RequireDurable are mutually exclusive", ErrUnsupported)
+	}
 	// Remote shells have no backend channel; creating a tab there would panic in OpenTab. Other kinds
 	// (local/ssh/docker/device/winrm) all support detached creation.
 	if kind == KindRemote {
@@ -847,11 +854,11 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = false
 		open.durableCachedOnly = kind == KindSSH
-	} else if kind == KindDevice || kind == KindSSH && mode != TerminalModeRegular {
+	} else if kind == KindDevice || kind == KindSSH && mode != TerminalModeRegular && !options.ForceRegular {
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = kind == KindSSH
 	}
-	if !options.RequireDurable && kind == KindLocal && mode != TerminalModeRegular && m.localDurableEnabled() {
+	if !options.RequireDurable && !options.ForceRegular && kind == KindLocal && mode != TerminalModeRegular && m.localDurableEnabled() {
 		open.Ephemeral = false
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = true

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
 // Durable terminal modes accepted by terminal_create.
@@ -42,10 +44,12 @@ type DurableTerminals interface {
 	// DurableStatePreparing. A zero timeout reports the current readiness
 	// without waiting.
 	WaitDurable(ctx context.Context, sessionID string, timeout time.Duration) (DurableReadiness, error)
-	// CreateDurable opens a tab that must be a 持久终端. It never falls back to
-	// a regular terminal: when none can be created it returns an error and
-	// leaves no tab behind.
+	// CreateDurable opens a tab that must be a 持久终端. When none can be provided
+	// it returns an error wrapping session.ErrDurableUnavailable before any
+	// startup command is written and leaves no tab behind.
 	CreateDurable(ctx context.Context, sessionID string, options CreateTerminalOptions) (CreatedTab, error)
+	// CreateRegular opens a tab that is guaranteed to be a regular 临时终端.
+	CreateRegular(ctx context.Context, sessionID string, options CreateTerminalOptions) (CreatedTab, error)
 }
 
 // terminalKindName is the user-facing name of the terminal kind.
@@ -89,7 +93,13 @@ func durableWaitBudget(ctx context.Context, seam DurableTerminals, requestedMS *
 func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTerminal, sessionID string, options CreateTerminalOptions, mode string, requestedWaitMS *int) (durableCreation, error) {
 	seam := r.deps.DurableTerminals
 	regular := func(reason string, waited time.Duration) (durableCreation, error) {
-		created, err := terminal.Create(ctx, sessionID, options)
+		var created CreatedTab
+		var err error
+		if seam != nil {
+			created, err = seam.CreateRegular(ctx, sessionID, options)
+		} else {
+			created, err = terminal.Create(ctx, sessionID, options)
+		}
 		if err != nil {
 			return durableCreation{}, err
 		}
@@ -127,6 +137,11 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 		created, createErr := seam.CreateDurable(ctx, sessionID, options)
 		if createErr == nil {
 			return durableCreation{created: created, waited: waited, reported: true}, nil
+		}
+		if !errors.Is(createErr, session.ErrDurableUnavailable) {
+			// The create may already have started the shell or written the startup
+			// command, so a regular retry could run it twice: report the failure.
+			return durableCreation{}, createErr
 		}
 		reason = "持久终端创建失败: " + createErr.Error()
 	case readiness.State == DurableStateDisabled:

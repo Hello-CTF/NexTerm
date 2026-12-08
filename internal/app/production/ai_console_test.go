@@ -134,26 +134,22 @@ func (f *durableSettingsFake) SettingGet(_ context.Context, key string) (string,
 }
 
 type durableSessionsFake struct {
-	readiness []session.DurableReadiness
-	calls     int
+	readiness session.DurableReadiness
+	waitErr   error
+	timeouts  []time.Duration
+	creates   []session.CreateTabOptions
+	createErr error
 	tab       session.TabInfo
-	closed    []string
-	closeErr  error
 }
 
-func (f *durableSessionsFake) PrepareDurable(context.Context, string) (session.DurableReadiness, error) {
-	index := min(f.calls, len(f.readiness)-1)
-	f.calls++
-	return f.readiness[index], nil
+func (f *durableSessionsFake) WaitDurable(_ context.Context, _ string, timeout time.Duration) (session.DurableReadiness, error) {
+	f.timeouts = append(f.timeouts, timeout)
+	return f.readiness, f.waitErr
 }
 
-func (f *durableSessionsFake) CreateTabFor(context.Context, session.CreateTabOptions) (session.TabInfo, error) {
-	return f.tab, nil
-}
-
-func (f *durableSessionsFake) CloseTabFor(_ context.Context, id string) error {
-	f.closed = append(f.closed, id)
-	return f.closeErr
+func (f *durableSessionsFake) CreateTabFor(_ context.Context, options session.CreateTabOptions) (session.TabInfo, error) {
+	f.creates = append(f.creates, options)
+	return f.tab, f.createErr
 }
 
 func TestAIDurableWaitCapSetting(t *testing.T) {
@@ -192,52 +188,34 @@ func TestAIDurableWaitCapSetting(t *testing.T) {
 	}
 }
 
-func TestAIDurableWaitPollsUntilSettledOrTimeout(t *testing.T) {
+func TestAIDurableAdapterUsesTheSessionAPI(t *testing.T) {
 	ctx := context.Background()
-	sessions := &durableSessionsFake{readiness: []session.DurableReadiness{
-		{State: session.DurablePreparing}, {State: session.DurablePreparing}, {State: session.DurableReady},
-	}}
-	adapter := &aiDurableTerminals{sessions: sessions, poll: time.Millisecond}
-	got, err := adapter.WaitDurable(ctx, "s", time.Minute)
-	if err != nil || got.State != tools.DurableStateReady || sessions.calls != 3 {
-		t.Fatalf("settled wait = %+v calls=%d err=%v", got, sessions.calls, err)
+	sessions := &durableSessionsFake{readiness: session.DurableReadiness{State: session.DurablePreparing, Reason: "r"}, tab: session.TabInfo{ID: "tab-1", Title: "T", Durable: true}}
+	adapter := &aiDurableTerminals{sessions: sessions}
+	got, err := adapter.WaitDurable(ctx, "s", 3*time.Second)
+	if err != nil || got.State != tools.DurableStatePreparing || got.Reason != "r" || sessions.timeouts[0] != 3*time.Second {
+		t.Fatalf("wait = %+v err=%v timeouts=%v", got, err, sessions.timeouts)
 	}
-	stuck := &durableSessionsFake{readiness: []session.DurableReadiness{{State: session.DurablePreparing}}}
-	adapter = &aiDurableTerminals{sessions: stuck, poll: time.Millisecond}
-	got, err = adapter.WaitDurable(ctx, "s", 20*time.Millisecond)
-	if err != nil || got.State != tools.DurableStatePreparing {
-		t.Fatalf("timed-out wait = %+v err=%v", got, err)
+	sessions.waitErr = errors.New("gone")
+	if _, err := adapter.WaitDurable(ctx, "s", 0); err == nil {
+		t.Fatal("wait error swallowed")
 	}
-	// Zero timeout reads the state once and never waits.
-	once := &durableSessionsFake{readiness: []session.DurableReadiness{{State: session.DurablePreparing}}}
-	adapter = &aiDurableTerminals{sessions: once, poll: time.Millisecond}
-	if got, err := adapter.WaitDurable(ctx, "s", 0); err != nil || got.State != tools.DurableStatePreparing || once.calls != 1 {
-		t.Fatalf("zero wait = %+v calls=%d err=%v", got, once.calls, err)
+	created, err := adapter.CreateDurable(ctx, "s", tools.CreateTerminalOptions{Title: "T", Command: "echo hi"})
+	if err != nil || !created.Durable || created.TabID != "tab-1" {
+		t.Fatalf("durable create = %+v err=%v", created, err)
 	}
-	disabled := &durableSessionsFake{readiness: []session.DurableReadiness{{State: session.DurableDisabled}}}
-	adapter = &aiDurableTerminals{sessions: disabled}
-	if got, _ := adapter.WaitDurable(ctx, "s", time.Minute); got.State != tools.DurableStateDisabled || disabled.calls != 1 {
-		t.Fatalf("disabled returned %+v after %d calls", got, disabled.calls)
+	if o := sessions.creates[0]; !o.RequireDurable || o.ForceRegular || o.Command != "echo hi" {
+		t.Fatalf("durable options = %+v", o)
 	}
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	adapter = &aiDurableTerminals{sessions: &durableSessionsFake{readiness: []session.DurableReadiness{{State: session.DurablePreparing}}}, poll: time.Hour}
-	if _, err := adapter.WaitDurable(cancelled, "s", time.Minute); err == nil {
-		t.Fatal("a cancelled wait kept waiting")
+	sessions.tab.Durable = false
+	if _, err := adapter.CreateRegular(ctx, "s", tools.CreateTerminalOptions{}); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestAIDurableCreateNeverReportsARegularTabAsDurable(t *testing.T) {
-	ctx := context.Background()
-	regular := &durableSessionsFake{tab: session.TabInfo{ID: "tab-1", Durable: false}}
-	adapter := &aiDurableTerminals{sessions: regular}
-	if _, err := adapter.CreateDurable(ctx, "s", tools.CreateTerminalOptions{}); err == nil || len(regular.closed) != 1 || regular.closed[0] != "tab-1" {
-		t.Fatalf("regular tab = err %v closed %v", err, regular.closed)
+	if o := sessions.creates[1]; !o.ForceRegular || o.RequireDurable {
+		t.Fatalf("regular options = %+v", o)
 	}
-	durable := &durableSessionsFake{tab: session.TabInfo{ID: "tab-2", Title: "T", Durable: true}}
-	adapter = &aiDurableTerminals{sessions: durable}
-	created, err := adapter.CreateDurable(ctx, "s", tools.CreateTerminalOptions{})
-	if err != nil || !created.Durable || created.TabID != "tab-2" || len(durable.closed) != 0 {
-		t.Fatalf("durable tab = %+v err=%v closed=%v", created, err, durable.closed)
+	sessions.createErr = session.ErrDurableUnavailable
+	if _, err := adapter.CreateDurable(ctx, "s", tools.CreateTerminalOptions{}); !errors.Is(err, session.ErrDurableUnavailable) {
+		t.Fatalf("unavailable error not preserved: %v", err)
 	}
 }
