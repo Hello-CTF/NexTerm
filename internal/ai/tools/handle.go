@@ -92,7 +92,8 @@ func (r *Registry) terminalList(ctx context.Context, jobID string, scope Scope, 
 		Cursor string `json:"cursor"`
 		Limit  int    `json:"limit"`
 
-		IncludeExited bool `json:"include_exited"`
+		SessionID     string `json:"session_id"`
+		IncludeExited bool   `json:"include_exited"`
 	}
 	if err := decode(raw, &args); err != nil {
 		return Fail(err)
@@ -110,6 +111,15 @@ func (r *Registry) terminalList(ctx context.Context, jobID string, scope Scope, 
 	tabs, err := listing.ListTerminalTabs(ctx)
 	if err != nil {
 		return Fail(err)
+	}
+	if args.SessionID != "" {
+		narrowed := tabs[:0:0]
+		for _, tab := range tabs {
+			if tab.SessionID == args.SessionID {
+				narrowed = append(narrowed, tab)
+			}
+		}
+		tabs = narrowed
 	}
 	hidden := 0
 	if !args.IncludeExited {
@@ -184,6 +194,11 @@ func (r *Registry) terminalList(ctx context.Context, jobID string, scope Scope, 
 // for read-write targets (the current session or a tab this job created),
 // read_only for @-referenced tabs, outside_scope otherwise.
 func terminalAccess(state *jobState, scope Scope, tab TerminalBrief) string {
+	if scope.Console() {
+		// The console addresses every owner-visible tab by explicit handle; each
+		// write still asks for its own confirmation.
+		return ""
+	}
 	if scope.SessionID != "" && tab.SessionID == scope.SessionID {
 		return ""
 	}

@@ -24,6 +24,9 @@ func (f ScopeValidatorFunc) ValidateScope(ctx context.Context, scope tools.Scope
 }
 
 func (r *Runner) validateScope(ctx context.Context, scope tools.Scope) error {
+	if err := scope.Validate(); err != nil {
+		return ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+	}
 	if r.config.ScopeValidator == nil {
 		return nil
 	}
@@ -31,6 +34,9 @@ func (r *Runner) validateScope(ctx context.Context, scope tools.Scope) error {
 }
 
 func (r *Runner) resolveScope(ctx context.Context, conversationID string, scope tools.Scope) (tools.Scope, error) {
+	if err := scope.Validate(); err != nil {
+		return tools.Scope{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+	}
 	if r.config.ScopeResolver != nil {
 		return r.config.ScopeResolver.ResolveScope(ctx, conversationID, scope)
 	}

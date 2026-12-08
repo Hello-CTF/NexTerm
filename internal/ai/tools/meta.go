@@ -6,7 +6,22 @@ import (
 	"strings"
 )
 
-func (r *Registry) listAssets(ctx context.Context) Output {
+const (
+	listAssetsDefaultLimit = 100
+	listAssetsMaxLimit     = 500
+)
+
+func (r *Registry) listAssets(ctx context.Context, raw []byte) Output {
+	var args ListAssetsArgs
+	if err := decode(raw, &args); err != nil {
+		return Fail(err)
+	}
+	if args.Limit == 0 {
+		args.Limit = listAssetsDefaultLimit
+	}
+	if args.Limit < 1 || args.Limit > listAssetsMaxLimit {
+		return Fail(invalid("limit 必须在 1-%d 之间", listAssetsMaxLimit))
+	}
 	if r.deps.ListAssets == nil {
 		return Fail(fmt.Errorf("资产服务未配置"))
 	}
@@ -14,11 +29,19 @@ func (r *Registry) listAssets(ctx context.Context) Output {
 	if err != nil {
 		return Fail(err)
 	}
-	if len(assets) == 0 {
-		return OK("没有资产")
+	filtered := filterAssets(assets, args)
+	if len(filtered) == 0 {
+		if len(assets) == 0 {
+			return OK("没有资产")
+		}
+		return OK("没有符合条件的资产")
+	}
+	total := len(filtered)
+	if total > args.Limit {
+		filtered = filtered[:args.Limit]
 	}
 	var output strings.Builder
-	for _, asset := range assets {
+	for _, asset := range filtered {
 		fmt.Fprintf(&output, "%s [%s] %s %s", asset.Name, asset.Kind, asset.Host, asset.Username)
 		if asset.ID != "" {
 			fmt.Fprintf(&output, " (asset_id=%s)", asset.ID)
@@ -28,8 +51,51 @@ func (r *Registry) listAssets(ctx context.Context) Output {
 		}
 		output.WriteByte('\n')
 	}
+	if total > len(filtered) {
+		fmt.Fprintf(&output, "共 %d 个符合条件的资产，仅显示前 %d 个；请用 query、tags、kind 缩小范围\n", total, len(filtered))
+	}
 	text, truncated := capText(output.String())
 	return Output{OK: true, Text: text, Truncated: truncated}
+}
+
+// filterAssets applies the list_assets filters: kind exactly, tags all (exact,
+// case-insensitive) and query as a case-insensitive substring of the name, host
+// or username.
+func filterAssets(assets []Asset, args ListAssetsArgs) []Asset {
+	query := strings.ToLower(strings.TrimSpace(args.Query))
+	kind := strings.ToLower(strings.TrimSpace(args.Kind))
+	wanted := normalizeTags(args.Tags)
+	if query == "" && kind == "" && len(wanted) == 0 {
+		return assets
+	}
+	result := make([]Asset, 0, len(assets))
+	for _, asset := range assets {
+		if kind != "" && strings.ToLower(asset.Kind) != kind {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(asset.Name), query) &&
+			!strings.Contains(strings.ToLower(asset.Host), query) && !strings.Contains(strings.ToLower(asset.Username), query) {
+			continue
+		}
+		if len(wanted) > 0 && !hasAllTags(asset.Tags, wanted) {
+			continue
+		}
+		result = append(result, asset)
+	}
+	return result
+}
+
+func hasAllTags(raw string, wanted []string) bool {
+	have := map[string]bool{}
+	for _, tag := range strings.Split(raw, ",") {
+		have[strings.ToLower(strings.TrimSpace(tag))] = true
+	}
+	for _, tag := range wanted {
+		if !have[strings.ToLower(tag)] {
+			return false
+		}
+	}
+	return true
 }
 
 func askUser(raw []byte) Output {
