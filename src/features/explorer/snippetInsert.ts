@@ -1,6 +1,7 @@
 import { ask } from "../../ui/dialogs";
 import { terminalApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
+import { visibleActiveWorkspace } from "../../app/projectFocus";
 import { describeError } from "../../ui/errorText";
 import type { SnippetStep } from "../../ipc/types";
 import { t as tr } from "../../i18n";
@@ -45,10 +46,7 @@ type TerminalTarget = { tabId: string } | { blocked: string };
 
 export function terminalTarget(): TerminalTarget {
   const st = useUi.getState();
-  const ws =
-    st.workspaces.find((w) => w.id === st.activeWorkspaceId) ??
-    st.workspaces[st.workspaces.length - 1] ??
-    null;
+  const ws = visibleActiveWorkspace(st);
   const pane = ws?.panes.find((p) => p.id === ws.activePaneId) ?? ws?.panes[0] ?? null;
   const tab = pane?.tabs.find((t) => t.id === pane.activeTabId) ?? null;
   if (!tab || tab.kind !== "terminal" || !tab.tabId) {
@@ -282,11 +280,22 @@ export async function runSnippetAction(s: Snippet, action: SnippetAction, option
       pushToast("info", tr("{blocked}，才能{label}片段", { blocked: first.blocked, label }));
       return false;
     }
+    const missing = target ? stepTargetState(first.tabId) : null;
+    if (missing) {
+      pushToast("info", tr("{blocked}，未{label}「{name}」", { blocked: missing, label, name: s.name }));
+      return false;
+    }
     return runSteps(s, s.steps ?? [], first.tabId, options);
   }
   const resolved = target ?? terminalTarget();
   if ("blocked" in resolved) {
     pushToast("info", tr("{blocked}，才能{label}片段", { blocked: resolved.blocked, label }));
+    return false;
+  }
+  // A terminal the caller chose earlier may have closed or ended while variables were being filled in.
+  const gone = target ? stepTargetState(resolved.tabId) : null;
+  if (gone) {
+    pushToast("info", tr("{blocked}，未{label}「{name}」", { blocked: gone, label, name: s.name }));
     return false;
   }
   const risk = insertRisk(s.body);
@@ -316,8 +325,8 @@ export async function runSnippetAction(s: Snippet, action: SnippetAction, option
   }
 }
 
-export function insertSnippet(s: Snippet): Promise<boolean> {
-  return runSnippetAction(s, "insert");
+export function insertSnippet(s: Snippet, options?: SnippetRunOptions): Promise<boolean> {
+  return runSnippetAction(s, "insert", options);
 }
 
 export function executeSnippet(s: Snippet, options?: SnippetRunOptions): Promise<boolean> {

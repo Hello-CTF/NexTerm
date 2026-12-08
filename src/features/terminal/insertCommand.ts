@@ -1,5 +1,6 @@
 import { terminalApi } from "../../ipc/commands";
-import { useUi, type AppTab, type Workspace } from "../../app/store";
+import { useUi, type AppTab } from "../../app/store";
+import { visibleActiveWorkspace, type WorkspaceVisibilityState } from "../../app/projectFocus";
 import { ask } from "../../ui/dialogs";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
@@ -42,12 +43,11 @@ function copyAction(command: string) {
   };
 }
 
-type WorkspaceSelection = { workspaces: Workspace[]; activeWorkspaceId: string | null };
+type WorkspaceSelection = WorkspaceVisibilityState;
 
 // activeTerminalTab is the terminal tab of the active pane in the active workspace, as terminalTarget() picks it.
 function activeTerminalTab(state: WorkspaceSelection): AppTab | null {
-  const ws =
-    state.workspaces.find((w) => w.id === state.activeWorkspaceId) ?? state.workspaces[state.workspaces.length - 1] ?? null;
+  const ws = visibleActiveWorkspace(state);
   const pane = ws?.panes.find((p) => p.id === ws.activePaneId) ?? ws?.panes[0] ?? null;
   const tab = pane?.tabs.find((candidate) => candidate.id === pane.activeTabId) ?? null;
   if (!tab || tab.kind !== "terminal" || !tab.tabId || tab.dead || tab.exited) return null;

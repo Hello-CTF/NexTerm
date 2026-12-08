@@ -1,11 +1,9 @@
-import type { AppTab, Workspace } from "../../app/store";
+import type { AppTab } from "../../app/store";
+import { visibleActiveWorkspace, type WorkspaceVisibilityState } from "../../app/projectFocus";
 import { localSessionIsWindows } from "../../app/platform";
 import { joinPath, norm } from "./pathUtils";
 
-export interface EditorGuardState {
-  workspaces: Workspace[];
-  activeWorkspaceId: string | null;
-}
+export type EditorGuardState = WorkspaceVisibilityState;
 
 interface FileLocator {
   sessionId: string;
@@ -325,9 +323,7 @@ export function isActiveFileEditor(
   path: string,
   caseInsensitive = false,
 ): boolean {
-  const workspace =
-    state.workspaces.find((w) => w.id === state.activeWorkspaceId) ??
-    state.workspaces[state.workspaces.length - 1];
+  const workspace = visibleActiveWorkspace(state);
   const pane =
     workspace?.panes.find((p) => p.id === workspace.activePaneId) ?? workspace?.panes[0];
   const activeTabId = pane?.activeTabId ?? pane?.tabs[pane.tabs.length - 1]?.id;
