@@ -120,9 +120,10 @@ func (m *Manager) recordingWatched(ctx context.Context, tab *Tab) {
 	}
 	start, redraw := !rec.open, rec.open && rec.missed
 	rec.open, rec.missed = true, false
+	asset := session.Asset()
 	info := TranscriptInfo{
 		SessionID: session.ID, TabID: tab.ID, TabTitle: tab.title,
-		AssetID: session.asset.ID, AssetName: session.asset.Name, AssetKind: session.asset.Kind,
+		AssetID: asset.ID, AssetName: asset.Name, AssetKind: asset.Kind,
 	}
 	cols, rows := tab.cols, tab.rows
 	tab.mu.Unlock()

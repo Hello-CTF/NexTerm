@@ -436,10 +436,12 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 	}
 	generation := session.generation
 	transport := session.transport
-	kind := session.asset.Kind
-	encoding := session.asset.Encoding
-	startupCommand := session.asset.StartupCommand
-	environment := session.asset.Env
+	// Asset() carries the configuration a reconnect reloaded; the asset field keeps the one the session opened with.
+	asset := session.Asset()
+	kind := asset.Kind
+	encoding := asset.Encoding
+	startupCommand := asset.StartupCommand
+	environment := asset.Env
 	session.mu.Unlock()
 	m.mu.Unlock()
 	if options.Retainable && (kind != KindLocal || !options.Ephemeral || options.Durable != nil) {
