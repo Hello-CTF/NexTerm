@@ -35,6 +35,11 @@ type Profile struct {
 
 	// Privacy overrides the owner's AI redaction switch for this profile: "on", "off", or empty to follow it.
 	Privacy provider.PrivacyOverride `json:"privacy,omitempty"`
+
+	// UpdatedAt is the profile's own last-edit time in unix milliseconds, the per-profile LWW clock for sync.
+	// Only Save and Duplicate stamp it; Activate and load normalization leave it alone. Zero means unknown (data written
+	// before the field existed), and sync then falls back to the settings row time.
+	UpdatedAt int64 `json:"updatedAt,omitempty"`
 }
 
 const MaskedAPIKey = "••••••••••••"
@@ -174,6 +179,8 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 		CircuitCooldownSeconds  *int `json:"circuitCooldownSeconds"`
 
 		Privacy provider.PrivacyOverride `json:"privacy"`
+
+		UpdatedAt int64 `json:"updatedAt"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
@@ -204,6 +211,7 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 	p.CircuitFailureThreshold = wire.CircuitFailureThreshold
 	p.CircuitCooldownSeconds = wire.CircuitCooldownSeconds
 	p.Privacy = wire.Privacy
+	p.UpdatedAt = wire.UpdatedAt
 	return nil
 }
 

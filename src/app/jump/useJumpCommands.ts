@@ -363,7 +363,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       {
         id: "ai-console",
         label: t("打开 AI 助手工作区"),
-        hint: t("全屏的多个 AI 助手，不绑定主机"),
+        hint: t("多个 AI 助手同时工作，可跨主机操作"),
         icon: IconSparkles,
         run: () => {
           openAiWorkspace();

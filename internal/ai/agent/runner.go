@@ -222,6 +222,11 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 			return StartResponse{}, fmt.Errorf("%w: %s", profiles.ErrProfileNotFound, args.ModelProfileID)
 		}
 	}
+	if args.ModelProfileID == "" && args.Source != "" && persisted && r.runs != nil && r.config.Profiles != nil {
+		// An unattended run without an explicit profile follows the model the
+		// conversation last ran with, when that profile still exists.
+		args.ModelProfileID = r.conversationLastProfile(executionCtx, conversationID)
+	}
 	if args.ModelProfileID == "" && r.config.Profiles != nil {
 		profile, ok, err := r.config.Profiles.ActiveProfile(executionCtx)
 		if err != nil {
@@ -1009,8 +1014,38 @@ func (r *Runner) shutdownError() error {
 // note as a system notice rather than as something the user typed.
 func userMessageRow(args ChatArgs, jobID string) map[string]any {
 	row := map[string]any{"role": "user", "content": args.Message, "imageCount": len(args.Images), "jobId": jobID}
-	if args.Source == SourceEvent {
-		row["source"] = SourceEvent
+	if args.Source != "" {
+		row["source"] = args.Source
+	}
+	if args.TriggerName != "" {
+		row["triggerName"] = args.TriggerName
+	}
+	if args.TriggerAt > 0 {
+		row["triggerAt"] = args.TriggerAt
 	}
 	return row
+}
+
+// conversationLastProfile returns the profile of the conversation's most
+// recent run, or "" when there is none or the profile no longer exists.
+func (r *Runner) conversationLastProfile(ctx context.Context, conversationID string) string {
+	// Subagent runs share the conversation but use their own profile, so the
+	// latest conversation turn is the newest run of any other source.
+	rows, err := r.runs.RunList(ctx, conversationID, 20)
+	if err != nil {
+		return ""
+	}
+	for _, row := range rows {
+		if row.Source == "subagent" {
+			continue
+		}
+		if row.ProfileID == "" {
+			return ""
+		}
+		if _, ok, err := r.config.Profiles.Profile(ctx, row.ProfileID); err != nil || !ok {
+			return ""
+		}
+		return row.ProfileID
+	}
+	return ""
 }

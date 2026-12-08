@@ -108,7 +108,7 @@ func TestGeneratedContractMetadata(t *testing.T) {
 		events[event.Key] = event.Topic
 	}
 	wantEvents := map[string]string{
-		"aiEvent": "ai://event", "aiNotification": "ai://notification", "aiWatchToolData": "ai://watch-tool-data",
+		"aiConversationRun": "ai://conversation-run", "aiEvent": "ai://event", "aiNotification": "ai://notification", "aiWatchToolData": "ai://watch-tool-data",
 		"appError": "app://error", "deepLink": "app://deep-link",
 		"connectProgress": "session://connect-progress", "deviceStatus": "device://status", "devicePath": "fleet://device-path",
 		"dockerStats": "docker://stats", "filesDropped": "files://dropped",

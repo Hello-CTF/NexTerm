@@ -22,17 +22,21 @@ const (
 	// TopicFSChanged reports changes inside directories the file manager watches.
 	TopicFSChanged Topic = "fs://changed"
 	// TopicFSWatch reports how a session's watched directories are followed.
-	TopicFSWatch          Topic = "fs://watch"
-	TopicDockerStats      Topic = "docker://stats"
-	TopicAIEvent          Topic = "ai://event"
-	TopicSyncStatus       Topic = "sync://status"
-	TopicAppError         Topic = "app://error"
-	TopicLayoutChanged    Topic = "layout://changed"
-	TopicDeviceStatus     Topic = "device://status"
-	TopicUpdateProgress   Topic = "update://progress"
-	TopicAINotification   Topic = "ai://notification"
-	TopicAIWatchToolData  Topic = "ai://watch-tool-data"
-	TopicInventoryChanged Topic = "inventory://changed"
+	TopicFSWatch         Topic = "fs://watch"
+	TopicDockerStats     Topic = "docker://stats"
+	TopicAIEvent         Topic = "ai://event"
+	TopicSyncStatus      Topic = "sync://status"
+	TopicAppError        Topic = "app://error"
+	TopicLayoutChanged   Topic = "layout://changed"
+	TopicDeviceStatus    Topic = "device://status"
+	TopicUpdateProgress  Topic = "update://progress"
+	TopicAINotification  Topic = "ai://notification"
+	TopicAIWatchToolData Topic = "ai://watch-tool-data"
+	// TopicAIConversationRun reports a scheduled or event-triggered run that
+	// started, ended or was skipped in a conversation, so an open panel shows
+	// a run it did not start.
+	TopicAIConversationRun Topic = "ai://conversation-run"
+	TopicInventoryChanged  Topic = "inventory://changed"
 	// TopicLocalHelperStatus carries the local helper status after each change.
 	TopicLocalHelperStatus Topic = "local://helper-status"
 	// TopicTerminalSessions carries one host's durable sessions after a
@@ -51,6 +55,18 @@ type LayoutChangedEvent struct {
 type InventoryChangedEvent struct {
 	Source  string `json:"source"`
 	GroupID string `json:"groupId"`
+}
+
+// AIConversationRunEvent describes an unattended run in a conversation; the
+// server delivers it only to OwnerID. Phase is "started", "finished" or
+// "skipped"; At is unix milliseconds.
+type AIConversationRunEvent struct {
+	OwnerID        string `json:"ownerId"`
+	ConversationID string `json:"conversationId"`
+	Name           string `json:"name,omitempty"`
+	Source         string `json:"source,omitempty"`
+	Phase          string `json:"phase"`
+	At             int64  `json:"at"`
 }
 
 // AINotificationEvent is an in-app notification emitted by the AI notify tool; OwnerID is the session owner,

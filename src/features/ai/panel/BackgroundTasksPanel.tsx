@@ -24,7 +24,7 @@ export function BackgroundTasksPanel({ ctx }: { ctx: AiChatCtx }) {
   return (
     <section
       aria-label={t("后台任务")}
-      className="max-h-[60%] shrink-0 overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60"
+      className="max-h-[60%] shrink-0 divide-y divide-neutral-800/60 overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60"
     >
       {!showCron && !showWatch && (
         <div className="nx-hint px-3 py-3 text-center text-[11.5px]">

@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
     setEnabled: vi.fn(),
     unregister: vi.fn(),
     modelOverview: vi.fn(),
+    runs: vi.fn(),
     ask: vi.fn(),
     toast: vi.fn(),
     onClose: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("../../ipc/cron", () => ({
 }));
 vi.mock("../../ipc/commands", () => ({
   modelApi: { overview: mocks.modelOverview },
+  aiApi: { runs: mocks.runs },
   dbApi: {},
   sessionApi: {},
   terminalApi: {},
@@ -148,6 +150,7 @@ describe("CronPanel", () => {
     useUi.setState({ pushToast: mocks.toast });
     mocks.list.mockResolvedValue([JOB_A]);
     mocks.modelOverview.mockResolvedValue(OVERVIEW);
+    mocks.runs.mockResolvedValue([]);
     mocks.register.mockResolvedValue(job({ id: "j-new", sessionId: CONV_ID }));
     mocks.setEnabled.mockResolvedValue(undefined);
     mocks.unregister.mockResolvedValue(undefined);
@@ -462,9 +465,9 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
     clickButton(mounted.container, "新建定时任务");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随当前档案「生产档案」");
+    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随会话（当前：生产档案）");
     const labels = optionLabels(mounted.container, "模型档案");
-    expect(labels[0]).toContain("跟随当前档案「生产档案」");
+    expect(labels[0]).toContain("跟随会话（当前：生产档案）");
     expect(labels.some((l) => l.includes("生产档案 · example-model"))).toBe(true);
     expect(labels.some((l) => l.includes("备用档案 · backup-model"))).toBe(true);
     expect(labels.some((l) => l.includes("同步档案 · example-model（密钥已保存）"))).toBe(true);
@@ -771,7 +774,7 @@ describe("CronPanel", () => {
   it("shows that a job without an assigned profile follows the current profile", async () => {
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("跟随当前档案「生产档案」");
+    expect(mounted.container.textContent).toContain("跟随会话（当前：生产档案）");
   });
 
   it("marks a deleted saved profile and offers an unknown-profile option and warning while editing", async () => {
@@ -818,7 +821,7 @@ describe("CronPanel", () => {
 
     clickButton(mounted.container, "新建定时任务");
     expect(mounted.container.textContent).toContain("未能读取模型列表：档案服务不可用");
-    expect(optionLabels(mounted.container, "模型档案")).toEqual(["跟随当前档案（未能读取）"]);
+    expect(optionLabels(mounted.container, "模型档案")).toEqual(["跟随会话（未能读取）"]);
 
     setInputValue(
       mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
@@ -858,7 +861,7 @@ describe("CronPanel", () => {
     expect(text).not.toContain("已不存在");
     expect(selectedLabel(mounted.container, "模型档案")).toContain("p-other");
     const labels = optionLabels(mounted.container, "模型档案");
-    expect(labels[0]).toContain("跟随当前档案（未能读取）");
+    expect(labels[0]).toContain("跟随会话（未能读取）");
     expect(
       labels.some((l) => l.includes("已存档案（未能读取）") && l.includes("p-other")),
     ).toBe(true);
@@ -871,11 +874,11 @@ describe("CronPanel", () => {
     await flush();
 
     clickButton(mounted.container, "新建定时任务");
-    expect(optionLabels(mounted.container, "模型档案")[0]).toContain("跟随当前档案（正在读取…）");
+    expect(optionLabels(mounted.container, "模型档案")[0]).toContain("跟随会话（正在读取…）");
 
     slow.resolve(OVERVIEW);
     await flush();
-    expect(optionLabels(mounted.container, "模型档案")[0]).toContain("跟随当前档案「生产档案」");
+    expect(optionLabels(mounted.container, "模型档案")[0]).toContain("跟随会话（当前：生产档案）");
   });
 
   it("rejects creation and reports it when the selected profile is found to be deleted before submission", async () => {
@@ -903,16 +906,44 @@ describe("CronPanel", () => {
     expect(mounted.container.textContent).toContain("所选模型已被删除");
   });
 
+  it("shows the model of the conversation's latest run as the followed model", async () => {
+    mocks.runs.mockResolvedValue([{ id: "r-1", profileId: "p-other" }]);
+    mounted = mountPanel();
+    await flush();
+    expect(mocks.runs).toHaveBeenCalledWith(CONV_ID, 20);
+    expect(mounted.container.textContent).toContain("跟随会话（当前：备用档案）");
+    clickButton(mounted.container, "新建定时任务");
+    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随会话（当前：备用档案）");
+  });
+
+  it("ignores a later subagent run when resolving the followed model", async () => {
+    mocks.runs.mockResolvedValue([
+      { id: "r-2", source: "subagent", profileId: "p-active" },
+      { id: "r-1", source: "chat", profileId: "p-other" },
+    ]);
+    mounted = mountPanel();
+    await flush();
+    expect(mounted.container.textContent).toContain("跟随会话（当前：备用档案）");
+  });
+
+  it("falls back to the active profile when the latest run's profile no longer exists", async () => {
+    mocks.runs.mockResolvedValue([{ id: "r-1", profileId: "p-deleted" }]);
+    mounted = mountPanel();
+    await flush();
+    expect(mounted.container.textContent).toContain("跟随会话（当前：生产档案）");
+  });
+
   it("refreshes profile data after the profile revision increments", async () => {
     mocks.modelOverview.mockResolvedValue({ profiles: [], activeId: null });
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("跟随当前档案");
+    expect(mounted.container.textContent).toContain("跟随会话");
 
     mocks.modelOverview.mockResolvedValue(OVERVIEW);
+    mocks.runs.mockResolvedValue([]);
     act(() => useUi.getState().bumpModelProfilesRevision());
     await flush();
-    expect(mounted.container.textContent).toContain("跟随当前档案「生产档案」");
+    expect(mounted.container.textContent).toContain("跟随会话（当前：生产档案）");
     expect(mocks.modelOverview).toHaveBeenCalledTimes(2);
   });
 
@@ -939,7 +970,7 @@ describe("CronPanel", () => {
     expect(row.className).toContain("flex-wrap");
     expect(root.className).toContain("min-w-0");
     expect(root.className).toContain("flex-1");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随当前档案");
+    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随会话");
   });
 
   it("uses the latest of schedule, retry, and circuit-breaker times for next execution and prioritizes disabled state without showing pending execution", async () => {

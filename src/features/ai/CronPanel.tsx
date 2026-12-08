@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { modelApi, type ModelProfilesView } from "../../ipc/commands";
+import { aiApi, modelApi, type ModelProfilesView } from "../../ipc/commands";
 import { cronApi, cronTimeoutMs, type CronJob } from "../../ipc/cron";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
@@ -89,6 +89,8 @@ export function CronPanel({
 
   const [profilesView, setProfilesView] = useState<ModelProfilesView | null>(null);
   const [profilesError, setProfilesError] = useState<string | null>(null);
+  // The profile the conversation's latest run used: what a job without its own model runs with.
+  const [conversationProfileId, setConversationProfileId] = useState("");
 
   const [registerOpen, setRegisterOpen] = useState(false);
   const [draft, setDraft] = useState<RegisterDraft | null>(null);
@@ -124,7 +126,15 @@ export function CronPanel({
   const loadProfiles = useCallback(async () => {
     try {
       const view = await modelApi.overview();
+      let lastProfileId = "";
+      try {
+        // Subagent runs share the conversation but use their own profile; the latest other run is the turn.
+        lastProfileId = (await aiApi.runs(conversationId, 20)).find((run) => run.source !== "subagent")?.profileId ?? "";
+      } catch {
+        // Without the run history the label falls back to the active profile, as the backend does.
+      }
       if (!aliveRef.current) return;
+      setConversationProfileId(lastProfileId);
       setProfilesView(view);
       setProfilesError(null);
     } catch (e) {
@@ -132,7 +142,7 @@ export function CronPanel({
       setProfilesView(null);
       setProfilesError(describeError(e));
     }
-  }, []);
+  }, [conversationId]);
 
   useEffect(() => {
     void loadProfiles();
@@ -172,15 +182,17 @@ export function CronPanel({
 
   const profileById = (id: string) => profilesView?.profiles.find((p) => p.id === id);
   const activeProfile = profilesView?.activeId ? profileById(profilesView.activeId) : undefined;
+  // A job without its own model follows the conversation's latest run profile when it still exists, else the active one.
+  const followedProfile = (conversationProfileId ? profileById(conversationProfileId) : undefined) ?? activeProfile;
   const editActionPending =
     !!editingJob && actionBusy === `${editingJob.sessionId}/${editingJob.id}`;
   const profilesState = profilesError ? "error" : profilesView ? "ready" : "loading";
   const followActiveLabel = () => {
-    if (profilesState === "error") return t("跟随当前档案（未能读取）");
-    if (profilesState === "loading") return t("跟随当前档案（正在读取…）");
-    return activeProfile
-      ? t("跟随当前档案「{name}」", { name: activeProfile.name })
-      : t("跟随当前档案（当前未设置）");
+    if (profilesState === "error") return t("跟随会话（未能读取）");
+    if (profilesState === "loading") return t("跟随会话（正在读取…）");
+    return followedProfile
+      ? t("跟随会话（当前：{name}）", { name: followedProfile.name })
+      : t("跟随会话（当前未设置）");
   };
   const unresolvedProfileLabel = (id: string) => {
     if (profilesState === "error") return t("已存档案（未能读取）· {id}", { id });
@@ -429,7 +441,7 @@ export function CronPanel({
   };
 
   return (
-    <div className="max-h-[55%] min-w-0 shrink-0 overflow-x-hidden overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60 p-2.5">
+    <div className="min-w-0 overflow-x-hidden p-2.5">
       <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-200">
         <IconClock size={12} />
         {t("定时任务")}
@@ -502,7 +514,7 @@ export function CronPanel({
           </div>
           {profilesError && (
             <div className="nx-hint text-[11px] text-red-300" role="alert">
-              {t("未能读取模型列表：{profilesError}。列表可能不完整，「跟随当前档案」不受影响。", { profilesError })}
+              {t("未能读取模型列表：{profilesError}。列表可能不完整，「跟随会话」不受影响。", { profilesError })}
             </div>
           )}
           {editingJob &&
@@ -512,7 +524,7 @@ export function CronPanel({
               <div className="nx-hint text-[11px] text-amber-300">
                 {profilesState === "error"
                   ? t("无法确认该任务所用的模型，请刷新重试，或改选其他模型。")
-                  : t("该任务所用的模型已被删除，请选择其他模型，或改回「跟随当前档案」。")}
+                  : t("该任务所用的模型已被删除，请选择其他模型，或改回「跟随会话」。")}
               </div>
             )}
           <div className="flex flex-wrap items-center gap-2">
@@ -689,7 +701,7 @@ export function CronPanel({
                           {t("档案 {jobProfileId}", { jobProfileId })}
                         </span>
                       ) : (
-                        <>{t("跟随当前档案{value}", { value: activeProfile ? `「${activeProfile.name}」` : "" })}</>
+                        <>{followedProfile ? t("跟随会话（当前：{name}）", { name: followedProfile.name }) : t("跟随会话")}</>
                       )}
                     </div>
                     <div className="nx-hint text-[11px]">

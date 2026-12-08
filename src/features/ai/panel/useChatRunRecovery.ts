@@ -6,7 +6,8 @@ import { describeError } from "../../../ui/errorText";
 import { isRunTerminal, replayRunEventsAfter, fetchRunEventsAfter, latestRunUsage, pendingDeadline, RUN_RESTORE_LIMIT, replayableRuns, findResumableRun } from "../runRestore";
 import { type ApplyResult } from "../conversation";
 import { useUi, nextTabId } from "../../../app/store";
-import { createAiChannel, onChannelReopen } from "../../../ipc/events";
+import { createAiChannel, onChannelReopen, listenEvent, EVENTS, type AIConversationRunEvent } from "../../../ipc/events";
+import { scheduledRunAction, scheduledRunSkippedText } from "../scheduledRun";
 import { terminalEventOf, aiCreatedTerminalOf, AI_RESYNC_MAX_ATTEMPTS, AI_RESYNC_BACKOFF_MS, AI_HITL_EXPIRY_GRACE_MS, AI_LIVE_DELIVERY_WINDOW_MS, type AiChatBase } from "./aiSidebarShared";
 import type { UseChatRunSessionOut } from "./useChatRunSession";
 import type { UseChatPanelStateOut } from "./useChatPanelState";
@@ -573,7 +574,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
   }, [tabId, isRestoreActive, leadingReplayJobIds, setConversationRuns, activeRunRef, disposeRestoredChannel, restoredChannelRef, scheduleExpiryWatch, tabKey, runControl, setActiveRun, setBusy, replayHitl, runSequenceRef, stream, pushAgentEvent, resyncRun, maybeOpenAiCreatedTerminal, settleRestoredRun, pushToast, clearResyncState, noteLiveDelivery]);
 
   const restoreConversation = useCallback(
-    async (id: string) => {
+    async (id: string, keepWindow = false) => {
       if (!isLifecycleActive()) return;
       const restoreGeneration = ++restoreGenerationRef.current;
       const startSeq = runSequenceRef.current;
@@ -614,7 +615,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
       }
       if (!isRestoreActive(restoreGeneration, id) || runSequenceRef.current !== startSeq) return;
       setConversationError(null);
-      resetMessageHistory(id, msgs, runs);
+      resetMessageHistory(id, msgs, runs, keepWindow);
       if (!isRestoreActive(restoreGeneration, id) || runSequenceRef.current !== startSeq) return;
       void restoreConversationRuns(id, restoreGeneration, runs, !runsFailed);
     },
@@ -643,6 +644,34 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
     }
     void restoreConversation(boundConversationId);
   }, [boundConversationId, clearMessageHistory, conversationIdRef, restoreBindingRef, restoreConversation, restoreGenerationRef, setConversationId, stream]);
+
+  // A scheduled or event-triggered run has a private stream, so this panel only learns of it from the event:
+  // its saved messages are reloaded (a running one is adopted like any restored run), and a skipped run is noted.
+  const scheduledRunRef = useRef<(event: AIConversationRunEvent) => void>(() => undefined);
+  scheduledRunRef.current = (event) => {
+    if (!isLifecycleActive()) return;
+    const run = activeRunRef.current;
+    const action = scheduledRunAction(event, conversationIdRef.current, run !== null && !run.settled);
+    if (action === "reload") {
+      void restoreConversation(event.conversationId, true);
+    } else if (action === "skipped") {
+      const text = scheduledRunSkippedText(event.name, event.at);
+      stream.appendNotice(text);
+      pushToast("info", text);
+    }
+  };
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    let closed = false;
+    void listenEvent<AIConversationRunEvent>(EVENTS.aiConversationRun, (event) => scheduledRunRef.current(event)).then((unlisten) => {
+      if (closed) unlisten();
+      else off = unlisten;
+    });
+    return () => {
+      closed = true;
+      off?.();
+    };
+  }, []);
 
   const hydrateMessageIds = async (convId: string) => {
     try {

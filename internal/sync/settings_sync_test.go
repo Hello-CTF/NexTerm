@@ -2,9 +2,11 @@ package sync
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
@@ -875,5 +877,339 @@ func TestEngineKindOptInRemoteTombstoneGated(t *testing.T) {
 	syncDevice(t, deviceB, server, "alice", "alice-pw-123")
 	if _, found := deviceKnownHost(t, deviceB, hostID); found {
 		t.Fatal("local rows must be cleared by deletion markers after re-enabling")
+	}
+}
+
+// profileManagerFor wires a real profiles.Manager to the device's store and vault, as the app does.
+func profileManagerFor(t *testing.T, device *testDevice) *profiles.Manager {
+	t.Helper()
+	device.db.SetSecretProtector(device.vault)
+	manager, err := profiles.NewManager(context.Background(), device.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return manager
+}
+
+func deviceProfileKey(t *testing.T, device *testDevice, id string) string {
+	t.Helper()
+	record, found := deviceAIProfileState(t, device).find(id)
+	if !found {
+		t.Fatalf("profile %s missing", id)
+	}
+	key, err := device.vault.DecryptSecret(context.Background(), record.APIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func saveManagerProfile(t *testing.T, manager *profiles.Manager, profile profiles.Profile) string {
+	t.Helper()
+	overview, err := manager.Save(context.Background(), profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, saved := range overview.Profiles {
+		if saved.Name == profile.Name {
+			return saved.ID
+		}
+	}
+	t.Fatalf("saved profile %q not found", profile.Name)
+	return ""
+}
+
+func newAIProfileSyncPair(t *testing.T) (*testSyncServer, *testDevice, *testDevice) {
+	t.Helper()
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", "alice-pw-123")
+	deviceA := newMasterTestDevice(t)
+	deviceB := newMasterTestDevice(t)
+	userID := serverUserID(t, server, "alice", "alice-pw-123")
+	enableDeviceKindOptIn(t, deviceA, userID)
+	enableDeviceKindOptIn(t, deviceB, userID)
+	return server, deviceA, deviceB
+}
+
+func syncAIProfilePair(t *testing.T, server *testSyncServer, devices ...*testDevice) {
+	t.Helper()
+	for _, device := range devices {
+		syncDevice(t, device, server, "alice", "alice-pw-123")
+	}
+}
+
+// pauseForClock keeps consecutive edits on distinct millisecond stamps.
+func pauseForClock() {
+	start := ids.NowMS()
+	for ids.NowMS() <= start {
+		runtime.Gosched()
+	}
+}
+
+// A key change on one device must survive another device merely activating a profile (a write that is not an edit).
+func TestEngineAIProfileKeyEditSurvivesOtherDeviceActivate(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	managerA := profileManagerFor(t, deviceA)
+	profile := profiles.Profile{Name: "主档案", BaseURL: "https://ai.example.com", Model: "m", APIKey: "key-old", Stream: true}
+	profileID := saveManagerProfile(t, managerA, profile)
+	otherID := saveManagerProfile(t, managerA, profiles.Profile{Name: "副档案", BaseURL: "https://ai.example.com", Model: "m", Stream: true})
+	syncAIProfilePair(t, server, deviceA, deviceB)
+	managerB := profileManagerFor(t, deviceB)
+	if got := deviceProfileKey(t, deviceB, profileID); got != "key-old" {
+		t.Fatalf("deviceB initial key=%q", got)
+	}
+
+	pauseForClock()
+	profile.ID = profileID
+	profile.APIKey = "key-new"
+	if _, err := managerA.Save(context.Background(), profile); err != nil {
+		t.Fatal(err)
+	}
+	pauseForClock()
+	if _, err := managerB.Activate(context.Background(), otherID); err != nil {
+		t.Fatal(err)
+	}
+
+	syncAIProfilePair(t, server, deviceA, deviceB, deviceA, deviceB)
+	for name, device := range map[string]*testDevice{"A": deviceA, "B": deviceB} {
+		if got := deviceProfileKey(t, device, profileID); got != "key-new" {
+			t.Fatalf("device %s key=%q, want key-new", name, got)
+		}
+	}
+}
+
+// Edits to different profiles on two devices must both survive.
+func TestEngineAIProfileConcurrentEditsOfDifferentProfilesBothSurvive(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	managerA := profileManagerFor(t, deviceA)
+	first := profiles.Profile{Name: "甲", BaseURL: "https://ai.example.com", Model: "m", APIKey: "key-1", Stream: true}
+	second := profiles.Profile{Name: "乙", BaseURL: "https://ai.example.com", Model: "m", APIKey: "key-2", Stream: true}
+	first.ID = saveManagerProfile(t, managerA, first)
+	second.ID = saveManagerProfile(t, managerA, second)
+	syncAIProfilePair(t, server, deviceA, deviceB)
+	managerB := profileManagerFor(t, deviceB)
+
+	pauseForClock()
+	first.APIKey = "key-1-edited"
+	if _, err := managerA.Save(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+	pauseForClock()
+	second.Model = "m-edited"
+	if _, err := managerB.Save(context.Background(), second); err != nil {
+		t.Fatal(err)
+	}
+
+	syncAIProfilePair(t, server, deviceA, deviceB, deviceA, deviceB)
+	for name, device := range map[string]*testDevice{"A": deviceA, "B": deviceB} {
+		if got := deviceProfileKey(t, device, first.ID); got != "key-1-edited" {
+			t.Fatalf("device %s first key=%q", name, got)
+		}
+		record, _ := deviceAIProfileState(t, device).find(second.ID)
+		if record.Model != "m-edited" {
+			t.Fatalf("device %s second model=%q", name, record.Model)
+		}
+	}
+}
+
+// A receiver whose vault is locked leaves a keyed profile pending; the first round after unlock applies it
+// and neither pushes the stale key back nor needs another device to repair it.
+func TestEngineAIProfileLockedReceiverAppliesAfterUnlock(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	managerA := profileManagerFor(t, deviceA)
+	profile := profiles.Profile{Name: "主档案", BaseURL: "https://ai.example.com", Model: "m", APIKey: "key-old", Stream: true}
+	profile.ID = saveManagerProfile(t, managerA, profile)
+	syncAIProfilePair(t, server, deviceA, deviceB)
+	managerB := profileManagerFor(t, deviceB)
+
+	pauseForClock()
+	profile.APIKey = "key-new"
+	if _, err := managerA.Save(context.Background(), profile); err != nil {
+		t.Fatal(err)
+	}
+	syncAIProfilePair(t, server, deviceA)
+
+	pauseForClock()
+	if _, err := managerB.Activate(context.Background(), profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	deviceB.vault.Lock()
+	report := syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	if len(report.Warnings) == 0 {
+		t.Fatal("deferred keyed profile must surface a warning")
+	}
+	if err := deviceB.vault.UnlockMaster(context.Background(), "device-master-pw"); err != nil {
+		t.Fatal(err)
+	}
+	report = syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	if got := deviceProfileKey(t, deviceB, profile.ID); got != "key-new" {
+		t.Fatalf("first round after unlock must apply the pending key, got %q", got)
+	}
+	if report.Pushed != 0 {
+		t.Fatalf("receiver must not push its stale key back: %+v", report)
+	}
+	syncAIProfilePair(t, server, deviceA, deviceB)
+	for name, device := range map[string]*testDevice{"A": deviceA, "B": deviceB} {
+		if got := deviceProfileKey(t, device, profile.ID); got != "key-new" {
+			t.Fatalf("device %s key=%q, want key-new", name, got)
+		}
+	}
+}
+
+// When the local profile wins a merge, the round reports it instead of silently dropping the remote copy.
+func TestEngineAIProfileLocalWinReportsWarning(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	managerA := profileManagerFor(t, deviceA)
+	profile := profiles.Profile{Name: "主档案", BaseURL: "https://ai.example.com", Model: "m", APIKey: "key-old", Stream: true}
+	profile.ID = saveManagerProfile(t, managerA, profile)
+	syncAIProfilePair(t, server, deviceA, deviceB)
+	managerB := profileManagerFor(t, deviceB)
+
+	pauseForClock()
+	profile.Model = "m-a"
+	if _, err := managerA.Save(context.Background(), profile); err != nil {
+		t.Fatal(err)
+	}
+	syncAIProfilePair(t, server, deviceA)
+	pauseForClock()
+	profile.Model = "m-b"
+	if _, err := managerB.Save(context.Background(), profile); err != nil {
+		t.Fatal(err)
+	}
+	report := syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	warned := false
+	for _, warning := range report.Warnings {
+		if strings.Contains(warning, profile.ID) {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Fatalf("local win must be reported: %v", report.Warnings)
+	}
+	syncAIProfilePair(t, server, deviceA)
+	if record, _ := deviceAIProfileState(t, deviceA).find(profile.ID); record.Model != "m-b" {
+		t.Fatalf("deviceA model=%q, want m-b", record.Model)
+	}
+}
+
+const legacyAIProfilesRaw = `{"version":1,"profiles":[` +
+	`{"id":"p1","name":"one","baseUrl":"https://ai.example.com","model":"m","stream":true},` +
+	`{"id":"p2","name":"two","baseUrl":"https://ai.example.com","model":"m","stream":true}],"activeId":"p1"}`
+
+func seedLegacyAIProfiles(t *testing.T, devices ...*testDevice) {
+	t.Helper()
+	for _, device := range devices {
+		if err := device.db.SettingSet(context.Background(), profiles.SettingKey, legacyAIProfilesRaw); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func managerProfile(t *testing.T, manager *profiles.Manager, id string) profiles.Profile {
+	t.Helper()
+	overview, err := manager.Overview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range overview.Profiles {
+		if profile.ID == id {
+			return profile
+		}
+	}
+	t.Fatalf("profile %s not found", id)
+	return profiles.Profile{}
+}
+
+// Legacy (unstamped) profiles keep their ordering: an edit on A survives B merely activating a profile.
+func TestEngineAIProfileLegacyEditSurvivesOtherDeviceActivate(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	seedLegacyAIProfiles(t, deviceA, deviceB)
+	managerA := profileManagerFor(t, deviceA)
+	managerB := profileManagerFor(t, deviceB)
+	syncAIProfilePair(t, server, deviceA, deviceB)
+
+	pauseForClock()
+	edited := managerProfile(t, managerA, "p1")
+	edited.Model = "edited-on-A"
+	if _, err := managerA.Save(context.Background(), edited); err != nil {
+		t.Fatal(err)
+	}
+	pauseForClock()
+	if _, err := managerB.Activate(context.Background(), "p2"); err != nil {
+		t.Fatal(err)
+	}
+
+	syncAIProfilePair(t, server, deviceB, deviceA, deviceB, deviceA)
+	for name, device := range map[string]*testDevice{"A": deviceA, "B": deviceB} {
+		record, _ := deviceAIProfileState(t, device).find("p1")
+		if record.Model != "edited-on-A" {
+			t.Fatalf("device %s p1 model=%q, want edited-on-A", name, record.Model)
+		}
+	}
+}
+
+// B's Activate must not let B's untouched legacy copy of a profile win over A's edit of that same profile.
+func TestEngineAIProfileLegacyActivateDoesNotWinOverUntouched(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	seedLegacyAIProfiles(t, deviceA, deviceB)
+	managerA := profileManagerFor(t, deviceA)
+	managerB := profileManagerFor(t, deviceB)
+	syncAIProfilePair(t, server, deviceA, deviceB)
+
+	pauseForClock()
+	edited := managerProfile(t, managerA, "p2")
+	edited.Name = "two-edited"
+	if _, err := managerA.Save(context.Background(), edited); err != nil {
+		t.Fatal(err)
+	}
+	pauseForClock()
+	if _, err := managerB.Activate(context.Background(), "p2"); err != nil {
+		t.Fatal(err)
+	}
+	syncAIProfilePair(t, server, deviceB, deviceA, deviceB, deviceA)
+	for name, device := range map[string]*testDevice{"A": deviceA, "B": deviceB} {
+		record, _ := deviceAIProfileState(t, device).find("p2")
+		if record.Name != "two-edited" {
+			t.Fatalf("device %s p2 name=%q, want two-edited", name, record.Name)
+		}
+	}
+}
+
+// While B is locked, a keyless local copy must not be pushed back over the pending keyed remote copy, round after round.
+func TestEngineAIProfileLockedReceiverDoesNotPushStaleKeylessCopy(t *testing.T) {
+	server, deviceA, deviceB := newAIProfileSyncPair(t)
+	managerA := profileManagerFor(t, deviceA)
+	profile := profiles.Profile{Name: "无密钥", BaseURL: "https://ai.example.com", Model: "m", Stream: true}
+	profile.ID = saveManagerProfile(t, managerA, profile)
+	syncAIProfilePair(t, server, deviceA, deviceB)
+
+	pauseForClock()
+	profile.APIKey = "key-new"
+	if _, err := managerA.Save(context.Background(), profile); err != nil {
+		t.Fatal(err)
+	}
+	syncAIProfilePair(t, server, deviceA)
+
+	deviceB.vault.Lock()
+	for round := 0; round < 3; round++ {
+		reportB := syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+		if reportB.Pushed != 0 {
+			t.Fatalf("round %d: locked receiver pushed %d objects", round, reportB.Pushed)
+		}
+		reportA := syncDevice(t, deviceA, server, "alice", "alice-pw-123")
+		for _, warning := range reportA.Warnings {
+			if strings.Contains(warning, profile.ID) {
+				t.Fatalf("round %d: sender warned about a stale copy: %s", round, warning)
+			}
+		}
+	}
+	if err := deviceB.vault.UnlockMaster(context.Background(), "device-master-pw"); err != nil {
+		t.Fatal(err)
+	}
+	syncAIProfilePair(t, server, deviceB, deviceA)
+	for name, device := range map[string]*testDevice{"A": deviceA, "B": deviceB} {
+		if got := deviceProfileKey(t, device, profile.ID); got != "key-new" {
+			t.Fatalf("device %s key=%q, want key-new", name, got)
+		}
 	}
 }

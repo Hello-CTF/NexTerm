@@ -8,6 +8,7 @@ import { useAiPermission } from "./useAiPermission";
 import { useConversationFollow } from "../conversationFollow";
 import { useVirtualWindow } from "../conversationVirtual";
 import { useHistoryAutoload } from "../historyAutoload";
+import { reloadWindowStart } from "../scheduledRun";
 import { findItemMatches, stepMatch } from "../conversationSearch";
 import { productionSkillsApi } from "../../settings/skillsApi";
 import { useUi } from "../../../app/store";
@@ -44,8 +45,13 @@ export function useChatPanelState(p: AiChatBase & UseChatRunSessionOut) {
   const messageWindowStartRef = useRef(0);
   const [messageWindowStart, setMessageWindowStart] = useState(0);
   const resetMessageHistory = useCallback(
-    (id: string, messages: MessageDto[], runs: AiRunDto[]) => {
-      const start = messageHistoryStart(messages.length, MESSAGE_HISTORY_PAGE_SIZE);
+    (id: string, messages: MessageDto[], runs: AiRunDto[], keepWindow = false) => {
+      const previous = messageHistoryRef.current;
+      const start = reloadWindowStart(
+        messageHistoryStart(messages.length, MESSAGE_HISTORY_PAGE_SIZE),
+        messageWindowStartRef.current,
+        keepWindow && previous?.id === id,
+      );
       const skipJobIds = replayableJobIds(runs);
       messageHistoryRef.current = { id, messages, skipJobIds };
       messageWindowStartRef.current = start;

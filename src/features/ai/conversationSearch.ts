@@ -9,6 +9,7 @@ export function searchableTextOf(item: ChatItem): string {
     }
     case "assistant":
     case "reasoning":
+    case "notice":
     case "plan":
       return item.text;
     case "tool":

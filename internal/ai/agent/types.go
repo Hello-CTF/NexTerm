@@ -148,6 +148,11 @@ type ChatArgs struct {
 	Refs           []RefArg    `json:"refs,omitempty"`
 	PlanMode       bool        `json:"planMode,omitempty"`
 	Source         string      `json:"-"`
+	// TriggerName and TriggerAt describe the scheduled job that started an
+	// unattended run (name, fire time in unix milliseconds); the stored user
+	// row keeps them so the panel can label the run.
+	TriggerName string `json:"-"`
+	TriggerAt   int64  `json:"-"`
 	// ModelProfileID picks the model profile of this run; empty uses the
 	// default profile. The AI panel sends it so a model chosen there applies
 	// to its conversation without changing the default.

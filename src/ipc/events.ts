@@ -41,6 +41,7 @@ export const EVENTS = {
   dockerStats: "docker://stats",
   aiEvent: "ai://event",
   aiNotification: "ai://notification",
+  aiConversationRun: "ai://conversation-run",
   aiWatchToolData: "ai://watch-tool-data",
   appError: "app://error",
   deepLink: "app://deep-link",
@@ -206,6 +207,17 @@ export interface TerminalThrottledEvent {
 export interface AppErrorEvent {
   code: string;
   message: string;
+}
+
+// An unattended (scheduled or event-triggered) run started, ended or was skipped in a conversation;
+// the server delivers it only to ownerId. phase is "started", "finished" or "skipped"; at is unix ms.
+export interface AIConversationRunEvent {
+  ownerId: string;
+  conversationId: string;
+  name?: string;
+  source?: string;
+  phase: string;
+  at: number;
 }
 
 // In-app notification pushed by the AI notify tool; ownerId is the session owner, the server filters by identity, the desktop delivers locally.

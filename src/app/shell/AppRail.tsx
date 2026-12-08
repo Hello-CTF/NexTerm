@@ -112,14 +112,46 @@ export function AppRail({
     },
   ];
 
-  const railItems: {
+  type RailItem = {
     key: string;
     label: string;
     hint: string;
     icon: typeof IconServer;
     onClick: () => void;
     badge?: number;
-  }[  ] = [
+  };
+
+  // Always offered; history and the AI workbench default to the current host's records inside a host workspace.
+  const globalItems: RailItem[] = [
+    {
+      key: "history",
+      label: t("终端历史"),
+      hint: hasHost && workspace?.assetId ? t("回看和搜索当前主机的终端历史输出") : t("回看和搜索终端的历史输出"),
+      icon: IconClock,
+      onClick: openHistory,
+    },
+    {
+      key: "ai-workbench",
+      label: t("AI 工作台"),
+      hint: hasHost && workspace?.assetId ? t("查看当前主机的 AI 对话记录") : t("查看和筛选全部 AI 对话记录"),
+      icon: IconBot,
+      onClick: openAiWorkbench,
+    },
+    ...(hasDbAssets
+      ? [
+          {
+            key: "db",
+            label: t("数据库"),
+            hint: t("查询 MySQL / PostgreSQL / Redis 资产"),
+            icon: IconDatabase,
+            onClick: () => void openDatabase(),
+          },
+        ]
+      : []),
+  ];
+
+  // Tools that act on the active workspace's host; the group appears and disappears with the workspace.
+  const hostItems: RailItem[] = [
     ...(backgroundAvailable ? [{
       key: "background",
       label: t("后台会话"),
@@ -141,33 +173,6 @@ export function AppRail({
           },
         ]
       : []),
-    {
-      key: "history",
-      label: t("终端历史"),
-      hint: hasHost && workspace?.assetId ? t("回看和搜索当前主机的终端历史输出") : t("回看和搜索终端的历史输出"),
-      icon: IconClock,
-      onClick: openHistory,
-    },
-    {
-      key: "ai-console",
-      label: t("AI 助手工作区"),
-      hint: aiWaiting > 0
-        ? t("全屏的多个 AI 助手；{aiWaiting} 项等待你确认或回答", { aiWaiting })
-        : t("全屏的多个 AI 助手，不绑定主机"),
-      icon: IconSparkles,
-      onClick: () => {
-        hideMobileHome();
-        openAiWorkspace();
-      },
-      badge: aiWaiting > 0 ? aiWaiting : undefined,
-    },
-    {
-      key: "ai-workbench",
-      label: t("AI 工作台"),
-      hint: hasHost && workspace?.assetId ? t("查看当前主机的 AI 对话记录") : t("查看和筛选全部 AI 对话记录"),
-      icon: IconBot,
-      onClick: openAiWorkbench,
-    },
     ...(hostTools
       ? [
           {
@@ -176,17 +181,6 @@ export function AppRail({
             hint: t("查看容器状态与日志，进入容器终端"),
             icon: IconBox,
             onClick: openDocker,
-          },
-        ]
-      : []),
-    ...(hasDbAssets
-      ? [
-          {
-            key: "db",
-            label: t("数据库"),
-            hint: t("查询 MySQL / PostgreSQL / Redis 资产"),
-            icon: IconDatabase,
-            onClick: () => void openDatabase(),
           },
         ]
       : []),
@@ -218,6 +212,25 @@ export function AppRail({
         ]
       : []),
   ];
+
+  const aiConsoleActive = workspace?.kind === "ai" && !homeOpen;
+
+  const renderItem = (it: RailItem) => (
+    <button
+      key={it.key}
+      className="nx-rail-btn"
+      data-tip={it.hint}
+      aria-label={it.label}
+      onClick={() => {
+        // Overlay drawers would otherwise stay on top of the page the rail item opens.
+        if (overlaySidebars) setOverlayDock(null);
+        it.onClick();
+      }}
+    >
+      <it.icon size={17} />
+      {it.badge ? <span className="nx-rail-count" aria-hidden>{it.badge > 99 ? "99+" : it.badge}</span> : null}
+    </button>
+  );
 
   const railBottom = [
     { key: "devices", label: t("设备管理"), hint: t("管理已接入的设备并打开远程终端"), icon: IconMonitor, onClick: actions.openDevices },
@@ -261,23 +274,26 @@ export function AppRail({
         <IconDashboard size={17} />
         {needsMe > 0 ? <span className="nx-rail-count is-attention" aria-hidden>{needsMe > 99 ? "99+" : needsMe}</span> : null}
       </button>
+      <button
+        className={`nx-rail-btn ${aiConsoleActive ? "is-active" : ""}`}
+        data-tip={aiWaiting > 0
+          ? t("多个 AI 助手同时工作，可跨主机操作；{aiWaiting} 项等待你确认或回答", { aiWaiting })
+          : t("多个 AI 助手同时工作，可跨主机操作")}
+        aria-label={t("AI 助手工作区")}
+        aria-current={aiConsoleActive ? "true" : undefined}
+        onClick={() => {
+          if (overlaySidebars) setOverlayDock(null);
+          hideMobileHome();
+          openAiWorkspace();
+        }}
+      >
+        <IconSparkles size={17} />
+        {aiWaiting > 0 ? <span className="nx-rail-count is-attention" aria-hidden>{aiWaiting > 99 ? "99+" : aiWaiting}</span> : null}
+      </button>
       <div className="nx-rail-sep" />
-      {railItems.map((it) => (
-        <button
-          key={it.key}
-          className="nx-rail-btn"
-          data-tip={it.hint}
-          aria-label={it.label}
-          onClick={() => {
-            // Overlay drawers would otherwise stay on top of the page the rail item opens.
-            if (overlaySidebars) setOverlayDock(null);
-            it.onClick();
-          }}
-        >
-          <it.icon size={17} />
-          {it.badge ? <span className="nx-rail-count" aria-hidden>{it.badge > 99 ? "99+" : it.badge}</span> : null}
-        </button>
-      ))}
+      {globalItems.map(renderItem)}
+      {hostItems.length > 0 && <div className="nx-rail-sep" role="separator" aria-label={t("当前主机")} />}
+      {hostItems.map(renderItem)}
       <div className="nx-spacer" />
       <div className="nx-rail-sep" />
       {railBottom.map((it) => (

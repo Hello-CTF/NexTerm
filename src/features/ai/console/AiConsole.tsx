@@ -313,8 +313,8 @@ export function AiConsole({ visible }: { visible: boolean }) {
           <span className="min-w-0 truncate text-[12.5px] font-semibold text-neutral-100">
             {tabs.find((tab) => tab.id === selectedId)?.title ?? tr("AI 助手")}
           </span>
-          <span className="shrink-0 text-[11px] text-neutral-500" title={tr("不绑定主机，操作目标需在对话中明确")}>
-            {tr("全局")}
+          <span className="shrink-0 text-[11px] text-neutral-500" title={tr("可操作所有主机；请在对话中说明要操作哪台主机")}>
+            {tr("所有主机")}
           </span>
           {takeover && (
             <span className="nx-badge nx-badge-red">

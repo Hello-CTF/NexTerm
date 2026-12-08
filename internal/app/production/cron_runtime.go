@@ -396,6 +396,9 @@ func composeCronScheduler(ctx context.Context, services *ProductionServices, opt
 	executor := &cron.AgentExecutor{
 		ScopeFor: scopeForConversation(services.Store, productionScopeValidator(services)),
 		Connect:  newCronConnector(services),
+		Notify: func(ctx context.Context, notice cron.RunNotice) {
+			_ = ipc.Emit(ctx, services.Events, ipc.TopicAIConversationRun, cronRunEvent(notice))
+		},
 	}
 	if options.OnError == nil {
 		options.OnError = func(err error) {
@@ -703,4 +706,15 @@ func (c *cronRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		}
 	}
 	return nil
+}
+
+func cronRunEvent(notice cron.RunNotice) ipc.AIConversationRunEvent {
+	source := notice.Trigger.Source
+	if source == "" {
+		source = "cron"
+	}
+	return ipc.AIConversationRunEvent{
+		OwnerID: notice.Trigger.OwnerID, ConversationID: notice.Trigger.SessionID, Name: notice.Trigger.Name,
+		Source: source, Phase: string(notice.Phase), At: notice.At.UnixMilli(),
+	}
 }

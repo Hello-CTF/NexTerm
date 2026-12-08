@@ -328,6 +328,15 @@ func (m *Manager) ClientFor(ctx context.Context, id string, options ...provider.
 	return provider.NewClient(config, append(clientOptions, options...)...)
 }
 
+// nextProfileStamp returns the edit time for a profile written now, strictly after its previous stamp.
+func nextProfileStamp(previous int64) int64 {
+	now := ids.NowMS()
+	if now <= previous {
+		return previous + 1
+	}
+	return now
+}
+
 func (m *Manager) Save(ctx context.Context, profile Profile) (Overview, error) {
 	ownerID, err := owner.ID(ctx, m.shared)
 	if err != nil {
@@ -354,12 +363,14 @@ func (m *Manager) Save(ctx context.Context, profile Profile) (Overview, error) {
 	updated := false
 	for index := range next.Profiles {
 		if next.Profiles[index].ID == profile.ID {
+			profile.UpdatedAt = nextProfileStamp(next.Profiles[index].UpdatedAt)
 			next.Profiles[index] = profile
 			updated = true
 			break
 		}
 	}
 	if !updated {
+		profile.UpdatedAt = nextProfileStamp(0)
 		next.Profiles = append(next.Profiles, profile)
 	}
 	next.ensureActive()
@@ -395,6 +406,7 @@ func (m *Manager) Duplicate(ctx context.Context, id, name string) (Profile, erro
 		copied.Name = name
 	}
 	copied = copied.Normalized()
+	copied.UpdatedAt = nextProfileStamp(0)
 	next := entry.state.clone()
 	next.Profiles = append(next.Profiles, copied)
 	saved, err := save(ctx, m.settings, m.protector, ownerID, next)
@@ -465,6 +477,10 @@ func (m *Manager) Delete(ctx context.Context, id string) (Overview, error) {
 	next.Profiles = profiles
 	next.ensureActive()
 	if deleter, ok := m.settings.(aiProfileSyncDeleter); ok {
+		next, err = pinLegacyStamps(ctx, m.settings, ownerID, next)
+		if err != nil {
+			return entry.state.overview(), err
+		}
 		saved, encoded, err := encodeState(ctx, m.protector, next)
 		if err != nil {
 			return entry.state.overview(), err
@@ -529,7 +545,49 @@ func load(ctx context.Context, settings Settings, ownerID string) (loadResult, e
 	return loadResult{state: persisted, needsSave: !bytes.Equal(before, after)}, nil
 }
 
+// settingClock is implemented by the store: the row time of a setting.
+type settingClock interface {
+	SettingUpdatedAt(ctx context.Context, key string) (int64, bool, error)
+}
+
+// pinLegacyStamps gives profiles without their own edit time the row's pre-write time, so the write
+// about to move the row (Activate, Delete, normalization) does not make them look newer to sync.
+func pinLegacyStamps(ctx context.Context, settings Settings, ownerID string, value state) (state, error) {
+	clock, ok := settings.(settingClock)
+	if !ok {
+		return value, nil
+	}
+	needed := false
+	for _, profile := range value.Profiles {
+		if profile.UpdatedAt == 0 {
+			needed = true
+			break
+		}
+	}
+	if !needed {
+		return value, nil
+	}
+	rowTime, found, err := clock.SettingUpdatedAt(ctx, store.AIProfilesSettingKeyForUser(ownerID))
+	if err != nil {
+		return value, err
+	}
+	if !found || rowTime <= 0 {
+		return value, nil
+	}
+	value = value.clone()
+	for index := range value.Profiles {
+		if value.Profiles[index].UpdatedAt == 0 {
+			value.Profiles[index].UpdatedAt = rowTime
+		}
+	}
+	return value, nil
+}
+
 func save(ctx context.Context, settings Settings, protector store.SecretProtector, ownerID string, value state) (state, error) {
+	value, err := pinLegacyStamps(ctx, settings, ownerID, value)
+	if err != nil {
+		return value, err
+	}
 	saved, encoded, err := encodeState(ctx, protector, value)
 	if err != nil {
 		return value, err

@@ -9,6 +9,7 @@ import { openAiChangeReview } from "../../files/aiReview";
 import { toolLabel, extractUrls, splitUserRefs } from "./aiSidebarShared";
 import { confirmCommandText, resolutionLabel, TOOL_USER_DENIED } from "./aiConfirmLabels";
 import { type ToolGroup, toolGroupSummary, toolGroupFailedText } from "../toolGroups";
+import { scheduledRunLabel } from "../scheduledRun";
 import { t, translateMessage } from "../../../i18n";
 
 
@@ -38,6 +39,24 @@ export const ChatBubble = memo(function ChatBubble({
       <div className="flex items-center gap-1.5 text-[11px] text-neutral-500" data-testid="ai-event-trigger">
         <span className="h-px flex-1 bg-neutral-800" />
         <span title={item.text}>{t("由终端事件触发的运行")}</span>
+        <span className="h-px flex-1 bg-neutral-800" />
+      </div>
+    );
+  }
+  if (item.role === "user" && item.scheduled) {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] text-neutral-500" data-testid="ai-scheduled-trigger">
+        <span className="h-px flex-1 bg-neutral-800" />
+        <span title={item.text}>{scheduledRunLabel(item.triggerName, item.triggerAt)}</span>
+        <span className="h-px flex-1 bg-neutral-800" />
+      </div>
+    );
+  }
+  if (item.role === "notice") {
+    return (
+      <div role="status" className="flex items-center gap-1.5 text-[11px] text-[var(--nx-fg-warning)]" data-testid="ai-notice">
+        <span className="h-px flex-1 bg-neutral-800" />
+        <span>{item.text}</span>
         <span className="h-px flex-1 bg-neutral-800" />
       </div>
     );

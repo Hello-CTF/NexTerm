@@ -49,6 +49,19 @@ func (s *Store) SettingGet(ctx context.Context, key string) (string, bool, error
 	return row.Value, true, nil
 }
 
+// SettingUpdatedAt returns the row's updated_at in unix milliseconds; found is false when the key does not exist.
+func (s *Store) SettingUpdatedAt(ctx context.Context, key string) (int64, bool, error) {
+	setting := s.q.Setting
+	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
+	if isNoRows(err) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, dbError(err)
+	}
+	return row.UpdatedAt, true, nil
+}
+
 func (s *Store) SettingSet(ctx context.Context, key, value string) error {
 	if err := settingUpsert(ctx, s.db, key, value, ids.NowMS()); err != nil {
 		return dbError(err)

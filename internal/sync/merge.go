@@ -249,7 +249,7 @@ func (e *Engine) collectAIProfileObjects(ctx context.Context, c *localCollection
 			continue
 		}
 		record.APIKey = key
-		payload, err := marshalObject(aiProfilePayloadFromRecord(record, profileRevision))
+		payload, err := marshalObject(aiProfilePayloadFromRecord(record, record.revision(profileRevision)))
 		if err != nil {
 			return err
 		}
@@ -424,6 +424,19 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 			report.leftPending = true
 			report.warnf("凭据 %s 暂缓应用：凭据库未解锁，解锁后下一轮同步自动重试", object.ID)
 			return nil
+		}
+	}
+	// An AI profile carrying a key needs the vault just like a credential: stay unreconciled so the next round after unlock applies it.
+	if kind == KindAIProfile {
+		var profile aiProfileObject
+		if json.Unmarshal(plaintext, &profile) == nil && profile.APIKey != "" {
+			if err := e.requireVault(ctx); err != nil {
+				report.PullSkipped++
+				// Also keeps this round from pushing the local copy of the same profile back over the pending remote one.
+				report.markUnresolvedRef(object.ID)
+				report.warnf("AI 模型档案 %s 暂缓应用：凭据库未解锁，解锁后下一轮同步自动重试", object.ID)
+				return nil
+			}
 		}
 	}
 	payloadHash := objectPayloadHash(plaintext)
@@ -1310,7 +1323,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 			return false, false
 		}
 		local.APIKey = localKey
-		localPayload, err := marshalObject(aiProfilePayloadFromRecord(local, revision))
+		localPayload, err := marshalObject(aiProfilePayloadFromRecord(local, local.revision(revision)))
 		if err != nil {
 			report.warnf("AI 模型档案 %s 本机数据编码失败：%v", payload.ID, err)
 			return false, false
@@ -1318,10 +1331,12 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		if bytes.Equal(plaintext, localPayload) {
 			return false, true
 		}
-		if !remoteWins(payload.UpdatedAt, revision, plaintext, localPayload) {
+		if !remoteWins(payload.UpdatedAt, local.revision(revision), plaintext, localPayload) {
+			report.warnf("AI 模型档案 %s 的本机修改较新，已保留本机版本并将同步到其他设备", payload.ID)
 			return false, false
 		}
 	}
+	state.pinLegacyRevisions(revision)
 	record := aiProfileRecordFromPayload(payload)
 	if record.APIKey != "" {
 		envelope, err := e.protectAIProfileKey(ctx, record.APIKey)
@@ -1333,8 +1348,9 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 	}
 	state.upsert(record)
 	state.ensureActive()
-	// Profiles share one LWW clock: revisions only increase, and newer local edits must not be rolled back by older remote objects.
-	if payload.UpdatedAt > revision {
+	// The record keeps the remote edit time, so it never looks newer locally. The row time is only the fallback clock
+	// of profiles without their own stamp and must not move, except to seed a row that did not exist yet.
+	if revision == 0 {
 		revision = payload.UpdatedAt
 	}
 	if err := e.aiProfilesSave(ctx, state, revision, payload.ID); err != nil {
@@ -1354,8 +1370,8 @@ func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, d
 		report.warnf("无法读取 AI 模型档案 %s: %v", objectID, err)
 		return false, false
 	}
-	_, exists := state.find(objectID)
-	if exists && revision > deletedAt {
+	local, exists := state.find(objectID)
+	if exists && local.revision(revision) > deletedAt {
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindAIProfile, deletedAt); err != nil {
@@ -1364,6 +1380,7 @@ func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, d
 	}
 	if exists {
 		state.remove(objectID)
+		state.pinLegacyRevisions(revision)
 		state.ensureActive()
 		if err := e.aiProfilesSave(ctx, state, revision, ""); err != nil {
 			report.warnf("应用 AI 模型档案 %s 的删除标记失败：%v", objectID, err)

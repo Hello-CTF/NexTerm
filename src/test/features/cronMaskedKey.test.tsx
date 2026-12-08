@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     setEnabled: vi.fn(),
     unregister: vi.fn(),
     modelOverview: vi.fn(),
+    runs: vi.fn(),
     ask: vi.fn(),
     toast: vi.fn(),
     onClose: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("../../ipc/cron", () => ({
 }));
 vi.mock("../../ipc/commands", () => ({
   modelApi: { overview: mocks.modelOverview },
+  aiApi: { runs: mocks.runs },
   dbApi: {},
   sessionApi: {},
   terminalApi: {},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
@@ -25,6 +26,32 @@ type AgentExecutor struct {
 	// before the run starts; a nil connector keeps the fail-without-connecting
 	// behavior for disconnected assets.
 	Connect *Connector
+	// Notify, when non-nil, reports each scheduled run's conversation phases
+	// so an open conversation can show a run it did not start.
+	Notify func(context.Context, RunNotice)
+}
+
+// RunPhase is a point in a scheduled run that touches its conversation.
+type RunPhase string
+
+const (
+	RunPhaseStarted  RunPhase = "started"
+	RunPhaseFinished RunPhase = "finished"
+	RunPhaseSkipped  RunPhase = "skipped"
+)
+
+// RunNotice tells a listener that a run started, ended or was skipped in the
+// trigger's conversation.
+type RunNotice struct {
+	Trigger Trigger
+	Phase   RunPhase
+	At      time.Time
+}
+
+func (e *AgentExecutor) notify(ctx context.Context, trigger Trigger, phase RunPhase) {
+	if e.Notify != nil {
+		e.Notify(context.WithoutCancel(ctx), RunNotice{Trigger: trigger, Phase: phase, At: time.Now()})
+	}
 }
 
 var _ Executor = (*AgentExecutor)(nil)
@@ -45,7 +72,7 @@ func (e *AgentExecutor) Execute(ctx context.Context, trigger Trigger) error {
 	if source == "" {
 		source = "cron"
 	}
-	args := agent.ChatArgs{ConversationID: trigger.SessionID, Message: trigger.Prompt, Source: source, ModelProfileID: trigger.ModelProfileID}
+	args := agent.ChatArgs{ConversationID: trigger.SessionID, Message: trigger.Prompt, Source: source, ModelProfileID: trigger.ModelProfileID, TriggerName: trigger.Name, TriggerAt: trigger.ScheduledFor.UnixMilli()}
 	if e.ScopeFor != nil {
 		scope, err := e.ScopeFor(ctx, trigger)
 		if err != nil {
@@ -62,11 +89,18 @@ func (e *AgentExecutor) Execute(ctx context.Context, trigger Trigger) error {
 	}
 	response, err := e.Runner.Start(runCtx, args, agent.StaticStream(stream))
 	if agent.IsConversationBusy(err) {
+		// An event wake retries a busy conversation on its own, so only a
+		// scheduled run's skip is final and worth a note.
+		if source != agent.SourceEvent {
+			e.notify(ctx, trigger, RunPhaseSkipped)
+		}
 		return ErrRunSkipped
 	}
 	if err != nil {
 		return fmt.Errorf("cron: start unattended agent run: %w", err)
 	}
+	e.notify(ctx, trigger, RunPhaseStarted)
+	defer e.notify(ctx, trigger, RunPhaseFinished)
 	for {
 		select {
 		case <-ctx.Done():

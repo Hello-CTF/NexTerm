@@ -350,7 +350,7 @@ func (s *Service) CollectAIProfiles(ctx context.Context, request CollectAIProfil
 			IdleTimeoutSeconds:      record.IdleTimeoutSeconds,
 			CircuitFailureThreshold: record.CircuitFailureThreshold, CircuitCooldownSeconds: record.CircuitCooldownSeconds,
 			Privacy:   record.Privacy,
-			UpdatedAt: revision, APIKeySet: record.APIKey != "", APIKeyState: secretState,
+			UpdatedAt: record.revision(revision), APIKeySet: record.APIKey != "", APIKeyState: secretState,
 		}
 		if secretState == CollectSecretRevealed && record.APIKey != "" {
 			key, err := s.engine.revealAIProfileKey(ctx, record.APIKey)

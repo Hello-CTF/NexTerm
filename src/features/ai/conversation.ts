@@ -50,6 +50,11 @@ export type ChatItem =
       // event marks the fixed note of a run a terminal event started; the
       // user did not type it, so it shows as a notice without edit or resend.
       event?: boolean;
+      // scheduled marks the prompt of a scheduled job's run, with the job's
+      // name and fire time (unix ms) when the row recorded them.
+      scheduled?: boolean;
+      triggerName?: string;
+      triggerAt?: number;
     })
   | (ItemBase & {
       role: "assistant";
@@ -59,6 +64,8 @@ export type ChatItem =
       interrupted?: boolean;
     })
   | (ItemBase & { role: "reasoning"; text: string })
+  // notice is a transient line in the stream, such as a skipped scheduled run; it is not saved with the history.
+  | (ItemBase & { role: "notice"; text: string })
   | (ItemBase & {
       role: "tool";
       callId: string;
@@ -191,6 +198,11 @@ function nextId(state: ConversationState, prefix: string): { id: string; seq: nu
 
 function appendItems(state: ConversationState, items: ChatItem[]): ConversationState {
   return { ...state, items: [...state.items, ...items] };
+}
+
+export function appendNotice(state: ConversationState, text: string): ConversationState {
+  const { id, seq } = nextId(state, "n");
+  return appendItems({ ...state, seq }, [{ id, attempt: null, role: "notice", text }]);
 }
 
 export function beginRun(
@@ -1163,6 +1175,13 @@ export function historyToItems(
         ...(jobId ? { jobId } : {}),
         ...(historyField(raw, "steered") === true ? { steered: true } : {}),
         ...(historyString(raw, "source") === "event" ? { event: true } : {}),
+        ...(historyString(raw, "source") === "cron"
+          ? {
+              scheduled: true,
+              ...(historyString(raw, "triggerName") ? { triggerName: historyString(raw, "triggerName") } : {}),
+              ...(Number(historyField(raw, "triggerAt")) > 0 ? { triggerAt: Number(historyField(raw, "triggerAt")) } : {}),
+            }
+          : {}),
       });
     } else if (m.role === "assistant") {
       pushReasoning(raw);

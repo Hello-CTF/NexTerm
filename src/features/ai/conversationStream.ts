@@ -8,6 +8,7 @@ import {
   cancelRun,
   createConversation,
   hydrateUserMessageIds,
+  appendNotice,
   placeReplayedRuns,
   resetConversation,
   resolveInteraction,
@@ -76,6 +77,7 @@ export interface ConversationStream {
   placeReplayedRuns(leadingJobIds?: ReadonlySet<string>): void;
   truncateAfterItem(itemId: string): void;
   hydrateUserMessageIds(messages: { id?: string; role: string; content: unknown }[]): void;
+  appendNotice(text: string): void;
   lastSeq(generation: number): number;
   hasGap(generation: number): boolean;
   hitlSeq(generation: number): number;
@@ -410,6 +412,12 @@ export function createConversationStream(
           state = next;
           publish();
         }
+      });
+    },
+    appendNotice(text) {
+      mutate(() => {
+        state = appendNotice(state, text);
+        publish();
       });
     },
     hydrateUserMessageIds(messages) {

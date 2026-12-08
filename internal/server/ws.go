@@ -201,6 +201,9 @@ func (s *Server) eventFilter(identity *account.Identity) func(ipc.Event) bool {
 		case ipc.TopicAINotification:
 			notification, ok := event.Payload.(ipc.AINotificationEvent)
 			return ok && notification.OwnerID != "" && notification.OwnerID == userID
+		case ipc.TopicAIConversationRun:
+			run, ok := event.Payload.(ipc.AIConversationRunEvent)
+			return ok && run.OwnerID != "" && run.OwnerID == userID
 		case ipc.TopicAIWatchToolData:
 			toolData, ok := event.Payload.(watches.ToolDataEvent)
 			return ok && toolData.OwnerID != "" && toolData.OwnerID == userID

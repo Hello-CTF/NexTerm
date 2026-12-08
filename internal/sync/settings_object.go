@@ -44,6 +44,17 @@ type aiProfileRecord struct {
 	CircuitFailureThreshold *int   `json:"circuitFailureThreshold,omitempty"`
 	CircuitCooldownSeconds  *int   `json:"circuitCooldownSeconds,omitempty"`
 	Privacy                 string `json:"privacy,omitempty"`
+
+	// UpdatedAt is the profile's own LWW clock; zero (data from before it existed) falls back to the setting row time.
+	UpdatedAt int64 `json:"updatedAt,omitempty"`
+}
+
+// revision is the record's LWW time: its own stamp when present, otherwise the ai.models row time.
+func (r aiProfileRecord) revision(rowRevision int64) int64 {
+	if r.UpdatedAt > 0 {
+		return r.UpdatedAt
+	}
+	return rowRevision
 }
 
 type aiProfilesState struct {
@@ -61,7 +72,7 @@ func aiProfileRecordFromPayload(payload aiProfileObject) aiProfileRecord {
 		Provider: payload.Provider, Thinking: payload.Thinking, ThinkingBudget: payload.ThinkingBudget,
 		RequestTimeoutSeconds: payload.RequestTimeoutSeconds, IdleTimeoutSeconds: payload.IdleTimeoutSeconds,
 		CircuitFailureThreshold: payload.CircuitFailureThreshold, CircuitCooldownSeconds: payload.CircuitCooldownSeconds,
-		Privacy: payload.Privacy,
+		Privacy: payload.Privacy, UpdatedAt: payload.UpdatedAt,
 	}
 }
 
@@ -75,6 +86,19 @@ func aiProfilePayloadFromRecord(record aiProfileRecord, updatedAt int64) aiProfi
 		RequestTimeoutSeconds: record.RequestTimeoutSeconds, IdleTimeoutSeconds: record.IdleTimeoutSeconds,
 		CircuitFailureThreshold: record.CircuitFailureThreshold, CircuitCooldownSeconds: record.CircuitCooldownSeconds,
 		Privacy: record.Privacy, UpdatedAt: updatedAt,
+	}
+}
+
+// pinLegacyRevisions stamps profiles that have no clock of their own with the row time before a write moves it,
+// so later writes of unrelated profiles do not make them look newer.
+func (s *aiProfilesState) pinLegacyRevisions(rowRevision int64) {
+	if rowRevision <= 0 {
+		return
+	}
+	for index := range s.Profiles {
+		if s.Profiles[index].UpdatedAt == 0 {
+			s.Profiles[index].UpdatedAt = rowRevision
+		}
 	}
 }
 
@@ -122,7 +146,7 @@ func (s *aiProfilesState) remove(id string) bool {
 	return false
 }
 
-// aiProfilesLoad reads the ai.models setting; the revision is the setting row's updated_at (all profiles share one LWW clock).
+// aiProfilesLoad reads the ai.models setting; the revision is the setting row's updated_at, the LWW fallback for profiles without their own UpdatedAt.
 // found=false means the setting does not exist; callers treat it as empty profiles with revision 0.
 func (e *Engine) aiProfilesLoad(ctx context.Context) (aiProfilesState, int64, bool, error) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
