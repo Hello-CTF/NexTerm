@@ -113,6 +113,7 @@ function applyRun(id: string, slot: Slot, next: RunbookRunState, epoch: number):
   const current = slot.snapshot.run;
   if (current && current.runId !== next.runId) return null;
   if (!current && slot.pendingRunId !== next.runId) return null;
+  if (!current) slot.pollFailures = 0;
   if (current?.runId === next.runId && terminalRun(current.status) && !terminalRun(next.status)) return current;
   setSnapshot(slot, { run: next });
   slot.indicator?.update({ step: next.currentStep });
@@ -132,6 +133,11 @@ function markLost(slot: Slot) {
   endIndicator(slot);
   if (!run || terminalRun(run.status)) return;
   setSnapshot(slot, { run: { ...run, status: "failed" }, error: t("后端已找不到这次运行，已结束"), busy: false, canceling: false });
+}
+
+function isNotFound(cause: unknown): boolean {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return code === "not_found" || /not[ _]?found/i.test(describeError(cause));
 }
 
 function noteLost(slot: Slot, epoch: number) {
@@ -363,7 +369,7 @@ export async function cancelMultiHostRun(snippetId: string): Promise<void> {
     if (isActive(slot, epoch) && slot.snapshot.run?.runId === current.runId) applyRun(snippetId, slot, canceled, epoch);
   } catch (cause) {
     if (isActive(slot, epoch)) {
-      if (slot.pollFailures > 0) markLost(slot);
+      if (slot.pollFailures >= MAX_POLL_FAILURES || isNotFound(cause)) markLost(slot);
       else setSnapshot(slot, { error: t("取消失败：{value}", { value: describeError(cause) }) });
     }
   } finally {
@@ -400,6 +406,7 @@ function resetSlot(slot: Slot) {
   stopPoll(slot);
   endIndicator(slot);
   slot.pendingRunId = null;
+  slot.pollFailures = 0;
   slot.transitioning = false;
   slot.values = {};
   slot.snapshot = EMPTY;

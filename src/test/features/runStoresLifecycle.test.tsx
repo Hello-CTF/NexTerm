@@ -157,10 +157,22 @@ describe("a multi-host run the backend lost", () => {
     expect(mocks.get.mock.calls.length).toBe(calls);
   });
 
+  it("keeps a live run cancelable after one transient poll failure and a failed cancel", async () => {
+    await startRun();
+    mocks.get.mockRejectedValueOnce(new Error("network blip"));
+    await vi.advanceTimersByTimeAsync(700);
+    mocks.cancel.mockRejectedValue(new Error("network blip"));
+    await cancelMultiHostRun("snip");
+    const snapshot = getMultiHostRun("snip");
+    expect(snapshot.run?.status).toBe("running");
+    expect(snapshot.error).toContain("取消失败");
+    expect(snippetRuns()).toHaveLength(1);
+  });
+
   it("finishes locally when cancel fails while the backend is unreachable", async () => {
     await startRun();
     mocks.get.mockRejectedValue(new Error("down"));
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(700 * 5);
     mocks.cancel.mockRejectedValue(new Error("run not found"));
     await cancelMultiHostRun("snip");
     expect(snippetRuns()).toHaveLength(0);
