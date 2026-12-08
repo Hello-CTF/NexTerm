@@ -5,7 +5,7 @@ import { baseName } from "../../features/files/pathUtils";
 import { focusedActiveWorkspace, focusedWorkspaces } from "../projectFocus";
 import { regularTerminalReason } from "./durableReadiness";
 import { isWorkspaceToolTab, nextTabId } from "./model";
-import type { AppTab, LeftMode, SessionRuntimeInfo, UiState, Workspace } from "./types";
+import type { AppTab, LeftMode, SessionRuntimeInfo, UiState, Workspace, WorkspaceSpec } from "./types";
 import { useUi } from "./useUi";
 import { hideMobileHome } from "../shell/mobileHome";
 import { clipText } from "../../ui/textClip";
@@ -28,8 +28,9 @@ export function resolveWorkspaceId(
   tab: AppTab,
   st: { workspaces: Workspace[]; sessions: SessionRuntimeInfo[]; activeWorkspaceId: string | null },
   workspaceId?: string,
+  activate = true,
 ): string {
-  const { ensureWorkspace } = useUi.getState();
+  const ensureWorkspace = (spec: WorkspaceSpec) => useUi.getState().ensureWorkspace(spec, { activate });
   if (isWorkspaceToolTab(tab)) return ensureWorkspace({ kind: "tools", title: tr("工具") });
   if (tab.sessionId) {
     const hit = st.workspaces.find((w) => w.sessionId === tab.sessionId);

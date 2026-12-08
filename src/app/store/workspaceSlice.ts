@@ -181,8 +181,9 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
     knownAssetIds: [],
     knownAssetsEpoch: -1,
     advanceAccountEpoch: () => set((state) => ({ accountEpoch: state.accountEpoch + 1 })),
-    ensureWorkspace: (spec) => {
+    ensureWorkspace: (spec, options) => {
       const { workspaces, activeWorkspaceId } = get();
+      const activate = options?.activate !== false;
       // Every remote desktop connection is its own workspace, even to an asset that is already open.
       const exists = spec.kind === "remote" ? undefined : workspaces.find((w) => {
         if (spec.sessionId !== undefined) return w.sessionId === spec.sessionId;
@@ -191,13 +192,13 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       });
       if (exists) {
         const patch = workspaceFieldPatch(exists, spec);
-        const activeChanged = activeWorkspaceId !== exists.id;
+        const activeChanged = activate && activeWorkspaceId !== exists.id;
         if (patch || activeChanged) {
           set({
             workspaces: patch
               ? workspaces.map((w) => (w.id === exists.id ? { ...w, ...patch } : w))
               : workspaces,
-            activeWorkspaceId: exists.id,
+            ...(activate ? { activeWorkspaceId: exists.id } : {}),
           });
         }
         return exists.id;
@@ -215,7 +216,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
             closable: true,
           },
         ],
-        activeWorkspaceId: id,
+        ...(activate ? { activeWorkspaceId: id } : {}),
       });
       return id;
     },

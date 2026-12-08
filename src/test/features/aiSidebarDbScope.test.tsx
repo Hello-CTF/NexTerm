@@ -242,6 +242,80 @@ describe("AiSidebar database workspace scope", () => {
     expect(lastChatScope()).toMatchObject({ connId: "conn-b", assetId: "asset-b" });
   });
 
+  function permissionLookupsFor(match: (scope: Record<string, unknown>) => boolean): number {
+    return mocks.permissionState.mock.calls.filter(([scope]) => scope && match(scope as Record<string, unknown>)).length;
+  }
+
+  // The shell passes the front workspace's session and terminal as props in the same render that switches the
+  // board, so the switch and the new props land together.
+  async function showWorkspace(id: string, props: { sessionId?: string; tabId?: string }): Promise<void> {
+    act(() => {
+      useUi.getState().setActiveWorkspace(id);
+      view!.root.render(createElement(AiSidebar, props));
+    });
+    await flush();
+  }
+
+  it("keeps a hidden database board's chat on its own connection while another board is in front", async () => {
+    const [boardA, boardB] = installWorkspaces([
+      { kind: "db", title: "Orders", connId: "conn-a", assetId: "asset-a", dbKind: "mysql" },
+      { kind: "db", title: "Cache", connId: "conn-b", assetId: "asset-b", dbKind: "redis" },
+    ]);
+    await mountSidebar();
+    await flushUntil(() => permissionLookupsFor((scope) => scope.connId === "conn-a") > 0);
+    const lookupsForA = permissionLookupsFor((scope) => scope.connId === "conn-a");
+
+    act(() => useUi.getState().setActiveWorkspace(boardB));
+    await flushUntil(() => headerText().includes("数据库：Cache · Redis"));
+    act(() => useUi.getState().setActiveWorkspace(boardA));
+    await flushUntil(() => headerText().includes("数据库：Orders · MySQL"));
+
+    // Board A's chat stayed mounted with an unchanged scope, so the round trip never re-resolved its permissions.
+    expect(permissionLookupsFor((scope) => scope.connId === "conn-a")).toBe(lookupsForA);
+    await send("列出数据表");
+    expect(lastChatScope()).toMatchObject({ connId: "conn-a", assetId: "asset-a" });
+  });
+
+  it("does not hand the front workspace's terminal to a hidden host board's chat", async () => {
+    useUi.setState({
+      sessions: [
+        ...useUi.getState().sessions,
+        { id: "session-2", assetId: "asset-other", name: "Other", kind: "ssh", status: "connected", tabs: [], createdAt: 2 },
+      ],
+    });
+    const [boardA, boardB] = installWorkspaces([
+      { kind: "session", title: "Host", sessionId: "session-1" },
+      { kind: "session", title: "Other", sessionId: "session-2" },
+    ]);
+    useUi.setState((state) => ({
+      workspaces: state.workspaces.map((workspace) =>
+        workspace.id !== boardA
+          ? workspace
+          : {
+              ...workspace,
+              panes: [{
+                id: "pane-a",
+                activeTabId: "term-a",
+                tabs: [{ id: "term-a", kind: "terminal", title: "T", sessionId: "session-1", tabId: "tab-1", closable: true }],
+              }],
+              activePaneId: "pane-a",
+            }),
+    }));
+    await mountSidebar({ sessionId: "session-1", tabId: "tab-1" });
+    await flushUntil(() => permissionLookupsFor((scope) => scope.sessionId === "session-1") > 0);
+    await flush();
+    const lookupsForA = permissionLookupsFor((scope) => scope.sessionId === "session-1");
+
+    await showWorkspace(boardB, { sessionId: "session-2", tabId: "tab-2" });
+    await flushUntil(() => permissionLookupsFor((scope) => scope.sessionId === "session-2") > 0);
+    await showWorkspace(boardA, { sessionId: "session-1", tabId: "tab-1" });
+
+    // Board A's hidden chat kept its own session and terminal, so its scope never changed and was never re-resolved.
+    expect(permissionLookupsFor((scope) => scope.sessionId === "session-1")).toBe(lookupsForA);
+    await send("检查负载");
+    expect(lastChatScope()).toEqual({ sessionId: "session-1", tabId: "tab-1", assetId: "asset-session" });
+  });
+
   it("adds the current session assetId but not connId to a host scope", async () => {
     installWorkspaces([{ kind: "session", title: "Host", sessionId: "session-1" }]);
     await mountSidebar({ sessionId: "session-1", tabId: "tab-1" });

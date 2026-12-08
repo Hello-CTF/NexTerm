@@ -1,6 +1,6 @@
-import { useUi, useActiveWorkspace, GLOBAL_AI_BOARD_KEY, type AiDockTab } from "../../app/store";
+import { useUi, useActiveWorkspace, useWorkspaceList, GLOBAL_AI_BOARD_KEY, type AiDockTab, type Workspace } from "../../app/store";
 import { useKeybindings, formatBinding, formatBindingAria } from "../../app/keybindings";
-import { useSyncExternalStore, useState, useEffect, useCallback, useRef, type DragEvent as ReactDragEvent } from "react";
+import { useSyncExternalStore, useState, useEffect, useCallback, useMemo, useRef, type DragEvent as ReactDragEvent } from "react";
 import { subscribeAiTabBusy, getAiTabBusyVersion, aiTabBusyIds, aiTabRunControls } from "./runOwnership";
 import { type ContextMenuState, ContextMenu } from "../../ui/ContextMenu";
 import { assetApi, aiApi } from "../../ipc/commands";
@@ -14,6 +14,15 @@ import { t as tr } from "../../i18n";
 export { AI_RESYNC_BACKOFF_MS, AI_RESYNC_MAX_ATTEMPTS, AI_SYNC_NOTICE_DISMISS_MS, AI_HITL_EXPIRY_GRACE_MS, aiCreatedTerminalOf, runStatusOf } from "./panel/aiSidebarShared";
 
 
+// boardTerminalTarget is the session and focused terminal a board's chats act on: the board's own workspace, so a
+// chat kept mounted behind another workspace does not pick up the front workspace's terminal.
+function boardTerminalTarget(workspace: Workspace | undefined): { sessionId?: string; tabId?: string } {
+  if (!workspace || workspace.kind !== "session") return {};
+  const pane = workspace.panes.find((candidate) => candidate.id === workspace.activePaneId) ?? workspace.panes[0];
+  const tab = pane?.tabs.find((candidate) => candidate.id === pane.activeTabId) ?? pane?.tabs[pane.tabs.length - 1];
+  return { sessionId: workspace.sessionId, tabId: tab?.kind === "terminal" ? tab.tabId : undefined };
+}
+
 export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: string }) {
   const setRightOpen = useUi((s) => s.setRightOpen);
   const rightWidth = useUi((s) => s.rightWidth);
@@ -21,6 +30,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
   const takeover = useUi((s) => s.takeover);
   const activeWorkspace = useActiveWorkspace();
   const aiBoards = useUi((s) => s.aiBoards);
+  const workspaces = useWorkspaceList();
   const ensureAiBoard = useUi((s) => s.ensureAiBoard);
   const addAiTab = useUi((s) => s.addAiTab);
   const closeAiTab = useUi((s) => s.closeAiTab);
@@ -66,10 +76,29 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
   const tabs = board?.tabs ?? [];
   const activeTabId = board?.activeTabId ?? tabs[tabs.length - 1]?.id ?? null;
 
+  // Boards visited since the sidebar mounted stay mounted while hidden, so their runs keep applying events (approval
+  // cards, created terminals, completion) instead of detaching until the user returns. Unvisited boards are not
+  // mounted up front, which would restore every board's conversations at once.
+  const [visitedBoards, setVisitedBoards] = useState<string[]>(() => [boardKey]);
+  useEffect(() => {
+    setVisitedBoards((previous) => (previous.includes(boardKey) ? previous : [...previous, boardKey]));
+  }, [boardKey]);
+  const mountedBoards = useMemo(() => {
+    const live = (key: string) =>
+      Boolean(aiBoards[key]) && (key === GLOBAL_AI_BOARD_KEY || workspaces.some((workspace) => workspace.id === key));
+    const keys = visitedBoards.filter((key) => key === boardKey || live(key));
+    return keys.includes(boardKey) ? keys : [...keys, boardKey];
+  }, [visitedBoards, boardKey, aiBoards, workspaces]);
+  useEffect(() => {
+    if (mountedBoards.length !== visitedBoards.length || mountedBoards.some((key, index) => key !== visitedBoards[index])) {
+      setVisitedBoards(mountedBoards);
+    }
+  }, [mountedBoards, visitedBoards]);
+
   const handleConversationChange = useCallback(
-    (tabId: string, conversationId: string | undefined, title?: string) => {
+    (key: string, tabId: string, conversationId: string | undefined, title?: string) => {
       updateAiTab(
-        boardKey,
+        key,
         tabId,
         conversationId === undefined
           ? { conversationId: undefined, title: tr("新对话") }
@@ -77,11 +106,11 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
         aiAccountEpoch,
       );
     },
-    [boardKey, updateAiTab, aiAccountEpoch],
+    [updateAiTab, aiAccountEpoch],
   );
   const handleTitleChange = useCallback(
-    (tabId: string, title: string) => updateAiTab(boardKey, tabId, { title }, aiAccountEpoch),
-    [boardKey, updateAiTab, aiAccountEpoch],
+    (key: string, tabId: string, title: string) => updateAiTab(key, tabId, { title }, aiAccountEpoch),
+    [updateAiTab, aiAccountEpoch],
   );
 
   // Clicking "new" while an unused empty tab exists focuses it instead of
@@ -354,25 +383,36 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
         </button>
       </div>
 
-      {tabs.map((t) => (
-        <div
-          key={`${boardKey}:${t.id}`}
-          className={t.id === activeTabId ? "flex min-h-0 flex-1 flex-col" : "hidden"}
-        >
-          <AiChatTab
-            sessionId={sessionId}
-            tabId={tabId}
-            boardKey={boardKey}
-            conversationId={t.conversationId}
-            active={t.id === activeTabId}
-            tabKey={t.id}
-            draft={t.draft}
-            onDraftChange={(v) => updateAiTab(boardKey, t.id, { draft: v }, aiAccountEpoch)}
-            onConversationChange={(id, title) => handleConversationChange(t.id, id, title)}
-            onTitleChange={(title) => handleTitleChange(t.id, title)}
-          />
-        </div>
-      ))}
+      {mountedBoards.flatMap((key) => {
+        const current = key === boardKey;
+        const keptBoard = aiBoards[key];
+        const keptTabs = keptBoard?.tabs ?? [];
+        const keptActiveTabId = current
+          ? activeTabId
+          : keptBoard?.activeTabId ?? keptTabs[keptTabs.length - 1]?.id ?? null;
+        const target = current
+          ? { sessionId, tabId }
+          : boardTerminalTarget(workspaces.find((workspace) => workspace.id === key));
+        return keptTabs.map((t) => (
+          <div
+            key={`${key}:${t.id}`}
+            className={current && t.id === keptActiveTabId ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+          >
+            <AiChatTab
+              sessionId={target.sessionId}
+              tabId={target.tabId}
+              boardKey={key}
+              conversationId={t.conversationId}
+              active={current && t.id === keptActiveTabId}
+              tabKey={t.id}
+              draft={t.draft}
+              onDraftChange={(v) => updateAiTab(key, t.id, { draft: v }, aiAccountEpoch)}
+              onConversationChange={(id, title) => handleConversationChange(key, t.id, id, title)}
+              onTitleChange={(title) => handleTitleChange(key, t.id, title)}
+            />
+          </div>
+        ));
+      })}
 
       <ContextMenu state={tabMenu} onClose={() => setTabMenu(null)} />
     </aside>

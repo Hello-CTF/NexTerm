@@ -9,7 +9,7 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
   const { searchOpen, setSearchOpen, backgroundTaskTotal, tasksOpen, setTasksOpen, historyOpen, toggleHistory, searchQuery, setSearchQuery, jumpToMatch, searchMatches, matchCursor, historyStatus, historyError, loadConversations, conversations, openConversation, runStatusByConv, deleteConversation } = ctx;
   const [archiveOpen, setArchiveOpen] = useState(false);
   // The export starts from this workspace's host, like the workspace's AI history; the dialog can widen it.
-  const hostAssetId = ctx.activeWorkspace?.kind === "session" ? ctx.activeWorkspace.assetId ?? null : null;
+  const hostAssetId = ctx.boardWorkspace?.kind === "session" ? ctx.boardWorkspace.assetId ?? null : null;
   return (
     <>
       <div className="nx-panel-head flex h-[32px] shrink-0 items-center gap-1 border-b border-neutral-800/60 px-2 [@media(max-height:480px)]:h-7">
@@ -168,7 +168,7 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
       {archiveOpen && (
         <ConversationArchiveDialog
           assetId={hostAssetId}
-          hostName={hostAssetId ? ctx.activeWorkspace?.title || hostAssetId : ""}
+          hostName={hostAssetId ? ctx.boardWorkspace?.title || hostAssetId : ""}
           allowAllHosts
           onClose={() => setArchiveOpen(false)}
         />

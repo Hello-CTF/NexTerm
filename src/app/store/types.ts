@@ -475,7 +475,8 @@ export interface UiState {
   terminalOsc52: boolean;
   setTerminalOsc52: (v: boolean) => void;
 
-  ensureWorkspace: (spec: WorkspaceSpec) => string;
+  // activate false finds or creates the workspace without making it the active one.
+  ensureWorkspace: (spec: WorkspaceSpec, options?: { activate?: boolean }) => string;
   setActiveWorkspace: (id: string) => void;
   // mode "detach" moves every terminal to the background; a preconfirmed batch decision skips the dialog unless the
   // workspace gained something since.
@@ -506,7 +507,9 @@ export interface UiState {
   splitPaneWithTab: (tabId: string, paneId: string, edge: PaneEdge, workspaceId?: string) => string | null;
 
   setActiveTab: (id: string) => void;
-  addTab: (tab: AppTab, paneId?: string) => void;
+  // focus false adds (or refreshes) the tab without moving the active workspace, pane or tab: background creation,
+  // such as an AI run's terminal, must not steal focus even for a moment, since focus subscribers act on it.
+  addTab: (tab: AppTab, paneId?: string, options?: { focus?: boolean }) => void;
   closeTab: (
     id: string,
     mode?: "kill" | "detach",

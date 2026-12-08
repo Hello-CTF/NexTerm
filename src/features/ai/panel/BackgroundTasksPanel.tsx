@@ -13,7 +13,7 @@ import { t } from "../../../i18n";
 // finishing or cancelling the last item shows an empty state instead of making
 // the section vanish.
 export function BackgroundTasksPanel({ ctx }: { ctx: AiChatCtx }) {
-  const { conversationId, activeWorkspace, backgroundTasks, refreshBackgroundTasks, setTasksOpen, watchOwner } = ctx;
+  const { conversationId, boardWorkspace, backgroundTasks, refreshBackgroundTasks, setTasksOpen, watchOwner } = ctx;
   const refresh = () => void refreshBackgroundTasks();
   const [shownWatch, setShownWatch] = useState(false);
   useEffect(() => {
@@ -34,7 +34,7 @@ export function BackgroundTasksPanel({ ctx }: { ctx: AiChatCtx }) {
       {showCron && conversationId && (
         <CronPanel
           conversationId={conversationId}
-          hostName={activeWorkspace?.kind === "session" ? activeWorkspace.title : undefined}
+          hostName={boardWorkspace?.kind === "session" ? boardWorkspace.title : undefined}
           onClose={() => setTasksOpen(false)}
           onJobsChanged={refresh}
         />

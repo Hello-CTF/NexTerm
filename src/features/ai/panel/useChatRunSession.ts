@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useCallback, useSyncExternalStore, useEffect } from "react";
-import { useUi, useActiveWorkspace, useWorkspaceList } from "../../../app/store";
+import { useUi, useWorkspaceById, useWorkspaceList } from "../../../app/store";
 import { useStableValue } from "../../../ui/useStableValue";
 import { useAssetProductionClassification } from "../../production/productionSettings";
 import { setAiTabBusy, type AiRunSlot, createAiRun, registerAiRunGeneration, aiTabRunControls, isCurrentAiRun } from "../runOwnership";
@@ -8,7 +8,7 @@ import { type ConversationStream, createConversationStream } from "../conversati
 import { type IpcChannel, disposeChannel } from "../../../ipc/events";
 import { pendingInteraction } from "../conversation";
 import { setAiTabNeedsInput } from "../aiNeedsInput";
-import { type RefChip, aiScopeForWorkspace, currentAiBoardKey, AI_SYNC_NOTICE_DISMISS_MS, type AiChatBase } from "./aiSidebarShared";
+import { type RefChip, aiScopeForWorkspace, AI_SYNC_NOTICE_DISMISS_MS, type AiChatBase } from "./aiSidebarShared";
 import { t } from "../../../i18n";
 
 
@@ -42,24 +42,26 @@ export function useChatRunSession(p: AiChatBase) {
   const takeoverState = useUi((s) => s.takeover);
   const pushToast = useUi((s) => s.pushToast);
   const workspaces = useWorkspaceList();
-  const activeWorkspace = useActiveWorkspace();
+  // The chat belongs to its board's workspace, not to whichever workspace is in front: a board kept mounted while
+  // another workspace is active must keep sending, resuming and checking permissions against its own target.
+  const boardWorkspace = useWorkspaceById(boardKey) ?? null;
   // Only the current session's asset can widen the scope, so the hook follows that one value.
-  const scopeSessionId = activeWorkspace?.kind === "session" && !activeWorkspace.assetId
-    ? (sessionId ?? activeWorkspace.sessionId)
+  const scopeSessionId = boardWorkspace?.kind === "session" && !boardWorkspace.assetId
+    ? (sessionId ?? boardWorkspace.sessionId)
     : undefined;
   const scopeSessionAssetId = useUi((s) =>
     scopeSessionId ? s.sessions.find((item) => item.id === scopeSessionId)?.assetId : undefined);
   const aiScopeCandidate = useMemo(() => {
-    let workspace = activeWorkspace;
+    let workspace = boardWorkspace;
     if (workspace?.kind === "session" && !workspace.assetId && scopeSessionAssetId) {
       workspace = { ...workspace, assetId: scopeSessionAssetId };
     }
     return aiScopeForWorkspace(workspace, sessionId, tabId);
-  }, [activeWorkspace, sessionId, tabId, scopeSessionAssetId]);
+  }, [boardWorkspace, sessionId, tabId, scopeSessionAssetId]);
   // The candidate is rebuilt whenever the active workspace changes identity; keep the previous object while its
   // content is equal so the permission lookup below does not re-run (two IPC calls and a re-render) each time.
   const aiScope = useStableValue(aiScopeCandidate);
-  const hasAiScope = Boolean(sessionId || (activeWorkspace?.kind === "db" && activeWorkspace.connId));
+  const hasAiScope = Boolean(sessionId || (boardWorkspace?.kind === "db" && boardWorkspace.connId));
   const permScope = hasAiScope ? aiScope : undefined;
   const aiScopeAssetId = typeof aiScope.assetId === "string" ? aiScope.assetId : undefined;
   const aiScopeProduction = useAssetProductionClassification(aiScopeAssetId);
@@ -67,10 +69,9 @@ export function useChatRunSession(p: AiChatBase) {
   activeRef.current = active;
   const mountedRef = useRef(false);
   const restoreGenerationRef = useRef(0);
-  const isLifecycleActive = useCallback(
-    () => mountedRef.current && currentAiBoardKey() === boardKey,
-    [boardKey],
-  );
+  // A chat stays live for as long as it is mounted. The sidebar keeps visited boards mounted, so a run keeps
+  // applying its events (cards, created terminals, completion) while the user works in another workspace.
+  const isLifecycleActive = useCallback(() => mountedRef.current, []);
   const [busy, setBusyState] = useState(false);
   const busyRef = useRef(false);
   const setBusy = useCallback((v: boolean) => {
@@ -249,8 +250,8 @@ export function useChatRunSession(p: AiChatBase) {
     card.dataset.autoFocused = "";
     card.focus({ preventScroll: true });
   }, [confirmCard?.id]);
-  // A pending approval or question is the panel needing the user; the header shows it while the panel is closed. The
-  // flag outlives this view: a tab of another workspace's board is unmounted while its request still waits, and the
+  // A pending approval or question is the panel needing the user; the header shows it while the panel is closed or
+  // the tab's board is behind another workspace (visited boards stay mounted, so their cards still arrive here). The
   // run-ownership layer clears it when the run ends or the tab closes.
   const needsInputCardId = confirmCard?.id ?? questionCard?.id ?? null;
   useEffect(() => {
@@ -301,7 +302,7 @@ export function useChatRunSession(p: AiChatBase) {
   const onConversationChangeRef = useRef(onConversationChange);
   onConversationChangeRef.current = onConversationChange;
 
-  return { liveDeliveryRef, noteLiveDelivery, isLifecycleActive, conversationIdRef, restoreBindingRef, restoreGenerationRef, setConversationId, onConversationChangeRef, stream, conv, permScope, conversationId, pushToast, input, workspaces, activeRunRef, cancelWaitersRef, cancelOperationRef, setActiveRun, pushAgentEvent, setBusy, runChannelRef, restoredChannelRef, disposeRestoredChannel, clearResyncState, activeRef, catchupChains, clearResyncTimer, markSyncing, markSynced, markSyncFailed, resyncTimerRef, terminalPollRef, terminalPollFailuresRef, activeRun, runSequenceRef, runControl, setConversationError, images, refs, planMode, busyRef, beginRun, requestSnapshotsRef, setInput, setRefs, setImages, aiScope, setPlanMode, busy, submittingCardIdRef, setSubmittingCardId, confirmCard, submittingCardId, currentProductionConfirm, questionCard, questionInput, productionConfirmRef, stopRef, takeoverState, anyAiBusy, bindings, reclaimKeyLabel, aiScopeAssetId, activeWorkspace, conversationError, confirmCardRef, productionNames, handleProductionState, productionBlocked, setQuestionInput, syncNotice, activeGeneration, hitlWaiting, aiScopeProduction, setModelPanelOpen, modelPanelOpen, rightOpen, rightOpenRef };
+  return { liveDeliveryRef, noteLiveDelivery, isLifecycleActive, conversationIdRef, restoreBindingRef, restoreGenerationRef, setConversationId, onConversationChangeRef, stream, conv, permScope, conversationId, pushToast, input, workspaces, activeRunRef, cancelWaitersRef, cancelOperationRef, setActiveRun, pushAgentEvent, setBusy, runChannelRef, restoredChannelRef, disposeRestoredChannel, clearResyncState, activeRef, catchupChains, clearResyncTimer, markSyncing, markSynced, markSyncFailed, resyncTimerRef, terminalPollRef, terminalPollFailuresRef, activeRun, runSequenceRef, runControl, setConversationError, images, refs, planMode, busyRef, beginRun, requestSnapshotsRef, setInput, setRefs, setImages, aiScope, setPlanMode, busy, submittingCardIdRef, setSubmittingCardId, confirmCard, submittingCardId, currentProductionConfirm, questionCard, questionInput, productionConfirmRef, stopRef, takeoverState, anyAiBusy, bindings, reclaimKeyLabel, aiScopeAssetId, boardWorkspace, conversationError, confirmCardRef, productionNames, handleProductionState, productionBlocked, setQuestionInput, syncNotice, activeGeneration, hitlWaiting, aiScopeProduction, setModelPanelOpen, modelPanelOpen, rightOpen, rightOpenRef };
 }
 
 export type UseChatRunSessionOut = ReturnType<typeof useChatRunSession>;
