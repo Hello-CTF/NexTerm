@@ -120,6 +120,21 @@ export function focusedActiveWorkspace(state: ProjectFocusScope): Workspace | nu
     null;
 }
 
+// A state without project focus fields (a slice of the store) counts as showing every project.
+export type WorkspaceVisibilityState = Pick<ProjectFocusScope, "workspaces" | "activeWorkspaceId"> &
+  Partial<Pick<ProjectFocusScope, "activeProject" | "projectInventory">>;
+
+// visibleActiveWorkspace is the workspace on screen, or null when the focused project has none; it never
+// falls back to a workspace of another project.
+export function visibleActiveWorkspace(state: WorkspaceVisibilityState): Workspace | null {
+  return focusedActiveWorkspace({
+    workspaces: state.workspaces,
+    activeWorkspaceId: state.activeWorkspaceId,
+    activeProject: state.activeProject ?? ALL_PROJECTS,
+    projectInventory: state.projectInventory ?? null,
+  });
+}
+
 export function reconcileActiveWorkspaceForFocus(state: ProjectFocusScope): string | null {
   if (state.activeProject === ALL_PROJECTS || !state.projectInventory) return state.activeWorkspaceId;
   return focusedActiveWorkspace(state)?.id ?? null;

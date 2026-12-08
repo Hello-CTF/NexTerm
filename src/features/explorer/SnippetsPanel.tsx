@@ -41,14 +41,15 @@ import {
 } from "../../ui/icons";
 import { t } from "../../i18n";
 
-function activeTerminalAssetId(): string | undefined {
-  const state = useUi.getState();
-  const workspace =
-    state.workspaces.find((candidate) => candidate.id === state.activeWorkspaceId) ??
-    state.workspaces[state.workspaces.length - 1];
-  const pane = workspace?.panes.find((candidate) => candidate.id === workspace.activePaneId) ?? workspace?.panes[0];
-  const tab = pane?.tabs.find((candidate) => candidate.id === pane.activeTabId);
-  return tab?.assetId ?? workspace?.assetId;
+// terminalAssetId is the asset of the terminal tab with this kernel id, wherever it is open.
+function terminalAssetId(tabId: string): string | undefined {
+  for (const workspace of useUi.getState().workspaces) {
+    for (const pane of workspace.panes) {
+      const tab = pane.tabs.find((candidate) => candidate.kind === "terminal" && candidate.tabId === tabId);
+      if (tab) return tab.assetId ?? workspace.assetId;
+    }
+  }
+  return undefined;
 }
 
 export function SnippetsPanel({ onClose }: { onClose: () => void }) {
@@ -64,7 +65,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
   const layer = useOverlayFocus(true, modalRef);
   // Insert/execute act on the active terminal; without one they are disabled with the reason instead of failing on click.
   const blockedReason = useUi((s) => {
-    void s.workspaces; void s.activeWorkspaceId;
+    void s.workspaces; void s.activeWorkspaceId; void s.activeProject; void s.projectInventory;
     const target = terminalTarget();
     return "blocked" in target ? target.blocked : null;
   });
@@ -87,7 +88,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
   const refresh = () => void qc.invalidateQueries({ queryKey: ["snippets"] });
 
   // Variables are asked for once; every step of a multi-step snippet renders with the same values.
-  const prepareSnippet = async (s: Snippet): Promise<Snippet | null> => {
+  const prepareSnippet = async (s: Snippet, assetId: string | undefined): Promise<Snippet | null> => {
     try {
       const multi = isMultiStep(s);
       const commands = multi ? (s.steps ?? []).map((step) => step.command) : [s.body];
@@ -98,8 +99,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         return null;
       }
       let asset: SnippetAsset | undefined;
-      const assetId = analysis.usesAsset ? activeTerminalAssetId() : undefined;
-      if (assetId) {
+      if (analysis.usesAsset && assetId) {
         try {
           asset = await assetApi.get(assetId);
         } catch (cause) {
@@ -121,10 +121,18 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
   const run = async (s: Snippet, action: "insert" | "execute") => {
     if (prompting) return;
     const epoch = useUi.getState().accountEpoch;
-    const rendered = await prepareSnippet(s);
+    // The terminal is chosen now: variables are resolved for its host, so the snippet must run there even if
+    // focus moves while the asset loads or the variable dialog is open.
+    const target = terminalTarget();
+    if ("blocked" in target) {
+      pushToast("info", t("{blocked}，才能{label}片段", { blocked: target.blocked, label: action === "insert" ? t("插入") : t("执行") }));
+      return;
+    }
+    const rendered = await prepareSnippet(s, terminalAssetId(target.tabId));
     if (rendered === null || useUi.getState().accountEpoch !== epoch) return;
     // A run that waits for output closes the panel when its first wait starts, so the terminal stays visible.
-    if (await (action === "insert" ? insertSnippet(rendered) : executeSnippet(rendered, { onWaiting: onClose }))) onClose();
+    const options = { tabId: target.tabId };
+    if (await (action === "insert" ? insertSnippet(rendered, options) : executeSnippet(rendered, { ...options, onWaiting: onClose }))) onClose();
   };
 
   const insert = async (s: Snippet) => run(s, "insert");
