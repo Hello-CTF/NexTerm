@@ -51,7 +51,12 @@ func newAIDurableTerminals(services *ProductionServices) tools.DurableTerminals 
 // WaitCap reads the per-user cap. An absent or unreadable setting keeps the
 // default; an explicit 0 disables waiting.
 func (a *aiDurableTerminals) WaitCap(ctx context.Context) time.Duration {
-	raw, found, err := a.settings.SettingGet(ctx, aiDurableWaitSettingKeyForUser(ctx))
+	return aiDurableWaitCap(ctx, a.settings)
+}
+
+// aiDurableWaitCap is the stored per-user cap, shared by the tool and the settings IPC so both report one value.
+func aiDurableWaitCap(ctx context.Context, settings aiDurableSettings) time.Duration {
+	raw, found, err := settings.SettingGet(ctx, aiDurableWaitSettingKeyForUser(ctx))
 	if err != nil || !found {
 		return aiDurableWaitDefault
 	}

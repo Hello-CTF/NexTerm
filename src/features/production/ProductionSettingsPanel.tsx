@@ -22,6 +22,8 @@ import { isImeEnter } from "../../ui/imeEnter";
 
 const MAX_ENVIRONMENT_NAMES = 32;
 const MAX_ENVIRONMENT_LENGTH = 64;
+// Mirrors aiDurableWaitMax in internal/app/production/ai_console.go.
+const MAX_DURABLE_WAIT_SECONDS = 300;
 
 type ProductionOptInKey =
   | "cronConnectOptIn"
@@ -75,6 +77,7 @@ export function ProductionSettingsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [waitInput, setWaitInput] = useState<string | null>(null);
   const loadGenRef = useRef(0);
   const aliveRef = useRef(true);
 
@@ -159,6 +162,27 @@ export function ProductionSettingsPanel() {
     const label = CONNECT_CHOICES.find((option) => option.value === choice)?.label ?? choice;
     setPendingKey(row.connect);
     await save(connectPatch(row, choice), `${row.label}：${label}`);
+    setPendingKey(null);
+  };
+
+  const storedWait = settings?.aiDurableWaitSeconds;
+  const waitDraft = waitInput ?? (storedWait === undefined ? "" : String(storedWait));
+
+  const saveWait = async () => {
+    if (!settings || waitInput === null) return;
+    const trimmed = waitInput.trim();
+    const seconds = Number(trimmed);
+    if (trimmed === "" || !Number.isInteger(seconds) || seconds < 0 || seconds > MAX_DURABLE_WAIT_SECONDS) {
+      setError(t("等待时间须为 0 到 {max} 之间的整数秒", { max: MAX_DURABLE_WAIT_SECONDS }));
+      return;
+    }
+    setError(null);
+    if (seconds === settings.aiDurableWaitSeconds) {
+      setWaitInput(null);
+      return;
+    }
+    setPendingKey("aiDurableWaitSeconds");
+    if (await save({ aiDurableWaitSeconds: seconds }, t("AI 等待持久终端：{seconds} 秒", { seconds }))) setWaitInput(null);
     setPendingKey(null);
   };
 
@@ -256,6 +280,36 @@ export function ProductionSettingsPanel() {
             </div>
           );
         })}
+      </div>
+
+      <div className="mb-1 mt-4 text-[12.5px] text-neutral-200">{t("AI 新建终端")}</div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-setting="ai-durable-wait">
+        <div className="min-w-0 flex-1">
+          <span className="block text-[12.5px] text-neutral-200">{t("等待持久终端的最长时间")}</span>
+          <span className="nx-hint block">{t("超时后按设置改用临时终端或报错；0 表示不等待。")}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            className="nx-input w-20"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_DURABLE_WAIT_SECONDS}
+            step={1}
+            aria-label={t("等待持久终端的最长时间（秒）")}
+            value={waitDraft}
+            disabled={settings === null || pendingKey !== null}
+            onChange={(event) => setWaitInput(event.target.value)}
+            onBlur={() => void saveWait()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !isImeEnter(event)) {
+                event.preventDefault();
+                void saveWait();
+              }
+            }}
+          />
+          <span className="nx-hint">{t("秒")}</span>
+        </div>
       </div>
     </section>
   );

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
@@ -34,6 +35,7 @@ func TestProductionSettingsFixtureLifecycle(t *testing.T) {
 		{name: "TestProductionSettingsInvalidInputFailClosed", run: testProductionSettingsInvalidInputFailClosed},
 		{name: "TestProductionSettingsPatchSemantics", run: testProductionSettingsPatchSemantics},
 		{name: "TestProductionSettingsAiTerminalConnectOptInRoundTrip", run: testProductionSettingsAiTerminalConnectOptInRoundTrip},
+		{name: "TestProductionSettingsAiDurableWaitRoundTrip", run: testProductionSettingsAiDurableWaitRoundTrip},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.run(t, newProductionSettingsFixture(t, database))
@@ -225,5 +227,39 @@ func testProductionSettingsAiTerminalConnectOptInRoundTrip(t *testing.T, fixture
 	other := fixture.get(t, fixture.other)
 	if other.AiTerminalConnectOptIn || other.AiTerminalConnectProductionOptIn {
 		t.Fatalf("cross-owner AI terminal opt-ins leaked: %+v", other)
+	}
+}
+
+func testProductionSettingsAiDurableWaitRoundTrip(t *testing.T, fixture *productionSettingsFixture) {
+	if got := fixture.get(t, fixture.owner).AiDurableWaitSeconds; got != 15 {
+		t.Fatalf("default durable wait = %d, want 15", got)
+	}
+	zero, thirty := 0, 30
+	if response := fixture.set(t, fixture.owner, productionSettingsUpdateRequest{AiDurableWaitSeconds: &thirty}); response.Error != nil {
+		t.Fatalf("set 30 = %+v", response.Error)
+	}
+	if got := fixture.get(t, fixture.owner).AiDurableWaitSeconds; got != 30 {
+		t.Fatalf("durable wait = %d, want 30", got)
+	}
+	if got := (&aiDurableTerminals{settings: fixture.database}).WaitCap(fixture.owner); got != 30*time.Second {
+		t.Fatalf("tool wait cap = %v, want the stored 30s", got)
+	}
+	if got := fixture.get(t, fixture.other).AiDurableWaitSeconds; got != 15 {
+		t.Fatalf("other owner durable wait = %d, want the default", got)
+	}
+	if response := fixture.set(t, fixture.owner, productionSettingsUpdateRequest{AiDurableWaitSeconds: &zero}); response.Error != nil {
+		t.Fatalf("set 0 = %+v", response.Error)
+	}
+	if got := fixture.get(t, fixture.owner).AiDurableWaitSeconds; got != 0 {
+		t.Fatalf("durable wait = %d, want 0 (no wait)", got)
+	}
+	for _, invalid := range []int{-1, 301} {
+		value := invalid
+		if response := fixture.set(t, fixture.owner, productionSettingsUpdateRequest{AiDurableWaitSeconds: &value}); response.Error == nil {
+			t.Fatalf("set %d was accepted", invalid)
+		}
+	}
+	if got := fixture.get(t, fixture.owner).AiDurableWaitSeconds; got != 0 {
+		t.Fatalf("durable wait after rejected input = %d, want 0", got)
 	}
 }

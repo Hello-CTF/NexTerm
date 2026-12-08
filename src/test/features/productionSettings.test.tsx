@@ -43,6 +43,7 @@ const DEFAULT_DTO = {
   targetSetConnectProductionOptIn: false,
   aiTerminalConnectOptIn: false,
   aiTerminalConnectProductionOptIn: false,
+  aiDurableWaitSeconds: 15,
 };
 
 let mounted: MountedView | undefined;
@@ -257,6 +258,31 @@ describe("ProductionSettingsPanel", () => {
     await chooseAndFlush("AI 打开终端", "不自动连接");
     expect(mocks.call).toHaveBeenLastCalledWith("production_settings_set", { aiTerminalConnectOptIn: false });
     await flushUntil(() => connectSelect("AI 打开终端").textContent?.includes("不自动连接") === true);
+  });
+
+  it("shows the stored durable wait and saves a valid value on Enter, rejecting out-of-range input", async () => {
+    mounted = mount(createElement(ProductionSettingsPanel));
+    await flush();
+    const selector = 'input[aria-label="等待持久终端的最长时间（秒）"]';
+    await flushUntil(() => mounted!.container.querySelector<HTMLInputElement>(selector)?.value === "15");
+    const input = mounted.container.querySelector<HTMLInputElement>(selector)!;
+
+    setInputValue(input, "301");
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await flushMacrotask();
+    });
+    expect(mocks.call).not.toHaveBeenCalledWith("production_settings_set", expect.anything());
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain("300");
+
+    setInputValue(input, "45");
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await flushMacrotask();
+    });
+    expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { aiDurableWaitSeconds: 45 });
+    await flushUntil(() => mounted!.container.querySelector<HTMLInputElement>(selector)?.value === "45");
+    expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("saves the whole environment list on every add and remove", async () => {
