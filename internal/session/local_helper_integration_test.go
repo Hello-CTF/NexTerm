@@ -396,3 +396,14 @@ func TestLocalTerminalModeRegularKeepsAgentTerminalsInTheAppWithoutAHelper(t *te
 		t.Fatal("a helper was spawned although local terminals are regular")
 	}
 }
+
+func TestCreateTabRequireDurableUsesAReadyLocalHelper(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "state")
+	killLocalHelper(t, stateDir)
+	service := startLocalHelper(t, stateDir)
+	manager, connected := localHelperManager(t, service)
+	info, err := manager.CreateTab(WithOpenAccess(context.Background()), CreateTabOptions{SessionID: connected.ID, RequireDurable: true})
+	if err != nil || !info.Durable {
+		t.Fatalf("tab = %+v, err = %v; want durable", info, err)
+	}
+}

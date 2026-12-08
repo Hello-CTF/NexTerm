@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -317,15 +316,6 @@ func TestCreateTabRequireDurableLocalKind(t *testing.T) {
 	}
 	if _, err := plain.CreateTab(t.Context(), CreateTabOptions{SessionID: local.ID, RequireDurable: true}); !errors.Is(err, ErrDurableUnavailable) {
 		t.Fatalf("err = %v; want ErrDurableUnavailable", err)
-	}
-
-	stateDir := filepath.Join(t.TempDir(), "state")
-	killLocalHelper(t, stateDir)
-	service := startLocalHelper(t, stateDir)
-	manager, connected := localHelperManager(t, service)
-	info, err := manager.CreateTab(WithOpenAccess(context.Background()), CreateTabOptions{SessionID: connected.ID, RequireDurable: true})
-	if err != nil || !info.Durable {
-		t.Fatalf("tab = %+v, err = %v; want durable", info, err)
 	}
 }
 
