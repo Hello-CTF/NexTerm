@@ -127,6 +127,26 @@ describe("project focus with no visible workspace", () => {
   });
 });
 
+describe("multi-step snippet whose captured terminal is gone", () => {
+  it("stops at once instead of waiting for output", async () => {
+    useUi.setState({
+      activeProject: "all",
+      projectInventory: null,
+      workspaces: [terminalWorkspace("ws-b", "asset-b", "term-b")],
+      activeWorkspaceId: "ws-b",
+    });
+    const onWaiting = vi.fn();
+    const multi = {
+      id: "m", name: "deploy", body: "make", groupId: null, sort: 1,
+      steps: [{ id: "s0", name: "", command: "make", waitFor: "ready" }],
+    };
+    expect(await executeSnippet(multi as never, { tabId: "term-a", onWaiting })).toBe(false);
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(onWaiting).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("原终端已关闭"));
+  });
+});
+
 describe("snippet target captured when the run starts", () => {
   let mounted: MountedView | undefined;
 

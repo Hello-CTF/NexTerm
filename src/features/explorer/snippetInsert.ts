@@ -280,6 +280,11 @@ export async function runSnippetAction(s: Snippet, action: SnippetAction, option
       pushToast("info", tr("{blocked}，才能{label}片段", { blocked: first.blocked, label }));
       return false;
     }
+    const missing = target ? stepTargetState(first.tabId) : null;
+    if (missing) {
+      pushToast("info", tr("{blocked}，未{label}「{name}」", { blocked: missing, label, name: s.name }));
+      return false;
+    }
     return runSteps(s, s.steps ?? [], first.tabId, options);
   }
   const resolved = target ?? terminalTarget();
