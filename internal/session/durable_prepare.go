@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
@@ -103,5 +104,62 @@ func durableReadinessReason(err error) string {
 		return userMessage(err)
 	default:
 		return err.Error()
+	}
+}
+
+// durableUnavailableError wraps ErrDurableUnavailable with why readiness is not ready.
+func durableUnavailableError(readiness DurableReadiness) error {
+	reason := readiness.Reason
+	switch {
+	case readiness.State == DurablePreparing:
+		reason = "持久终端组件正在准备"
+	case readiness.State == DurableDisabled:
+		reason = "此连接已设置为临时终端"
+	case reason == "":
+		reason = readiness.State
+	}
+	return fmt.Errorf("%w: %s", ErrDurableUnavailable, reason)
+}
+
+// durableWaitPoll bounds how long WaitDurable sleeps when no deployment is running to wait on.
+const durableWaitPoll = 20 * time.Millisecond
+
+// WaitDurable starts the helper deployment when needed (see PrepareDurable) and waits until the readiness is
+// ready, disabled or unavailable. When timeout elapses first it returns the last readiness (preparing) and a nil
+// error; a timeout of zero or less checks once. A cancelled ctx returns its cause.
+func (m *Manager) WaitDurable(ctx context.Context, sessionID string, timeout time.Duration) (DurableReadiness, error) {
+	readiness, err := m.PrepareDurable(ctx, sessionID)
+	if err != nil || readiness.State != DurablePreparing || timeout <= 0 {
+		return readiness, err
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		// Wait on the running deployment's completion; the poll only covers the instant between a deployment
+		// finishing and its outcome becoming visible, or a local helper that is starting.
+		var wake <-chan struct{}
+		poll := time.NewTimer(durableWaitPoll)
+		if connected, err := m.SessionFor(ctx, sessionID); err == nil {
+			connected.mu.Lock()
+			transport, generation := connected.transport, connected.generation
+			connected.mu.Unlock()
+			if entry := matchingBackgroundHelper(connected, transport, generation); entry != nil {
+				wake = entry.done
+			}
+		}
+		select {
+		case <-wake:
+		case <-poll.C:
+		case <-timer.C:
+			poll.Stop()
+			return readiness, nil
+		case <-ctx.Done():
+			poll.Stop()
+			return DurableReadiness{}, context.Cause(ctx)
+		}
+		poll.Stop()
+		if readiness, err = m.PrepareDurable(ctx, sessionID); err != nil || readiness.State != DurablePreparing {
+			return readiness, err
+		}
 	}
 }

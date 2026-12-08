@@ -37,11 +37,13 @@ const (
 )
 
 var (
-	ErrSessionNotFound      = errors.New("session not found")
-	ErrTabNotFound          = errors.New("terminal tab not found")
-	ErrSessionClosed        = errors.New("session closed")
-	ErrTabClosed            = errors.New("terminal tab closed")
-	ErrUnsupported          = errors.New("session capability unsupported")
+	ErrSessionNotFound = errors.New("session not found")
+	ErrTabNotFound     = errors.New("terminal tab not found")
+	ErrSessionClosed   = errors.New("session closed")
+	ErrTabClosed       = errors.New("terminal tab closed")
+	ErrUnsupported     = errors.New("session capability unsupported")
+	// ErrDurableUnavailable reports that a durable terminal was required but cannot be created now.
+	ErrDurableUnavailable   = errors.New("durable terminal unavailable")
 	ErrDisconnected         = errors.New("session disconnected")
 	ErrInvalidSize          = errors.New("invalid terminal size")
 	ErrStaleGeneration      = errors.New("stale session generation")
