@@ -37,9 +37,12 @@ func TestEveryToolParameterHasDescription(t *testing.T) {
 
 func TestToolParameterEnumsAndRequired(t *testing.T) {
 	enums := map[string]map[string][]any{
-		"grep_files":     {"output_mode": {"files_with_matches", "content", "count"}},
-		"docker_control": {"action": {"start", "stop", "restart", "rm"}},
-		"wait_for":       {"mode": {"any", "all"}},
+		"grep_files":      {"output_mode": {"files_with_matches", "content", "count"}},
+		"docker_control":  {"action": {"start", "stop", "restart", "rm"}},
+		"wait_for":        {"mode": {"any", "all"}},
+		"terminal_create": {"durable": {"prefer", "require", "off"}},
+		"asset_create":    {"kind": {"ssh", "telnet", "winrm", "rdp", "vnc"}, "terminal_mode": {"auto", "durable", "regular"}},
+		"asset_update":    {"terminal_mode": {"auto", "durable", "regular"}},
 	}
 	required := map[string][]string{
 		"exec_commands":   {"commands"},
@@ -58,6 +61,9 @@ func TestToolParameterEnumsAndRequired(t *testing.T) {
 		"list_assets":     nil,
 		"docker_ps":       nil,
 		"terminal_create": nil,
+		"asset_get":       {"asset_id"},
+		"asset_create":    {"kind", "name"},
+		"asset_update":    {"asset_id", "expected_version"},
 	}
 	byName := map[string]Schema{}
 	for _, schema := range einoToolSchemas() {
@@ -100,7 +106,7 @@ func TestToolParameterEnumsAndRequired(t *testing.T) {
 func TestNoArgumentToolsKeepEmptyObjectSchema(t *testing.T) {
 	seen := 0
 	for _, schema := range einoToolSchemas() {
-		if schema.Name != "docker_ps" && schema.Name != "list_assets" {
+		if schema.Name != "docker_ps" {
 			continue
 		}
 		seen++
@@ -111,7 +117,7 @@ func TestNoArgumentToolsKeepEmptyObjectSchema(t *testing.T) {
 			t.Errorf("%s properties = %v", schema.Name, properties)
 		}
 	}
-	if seen != 2 {
+	if seen != 1 {
 		t.Fatalf("no-argument tools found = %d", seen)
 	}
 }

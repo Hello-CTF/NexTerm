@@ -68,7 +68,7 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 		fields = map[string]json.RawMessage{}
 	}
 	switch name {
-	case "read_file", "list_dir", "find_files", "grep_files", "search_files", "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "ask_user", "todo_write", "exit_plan_mode", "notify", "load_skill", "list_scheduled_jobs":
+	case "read_file", "list_dir", "find_files", "grep_files", "search_files", "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "asset_get", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "ask_user", "todo_write", "exit_plan_mode", "notify", "load_skill", "list_scheduled_jobs":
 		return Allow()
 	case "write_file", "edit_file":
 		if matchDangerRule(stringField(fields, "path"), config.DangerRules) {
@@ -97,6 +97,10 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 	case "terminal_create":
 		result := Confirm(KindProcess, "新建终端会启动新的 shell 进程")
 		return Worst(result, ClassifyCommand(stringField(fields, "command"), config.DangerRules))
+	case "asset_create":
+		return Confirm(KindAssetWrite, "新建资产会写入资产配置，每次都需要确认")
+	case "asset_update":
+		return Confirm(KindAssetWrite, "修改资产配置，每次都需要确认")
 	case "docker_exec":
 		result := Confirm(KindDockerMutate, "容器内执行命令")
 		if matchDangerRule(stringField(fields, "container_id"), config.DangerRules) {

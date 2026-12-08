@@ -171,8 +171,9 @@ func aiRunRequestAssetResolver(services *ProductionServices) func(context.Contex
 			return "", err
 		}
 		var target struct {
-			AssetID string `json:"asset_id"`
-			TabID   string `json:"tab_id"`
+			AssetID   string `json:"asset_id"`
+			TabID     string `json:"tab_id"`
+			SessionID string `json:"session_id"`
 		}
 		if len(parameters) > 0 {
 			if err := json.Unmarshal(parameters, &target); err != nil {
@@ -184,6 +185,11 @@ func aiRunRequestAssetResolver(services *ProductionServices) func(context.Contex
 				return "", err
 			}
 			return target.AssetID, nil
+		}
+		if tool == "terminal_create" && target.SessionID != "" && envelope.Scope.Console() {
+			// A console call names its session explicitly: the confirmation evidence
+			// binds that session's real asset, resolved under the owner's access.
+			envelope.Scope.SessionID = target.SessionID
 		}
 		if tool == "send_keys" && target.TabID != "" {
 			tabID := target.TabID
@@ -359,6 +365,14 @@ func (r *productionScopeResolver) ResolveScope(ctx context.Context, conversation
 func (r *productionScopeResolver) resolve(ctx context.Context, scope tools.Scope, allowMissingSession bool) (tools.Scope, bool, error) {
 	if _, err := owner.ID(ctx, r.desktop); err != nil {
 		return tools.Scope{}, false, err
+	}
+	if err := scope.Validate(); err != nil {
+		return tools.Scope{}, false, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+	}
+	if scope.Console() {
+		// The console is bound to no host: there is nothing to validate or rebind,
+		// and every tool call names and authorizes its own target.
+		return scope, false, nil
 	}
 	validationCtx := ctx
 	if ipc.OwnerID(ctx) == "" && (r.desktop || owner.OpenAccess(ctx)) {
@@ -866,6 +880,12 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 	// seam stays unset and load_skill is honestly unavailable.
 	if services.Skills != nil {
 		toolsDeps.Skills = services.Skills
+	}
+	// Console-only asset tools run under the conversation owner like every other
+	// tool; the durable adapter waits for a 持久终端 up to the per-user cap.
+	toolsDeps.Assets = tools.NewStoreAssetAdmin(services.Store, aiAssetInventoryChanged(services))
+	if durable := newAIDurableTerminals(services); durable != nil {
+		toolsDeps.DurableTerminals = durable
 	}
 	toolsDeps.Notify = func(ctx context.Context, text string) error {
 		return ipc.Emit(ctx, services.Events, ipc.TopicAINotification, ipc.AINotificationEvent{OwnerID: tools.NotifyOwnerID(ctx), Text: text})

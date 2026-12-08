@@ -158,7 +158,7 @@ func (r *Registry) acquireOperationFlight(key string) (release func(), acquired 
 
 func PlanAllowed(name string) bool {
 	switch name {
-	case "read_file", "list_dir", FindFilesTool, GrepFilesTool, SearchFilesAlias, "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "ask_user", "todo_write", "exit_plan_mode", "load_skill", NotifyTool:
+	case "read_file", "list_dir", FindFilesTool, GrepFilesTool, SearchFilesAlias, "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "asset_get", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "ask_user", "todo_write", "exit_plan_mode", "load_skill", NotifyTool:
 		return true
 	default:
 		return false
@@ -296,6 +296,13 @@ func (r *Registry) Validate(call Call) error {
 func (r *Registry) Prepare(ctx context.Context, jobID string, scope Scope, call Call) (*Preparation, error) {
 	if err := r.Validate(call); err != nil {
 		return nil, err
+	}
+	if call.Name == "asset_create" || call.Name == "asset_update" {
+		preview, err := r.prepareAssetWrite(ctx, scope, call)
+		if err != nil {
+			return nil, err
+		}
+		return &Preparation{Preview: preview}, nil
 	}
 	if call.Name != "write_file" && call.Name != "edit_file" {
 		return &Preparation{}, nil
@@ -1246,7 +1253,13 @@ func (r *Registry) executeTool(ctx context.Context, jobID string, scope Scope, c
 	case "redis_scan":
 		return r.redisScan(ctx, scope, call.Args)
 	case "list_assets":
-		return r.listAssets(ctx)
+		return r.listAssets(ctx, call.Args)
+	case "asset_get":
+		return r.assetGet(ctx, scope, call.Args)
+	case "asset_create":
+		return r.assetCreate(ctx, scope, call.Args)
+	case "asset_update":
+		return r.assetUpdate(ctx, scope, call.Args)
 	case "ask_user":
 		return askUser(call.Args)
 	case "todo_write":

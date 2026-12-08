@@ -34,6 +34,13 @@ func sessionRequestContext(ctx context.Context) context.Context {
 	return ctx
 }
 
+// SessionRequestContext derives the context session-layer calls run under, the
+// same way the session-backed terminal does, for adapters that call the session
+// manager on behalf of a tool.
+func SessionRequestContext(ctx context.Context) context.Context {
+	return sessionRequestContext(ctx)
+}
+
 // aiInput marks the write as AI input so the terminal pane can show its source.
 func aiInput(ctx context.Context) context.Context {
 	return session.WithInputSource(ctx, session.InputSourceAI)
@@ -129,7 +136,7 @@ func (s *sessionTerminal) Create(ctx context.Context, sessionID string, options 
 	if err != nil {
 		return CreatedTab{}, err
 	}
-	return CreatedTab{TabID: info.ID, Title: info.Title}, nil
+	return CreatedTab{TabID: info.ID, Title: info.Title, Durable: info.Durable}, nil
 }
 
 func (s *sessionTerminal) Rename(ctx context.Context, tabID, title string) error {

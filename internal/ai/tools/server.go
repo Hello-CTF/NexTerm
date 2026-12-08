@@ -679,7 +679,50 @@ func (r *Registry) tabSession(ctx context.Context, tabID string) (string, error)
 	return r.deps.TabSession(tabID), nil
 }
 
+// errConsoleTabRequired is returned when a console call names no terminal: the
+// console has no current tab to default to.
+var errConsoleTabRequired = errors.New("AI 控制台没有默认终端，必须通过 tab_id 指定终端（terminal_list 或 terminal_create 返回的句柄）")
+
+// resolveConsoleTab resolves an explicit terminal target in the console scope.
+// There is no scope session to compare against, so the only boundary is the
+// request-scoped session lookup: a tab the caller's owner context cannot see
+// resolves as gone. Handles additionally verify the tab still belongs to the
+// session they were issued for.
+func (r *Registry) resolveConsoleTab(ctx context.Context, requested string) (string, error) {
+	if requested == "" {
+		return "", errConsoleTabRequired
+	}
+	if r.deps.Terminal == nil {
+		return "", errors.New("终端服务未配置")
+	}
+	resolver, ok := r.deps.Terminal.(TabSessionTerminal)
+	if !ok {
+		return "", errors.New("终端服务不支持按标签页解析会话")
+	}
+	if strings.HasPrefix(requested, "t/") {
+		handle, err := ParseTerminalHandle(requested)
+		if err != nil {
+			return "", err
+		}
+		return r.resolveHandle(ctx, handle)
+	}
+	sessionID, err := resolver.TabSession(ctx, requested)
+	if err != nil {
+		if errors.Is(err, session.ErrTabNotFound) {
+			return "", ErrTerminalGone
+		}
+		return "", err
+	}
+	if sessionID == "" {
+		return "", ErrTerminalGone
+	}
+	return requested, nil
+}
+
 func (r *Registry) resolveTab(ctx context.Context, jobID string, scope Scope, requested string) (string, error) {
+	if scope.Console() {
+		return r.resolveConsoleTab(ctx, requested)
+	}
 	_, requestScoped := r.deps.Terminal.(TabSessionTerminal)
 	hasResolver := requestScoped || r.deps.TabSession != nil
 	if requested != "" && requested != scope.TabID {
@@ -1307,8 +1350,18 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 		Background bool   `json:"background"`
 		AssetID    string `json:"asset_id"`
 		Connect    bool   `json:"connect"`
+		SessionID  string `json:"session_id"`
+		Durable    string `json:"durable"`
+		WaitMS     *int   `json:"durable_wait_ms"`
 	}
 	if err := decode(call.Args, &args); err != nil {
+		return Fail(err)
+	}
+	durableMode, err := normalizeDurableMode(args.Durable, args.WaitMS)
+	if err != nil {
+		return Fail(err)
+	}
+	if err := checkTerminalCreateTarget(scope, args.AssetID, args.SessionID); err != nil {
 		return Fail(err)
 	}
 	// The Create capability is checked before any connection is initiated: a
@@ -1319,6 +1372,9 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 		return Fail(errors.New("终端服务未配置"))
 	}
 	sessionID := scope.SessionID
+	if args.SessionID != "" {
+		sessionID = args.SessionID
+	}
 	connected := false
 	operation := operationID(jobID, call.ID, "terminal_create")
 	identityNote := ""
@@ -1394,7 +1450,8 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 	if sessionID == "" {
 		return Fail(errors.New("当前 AI 作用域没有 sessionId"))
 	}
-	created, err := terminal.Create(ctx, sessionID, CreateTerminalOptions{Title: args.Title, Command: args.Command})
+	creation, err := r.createWithDurable(ctx, terminal, sessionID, CreateTerminalOptions{Title: args.Title, Command: args.Command}, durableMode, args.WaitMS)
+	created := creation.created
 	if err != nil {
 		failure := Fail(err)
 		// The connect may have happened before the outcome key was computed
@@ -1427,6 +1484,10 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 	detail += "，handle=" + handle
 	if args.Command != "" {
 		detail += "，启动命令已发送"
+	}
+	detail += durableSummary(creation)
+	if durableMode == DurableModeOff && created.Durable {
+		detail += "，注意：已请求 durable=off，但会话层仍创建了持久终端"
 	}
 	createdTab := &CreatedTerminal{TabID: created.TabID, SessionID: sessionID, Title: created.Title, Handle: handle}
 	if args.Background {
