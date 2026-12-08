@@ -389,7 +389,9 @@ func (s *Store) scanTranscriptOutput(ctx context.Context, transcriptID string, t
 		return nil, 0, transcriptScanComplete, dbError(err)
 	}
 	defer rows.Close()
-	matcher := newVisibleMatcher(text, maxMatches)
+	// One extra match proves output beyond the cap exists, so a cap that lands
+	// exactly on the last match is not reported as truncation.
+	matcher := newVisibleMatcher(text, maxMatches+1)
 	outputChunks := 0
 scanBlocks:
 	for rows.Next() {
@@ -420,6 +422,10 @@ scanBlocks:
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, transcriptScanComplete, dbError(err)
+	}
+	if len(matcher.matches) > maxMatches {
+		matcher.matches = matcher.matches[:maxMatches]
+		stop = transcriptScanMatchesFull
 	}
 	return matcher.matches, scanned, stop, nil
 }

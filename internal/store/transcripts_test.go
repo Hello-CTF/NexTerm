@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -1013,5 +1014,29 @@ func TestTranscriptSearchLimitedReportsWhyItStopped(t *testing.T) {
 	}
 	if len(limited.Matches) != 0 || !limited.ScanLimited || limited.MatchesFull {
 		t.Fatalf("scan budget must be reported instead of an empty result: %+v", limited)
+	}
+}
+
+func TestTranscriptSearchLimitedCapInsideOneChunk(t *testing.T) {
+	ctx := context.Background()
+	db := testStore(t)
+	id := startTranscript(t, db, "asset-1", 1000)
+	appendTranscriptChunks(t, db, id,
+		TranscriptChunkRow{Seq: 0, TabID: "tab", TS: 1001, Data: []byte(strings.Repeat("hit ", 150))},
+	)
+	capped, err := db.TranscriptSearchLimited(ctx, id, []byte("hit"), 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(capped.Matches) != 100 || !capped.MatchesFull {
+		t.Fatalf("150 matches in one chunk must report the cap: got %d full=%v", len(capped.Matches), capped.MatchesFull)
+	}
+
+	exact, err := db.TranscriptSearchLimited(ctx, id, []byte("hit"), 150, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exact.Matches) != 150 || exact.Truncated() {
+		t.Fatalf("a cap equal to the match count is not truncation: got %d trunc=%v", len(exact.Matches), exact.Truncated())
 	}
 }

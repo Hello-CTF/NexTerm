@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { call } from "../../ipc/commands";
 import type { ForwardRecoverySettings, ForwardRecoverySkip,ForwardRuleSettings, ForwardSettingsApi } from "./forwardSettingsApi";
 
@@ -42,12 +43,22 @@ export function createForwardSettingsIpcApi(): ForwardSettingsApi {
       // Real failures throw; deliberate skips are returned so the panel can
       // name each skipped asset and why.
       const failures = outcomes.filter((outcome) => typeof outcome.error === "string" && outcome.error !== "");
-      if (failures.length > 0) {
-        throw new Error(failures.map((outcome) => `${outcome.assetId}: ${outcome.error}`).join("\n"));
-      }
-      return outcomes
+      const skips = outcomes
         .filter((outcome) => typeof outcome.skipped === "string" && outcome.skipped !== "")
         .map((outcome) => ({ assetId: outcome.assetId, reason: outcome.skipped as string }));
+      if (failures.length > 0) {
+        const lines = failures.map((outcome) => `${outcome.assetId}: ${outcome.error}`);
+        if (skips.length > 0) {
+          lines.push(
+            t("已跳过 {count} 个：{items}", {
+              count: skips.length,
+              items: skips.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
+            }),
+          );
+        }
+        throw new Error(lines.join("\n"));
+      }
+      return skips;
     },
   };
 }

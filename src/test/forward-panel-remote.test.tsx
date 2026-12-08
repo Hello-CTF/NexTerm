@@ -390,7 +390,7 @@ describe("Forward settings", () => {
     const api = {
       ...fakeSettingsApi(),
       recoverNow: vi.fn().mockResolvedValue([
-        { assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-1", reason: "生产环境资产不参与启动恢复" },
         { assetId: "asset-2", reason: "未配置" },
       ]),
     };
@@ -403,7 +403,7 @@ describe("Forward settings", () => {
     await waitFor(() => {
       const text = settingsMounted!.container.textContent ?? "";
       expect(text).toContain("已跳过 2 个");
-      expect(text).toContain("asset-prod — 生产环境资产不参与启动恢复");
+      expect(text).toContain("database、cache (asset-1) — 生产环境资产不参与启动恢复");
       expect(text).toContain("asset-2 — 未配置");
     });
   });

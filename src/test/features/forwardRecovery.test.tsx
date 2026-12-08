@@ -107,6 +107,19 @@ describe("ForwardStartupRecovery", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  it("pushes one info toast naming the assets startup recovery skipped", async () => {
+    const api = fakeApi({
+      getRecoverySettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, enabled: true }),
+      recoverNow: vi.fn().mockResolvedValue([
+        { assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" },
+      ]),
+    });
+    mountRecovery(api);
+
+    await waitForRendered(() => expect(toast).toHaveBeenCalledOnce());
+    expect(toast).toHaveBeenCalledWith("info", expect.stringContaining("asset-prod — 生产环境资产不参与启动恢复"));
+  });
+
   it("drops a previous account generation's late settings before starting the new generation", async () => {
     const first = deferred<ForwardRecoverySettings>();
     const second = deferred<ForwardRecoverySettings>();

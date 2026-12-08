@@ -177,6 +177,13 @@ export function ForwardSettingsPanel() {
     }
   };
 
+  // The outcome only carries the asset id; show the names of its saved rules
+  // when there are any so the user can tell which host was skipped.
+  const skippedLabel = (assetId: string): string => {
+    const names = (rules ?? []).filter((rule) => rule.assetId === assetId).map((rule) => rule.name);
+    return names.length > 0 ? `${names.join("、")} (${assetId})` : assetId;
+  };
+
   return (
     <section aria-label={t("转发设置")} className="flex flex-col gap-3 text-[12px]">
       <div>
@@ -259,7 +266,7 @@ export function ForwardSettingsPanel() {
         <div role="status" className="text-[11px] text-amber-300">
           {t("已跳过 {count} 个：{items}", {
             count: skipped.length,
-            items: skipped.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
+            items: skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${skip.reason}`).join("；"),
           })}
         </div>
       )}

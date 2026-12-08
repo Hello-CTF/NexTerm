@@ -124,6 +124,17 @@ describe("forward settings IPC adapter", () => {
     const api = createForwardSettingsIpcApi();
     await expect(api.recoverNow()).rejects.toThrow("asset-1: 恢复设备连接失败: host key pending");
   });
+
+  it("recoverNow keeps the skipped assets in the error when a device also failed", async () => {
+    mockSettingsCalls({
+      forward_rule_recover_now: [
+        { assetId: "asset-1", error: "boom" },
+        { assetId: "asset-prod", skipped: "生产环境资产不参与启动恢复" },
+      ],
+    });
+    const api = createForwardSettingsIpcApi();
+    await expect(api.recoverNow()).rejects.toThrow("asset-prod — 生产环境资产不参与启动恢复");
+  });
 });
 
 describe("ForwardPanel settings section", () => {
