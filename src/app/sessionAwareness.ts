@@ -181,6 +181,8 @@ export function startAwarenessTracking(): void {
   }
   document.addEventListener("visibilitychange", markVisibleAwarenessSeen);
   window.addEventListener("focus", markVisibleAwarenessSeen);
+  // Widening the window reveals panes the single-pane view hid.
+  window.addEventListener("resize", onVisibleChange);
   void reloadAwareness();
   // Sessions on hosts this client holds no tab for come from the cross-host listing.
   startSessionAggregateTracking();

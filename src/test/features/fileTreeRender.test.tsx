@@ -7,7 +7,7 @@ import { mount, waitForRendered, type MountedView } from "./reactTestUtils";
 const mocks = vi.hoisted(() => ({
   roots: vi.fn(),
   list: vi.fn(),
-  download: vi.fn(),
+  upload: vi.fn(),
   connectLocal: vi.fn(),
   listenEvent: vi.fn(),
 }));
@@ -17,7 +17,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   return createCommandsMock(await importOriginal<typeof import("../../ipc/commands")>(), {
     fsApi: {
       watch: () => new Promise<never>(() => undefined),
-      unwatch: async () => ({}), roots: mocks.roots, list: mocks.list, download: mocks.download },
+      unwatch: async () => ({}), roots: mocks.roots, list: mocks.list, upload: mocks.upload },
     sessionApi: { connectLocal: mocks.connectLocal },
   });
 });
@@ -30,7 +30,7 @@ vi.mock("../../ipc/events", async (importOriginal) => {
 import { FileTree } from "../../features/files/FileTree";
 import { resetCwdFollowForTest } from "../../features/files/cwdFollow";
 import { useUi, type AppTab } from "../../app/store";
-import { bindTransferQueryClient, enqueueDownload, resetTransferQueue, useTransferStore } from "../../features/files/transferStore";
+import { bindTransferQueryClient, enqueueUploads, resetTransferQueue, useTransferStore } from "../../features/files/transferStore";
 import type { FileEntryDto } from "../../ipc/types";
 
 const SID = "s1";
@@ -171,9 +171,9 @@ describe("FileTree large directory rendering", () => {
       // The workspace switch unmounts the tree; the transfer finishes while another host is shown.
       mounted.unmount();
       mocks.list.mockImplementation(() => Promise.resolve([...HOME, entry("a-uploaded.bin", "file")].map((e) => ({ ...e }))));
-      mocks.download.mockResolvedValue(10);
+      mocks.upload.mockResolvedValue(10);
       await act(async () => {
-        enqueueDownload(SID, { remotePath: "~/a-uploaded.bin", localPath: "/tmp/a-uploaded.bin" });
+        enqueueUploads(SID, [{ remotePath: "~/a-uploaded.bin", localPath: "/tmp/a-uploaded.bin" }]);
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
       expect(useTransferStore.getState().tasks[0]?.status).toBe("done");

@@ -90,11 +90,12 @@ export function subscribeTransferSettled(fn: SettleHandler): () => void {
 
 // bindTransferQueryClient refreshes a session's cached listings whenever one of its transfers settles. The file tree
 // remounts on a workspace switch and reuses cached listings, so the refresh cannot depend on a mounted component:
-// listings no tree observes are dropped and load again on the next mount, the ones on screen refetch.
+// listings no tree observes are dropped after an upload (it changes the remote directory) and load again on the next
+// mount; the ones on screen refetch for any transfer.
 export function bindTransferQueryClient(qc: QueryClient): () => void {
   return subscribeTransferSettled((task) => {
     const filters = { queryKey: ["fs", task.sessionId] };
-    qc.removeQueries({ ...filters, type: "inactive" });
+    if (task.direction === "upload") qc.removeQueries({ ...filters, type: "inactive" });
     void qc.invalidateQueries(filters);
   });
 }
