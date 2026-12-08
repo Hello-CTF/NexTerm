@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import type { Asset, SessionInfo } from "../../ipc/commands";
 import type { ExecBatch, ExecBatchResult } from "../../ipc/execBatchApi";
 import {
@@ -47,7 +47,8 @@ vi.mock("../../features/execbatch/maintenanceApi", () => ({
   },
 }));
 
-import { BulkMaintenancePanel } from "../../features/execbatch/BulkMaintenancePanel";
+import { BulkMaintenanceDialog, BulkMaintenancePanel } from "../../features/execbatch/BulkMaintenancePanel";
+import { resetBulkMaintenanceRunForTests } from "../../features/execbatch/bulkMaintenanceRunStore";
 
 function asset(id: string, name: string, updatedAt: number): Asset {
   return {
@@ -181,6 +182,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetBulkMaintenanceRunForTests();
   mounted?.unmount();
   mounted = undefined;
 });
@@ -405,6 +407,88 @@ describe("BulkMaintenancePanel", () => {
     await flushUntil(() => mocks.testLogin.mock.calls.length === 9 && (loginRows()?.textContent.includes("已验证 9") ?? false));
     expect(loginRow("a")?.textContent).toContain("登录被拒绝");
     expect(loginRows()?.textContent).not.toContain("已取消");
+  });
+
+  it("keeps a public-key deployment running when the panel unmounts and shows its result on remount", async () => {
+    let finish: (value: ExecBatch) => void = () => undefined;
+    mocks.deploy.mockReturnValue(new Promise<ExecBatch>((resolve) => { finish = resolve; }));
+    await mountPanel();
+    click(target("a"));
+    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST operator");
+    clickButton(mounted!.container, "部署公钥");
+    await flushUntil(() => mocks.deploy.mock.calls.length === 1);
+
+    mounted?.unmount();
+    mounted = undefined;
+    expect(mocks.cancel).not.toHaveBeenCalled();
+
+    await mountPanel();
+    expect(mounted!.container.querySelector("fieldset input:disabled")).not.toBeNull();
+    finish(batch([execResult({ stdout: "NEXTERM_PUBLIC_KEY_ALREADY_PRESENT\n" })]));
+    await flushUntil(() => mounted!.container.textContent.includes("公钥已存在，未重复追加"));
+    expect(mocks.deploy).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  it("keeps a login test running across an unmount and still honors an explicit cancel afterwards", async () => {
+    const pending = new Map<string, (value: unknown) => void>();
+    mocks.testLogin.mockImplementation((ids: string[]) => new Promise((resolve) => { pending.set(ids[0], resolve); }));
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+    mocks.assetList.mockResolvedValue(ids.map((id, index) => asset(id, `host-${id}`, index)).map((item) => ({ ...item })));
+    await mountPanel();
+    for (const id of ids) click(loginTarget(id));
+    clickButton(mounted!.container, "开始连接测试");
+    await flushUntil(() => pending.size === 8);
+
+    mounted?.unmount();
+    mounted = undefined;
+    // The run keeps going while nothing is mounted: a finished host frees a worker for the next one.
+    pending.get("a")!({ results: [resultFor("a")] });
+    await flushUntil(() => pending.size === 9);
+
+    await mountPanel();
+    await flushUntil(() => loginRow("a") !== null);
+    expect(loginRow("a")?.textContent).toContain("已验证登录");
+    expect(mounted!.container.textContent).toContain("取消测试");
+
+    clickButton(mounted!.container, "取消测试");
+    await flushUntil(() => mounted!.container.textContent.includes("已取消 "));
+    const calls = mocks.testLogin.mock.calls.length;
+    pending.get("b")!({ results: [resultFor("b")] });
+    await flushUntil(() => true);
+    expect(mocks.testLogin.mock.calls.length).toBe(calls);
+    expect(loginRow("b")?.getAttribute("data-tone")).toBe("canceled");
+  });
+
+  it("cancels a running deployment when the user closes the panel explicitly", async () => {
+    mocks.deploy.mockReturnValue(new Promise(() => undefined));
+    const onClose = vi.fn();
+    mounted = mountWithClient(createElement(BulkMaintenancePanel, { sessions, onClose }));
+    await flushUntil(() => mounted?.container.querySelector('input[type="checkbox"][value="a"]') !== null);
+    click(target("a"));
+    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST operator");
+    clickButton(mounted!.container, "部署公钥");
+    await flushUntil(() => mocks.deploy.mock.calls.length === 1);
+    click(inputByLabel("关闭批量维护"));
+    expect(mocks.cancel).toHaveBeenCalledWith("maintenance-batch");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a running deployment when the dialog is dismissed with Escape", async () => {
+    mocks.deploy.mockReturnValue(new Promise(() => undefined));
+    const onClose = vi.fn();
+    mounted = mountWithClient(createElement(BulkMaintenanceDialog, { sessions, onClose }));
+    await flushUntil(() => document.body.querySelector('input[type="checkbox"][value="a"]') !== null);
+    click(document.body.querySelector<HTMLInputElement>('input[type="checkbox"][value="a"]')!);
+    setInputValue(document.body.querySelector<HTMLTextAreaElement>('[aria-label="部署公钥内容"]')!, "ssh-ed25519 AAAATEST operator");
+    clickButton(document.body, "部署公钥");
+    await flushUntil(() => mocks.deploy.mock.calls.length === 1);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).toHaveBeenCalledWith("maintenance-batch");
   });
 
   it("shows a request that fails outright as a per-asset result instead of a panel error", async () => {
