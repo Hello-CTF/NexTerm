@@ -92,10 +92,11 @@ func TestTranscriptCommandsListReadSearchDelete(t *testing.T) {
 	}
 
 	response = dispatchStoreTest(dispatcher, "transcript_search", `{"id":"`+id+`","query":"second"}`)
-	var matches []transcriptMatchDTO
-	requireStoreTestResponse(t, response, &matches)
-	if len(matches) != 1 || matches[0].Seq != 1 {
-		t.Fatalf("unexpected matches: %+v", matches)
+	var found transcriptSearchResult
+	requireStoreTestResponse(t, response, &found)
+	matches := found.Matches
+	if len(matches) != 1 || matches[0].Seq != 1 || found.Truncated || found.TruncatedReason != "" {
+		t.Fatalf("unexpected matches: %+v", found)
 	}
 	response = dispatchStoreTest(dispatcher, "transcript_search", `{"id":"`+id+`","query":""}`)
 	if response.OK {
@@ -322,14 +323,44 @@ func TestTranscriptReadReturnsChunkKinds(t *testing.T) {
 	}
 
 	response = dispatchStoreTest(dispatcher, "transcript_search", `{"id":"`+id+`","query":"secret-input"}`)
-	var matches []transcriptMatchDTO
-	requireStoreTestResponse(t, response, &matches)
-	if len(matches) != 0 {
-		t.Fatalf("search must not scan input chunks: %+v", matches)
+	var found transcriptSearchResult
+	requireStoreTestResponse(t, response, &found)
+	if len(found.Matches) != 0 {
+		t.Fatalf("search must not scan input chunks: %+v", found)
 	}
 	response = dispatchStoreTest(dispatcher, "transcript_search", `{"id":"`+id+`","query":"visible"}`)
-	requireStoreTestResponse(t, response, &matches)
-	if len(matches) != 1 || matches[0].Seq != 1 {
-		t.Fatalf("output must stay searchable: %+v", matches)
+	requireStoreTestResponse(t, response, &found)
+	if len(found.Matches) != 1 || found.Matches[0].Seq != 1 {
+		t.Fatalf("output must stay searchable: %+v", found)
+	}
+}
+
+func TestTranscriptSearchReportsMatchCapTruncation(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	dispatcher := transcriptDispatcher(t, database, session.NewManager(session.Config{}))
+	id := "01JTRANSCRIPTCAP0000000001"
+	if err := database.TranscriptStart(ctx, store.TranscriptRow{
+		ID: id, SessionID: "session-cap", AssetID: "asset-cap", AssetName: "web-01", AssetKind: "ssh", StartedAt: 1000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	chunks := make([]store.TranscriptChunkRow, 0, 130)
+	for seq := int64(0); seq < 130; seq++ {
+		chunks = append(chunks, store.TranscriptChunkRow{Seq: seq, TabID: "tab", TS: 1001 + seq, Kind: store.TranscriptChunkKindOutput, Data: []byte("needle\n")})
+	}
+	if err := database.TranscriptAppendChunks(ctx, id, chunks); err != nil {
+		t.Fatal(err)
+	}
+
+	response := dispatchStoreTest(dispatcher, "transcript_search", `{"id":"`+id+`","query":"needle"}`)
+	var found transcriptSearchResult
+	requireStoreTestResponse(t, response, &found)
+	if !found.Truncated || found.TruncatedReason != "matches" || len(found.Matches) == 0 {
+		t.Fatalf("search past the match cap must report truncation: truncated=%v reason=%q matches=%d", found.Truncated, found.TruncatedReason, len(found.Matches))
 	}
 }

@@ -80,6 +80,15 @@ type transcriptMatchDTO struct {
 	Preview string `json:"preview"`
 }
 
+// transcriptSearchResult reports matches plus whether the search stopped
+// before the end of the transcript. TruncatedReason is "matches" when the
+// match cap was reached and "scan_limit" when the scan budget ran out.
+type transcriptSearchResult struct {
+	Matches         []transcriptMatchDTO `json:"matches"`
+	Truncated       bool                 `json:"truncated"`
+	TruncatedReason string               `json:"truncatedReason,omitempty"`
+}
+
 type transcriptIDRequest struct {
 	ID string `json:"id"`
 }
@@ -191,29 +200,36 @@ func (s *terminalCommandService) registerTranscripts(dispatcher *ipc.Dispatcher)
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "transcript_search", func(ctx context.Context, _ *ipc.Call, input transcriptSearchRequest) ([]transcriptMatchDTO, error) {
+			return ipc.Register(dispatcher, "transcript_search", func(ctx context.Context, _ *ipc.Call, input transcriptSearchRequest) (transcriptSearchResult, error) {
 				if err := store.EnsureID(input.ID); err != nil {
-					return nil, err
+					return transcriptSearchResult{}, err
 				}
 				if input.Query == "" {
-					return nil, ipc.BadParam(errTranscriptEmptyQuery{})
+					return transcriptSearchResult{}, ipc.BadParam(errTranscriptEmptyQuery{})
 				}
 				if _, err := s.database.TranscriptGet(ctx, input.ID); err != nil {
-					return nil, err
+					return transcriptSearchResult{}, err
 				}
-				matches, err := s.database.TranscriptSearch(ctx, input.ID, []byte(input.Query), 0, 0)
+				found, err := s.database.TranscriptSearchLimited(ctx, input.ID, []byte(input.Query), 0, 0)
 				if err != nil {
-					return nil, err
+					return transcriptSearchResult{}, err
 				}
-				result := make([]transcriptMatchDTO, 0, len(matches))
-				for _, match := range matches {
+				result := make([]transcriptMatchDTO, 0, len(found.Matches))
+				for _, match := range found.Matches {
 					result = append(result, transcriptMatchDTO{
 						Seq:     match.Seq,
 						TS:      match.TS,
 						Preview: string(match.Preview),
 					})
 				}
-				return result, nil
+				out := transcriptSearchResult{Matches: result, Truncated: found.Truncated()}
+				switch {
+				case found.MatchesFull:
+					out.TruncatedReason = "matches"
+				case found.ScanLimited:
+					out.TruncatedReason = "scan_limit"
+				}
+				return out, nil
 			})
 		},
 		func() error {

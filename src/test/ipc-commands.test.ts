@@ -713,7 +713,7 @@ describe("desktop transcript facade IPC contracts", () => {
         syncOptIn: true, contentOmitted: false,
       }],
       transcript_read: partial,
-      transcript_search: [{ seq: 3, ts: 12, preview: "match" }],
+      transcript_search: { matches: [{ seq: 3, ts: 12, preview: "match" }], truncated: false },
       transcript_sync_opt_in: {},
     };
     runtime.Call.ByName.mockImplementation(async (_name, request) => ({

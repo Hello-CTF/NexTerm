@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS: ForwardRecoverySettings = {
 function fakeApi(overrides: Partial<ForwardStartupRecoveryApi> = {}): ForwardStartupRecoveryApi {
   return {
     getRecoverySettings: vi.fn().mockResolvedValue(DEFAULT_SETTINGS),
-    recoverNow: vi.fn().mockResolvedValue(undefined),
+    recoverNow: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
@@ -107,6 +107,19 @@ describe("ForwardStartupRecovery", () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  it("pushes one info toast naming the assets startup recovery skipped", async () => {
+    const api = fakeApi({
+      getRecoverySettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, enabled: true }),
+      recoverNow: vi.fn().mockResolvedValue([
+        { assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" },
+      ]),
+    });
+    mountRecovery(api);
+
+    await waitForRendered(() => expect(toast).toHaveBeenCalledOnce());
+    expect(toast).toHaveBeenCalledWith("info", expect.stringContaining("asset-prod — 生产环境资产不参与启动恢复"));
+  });
+
   it("drops a previous account generation's late settings before starting the new generation", async () => {
     const first = deferred<ForwardRecoverySettings>();
     const second = deferred<ForwardRecoverySettings>();
@@ -147,7 +160,7 @@ describe("ForwardStartupRecovery", () => {
   });
 
   it("suppresses a late failure after cancellation but keeps current failures visible", async () => {
-    const recovery = deferred<void>();
+    const recovery = deferred<[]>();
     const api = fakeApi({
       getRecoverySettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, enabled: true }),
       recoverNow: vi.fn().mockReturnValue(recovery.promise),

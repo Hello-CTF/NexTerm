@@ -853,7 +853,7 @@ describe("transcript facade IPC contracts", () => {
       done: false,
       totalBytes: 9,
     };
-    const matches = [{ seq: 3, ts: 12, preview: "match" }];
+    const matches = { matches: [{ seq: 3, ts: 12, preview: "match" }], truncated: false };
     const calls = captureRpc({
       transcript_hosts: hosts,
       transcript_list: summaries,

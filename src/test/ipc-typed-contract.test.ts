@@ -881,7 +881,7 @@ import {
   transcriptApi,
   type TranscriptChunk,
   type TranscriptHost,
-  type TranscriptMatch,
+  type TranscriptSearchResult,
   type TranscriptReadResult,
   type TranscriptSummary,
 } from "../ipc/commands";
@@ -910,7 +910,7 @@ void [deleteUnknown, optInEmpty, cursorRequired, maxBytesOptional, generatedKind
 const hosts: Promise<TranscriptHost[]> = transcriptApi.hosts();
 const summaries: Promise<TranscriptSummary[]> = transcriptApi.list("a1");
 const read: Promise<TranscriptReadResult> = transcriptApi.read("t1");
-const matches: Promise<TranscriptMatch[]> = transcriptApi.search("t1", "needle");
+const matches: Promise<TranscriptSearchResult> = transcriptApi.search("t1", "needle");
 const removed: Promise<void> = transcriptApi.remove("t1");
 const optedIn: Promise<void> = transcriptApi.syncOptIn("t1", true);
 void [hosts, summaries, read, matches, removed, optedIn];

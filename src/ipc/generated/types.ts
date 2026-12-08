@@ -3864,6 +3864,12 @@ export type TranscriptSearchRequest = {
   query: string;
 };
 
+export type TranscriptSearchResult = {
+  matches: TranscriptMatchDTO[];
+  truncated: boolean;
+  truncatedReason?: string;
+};
+
 export type TranscriptShareCreateRequest = {
   transcriptId: string;
   ttlMs: number;

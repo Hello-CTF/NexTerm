@@ -3,7 +3,7 @@ import { useAuth } from "../auth/store";
 import { useUi } from "../../app/store";
 import { WEB } from "../../ipc/env";
 import { describeError } from "../../ui/errorText";
-import type { ForwardRecoverySettings, ForwardSettingsApi } from "./forwardSettingsApi";
+import type { ForwardRecoverySettings, ForwardRecoverySkip, ForwardSettingsApi } from "./forwardSettingsApi";
 import { createForwardSettingsIpcApi } from "./forwardSettingsIpc";
 import { t } from "../../i18n";
 
@@ -23,6 +23,7 @@ export interface ForwardStartupRecoveryRun {
 export function startForwardStartupRecovery(
   api: ForwardStartupRecoveryApi,
   onError: (error: unknown) => void,
+  onSkipped?: (skips: ForwardRecoverySkip[]) => void,
 ): ForwardStartupRecoveryRun {
   let cancelled = false;
   const done = (async () => {
@@ -34,7 +35,8 @@ export function startForwardStartupRecovery(
     }
     if (cancelled || settings?.enabled !== true) return;
     try {
-      await api.recoverNow();
+      const skips = await api.recoverNow();
+      if (!cancelled && Array.isArray(skips) && skips.length > 0) onSkipped?.(skips);
     } catch (error) {
       if (!cancelled) onError(error);
     }
@@ -59,6 +61,14 @@ export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStar
     if (!ready) return;
     const run = startForwardStartupRecovery(api, (error) => {
       pushToast("error", t("启动恢复失败：{value}", { value: describeError(error) }));
+    }, (skips) => {
+      pushToast(
+        "info",
+        t("已跳过 {count} 个：{items}", {
+          count: skips.length,
+          items: skips.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
+        }),
+      );
     });
     return run.cancel;
   }, [accountEpoch, api, pushToast, ready]);

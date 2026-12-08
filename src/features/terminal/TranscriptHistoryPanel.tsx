@@ -4,6 +4,7 @@ import {
   transcriptApi,
   type TranscriptChunk,
   type TranscriptMatch,
+  type TranscriptSearchResult,
   type TranscriptSummary,
 } from "../../ipc/commands";
 import { useUi } from "../../app/store";
@@ -120,6 +121,7 @@ export function TranscriptHistoryPanel({
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<TranscriptMatch[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchTruncated, setSearchTruncated] = useState<TranscriptSearchResult["truncatedReason"] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [syncToggleError, setSyncToggleError] = useState<string | null>(null);
   const [exportMenu, setExportMenu] = useState<ContextMenuState | null>(null);
@@ -361,10 +363,12 @@ export function TranscriptHistoryPanel({
     }
     setSearching(true);
     setSearchError(null);
+    setSearchTruncated(null);
     try {
       const found = await transcriptApi.search(id, trimmed);
       if (generation !== searchGenerationRef.current) return;
-      setMatches(Array.isArray(found) ? found : []);
+      setMatches(Array.isArray(found?.matches) ? found.matches : []);
+      setSearchTruncated(found?.truncated ? (found.truncatedReason ?? "scan_limit") : null);
     } catch (error) {
       if (generation !== searchGenerationRef.current) return;
       setMatches(null);
@@ -949,7 +953,16 @@ export function TranscriptHistoryPanel({
                 <div className="px-3 py-2 text-[12px] text-red-300">{t("搜索失败：{searchError}", { searchError })}</div>
               )}
               {!searchError && matches !== null && matches.length === 0 && (
-                <div className="px-3 py-2 text-[12px] text-neutral-500">{t("没有匹配的内容")}</div>
+                <div className="px-3 py-2 text-[12px] text-neutral-500">
+                  {searchTruncated ? t("已搜索部分内容，未找到匹配；已达搜索上限") : t("没有匹配的内容")}
+                </div>
+              )}
+              {!searchError && matches !== null && matches.length > 0 && searchTruncated && (
+                <div role="status" className="px-3 py-1.5 text-[12px] text-amber-300">
+                  {searchTruncated === "matches"
+                    ? t("已达搜索上限：仅显示前 {count} 条匹配，后续内容未搜索", { count: matches.length })
+                    : t("已达搜索上限：仅搜索了记录的前部分内容，后续内容未搜索")}
+                </div>
               )}
               {!searchError &&
                 matches !== null &&
