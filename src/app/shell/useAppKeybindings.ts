@@ -146,14 +146,14 @@ export function useAppKeybindings({
           e.preventDefault();
           const cur = useUi.getState();
           const id = cur.activeWorkspaceId;
-          if (!id || !cur.workspaces.some((w) => w.id === id)) return;
+          if (!id || !cur.workspaces.some((w) => w.id === id && w.kind !== "ai")) return;
           cur.splitPane(hit.action === "splitRight" ? "right" : "down", undefined, id);
           return;
         }
         case "closePane": {
           const cur = useUi.getState();
           const target = cur.workspaces.find((w) => w.id === cur.activeWorkspaceId);
-          if (!target || target.panes.length < 2) return;
+          if (!target || target.kind === "ai" || target.panes.length < 2) return;
           e.preventDefault();
           cur.closePane(target.activePaneId, target.id);
           return;
@@ -173,10 +173,10 @@ export function useAppKeybindings({
           resetTerminalFontSize();
           return;
         case "toggleZoomPane":
-          if (useUi.getState().toggleZoomPane()) e.preventDefault();
+          if (!aiWorkspaceActive() && useUi.getState().toggleZoomPane()) e.preventDefault();
           return;
         case "equalizeSplits":
-          if (useUi.getState().equalizeSplits()) e.preventDefault();
+          if (!aiWorkspaceActive() && useUi.getState().equalizeSplits()) e.preventDefault();
           return;
         case "lockVault": {
           e.preventDefault();

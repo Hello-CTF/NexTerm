@@ -75,6 +75,37 @@ describe("AI workspace persistence", () => {
     expect(hasPersistentLayoutChange({ workspaces: local.workspaces, aiBoards: local.aiBoards }, { workspaces: remote.workspaces, aiBoards: remote.aiBoards })).toBe(true);
   });
 
+  it("keeps a name typed on one device against an automatic title set on another", () => {
+    const tab = (title: string, renamedByUser?: boolean): AiBoard => ({
+      tabs: [{ id: "a", conversationId: "conv-a", title, ...(renamedByUser ? { renamedByUser } : {}) }],
+      activeTabId: "a",
+    });
+    const base = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("新对话") });
+    const renamed = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("Mine", true) });
+    const auto = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("Auto") });
+    for (const [local, remote] of [[renamed, auto], [auto, renamed]]) {
+      expect(mergeLayout(base, local, remote).aiBoards[AI_CONSOLE_BOARD_KEY].tabs[0]).toMatchObject({ title: "Mine", renamedByUser: true });
+    }
+    // Without a base (both devices added the assistant) the typed name still wins.
+    expect(mergeLayout(null, renamed, auto).aiBoards[AI_CONSOLE_BOARD_KEY].tabs[0]).toMatchObject({ title: "Mine", renamedByUser: true });
+    expect(mergeLayout(null, auto, renamed).aiBoards[AI_CONSOLE_BOARD_KEY].tabs[0]).toMatchObject({ title: "Mine", renamedByUser: true });
+  });
+
+  it("reduces a synced AI workspace to one empty pane", () => {
+    const split: Workspace = {
+      ...aiWorkspace(),
+      panes: [
+        { id: "p1", tabs: [], activeTabId: null },
+        { id: "p2", tabs: [], activeTabId: null },
+      ],
+      layoutTree: { type: "split", id: "s", direction: "right", ratio: 0.5, a: { type: "leaf", id: "l1", paneId: "p1" }, b: { type: "leaf", id: "l2", paneId: "p2" } },
+    } as unknown as Workspace;
+    const stored = JSON.parse(JSON.stringify({ ...layoutOf([aiWorkspace()], {}), workspaces: [split] }));
+    const restored = sanitizeLayout(stored)!;
+    expect(restored.workspaces[0].panes).toHaveLength(1);
+    expect(restored.workspaces[0].panes[0].id).toBe("p1");
+  });
+
   it("keeps a console board that only one side has", () => {
     const local = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: consoleBoard({ a: { title: "A" } }) });
     const remote = layoutOf([], {});

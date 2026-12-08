@@ -188,12 +188,15 @@ function sanitizeWorkspace(raw: unknown): Workspace | null {
   const decoded = raw.layoutTree === undefined
     ? null
     : decodeSplitTree({ v: SPLIT_TREE_FORMAT_VERSION, root: raw.layoutTree });
-  const layoutTree = decoded?.ok ? decoded.tree : undefined;
+  // The AI workspace has no panes to arrange: one empty pane, whatever a synced layout carries.
+  const layoutTree = kind !== "ai" && decoded?.ok ? decoded.tree : undefined;
   // An empty pane the tree places is a deliberate split waiting for tabs; other empty panes are
   // leftovers and go, as long as some pane remains.
   const placed = new Set(layoutTree ? paneIdsInOrder(layoutTree) : []);
   const kept = parsed.filter((p) => p.tabs.length > 0 || placed.has(p.id));
-  let panes = kind === "tools" || kind === "ai" ? parsed : kept.length > 0 ? kept : parsed.slice(0, 1);
+  let panes = kind === "ai"
+    ? [{ id: parsed[0]?.id ?? fallbackPaneId, tabs: [], activeTabId: null }]
+    : kind === "tools" ? parsed : kept.length > 0 ? kept : parsed.slice(0, 1);
   if (panes.length === 0) panes = [{ id: fallbackPaneId, tabs: [], activeTabId: null }];
   const activePaneId = panes.some((p) => p.id === raw.activePaneId)
     ? (raw.activePaneId as string)

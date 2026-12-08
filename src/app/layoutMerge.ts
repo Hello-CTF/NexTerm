@@ -598,11 +598,21 @@ function mergeAiTab(group: EntityGroup<AiDockTab>): AiDockTab | undefined {
   if (!local) return remote;
   if (!remote) return local;
   const output: AiDockTab = { ...local, id: local.id };
-  for (const field of ["title", "conversationId", "renamedByUser"] as const) {
-    const value = group.base
+  const pick = <K extends "conversationId" | "title" | "renamedByUser">(field: K) =>
+    (group.base
       ? mergeValue(group.base[field], local[field], remote[field])
-      : mergeAddedValue(local[field], remote[field]);
-    output[field] = value as never;
+      : mergeAddedValue(local[field], remote[field])) as AiDockTab[K];
+  output.conversationId = pick("conversationId");
+  // The title and its rename lock are one decision: a name the user typed on one device beats an automatic title
+  // set on the other, and keeps its lock. Merging them field by field would lock the automatic title instead.
+  const newlyLocked = (side: AiDockTab) => side.renamedByUser === true && group.base?.renamedByUser !== true;
+  const winner = newlyLocked(local) && !newlyLocked(remote) ? local : newlyLocked(remote) && !newlyLocked(local) ? remote : null;
+  if (winner) {
+    output.title = winner.title;
+    output.renamedByUser = true;
+  } else {
+    output.title = pick("title");
+    output.renamedByUser = pick("renamedByUser");
   }
   return output;
 }

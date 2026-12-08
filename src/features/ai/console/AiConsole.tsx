@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent } from "react";
 import { AI_CONSOLE_BOARD_KEY, useUi, type AiDockTab } from "../../../app/store";
+import { aiApi } from "../../../ipc/commands";
 import { ContextMenu, type ContextMenuState } from "../../../ui/ContextMenu";
 import { IconClose, IconPlus } from "../../../ui/icons";
 import { clipText } from "../../../ui/textClip";
@@ -171,11 +172,25 @@ export function AiConsole({ visible }: { visible: boolean }) {
     else addAiTab(AI_CONSOLE_BOARD_KEY);
   };
 
+  const releaseRename = async (tab: AiDockTab) => {
+    let title = tr("新对话");
+    if (tab.conversationId) {
+      try {
+        const known = (await aiApi.conversationList()).find((item) => item.id === tab.conversationId)?.title?.trim();
+        if (known) title = clipText(known, MAX_TITLE);
+      } catch {
+        // Without the conversation record the default title stands; the next automatic title replaces it.
+      }
+    }
+    updateAiTab(AI_CONSOLE_BOARD_KEY, tab.id, { renamedByUser: undefined, title }, useUi.getState().aiAccountEpoch);
+  };
+
   const commitRename = (tab: AiDockTab, raw: string) => {
     setEditingId(null);
     const title = clipText(raw.trim(), MAX_TITLE);
-    // An empty name gives the title back to automatic titling.
-    if (!title) updateAiTab(AI_CONSOLE_BOARD_KEY, tab.id, { renamedByUser: undefined }, aiAccountEpoch);
+    // An empty name gives the title back to automatic titling: the lock goes and the title becomes the
+    // conversation's own (or the default for one that has none yet).
+    if (!title) void releaseRename(tab);
     else if (title !== tab.title || !tab.renamedByUser) {
       updateAiTab(AI_CONSOLE_BOARD_KEY, tab.id, { title, renamedByUser: true }, aiAccountEpoch);
     }

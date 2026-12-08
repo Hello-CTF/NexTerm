@@ -298,8 +298,35 @@ describe("AI workspace", () => {
       again.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     await flush();
+    // The old custom name does not linger: no known conversation title means the default.
+    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1]).toMatchObject({ title: "新对话", renamedByUser: undefined });
     act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-two", { title: "自动标题" }));
     expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1].title).toBe("自动标题");
+  });
+
+  it("hands a cleared name back to the conversation's own title", async () => {
+    await mountShell();
+    act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-one", { conversationId: "conv-1", title: "我的名字", renamedByUser: true }));
+    act(() => {
+      rowOf("tab-one").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    const input = rowOf("tab-one").querySelector<HTMLInputElement>("input")!;
+    setInputValue(input, "");
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[0]).toMatchObject({ title: "C1", renamedByUser: undefined });
+  });
+
+  it("ignores split, zoom and equalize in the AI workspace", () => {
+    const before = useUi.getState().workspaces.find((w) => w.id === aiWorkspace)!;
+    expect(useUi.getState().splitPane("right", undefined, aiWorkspace)).toBeNull();
+    expect(useUi.getState().toggleZoomPane(aiWorkspace)).toBe(false);
+    expect(useUi.getState().equalizeSplits(aiWorkspace)).toBe(false);
+    const after = useUi.getState().workspaces.find((w) => w.id === aiWorkspace)!;
+    expect(after.panes).toHaveLength(1);
+    expect(after).toBe(before);
   });
 
   it("reorders assistants from the list", async () => {
