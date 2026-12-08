@@ -1,4 +1,5 @@
 import { isCoarsePointer, isLandscapeFullScreen, isMobile } from "../platform";
+import { isPhoneScreen } from "../device";
 import { workspaceViewport } from "../../features/terminal/workspaceLayout";
 
 // ShellMode is the single answer to "which app shell is this":
@@ -46,4 +47,13 @@ export function isTouchShell(): boolean {
 // landscape fullscreen; sidebar navigation that closes the overlay after picking an item uses it.
 export function isWidthOverlayViewport(): boolean {
   return workspaceViewport(window.innerWidth, false).overlaySidebars;
+}
+
+// isSinglePaneViewport is the non-React form of the single-pane rule App feeds to the workspace layout.
+export function isSinglePaneViewport(): boolean {
+  return singlePaneFor(
+    readShellMode(),
+    workspaceViewport(window.innerWidth, false).compact,
+    isPhoneScreen(window.screen.width, window.screen.height),
+  );
 }

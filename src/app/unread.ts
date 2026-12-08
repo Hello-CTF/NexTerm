@@ -1,5 +1,6 @@
 import { terminalApi } from "../ipc/commands";
 import { useUi } from "./store";
+import { shownPanes } from "./sessionAwareness";
 import { resetUnreadTabs, updateUnreadTabs, useUnreadStore } from "./unreadStore";
 
 // Unread dots are a hint, not a live feed: 5 s keeps idle chatter low. The loop sleeps while the page is hidden.
@@ -17,11 +18,12 @@ function collectTracked(): { storeIdByTabId: Map<string, string>; backgroundIds:
   const foregroundIds = new Set<string>();
   const activeWsId = useUi.getState().activeWorkspaceId;
   for (const w of useUi.getState().workspaces) {
+    const shown = w.id === activeWsId ? shownPanes(w) : [];
     for (const p of w.panes) {
       for (const t of p.tabs) {
         if (t.kind !== "terminal" || !t.tabId || t.dead || t.exited) continue;
         storeIdByTabId.set(t.tabId, t.id);
-        if (p.activeTabId === t.id && w.id === activeWsId) foregroundIds.add(t.id);
+        if (p.activeTabId === t.id && shown.includes(p)) foregroundIds.add(t.id);
         else backgroundIds.add(t.id);
       }
     }

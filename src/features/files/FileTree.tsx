@@ -67,7 +67,7 @@ import { tabAwareness } from "../../app/sessionAwarenessStore";
 import { dropFolderUpload, pickFolderUpload } from "./folderUpload";
 import { folderDownloadAvailable, startFolderDownload } from "./folderDownload";
 import { noteHtml5Drop, useNativeFileDrop } from "./nativeDrop";
-import { enqueueDownload, enqueuePackDownload, enqueueUploads, subscribeTransferSettled } from "./transferStore";
+import { enqueueDownload, enqueuePackDownload, enqueueUploads } from "./transferStore";
 import {
   IconArchive,
   IconArrowUp,
@@ -611,15 +611,6 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     setSelected(null);
     setRoot("/");
   }, [sessionKind, root, windowsComputer, setSelected]);
-
-  useEffect(
-    () =>
-      subscribeTransferSettled((task) => {
-        if (task.sessionId !== sessionId) return;
-        void qc.invalidateQueries({ queryKey: ["fs", sessionId] });
-      }),
-    [qc, sessionId],
-  );
 
   const beginEdit = () => {
     setDraft(root ?? "");
