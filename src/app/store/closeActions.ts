@@ -4,7 +4,7 @@ import type { ChoiceOption } from "../../ui/dialogs";
 import { dirtyFileEditors } from "../../features/files/editorGuards";
 import { runningAiTabs as getRunningAiTabs, type AiCloseTab } from "../../features/ai/runOwnership";
 import { getTerminalPrefs, setTerminalCloseAction, setTerminalConfirmTemporaryClose } from "../preferences";
-import { GLOBAL_AI_BOARD_KEY, REMOTE_KILL_SKIPPED_TOAST } from "./model";
+import { aiBoardKeyForWorkspace, REMOTE_KILL_SKIPPED_TOAST } from "./model";
 import { isUnconfirmedDurableExit } from "./durableExit";
 import { findTab } from "./tabActions";
 import { useRemoteStatus } from "../../features/remote/remoteStatus";
@@ -157,7 +157,7 @@ export function collectWorkspaceClose(
     .map(detachBlockLabel)
     .join("、");
   const runningAiTabs = getRunningAiTabs(workspaceKind, workspaceId);
-  const aiBoardKey = workspaceKind === "tools" ? GLOBAL_AI_BOARD_KEY : workspaceId;
+  const aiBoardKey = aiBoardKeyForWorkspace(workspaceKind, workspaceId);
   return {
     tabs,
     dirty: dirtyFileEditors(tabs, sessions),

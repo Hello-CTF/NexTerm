@@ -13,7 +13,8 @@ import { t } from "../../../i18n";
 
 
 export function useChatRunSession(p: AiChatBase) {
-  const { sessionId, tabId, active, boardKey, tabKey, draft, onDraftChange, boundConversationId, onConversationChange } = p;
+  const { sessionId, tabId, active, boardKey, tabKey, draft, onDraftChange, boundConversationId, onConversationChange, surface } = p;
+  const consoleSurface = surface === "console";
 
   const [images, setImages] = useState<string[]>([]);
   const [refs, setRefs] = useState<RefChip[]>([]);
@@ -35,7 +36,11 @@ export function useChatRunSession(p: AiChatBase) {
   const requestSnapshotsRef = useRef(
     new Map<number, { message: string; images: string[]; refs: RefChip[]; planMode: boolean }>(),
   );
-  const rightOpen = useUi((s) => s.rightOpen);
+  // For a dock chat the surface is visible while the sidebar is open and no AI workspace hides it. A console chat is
+  // visible whenever it is `active` (the AI workspace is in front and the assistant selected), so it does not depend
+  // on the sidebar at all.
+  const dockOpen = useUi((s) => s.rightOpen && s.workspaces.find((w) => w.id === s.activeWorkspaceId)?.kind !== "ai");
+  const rightOpen = consoleSurface || dockOpen;
   const rightOpenRef = useRef(rightOpen);
   rightOpenRef.current = rightOpen;
   const anyAiBusy = useUi((s) => s.aiBusy);
@@ -56,8 +61,8 @@ export function useChatRunSession(p: AiChatBase) {
     if (workspace?.kind === "session" && !workspace.assetId && scopeSessionAssetId) {
       workspace = { ...workspace, assetId: scopeSessionAssetId };
     }
-    return aiScopeForWorkspace(workspace, sessionId, tabId);
-  }, [boardWorkspace, sessionId, tabId, scopeSessionAssetId]);
+    return aiScopeForWorkspace(workspace, sessionId, tabId, boardKey);
+  }, [boardWorkspace, sessionId, tabId, scopeSessionAssetId, boardKey]);
   // The candidate is rebuilt whenever the active workspace changes identity; keep the previous object while its
   // content is equal so the permission lookup below does not re-run (two IPC calls and a re-render) each time.
   const aiScope = useStableValue(aiScopeCandidate);

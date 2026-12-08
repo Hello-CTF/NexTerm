@@ -38,9 +38,10 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
           icon: <Icon size={12} />,
           hint: [
             w.kind === "tools" ? t("工具") : null,
+            w.kind === "ai" ? t("AI 助手") : null,
             w.panes.length > 1 ? t("已分屏") : null,
             sessionReconnectStatusText(session) || (session ? sessionStatusText(session.status, session.liveness) : null),
-            t("{tabCount} 个标签页", { tabCount }),
+            w.kind === "ai" ? null : t("{tabCount} 个标签页", { tabCount }),
           ]
             .filter(Boolean)
             .join(" · "),

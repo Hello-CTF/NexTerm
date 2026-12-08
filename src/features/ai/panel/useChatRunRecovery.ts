@@ -13,7 +13,7 @@ import type { UseChatPanelStateOut } from "./useChatPanelState";
 import { t } from "../../../i18n";
 
 export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseChatPanelStateOut) {
-  const { tabId, isLifecycleActive, activeRunRef, stream, cancelWaitersRef, cancelOperationRef, setActiveRun, pushToast, conversationIdRef, pushAgentEvent, setBusy, runChannelRef, restoredChannelRef, disposeRestoredChannel, clearResyncState, tabKey, activeRef, catchupChains, clearResyncTimer, markSyncing, markSynced, markSyncFailed, resyncTimerRef, terminalPollRef, terminalPollFailuresRef, activeRun, isRestoreActive, setConversationRuns, runSequenceRef, runControl, restoreGenerationRef, updateConversationId, clearMessageHistory, setConversationError, resetMessageHistory, boundConversationId, setConversationId, restoreBindingRef, rightOpenRef, leadingReplayJobIds, liveDeliveryRef, noteLiveDelivery } = p;
+  const { surface, tabId, isLifecycleActive, activeRunRef, stream, cancelWaitersRef, cancelOperationRef, setActiveRun, pushToast, conversationIdRef, pushAgentEvent, setBusy, runChannelRef, restoredChannelRef, disposeRestoredChannel, clearResyncState, tabKey, activeRef, catchupChains, clearResyncTimer, markSyncing, markSynced, markSyncFailed, resyncTimerRef, terminalPollRef, terminalPollFailuresRef, activeRun, isRestoreActive, setConversationRuns, runSequenceRef, runControl, restoreGenerationRef, updateConversationId, clearMessageHistory, setConversationError, resetMessageHistory, boundConversationId, setConversationId, restoreBindingRef, rightOpenRef, leadingReplayJobIds, liveDeliveryRef, noteLiveDelivery } = p;
   // The generation whose automatic resync gave up; a later successful catch-up clears its notice.
   const syncFailedGenerationRef = useRef<number | null>(null);
 
@@ -215,7 +215,9 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
       const session = st.sessions.find((s) => s.id === terminal.sessionId);
       // Only the chat the user is looking at moves focus to its terminal; any other chat, including one on a hidden
       // board, adds the tab in the background without touching the active workspace.
-      const activate = activeRef.current && rightOpenRef.current;
+      // An assistant of the AI workspace never moves focus: the user stays in the conversation and opens the new
+      // terminal from the card or the workspace list.
+      const activate = surface !== "console" && activeRef.current && rightOpenRef.current;
       st.addTab({
         id: nextTabId(`term-${terminal.sessionId}`),
         kind: "terminal",
@@ -227,7 +229,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
         closable: true,
       }, undefined, { focus: activate });
     }
-  }, [activeRef, activeRunRef, isLifecycleActive, rightOpenRef]);
+  }, [activeRef, activeRunRef, isLifecycleActive, rightOpenRef, surface]);
 
   const replayRunEvents = useCallback(async (
     generation: number,

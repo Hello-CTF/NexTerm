@@ -20,6 +20,7 @@ import {
   type WorkspaceCloseSummary,
 } from "./closeActions";
 import {
+  aiBoardKeyForWorkspace,
   explicitWorkspaceMatchesTab,
   findTabLocation,
   makePane,
@@ -404,7 +405,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
             ? (workspaceAfterClose(latest, nextWorkspaces, id)?.id ?? null)
             : latest.activeWorkspaceId,
         ...(latest.broadcast ? { broadcast } : {}),
-        ...(deleteWorkspace && latest.aiBoards[id]
+        ...(deleteWorkspace && target.kind !== "ai" && latest.aiBoards[id]
           ? { aiBoards: omitAiBoard(latest.aiBoards, id) }
           : {}),
         ...(deleteWorkspace && latest.workspaceRuntime[id]
@@ -419,7 +420,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
           const entry = closedTabEntryFromTab(tab, { workspaceId: id });
           if (entry) useClosedTabs.getState().capture(entry, closedTabGeneration);
         }
-        const board = latest.aiBoards[id];
+        const board = latest.aiBoards[aiBoardKeyForWorkspace(target.kind, id)];
         if (board) clearAiTabRuns(board.tabs.map((tab) => tab.id));
         releaseUnusedSessions(latestTarget, nextWorkspaces, latest.sessions, get, !closePlan.disconnectAfterDetach);
       }
@@ -431,7 +432,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const st = get();
       const id = workspaceId ?? st.activeWorkspaceId ?? st.workspaces[st.workspaces.length - 1]?.id;
       const w = id ? st.workspaces.find((x) => x.id === id) : undefined;
-      if (!w) return null;
+      if (!w || w.kind === "ai") return null;
       const targetId = paneId ?? w.activePaneId;
       const tree = workspaceLayoutTree(w);
       if (!tree || !w.panes.some((pane) => pane.id === targetId)) return null;
@@ -562,7 +563,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const st = get();
       const id = workspaceId ?? st.activeWorkspaceId;
       const w = id ? st.workspaces.find((x) => x.id === id) : undefined;
-      if (!w) return false;
+      if (!w || w.kind === "ai") return false;
       if (zoomedPaneOf(w, st.zoomedPanes)) {
         set((s2) => ({ zoomedPanes: withoutZoom(s2.zoomedPanes, w.id) }));
         return true;
@@ -588,7 +589,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const id = workspaceId ?? st.activeWorkspaceId;
       const w = id ? st.workspaces.find((x) => x.id === id) : undefined;
       const tree = w ? workspaceLayoutTree(w) : null;
-      if (!w || !tree || tree.type === "leaf") return false;
+      if (!w || w.kind === "ai" || !tree || tree.type === "leaf") return false;
       const next = equalizeRatios(tree);
       // Equalizing shows the whole layout, so a zoom ends here too.
       set((s2) => ({
@@ -634,6 +635,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const hit = findTabLocation(st.workspaces, workspaceId ?? st.activeWorkspaceId, tabId);
       if (!hit || (workspaceId !== undefined && hit.workspace.id !== workspaceId)) return null;
       const w = hit.workspace;
+      if (w.kind === "ai") return null;
       const tree = workspaceLayoutTree(w);
       if (!tree || !w.panes.some((pane) => pane.id === paneId)) return null;
       if (hit.pane.id === paneId && hit.pane.tabs.length < 2) {

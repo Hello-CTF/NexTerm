@@ -112,7 +112,7 @@ export function WorkspaceEmpty({ onNew, workspaceId, paneId }: { onNew: () => vo
   if (workspaceId && kind === "db") return <DatabaseWorkspaceEmpty workspaceId={workspaceId} paneId={paneId} />;
   // A tools workspace holds several kinds of panels; the sidebar and the jump palette open the one wanted, and a
   // terminal button here would open a local terminal in another workspace.
-  if (kind === "tools") return <EmptyCard title={t("此窗格暂无内容")} subtitle={t("从左侧栏或跳转面板打开所需的面板。")} />;
+  if (kind === "tools" || kind === "ai") return <EmptyCard title={t("此窗格暂无内容")} subtitle={t("从左侧栏或跳转面板打开所需的面板。")} />;
   return (
     <EmptyCard title={t("暂无终端")}>
       <button className="nx-btn nx-btn-primary" onClick={onNew}>

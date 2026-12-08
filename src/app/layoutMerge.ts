@@ -3,9 +3,12 @@ import { workspaceLayoutTree, workspacePaneOrder } from "./paneLayout";
 import { cleanTree, paneIdsInOrder, type SplitNode } from "./splitTree";
 import { mergeSplitTrees, type TimedSplitTree } from "./splitTreeSync";
 
-// Version 4 stores each workspace's split tree (layoutTree, layoutUpdatedAt) and identifies panes by
+// Version 4 and later store each workspace's split tree (layoutTree, layoutUpdatedAt) and identifies panes by
 // id. Documents of any other version are not read as this one.
-export const LAYOUT_VERSION = 4;
+export const LAYOUT_VERSION = 5;
+// Version 4 is a strict subset (no "ai" workspace, no "ai-console" board) and is still read. Writing 5 keeps a
+// client that predates the AI workspace from reading, dropping and re-saving it: it pauses layout sync instead.
+export const PREVIOUS_LAYOUT_VERSION = 4;
 
 export interface PersistedLayout {
   v: number;
@@ -45,6 +48,12 @@ interface EntityItem<T> {
 
 const TOOL_TAB_KINDS = new Set(["credentials", "settings", "audit", "devices", "history", "aiWorkbench", "execBatch", "host"]);
 const GLOBAL_BOARD = "global";
+const AI_CONSOLE_BOARD = "ai-console";
+
+// Boards keyed by a fixed name rather than by a workspace id.
+function isFixedBoardKey(key: string): boolean {
+  return key === GLOBAL_BOARD || key === AI_CONSOLE_BOARD;
+}
 
 function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -72,6 +81,7 @@ function mergeValue<T>(base: T | undefined, local: T | undefined, remote: T | un
 
 export function workspaceLogicalKey(workspace: Workspace): string {
   if (workspace.kind === "tools") return "tools";
+  if (workspace.kind === "ai") return "ai";
   // Two connections to one asset are two workspaces, so the asset does not identify them.
   if (workspace.kind === "remote") return `remote:id:${workspace.id}`;
   if (workspace.assetId) return `${workspace.kind}:asset:${workspace.assetId}`;
@@ -588,11 +598,21 @@ function mergeAiTab(group: EntityGroup<AiDockTab>): AiDockTab | undefined {
   if (!local) return remote;
   if (!remote) return local;
   const output: AiDockTab = { ...local, id: local.id };
-  for (const field of ["title", "conversationId"] as const) {
-    const value = group.base
+  const pick = <K extends "conversationId" | "title" | "renamedByUser">(field: K) =>
+    (group.base
       ? mergeValue(group.base[field], local[field], remote[field])
-      : mergeAddedValue(local[field], remote[field]);
-    output[field] = value as never;
+      : mergeAddedValue(local[field], remote[field])) as AiDockTab[K];
+  output.conversationId = pick("conversationId");
+  // The title and its rename lock are one decision: a name the user typed on one device beats an automatic title
+  // set on the other, and keeps its lock. Merging them field by field would lock the automatic title instead.
+  const newlyLocked = (side: AiDockTab) => side.renamedByUser === true && group.base?.renamedByUser !== true;
+  const winner = newlyLocked(local) && !newlyLocked(remote) ? local : newlyLocked(remote) && !newlyLocked(local) ? remote : null;
+  if (winner) {
+    output.title = winner.title;
+    output.renamedByUser = true;
+  } else {
+    output.title = pick("title");
+    output.renamedByUser = pick("renamedByUser");
   }
   return output;
 }
@@ -626,7 +646,7 @@ function mergeBoards(
   const collect = (side: "base" | "local" | "remote", layout: PersistedLayout | null) => {
     if (!layout) return;
     for (const [boardKey, board] of Object.entries(layout.aiBoards)) {
-      const key = boardKey === GLOBAL_BOARD ? GLOBAL_BOARD : aliases[side].get(boardKey)?.id;
+      const key = isFixedBoardKey(boardKey) ? boardKey : aliases[side].get(boardKey)?.id;
       if (!key) continue;
       const group = boards.get(key) ?? { key };
       if (!group[side]) group[side] = board;
@@ -742,11 +762,12 @@ export function sharedLayoutKey(layout: PersistedLayout | null): string {
   layout.workspaces.forEach((workspace, index) => boardKeys.set(workspace.id, workspaceKeys[index]));
   const boards = Object.entries(layout.aiBoards)
     .map(([key, board]) => ({
-      key: key === GLOBAL_BOARD ? key : (boardKeys.get(key) ?? `missing:${key}`),
+      key: isFixedBoardKey(key) ? key : (boardKeys.get(key) ?? `missing:${key}`),
       tabs: board.tabs.map((tab, index) => ({
         key: duplicateKeys(board.tabs, aiTabLogicalKey)[index],
         title: tab.title,
         conversationId: tab.conversationId,
+        renamedByUser: tab.renamedByUser,
       })),
     }))
     .sort((left, right) => left.key.localeCompare(right.key));
@@ -810,7 +831,7 @@ export function projectSharedLayout(
     : undefined;
   const aiBoards = Object.fromEntries(
     Object.entries(candidate.aiBoards).map(([key, board]) => {
-      if (key === GLOBAL_BOARD) {
+      if (isFixedBoardKey(key)) {
         const baseBoard = base.aiBoards[key];
         const reference = baseBoard?.tabs.find((tab) => tab.id === baseBoard.activeTabId);
         const active = reference ? matchingAiTab(reference, board.tabs) : undefined;
@@ -870,7 +891,7 @@ function persistentBoardEqual(left: AiBoard, right: AiBoard): boolean {
       const other = right.tabs[index];
       return (
         tab === other ||
-        (tab.id === other.id && tab.title === other.title && tab.conversationId === other.conversationId)
+        (tab.id === other.id && tab.title === other.title && tab.conversationId === other.conversationId && tab.renamedByUser === other.renamedByUser)
       );
     })
   );

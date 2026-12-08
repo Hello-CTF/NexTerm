@@ -1,11 +1,11 @@
-import { useUi, useActiveWorkspace, useWorkspaceList, GLOBAL_AI_BOARD_KEY, type AiDockTab, type Workspace } from "../../app/store";
+import { useUi, useActiveWorkspace, useWorkspaceList, GLOBAL_AI_BOARD_KEY, aiSidebarBoardKey, type AiDockTab, type Workspace } from "../../app/store";
 import { useKeybindings, formatBinding, formatBindingAria } from "../../app/keybindings";
-import { useSyncExternalStore, useState, useEffect, useCallback, useMemo, useRef, type DragEvent as ReactDragEvent } from "react";
-import { subscribeAiTabBusy, getAiTabBusyVersion, aiTabBusyIds, aiTabRunControls } from "./runOwnership";
+import { useSyncExternalStore, useState, useEffect, useCallback, useMemo, type DragEvent as ReactDragEvent } from "react";
+import { subscribeAiTabBusy, getAiTabBusyVersion, aiTabBusyIds } from "./runOwnership";
 import { type ContextMenuState, ContextMenu } from "../../ui/ContextMenu";
 import { assetApi, aiApi } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
-import { ask } from "../../ui/dialogs";
+import { closeAiTabGuarded } from "./aiTabClose";
 import { IconChevronRight, IconClose, IconPlus } from "../../ui/icons";
 import { DRAG_AI_TAB, aiDatabaseScopeLabel } from "./panel/aiSidebarShared";
 import { AiChatTab } from "./panel/AiChatTab";
@@ -34,7 +34,6 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
   const workspaces = useWorkspaceList();
   const ensureAiBoard = useUi((s) => s.ensureAiBoard);
   const addAiTab = useUi((s) => s.addAiTab);
-  const closeAiTab = useUi((s) => s.closeAiTab);
   const setActiveAiTab = useUi((s) => s.setActiveAiTab);
   const updateAiTab = useUi((s) => s.updateAiTab);
   const moveAiTab = useUi((s) => s.moveAiTab);
@@ -68,7 +67,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
   }, [dbAssetId]);
 
   const boardKey =
-    activeWorkspace && activeWorkspace.kind !== "tools" ? activeWorkspace.id : GLOBAL_AI_BOARD_KEY;
+    aiSidebarBoardKey(activeWorkspace);
   useEffect(() => {
     ensureAiBoard(boardKey);
   }, [boardKey, ensureAiBoard]);
@@ -144,35 +143,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
     }
   };
 
-  const closeRequestsRef = useRef(new Map<string, Promise<boolean>>());
-  const closeTabWithGuard = (tab: AiDockTab): Promise<boolean> => {
-    const existing = closeRequestsRef.current.get(tab.id);
-    if (existing) return existing;
-    const request = (async () => {
-      if (aiTabBusyIds.has(tab.id)) {
-        const ok = await ask(tr("AI 正在回答，关闭标签页将停止本次回答。确定要关闭吗？"), {
-          title: tr("关闭 AI 标签页"),
-          kind: "warning",
-        });
-        if (!ok) return false;
-        if (aiTabBusyIds.has(tab.id)) {
-          const cancelAndConfirm = aiTabRunControls.get(tab.id);
-          if (!cancelAndConfirm) {
-            pushToast("error", tr("未能确认 AI 已停止，标签页已保留。请稍后重试"));
-            return false;
-          }
-          if (!(await cancelAndConfirm())) return false;
-        }
-      }
-      closeAiTab(boardKey, tab.id, aiAccountEpoch);
-      return true;
-    })();
-    const tracked = request.finally(() => {
-      if (closeRequestsRef.current.get(tab.id) === tracked) closeRequestsRef.current.delete(tab.id);
-    });
-    closeRequestsRef.current.set(tab.id, tracked);
-    return tracked;
-  };
+  const closeTabWithGuard = (tab: AiDockTab): Promise<boolean> => closeAiTabGuarded(boardKey, tab);
   const requestCloseTab = (tab: AiDockTab) => {
     void closeTabWithGuard(tab);
   };
@@ -205,7 +176,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
 
   const scopeLabel = activeWorkspace?.kind === "db"
     ? aiDatabaseScopeLabel(activeWorkspace, dbAsset?.id === dbAssetId ? dbAsset : null)
-    : activeWorkspace && activeWorkspace.kind !== "tools"
+    : activeWorkspace && activeWorkspace.kind !== "tools" && activeWorkspace.kind !== "ai"
       ? activeWorkspace.title
       : tr("当前实例 / 全局");
 

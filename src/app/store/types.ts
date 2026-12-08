@@ -85,7 +85,7 @@ export interface AppTab {
   restorePending?: boolean;
 }
 
-export type WorkspaceKind = "session" | "db" | "tools" | "remote";
+export type WorkspaceKind = "session" | "db" | "tools" | "remote" | "ai";
 
 // Where a split puts the new pane relative to the pane being split.
 export type SplitDirection = "right" | "down";
@@ -341,6 +341,8 @@ export interface AiDockTab {
   title: string;
   conversationId?: string;
   draft?: string;
+  // A title the user typed; automatic and regenerated titles never replace it.
+  renamedByUser?: boolean;
 }
 
 export interface AiBoard {
