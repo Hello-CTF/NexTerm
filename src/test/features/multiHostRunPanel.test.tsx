@@ -58,6 +58,7 @@ vi.mock("../../ipc/runbookApi", async (importOriginal) => {
 });
 
 import { MultiHostRunPanel } from "../../features/explorer/MultiHostRunPanel";
+import { resetMultiHostRunStoreForTests } from "../../features/explorer/multiHostRunStore";
 import type { Snippet } from "../../features/explorer/snippetInsert";
 
 function snippetOf(id: string, name: string, steps: Array<{ name?: string; command: string; confirm?: boolean; interactive?: boolean }>): Snippet {
@@ -279,6 +280,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetMultiHostRunStoreForTests();
   mounted?.unmount();
   mounted = undefined;
   document.body.replaceChildren();
@@ -515,6 +517,64 @@ describe("MultiHostRunPanel", () => {
     expect(mocks.advance).toHaveBeenCalledTimes(1);
     expect(mocks.prepare).toHaveBeenCalledTimes(1);
     expect(mocks.terminalWrite).not.toHaveBeenCalled();
+  });
+
+  it("keeps a run alive when the panel unmounts and re-attaches a remounted panel to it", async () => {
+    openPanel(trueOnce);
+    await settleAssets();
+    startRun();
+    await flushUntil(() => text().includes("确认并执行第 1 步"));
+
+    mounted?.unmount();
+    mounted = undefined;
+    await act(async () => { await flushMacrotask(); });
+    expect(mocks.cancel).not.toHaveBeenCalled();
+
+    openPanel(trueOnce);
+    expect(panel().container.querySelector('[data-testid="runbook-run-view"]')).not.toBeNull();
+    expect(text()).toContain("确认并执行第 1 步");
+    clickButton(panel().container, "确认并执行第 1 步");
+    await flushUntil(() => text().includes("查看本次运行历史"));
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  it("lets an advance that is in flight finish while unmounted and shows its result on remount", async () => {
+    const pending = deferred<RunbookRunState>();
+    mocks.advance.mockReturnValue(pending.promise);
+    openPanel(trueOnce);
+    await settleAssets();
+    startRun();
+    await flushUntil(() => text().includes("确认并执行第 1 步"));
+    clickButton(panel().container, "确认并执行第 1 步");
+    await flushUntil(() => mocks.advance.mock.calls.length === 1);
+
+    mounted?.unmount();
+    mounted = undefined;
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    await act(async () => {
+      pending.resolve(finishCurrentStep(1));
+      await flushMacrotask();
+    });
+
+    openPanel(trueOnce);
+    expect(text()).toContain("查看本次运行历史");
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  it("still cancels the run on an explicit cancel from a remounted panel", async () => {
+    openPanel(trueOnce);
+    await settleAssets();
+    startRun();
+    await flushUntil(() => text().includes("确认并执行第 1 步"));
+    mounted?.unmount();
+    mounted = undefined;
+
+    openPanel(trueOnce);
+    clickButton(panel().container, "取消执行");
+    await flushUntil(() => text().includes("已取消"));
+    expect(mocks.cancel).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).toHaveBeenCalledWith(mocks.start.mock.calls[0][0].runId);
   });
 
   it("does not revive a canceled run when an older prepare response arrives late", async () => {

@@ -11,7 +11,7 @@ import {
 import { ResizeHandle } from "../../ui/ResizeHandle";
 import { Lazy } from "../../ui/LazyBoundary";
 import { PanelFallback } from "../../ui/PanelFallback";
-import { AiSidebar, AssetTree, CredentialsSidebar, FileTree } from "../lazyPanels";
+import { AiConsole, AiSidebar, AssetTree, CredentialsSidebar, FileTree } from "../lazyPanels";
 import { PaneGroup, PaneTabPanel, type PaneMoveTarget } from "../workspace/PaneGroup";
 import { SplitView } from "../workspace/SplitView";
 import { LeftDockToggleContext } from "../workspace/leftDockToggle";
@@ -155,6 +155,11 @@ export function WorkspaceBody({
                     id={`nx-ws-panel-${w.id}`}
                     className={wsActive ? "h-full min-h-0" : "hidden"}
                   >
+                    {w.kind === "ai" ? (
+                      // The assistants stay mounted while the workspace is hidden, like every workspace panel,
+                      // so their runs keep applying events.
+                      <Lazy><AiConsole key={aiAccountEpoch} visible={wsActive && !covered} /></Lazy>
+                    ) : (
                     <SplitView
                       workspace={w}
                       singlePane={singlePane}
@@ -195,6 +200,7 @@ export function WorkspaceBody({
                         />
                       )}
                     />
+                    )}
                   </div>
                 );
               })}

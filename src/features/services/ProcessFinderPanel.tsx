@@ -61,8 +61,8 @@ export function ProcessFinderPanel({
   const [forwardDraft, setForwardDraft] = useState<ForwardDraft | null>(null);
   const [forwardBusy, setForwardBusy] = useState(false);
 
-  const finder = useExecOperation<FindRequest, FinderBatch>(servicesApi.find);
-  const killer = useExecOperation<KillRequest, ServiceOperationBatch>(servicesApi.kill);
+  const finder = useExecOperation<FindRequest, FinderBatch>(servicesApi.find, "process-finder");
+  const killer = useExecOperation<KillRequest, ServiceOperationBatch>(servicesApi.kill, "process-killer");
   const busy = finder.running || killer.running || forwardBusy;
 
   useEffect(() => {

@@ -7,6 +7,9 @@ import { cleanupDeviceSessions, reportDeviceSessionCleanup } from "../features/f
 import { useAssetReachability } from "../features/explorer/assetReachability";
 import { resetUnreadTracking } from "./unread";
 import { resetAwarenessTracking } from "./sessionAwareness";
+import { discardAllMultiHostRuns } from "../features/explorer/multiHostRunStore";
+import { discardBulkMaintenanceRun } from "../features/execbatch/bulkMaintenanceRunStore";
+import { resetOperationStore } from "../features/services/execOperationStore";
 import { resetInboxNotifications } from "../features/inbox/inboxNotifications";
 
 // Account-level query keys, aligned with the queryKeys of AssetTree/CredentialsSidebar/CredentialsPanel
@@ -40,7 +43,7 @@ export function subscribeAccountSwitchCleanup(auth: AuthStore, queryClient: Quer
     if (accountChanged) {
       // First-frame cleanup: bump the account epoch so keyed views (asset tree with its template,
       // runbook, inventory, and bulk panels) remount clean, and drop account-scoped caches before
-      // the next account's data loads. A's in-flight runs stay canceled by the epoch guards above.
+      // the next account's data loads. A's in-flight runs are discarded by the run stores below.
       useUi.getState().advanceAccountEpoch();
       useUi.getState().resetAiAccount();
       advanceLayoutAccount();
@@ -53,7 +56,13 @@ export function subscribeAccountSwitchCleanup(auth: AuthStore, queryClient: Quer
       if (s.gate === "ready") onRemoteChange(null);
       for (const key of ACCOUNT_QUERY_KEYS) void queryClient.resetQueries({ queryKey: key });
     }
-    if (accountChanged || (prev.gate === "ready" && s.gate === "login")) resetTransferQueue();
+    if (accountChanged || (prev.gate === "ready" && s.gate === "login")) {
+      resetTransferQueue();
+      // Run stores outlive their views, so the previous account's runs are stopped here.
+      discardAllMultiHostRuns();
+      discardBulkMaintenanceRun();
+      resetOperationStore();
+    }
     if (s.gate === prev.gate) return;
     if (s.gate === "ready" && prev.gate !== "loading") {
       onRemoteChange(null);

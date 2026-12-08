@@ -103,7 +103,7 @@ describe("forward settings IPC adapter", () => {
     expect(mocks.call).toHaveBeenCalledWith("forward_rule_recovery_settings_set", { enabled: true });
   });
 
-  it("recoverNow stays silent for clean outcomes and deliberate skips", async () => {
+  it("recoverNow returns the skipped assets with their reasons", async () => {
     mockSettingsCalls({
       forward_rule_recover_now: [
         { assetId: "asset-1", sessionId: "s1", started: ["rule-1"] },
@@ -111,7 +111,7 @@ describe("forward settings IPC adapter", () => {
       ],
     });
     const api = createForwardSettingsIpcApi();
-    await expect(api.recoverNow()).resolves.toBeUndefined();
+    await expect(api.recoverNow()).resolves.toEqual([{ assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" }]);
   });
 
   it("recoverNow reports device failures instead of swallowing them", async () => {
@@ -123,6 +123,17 @@ describe("forward settings IPC adapter", () => {
     });
     const api = createForwardSettingsIpcApi();
     await expect(api.recoverNow()).rejects.toThrow("asset-1: 恢复设备连接失败: host key pending");
+  });
+
+  it("recoverNow keeps the skipped assets in the error when a device also failed", async () => {
+    mockSettingsCalls({
+      forward_rule_recover_now: [
+        { assetId: "asset-1", error: "boom" },
+        { assetId: "asset-prod", skipped: "生产环境资产不参与启动恢复" },
+      ],
+    });
+    const api = createForwardSettingsIpcApi();
+    await expect(api.recoverNow()).rejects.toThrow("asset-prod — 生产环境资产不参与启动恢复");
   });
 });
 

@@ -4,8 +4,8 @@ import { fileEditorRenamePending } from "../../features/files/editorGuards";
 import { baseName } from "../../features/files/pathUtils";
 import { focusedActiveWorkspace, focusedWorkspaces } from "../projectFocus";
 import { regularTerminalReason } from "./durableReadiness";
-import { isWorkspaceToolTab, nextTabId } from "./model";
-import type { AppTab, LeftMode, SessionRuntimeInfo, UiState, Workspace } from "./types";
+import { AI_CONSOLE_BOARD_KEY, isWorkspaceToolTab, nextTabId } from "./model";
+import type { AppTab, LeftMode, SessionRuntimeInfo, UiState, Workspace, WorkspaceSpec } from "./types";
 import { useUi } from "./useUi";
 import { hideMobileHome } from "../shell/mobileHome";
 import { clipText } from "../../ui/textClip";
@@ -28,8 +28,9 @@ export function resolveWorkspaceId(
   tab: AppTab,
   st: { workspaces: Workspace[]; sessions: SessionRuntimeInfo[]; activeWorkspaceId: string | null },
   workspaceId?: string,
+  activate = true,
 ): string {
-  const { ensureWorkspace } = useUi.getState();
+  const ensureWorkspace = (spec: WorkspaceSpec) => useUi.getState().ensureWorkspace(spec, { activate });
   if (isWorkspaceToolTab(tab)) return ensureWorkspace({ kind: "tools", title: tr("工具") });
   if (tab.sessionId) {
     const hit = st.workspaces.find((w) => w.sessionId === tab.sessionId);
@@ -58,10 +59,12 @@ export function resolveWorkspaceId(
     });
   }
   if (workspaceId) {
-    const explicit = st.workspaces.find((w) => w.id === workspaceId);
+    const explicit = st.workspaces.find((w) => w.id === workspaceId && w.kind !== "ai");
     if (explicit) return explicit.id;
   }
-  if (st.activeWorkspaceId) return st.activeWorkspaceId;
+  // The AI workspace holds assistants only; a tab opened while it is in front goes to the tools workspace.
+  const activeWorkspace = st.workspaces.find((w) => w.id === st.activeWorkspaceId);
+  if (st.activeWorkspaceId && activeWorkspace?.kind !== "ai") return st.activeWorkspaceId;
   return ensureWorkspace({ kind: "tools", title: tr("工具") });
 }
 
@@ -329,4 +332,12 @@ export function useCredentialsTabId(): string | undefined {
     }
     return undefined;
   });
+}
+
+// openAiWorkspace shows the AI workspace, creating it (and its assistants board) on first use. There is one per
+// account; a second call only brings it to the front.
+export function openAiWorkspace(options: { activate?: boolean } = {}): string {
+  const st = useUi.getState();
+  st.ensureAiBoard(AI_CONSOLE_BOARD_KEY);
+  return st.ensureWorkspace({ kind: "ai", title: tr("AI 助手") }, { activate: options.activate !== false });
 }

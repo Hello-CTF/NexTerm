@@ -65,8 +65,12 @@ const (
 	// KindTerminalSubscribe covers terminal_subscribe: each fire starts an
 	// unattended run, so a remembered reminder approval does not cover it.
 	KindTerminalSubscribe Kind = "terminal_subscribe"
-	KindPermission        Kind = "perm"
-	KindDanger            Kind = "danger"
+	// KindAssetWrite covers asset_create and asset_update. It is confirmed on
+	// every call: no permission mode other than read-only/unattended denial
+	// lifts the confirmation, and no session or persistent approval covers it.
+	KindAssetWrite Kind = "asset_write"
+	KindPermission Kind = "perm"
+	KindDanger     Kind = "danger"
 	// KindProgram marks a command NexTerm has no rule for; Ruling.Programs names
 	// the programs, so a session approval covers exactly those programs.
 	KindProgram Kind = "program"
@@ -152,6 +156,18 @@ func Worst(rulings ...Ruling) Ruling {
 		}
 	}
 	return result
+}
+
+// AlwaysAsk reports whether the ruling must be confirmed on every call: the
+// full-access and silent modes do not lift it and no remembered approval covers
+// it. Read-only and unattended runs still deny it.
+func (r Ruling) AlwaysAsk() bool {
+	for _, kind := range r.ApprovalKinds() {
+		if kind == KindAssetWrite {
+			return true
+		}
+	}
+	return false
 }
 
 func (r Ruling) ApprovalKinds() []Kind {
@@ -258,6 +274,7 @@ var kindLabels = map[Kind]string{
 	KindSchedule:          "定时提醒",
 	KindCronJob:           "定时任务",
 	KindTerminalSubscribe: "终端订阅",
+	KindAssetWrite:        "资产配置写入",
 	KindPermission:        "权限与属主变更",
 	"shell_history":       "读取 shell 历史",
 }
@@ -298,14 +315,14 @@ func Decide(config Config, ruling Ruling, memory *Memory) Decision {
 	if config.Mode == ReadOnly {
 		return Decision{Action: ActionDeny, Ruling: ruling, Reason: "只读权限模式禁止此操作"}
 	}
-	if config.Mode == FullAccess && !ruling.CustomRule {
+	if config.Mode == FullAccess && !ruling.CustomRule && !ruling.AlwaysAsk() {
 		return Decision{Action: ActionAllow, Ruling: ruling}
 	}
 	if ruling.Risk == NeedsConfirm {
 		if memory.Covers(ruling) {
 			return Decision{Action: ActionAllow, Ruling: ruling}
 		}
-		if config.Mode == Silent {
+		if config.Mode == Silent && !ruling.AlwaysAsk() {
 			return Decision{Action: ActionAllow, Ruling: ruling}
 		}
 	}
@@ -340,7 +357,7 @@ func Rememberable(ruling Ruling) bool {
 	}
 	for _, kind := range kinds {
 		switch kind {
-		case KindNone, KindDanger, KindUnknown:
+		case KindNone, KindDanger, KindUnknown, KindAssetWrite:
 			return false
 		case KindProgram:
 			if len(ruling.Programs) == 0 {
@@ -387,7 +404,7 @@ func (m *Memory) Covers(ruling Ruling) bool {
 }
 
 func (m *Memory) Add(kind Kind) {
-	if m == nil || kind == KindNone || kind == KindDanger || kind == KindUnknown || kind == KindProgram {
+	if m == nil || kind == KindNone || kind == KindDanger || kind == KindUnknown || kind == KindProgram || kind == KindAssetWrite {
 		return
 	}
 	m.mu.Lock()
@@ -396,7 +413,7 @@ func (m *Memory) Add(kind Kind) {
 }
 
 func (m *Memory) Contains(kind Kind) bool {
-	if m == nil || kind == KindNone || kind == KindDanger || kind == KindUnknown || kind == KindProgram {
+	if m == nil || kind == KindNone || kind == KindDanger || kind == KindUnknown || kind == KindProgram || kind == KindAssetWrite {
 		return false
 	}
 	m.mu.RLock()

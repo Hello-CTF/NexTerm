@@ -37,11 +37,13 @@ const (
 )
 
 var (
-	ErrSessionNotFound      = errors.New("session not found")
-	ErrTabNotFound          = errors.New("terminal tab not found")
-	ErrSessionClosed        = errors.New("session closed")
-	ErrTabClosed            = errors.New("terminal tab closed")
-	ErrUnsupported          = errors.New("session capability unsupported")
+	ErrSessionNotFound = errors.New("session not found")
+	ErrTabNotFound     = errors.New("terminal tab not found")
+	ErrSessionClosed   = errors.New("session closed")
+	ErrTabClosed       = errors.New("terminal tab closed")
+	ErrUnsupported     = errors.New("session capability unsupported")
+	// ErrDurableUnavailable reports that a durable terminal was required but cannot be created now.
+	ErrDurableUnavailable   = errors.New("durable terminal unavailable")
 	ErrDisconnected         = errors.New("session disconnected")
 	ErrInvalidSize          = errors.New("invalid terminal size")
 	ErrStaleGeneration      = errors.New("stale session generation")
@@ -547,6 +549,9 @@ type OpenTabOptions struct {
 	// DurableFallback permits a new SSH tab to use a regular PTY when the remote
 	// helper cannot be initialized. Recovered tabs never use this path.
 	DurableFallback bool
+	// durableCachedOnly makes a new SSH durable open use only the provider already stored for the session's current
+	// transport and fail with ErrDurableUnavailable instead of starting or awaiting a deployment.
+	durableCachedOnly bool
 	// Detached opens the tab without attaching a channel: ChannelID must be
 	// empty, the tab starts with no subscribers, and clients attach later via
 	// AttachTab. Used by CreateTab.

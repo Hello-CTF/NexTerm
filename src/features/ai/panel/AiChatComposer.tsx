@@ -306,12 +306,12 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             touch
               ? busy
                 ? t("运行中：可发送补充指令，AI 会在当前步骤完成后收到")
-                : sessionId
+                : sessionId || ctx.surface === "console"
                   ? t("向 NexTerm 提问，@ 引用，/ 命令与技能")
                   : t("未连接终端，仍可直接提问")
               : busy
                 ? t("运行中：Enter 发送补充指令，AI 会在当前步骤完成后收到")
-                : sessionId
+                : sessionId || ctx.surface === "console"
                   ? DESKTOP
                     ? t("向 NexTerm 提问（Enter 发送，Shift+Enter 换行），@ 引用，/ 命令与技能")
                     : t("向 NexTerm 提问（Enter 发送，Shift+Enter 换行），@ 引用，/ 命令与技能，可粘贴图片")

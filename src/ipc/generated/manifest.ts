@@ -3209,7 +3209,7 @@ export const ipcContractManifest = {
       channel: false,
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.transcriptSearchRequest", ts: "TranscriptSearchRequest" },
-      output: { go: "[]github.com/Hello-CTF/NexTerm/internal/app/production.transcriptMatchDTO", ts: "TranscriptMatchDTO[]" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.transcriptSearchResult", ts: "TranscriptSearchResult" },
     },
     "transcript_search_host": {
       scope: "transcript",
@@ -5014,7 +5014,7 @@ export interface IPCCommandTypeMap {
   };
   "transcript_search": {
     input: contractTypes.TranscriptSearchRequest;
-    output: contractTypes.TranscriptMatchDTO[];
+    output: contractTypes.TranscriptSearchResult;
   };
   "transcript_search_host": {
     input: contractTypes.TranscriptHostSearchRequest;

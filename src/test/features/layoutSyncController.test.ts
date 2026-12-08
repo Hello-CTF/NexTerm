@@ -406,7 +406,7 @@ describe("two-client layout controller", () => {
 
     b.store.setState({ workspaces: [], aiBoards: {} });
     await b.layout.flushLayout();
-    expect(serverLayout().v).toBe(4);
+    expect(serverLayout().v).toBe(5);
     a.layout.onRemoteChange({ revision: server.revision });
     await vi.waitFor(() => expect(a.store.getState().workspaces.map((item) => item.id).sort()).toEqual(["db", "files"]));
 
@@ -524,16 +524,16 @@ describe("split trees across two clients", () => {
 
   it("neither reads nor overwrites a layout saved in a newer format", async () => {
     server.revision = 4;
-    server.data = JSON.stringify({ ...layout([workspace("ws", "asset", [pane("p0", [terminal("future")])])]), v: 5 });
+    server.data = JSON.stringify({ ...layout([workspace("ws", "asset", [pane("p0", [terminal("future")])])]), v: 6 });
     const a = await openClient();
     const notice = await import("../../app/newerLayoutNotice");
     expect(a.store.getState().workspaces).toEqual([]);
-    expect(notice.newerLayoutNotice()).toBe(5);
+    expect(notice.newerLayoutNotice()).toBe(6);
 
     a.store.setState({ workspaces: [workspace("local", "asset-local", [pane("lp", [terminal("mine")])])] });
     await a.layout.flushLayout();
     expect(server.putCalls).toBe(0);
-    expect(serverLayout().v).toBe(5);
+    expect(serverLayout().v).toBe(6);
 
     // Once the account layout is readable again, sync resumes and the notice clears.
     server.revision = 5;

@@ -71,11 +71,38 @@ var (
 	ErrAssetIdentityChanged = errors.New("资产身份在解析与执行之间已变化")
 )
 
+// ScopeKindConsole marks the global assistant (the AI console): it is bound to
+// no host, so every terminal or host tool call must name its target explicitly.
+const ScopeKindConsole = "console"
+
 type Scope struct {
+	// Kind is empty for the host-bound assistant and ScopeKindConsole for the
+	// global one. A console scope carries no session, tab, connection or asset.
+	Kind      string `json:"kind,omitempty"`
 	SessionID string `json:"sessionId,omitempty"`
 	TabID     string `json:"tabId,omitempty"`
 	ConnID    string `json:"connId,omitempty"`
 	AssetID   string `json:"assetId,omitempty"`
+}
+
+// Console reports whether the scope is the global console scope. Console
+// behavior always branches on this, never on an empty SessionID, because empty
+// host-bound scopes exist and must not gain console abilities.
+func (s Scope) Console() bool { return s.Kind == ScopeKindConsole }
+
+// Validate rejects unknown kinds and a console scope that also names a target.
+func (s Scope) Validate() error {
+	switch s.Kind {
+	case "":
+		return nil
+	case ScopeKindConsole:
+		if s.SessionID != "" || s.TabID != "" || s.ConnID != "" || s.AssetID != "" {
+			return errors.New("AI 控制台作用域不能同时绑定会话、标签页、连接或资产")
+		}
+		return nil
+	default:
+		return fmt.Errorf("未知的 AI 作用域类型 %q", s.Kind)
+	}
 }
 
 type Schema struct {
@@ -354,6 +381,8 @@ type CreateTerminalOptions struct {
 type CreatedTab struct {
 	TabID string
 	Title string
+	// Durable reports whether the tab that was actually created is a 持久终端.
+	Durable bool
 }
 
 // CreateTerminal is the optional Terminal extension opening a new terminal
@@ -665,6 +694,13 @@ type Dependencies struct {
 	// the registry exposes the read-only load_skill tool backed by it; nil
 	// keeps the tool unavailable.
 	Skills SkillLoader
+
+	// DurableTerminals lets terminal_create prefer or require a 持久终端 and wait
+	// for its readiness; nil keeps the plain create path.
+	DurableTerminals DurableTerminals
+	// Assets backs asset_get, asset_create and asset_update (console scope only);
+	// nil leaves those tools unavailable.
+	Assets AssetAdmin
 
 	Outcome *outcome.Ledger
 	// DurableOutcomes is the optional durable, owner-scoped outcome ledger

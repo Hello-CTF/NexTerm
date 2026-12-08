@@ -102,6 +102,8 @@ export function filterWorkspacesForProject(
   const resolve = createProjectResolver(inventory.groups);
   const assets = new Map(inventory.assets.map((asset) => [asset.id, asset]));
   return workspaces.filter((workspace) => {
+    // The AI workspace is global, not part of any project, so a project focus never hides it.
+    if (workspace.kind === "ai") return true;
     const asset = workspace.assetId ? assets.get(workspace.assetId) : undefined;
     return resolve(asset?.groupId ?? null) === selected;
   });
@@ -118,6 +120,21 @@ export function focusedActiveWorkspace(state: ProjectFocusScope): Workspace | nu
   return visible.find((workspace) => workspace.id === state.activeWorkspaceId) ??
     visible[visible.length - 1] ??
     null;
+}
+
+// A state without project focus fields (a slice of the store) counts as showing every project.
+export type WorkspaceVisibilityState = Pick<ProjectFocusScope, "workspaces" | "activeWorkspaceId"> &
+  Partial<Pick<ProjectFocusScope, "activeProject" | "projectInventory">>;
+
+// visibleActiveWorkspace is the workspace on screen, or null when the focused project has none; it never
+// falls back to a workspace of another project.
+export function visibleActiveWorkspace(state: WorkspaceVisibilityState): Workspace | null {
+  return focusedActiveWorkspace({
+    workspaces: state.workspaces,
+    activeWorkspaceId: state.activeWorkspaceId,
+    activeProject: state.activeProject ?? ALL_PROJECTS,
+    projectInventory: state.projectInventory ?? null,
+  });
 }
 
 export function reconcileActiveWorkspaceForFocus(state: ProjectFocusScope): string | null {

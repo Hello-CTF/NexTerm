@@ -48,6 +48,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 vi.mock("../../app/store", () => ({ openTerminalTab: mocks.openTerminal }));
 
 import { ProcessFinderPanel } from "../../features/services/ProcessFinderPanel";
+import { resetOperationStoreForTests } from "../../features/services/execOperationStore";
 
 const sessions: SessionInfo[] = [
   { id: "s1", assetId: "a1", name: "web-one", kind: "ssh", status: "connected", tabs: [], createdAt: 0 },
@@ -124,6 +125,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetOperationStoreForTests();
   mounted?.unmount();
   mounted = undefined;
 });

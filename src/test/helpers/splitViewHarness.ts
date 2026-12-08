@@ -30,6 +30,7 @@ export function lazyPanelsMock() {
   return {
     TerminalPane,
     AiSidebar: stub("ai"),
+    AiConsole: stub("ai-console"),
     AssetTree: stub("assets"),
     CredentialsSidebar: stub("credentials"),
     FileTree: stub("files"),

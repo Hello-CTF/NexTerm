@@ -73,6 +73,27 @@ beforeEach(() => {
 });
 
 describe("background tab unread markers", () => {
+  it("treats the tab of a pane hidden by zoom as background", async () => {
+    useUi.setState({
+      workspaces: [
+        {
+          ...ws([
+            { id: "p", tabs: [terminal("t1", "T1")], activeTabId: "t1" },
+            { id: "p2", tabs: [terminal("t2", "T2")], activeTabId: "t2" },
+          ]),
+          activePaneId: "p2",
+        },
+      ],
+      zoomedPanes: { ws: "p2" },
+    });
+    mocks.listLive.mockResolvedValue([live("T1", 1000), live("T2", 1000)]);
+    await pollUnreadTabsOnce();
+    mocks.listLive.mockResolvedValue([live("T1", 2000), live("T2", 2000)]);
+    await pollUnreadTabsOnce();
+    expect(isTabUnread("t1")).toBe(true);
+    expect(isTabUnread("t2")).toBe(false);
+  });
+
   it("establishes a baseline on the first poll without marking tabs", async () => {
     mocks.listLive.mockResolvedValue([live("T1", 100), live("T2", 100)]);
     await pollUnreadTabsOnce();

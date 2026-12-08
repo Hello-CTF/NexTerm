@@ -46,6 +46,7 @@ export const HostDetailView = lazy(() =>
   import("../features/hosts/HostDetailView").then((m) => ({ default: m.HostDetailView })),
 );
 export const AiSidebar = lazy(() => import("../features/ai/AiSidebar").then((m) => ({ default: m.AiSidebar })));
+export const AiConsole = lazy(() => import("../features/ai/console/AiConsole").then((m) => ({ default: m.AiConsole })));
 export const SettingsView = lazy(() => import("../features/settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 export const AuditView = lazy(() => import("../features/settings/AuditView").then((m) => ({ default: m.AuditView })));
 export const CredentialsPanel = lazy(() =>

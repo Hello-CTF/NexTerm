@@ -1,4 +1,5 @@
-import { useUi, isHostWorkspace, showLeftPanel, type Workspace } from "../store";
+import { useUi, isHostWorkspace, openAiWorkspace, showLeftPanel, type Workspace } from "../store";
+import { useAiNeedsInputCount } from "../../features/ai/aiNeedsInput";
 import { resolveLeftView } from "./leftView";
 import { useAwarenessStore } from "../sessionAwarenessStore";
 import { hideMobileHome, showMobileHome, useMobileHome } from "./mobileHome";
@@ -21,6 +22,7 @@ import {
   IconNetwork,
   IconServer,
   IconSettings,
+  IconSparkles,
   IconShieldCheck,
   Logo,
 } from "../../ui/icons";
@@ -53,6 +55,7 @@ export function AppRail({
 }: AppRailProps) {
   const backgroundCount = useBackgroundSessionCount(workspace, backgroundAvailable);
   const homeOpen = useMobileHome((s) => s.open);
+  const aiWaiting = useAiNeedsInputCount();
   // Sessions waiting on the user, counted from this client's own awareness so the badge works without the listing.
   const needsMe = useAwarenessStore((s) => {
     let count = 0;
@@ -144,6 +147,19 @@ export function AppRail({
       hint: hasHost && workspace?.assetId ? t("回看和搜索当前主机的终端历史输出") : t("回看和搜索终端的历史输出"),
       icon: IconClock,
       onClick: openHistory,
+    },
+    {
+      key: "ai-console",
+      label: t("AI 助手工作区"),
+      hint: aiWaiting > 0
+        ? t("全屏的多个 AI 助手；{aiWaiting} 项等待你确认或回答", { aiWaiting })
+        : t("全屏的多个 AI 助手，不绑定主机"),
+      icon: IconSparkles,
+      onClick: () => {
+        hideMobileHome();
+        openAiWorkspace();
+      },
+      badge: aiWaiting > 0 ? aiWaiting : undefined,
     },
     {
       key: "ai-workbench",

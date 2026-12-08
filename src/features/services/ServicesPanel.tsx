@@ -55,6 +55,12 @@ export function ServicesPanel({
   const operation = useExecOperation<ServiceRequest, ServiceOperationBatch>(async (request) => {
     if ("action" in request) return servicesApi.action(request);
     return servicesApi.list(request);
+  }, "services", (request, batch) => {
+    if ("action" in request) setActionBatch(batch);
+    else {
+      setListBatch(batch);
+      setActionBatch(null);
+    }
   });
 
   useEffect(() => {
@@ -68,13 +74,7 @@ export function ServicesPanel({
   );
 
   const execute = (request: ServiceRequest, summary: string) => {
-    void operation.execute(request, summary, (batch) => {
-      if ("action" in request) setActionBatch(batch);
-      else {
-        setListBatch(batch);
-        setActionBatch(null);
-      }
-    });
+    void operation.execute(request, summary);
   };
 
   const load = () => {

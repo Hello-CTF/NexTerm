@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -978,4 +979,64 @@ BEGIN SELECT RAISE(ABORT, 'injected background transcript batch failure'); END`)
 	requireTranscriptRetentionOwnerCounts(t, db, "owner-b", 0, wantTombstonesB)
 	requireTranscriptTombstoneOwner(t, db, "r129-b", "owner-b", true)
 	requireNoOwnerlessTombstones(t, db)
+}
+
+func TestTranscriptSearchLimitedReportsWhyItStopped(t *testing.T) {
+	ctx := context.Background()
+	db := testStore(t)
+	id := startTranscript(t, db, "asset-1", 1000)
+	appendTranscriptChunks(t, db, id,
+		TranscriptChunkRow{Seq: 0, TabID: "tab", TS: 1001, Data: []byte("alpha\n")},
+		TranscriptChunkRow{Seq: 1, TabID: "tab", TS: 1002, Data: []byte("alpha\n")},
+		TranscriptChunkRow{Seq: 2, TabID: "tab", TS: 1003, Data: []byte("omega\n")},
+	)
+
+	full, err := db.TranscriptSearchLimited(ctx, id, []byte("omega"), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Matches) != 1 || full.Truncated() {
+		t.Fatalf("complete scan must not report truncation: %+v", full)
+	}
+
+	capped, err := db.TranscriptSearchLimited(ctx, id, []byte("alpha"), 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !capped.MatchesFull || capped.ScanLimited || !capped.Truncated() {
+		t.Fatalf("match cap must be reported: %+v", capped)
+	}
+
+	// A 7-byte budget reads the first chunk only, so the omega match is never seen.
+	limited, err := db.TranscriptSearchLimited(ctx, id, []byte("omega"), 0, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(limited.Matches) != 0 || !limited.ScanLimited || limited.MatchesFull {
+		t.Fatalf("scan budget must be reported instead of an empty result: %+v", limited)
+	}
+}
+
+func TestTranscriptSearchLimitedCapInsideOneChunk(t *testing.T) {
+	ctx := context.Background()
+	db := testStore(t)
+	id := startTranscript(t, db, "asset-1", 1000)
+	appendTranscriptChunks(t, db, id,
+		TranscriptChunkRow{Seq: 0, TabID: "tab", TS: 1001, Data: []byte(strings.Repeat("hit ", 150))},
+	)
+	capped, err := db.TranscriptSearchLimited(ctx, id, []byte("hit"), 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(capped.Matches) != 100 || !capped.MatchesFull {
+		t.Fatalf("150 matches in one chunk must report the cap: got %d full=%v", len(capped.Matches), capped.MatchesFull)
+	}
+
+	exact, err := db.TranscriptSearchLimited(ctx, id, []byte("hit"), 150, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exact.Matches) != 150 || exact.Truncated() {
+		t.Fatalf("a cap equal to the match count is not truncation: got %d trunc=%v", len(exact.Matches), exact.Truncated())
+	}
 }

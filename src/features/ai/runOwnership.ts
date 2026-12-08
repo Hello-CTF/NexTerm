@@ -1,4 +1,4 @@
-import { GLOBAL_AI_BOARD_KEY, useUi, type AiDockTab, type WorkspaceKind } from "../../app/store";
+import { aiBoardKeyForWorkspace, useUi, type AiDockTab, type WorkspaceKind } from "../../app/store";
 import { setAiTabNeedsInput } from "./aiNeedsInput";
 
 export type AiRunKind = "chat" | "takeover";
@@ -74,7 +74,7 @@ export function clearAiTabRuns(tabIds: Iterable<string>): void {
 }
 
 export function runningAiTabs(workspaceKind: WorkspaceKind, workspaceId: string): AiCloseTab[] {
-  const boardKey = workspaceKind === "tools" ? GLOBAL_AI_BOARD_KEY : workspaceId;
+  const boardKey = aiBoardKeyForWorkspace(workspaceKind, workspaceId);
   const board = useUi.getState().aiBoards[boardKey];
   return (board?.tabs ?? [])
     .filter((tab) => aiTabBusyIds.has(tab.id))

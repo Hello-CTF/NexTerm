@@ -564,7 +564,7 @@ func (g *Grants) EvaluateResource(ctx context.Context, config Config, ruling Rul
 			resource.Production = production
 		}
 	}
-	if ruling.Risk != NeedsConfirm || deviceID == "" {
+	if ruling.Risk != NeedsConfirm || deviceID == "" || ruling.AlwaysAsk() {
 		return DecideResource(config, ruling, memory, resource)
 	}
 	// Terminal output decides when an event-triggered run starts, so no rule

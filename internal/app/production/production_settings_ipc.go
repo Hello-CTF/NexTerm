@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
@@ -33,6 +35,8 @@ type productionSettingsDTO struct {
 	TargetSetConnectProductionOptIn  bool     `json:"targetSetConnectProductionOptIn"`
 	AiTerminalConnectOptIn           bool     `json:"aiTerminalConnectOptIn"`
 	AiTerminalConnectProductionOptIn bool     `json:"aiTerminalConnectProductionOptIn"`
+	// AiDurableWaitSeconds caps how long an AI terminal_create waits for a 持久终端 before it falls back or fails.
+	AiDurableWaitSeconds int `json:"aiDurableWaitSeconds"`
 }
 
 // productionSettingsUpdateRequest patches only the provided fields.
@@ -46,6 +50,7 @@ type productionSettingsUpdateRequest struct {
 	TargetSetConnectProductionOptIn  *bool     `json:"targetSetConnectProductionOptIn,omitempty"`
 	AiTerminalConnectOptIn           *bool     `json:"aiTerminalConnectOptIn,omitempty"`
 	AiTerminalConnectProductionOptIn *bool     `json:"aiTerminalConnectProductionOptIn,omitempty"`
+	AiDurableWaitSeconds             *int      `json:"aiDurableWaitSeconds,omitempty"`
 }
 
 type productionSettingsStore interface {
@@ -108,6 +113,7 @@ func loadProductionSettings(ctx context.Context, database productionSettingsStor
 		}
 		*target = optIn
 	}
+	result.AiDurableWaitSeconds = int(aiDurableWaitCap(ctx, database) / time.Second)
 	return result, nil
 }
 
@@ -121,6 +127,15 @@ func applyProductionSettingsUpdate(ctx context.Context, database productionSetti
 			return err
 		}
 		if err := guard.SetProductionEnvironments(ctx, database, names); err != nil {
+			return err
+		}
+	}
+	if input.AiDurableWaitSeconds != nil {
+		seconds := *input.AiDurableWaitSeconds
+		if seconds < 0 || time.Duration(seconds)*time.Second > aiDurableWaitMax {
+			return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("等待持久终端的时间必须在 0 到 %d 秒之间", int(aiDurableWaitMax/time.Second)))
+		}
+		if err := database.SettingSet(ctx, aiDurableWaitSettingKeyForUser(ctx), strconv.Itoa(seconds)); err != nil {
 			return err
 		}
 	}

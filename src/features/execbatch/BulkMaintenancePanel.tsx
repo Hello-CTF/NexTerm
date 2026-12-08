@@ -4,10 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { assetApi, vaultApi, type Asset, type SessionInfo } from "../../ipc/commands";
 import {
   createExecBatchId,
-  execBatchApi,
   type ExecBatchResult,
 } from "../../ipc/execBatchApi";
-import { getProductionChallenge, type ExecBatchProductionChallenge } from "../production/productionChallenge";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
@@ -24,15 +22,25 @@ import {
   type AssetProbeResultDTO,
   type DeployPublicKeyRequest,
 } from "./maintenanceApi";
+import {
+  cancelBulkLogin,
+  discardBulkMaintenanceRun,
+  clearBulkProduction,
+  clearBulkRunError,
+  releaseBulkMaintenanceView,
+  runBulkDeploy,
+  runBulkLogin,
+  setBulkDeployResults,
+  useBulkMaintenanceRun,
+} from "./bulkMaintenanceRunStore";
 import { t, translateMessage } from "../../i18n";
 
 const MAX_TARGETS = 64;
 // Per-asset requests are issued by a small worker pool so a cancel can stop queueing between assets.
-const LOGIN_CONCURRENCY = 8;
 const LOGIN_TIMEOUT_MS = 10000;
 const DATABASE_KINDS = new Set(["mysql", "postgres", "redis"]);
 
-type MaintenanceResult = {
+export type MaintenanceResult = {
   assetId: string;
   label: string;
   ok: boolean;
@@ -91,7 +99,7 @@ function markerLines(result: ExecBatchResult): Set<string> {
 
 type LoginTone = "ok" | "partial" | "warn" | "fail" | "canceled";
 
-type LoginResult = {
+export type LoginResult = {
   assetId: string;
   label: string;
   tone: LoginTone;
@@ -132,8 +140,6 @@ const LOGIN_TONE_CLASS: Record<LoginTone, string> = {
   fail: "text-red-300",
   canceled: "text-neutral-400",
 };
-
-type LoginRun = { canceled: boolean; settled: Set<string>; inFlight: Set<string> };
 
 function canceledLoginResult(assetId: string, label: string, inFlight: boolean): LoginResult {
   return {
@@ -295,15 +301,20 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
   const targets = useMemo(() => maintenanceTargets(assets), [assets]);
   const loginTargets = useMemo(() => loginTestTargets(assets), [assets]);
   const [selected, setSelected] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"edit" | "deploy" | "login" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Deploy and login-test runs live in bulkMaintenanceRunStore so they survive this view unmounting.
+  const run = useBulkMaintenanceRun();
+  const { deployResults, loginResults, loginProgress, production } = run;
+  const [editing, setEditing] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const busy = editing ? "edit" : run.busy;
+  const error = localError ?? run.error;
+  const setError = (message: string | null) => {
+    setLocalError(message);
+    if (message === null) clearBulkRunError();
+  };
+  const setProduction = (value: null) => { if (value === null) clearBulkProduction(); };
   const [editResults, setEditResults] = useState<MaintenanceResult[]>([]);
-  const [deployResults, setDeployResults] = useState<MaintenanceResult[]>([]);
-  const [loginResults, setLoginResults] = useState<LoginResult[]>([]);
   const [loginSelected, setLoginSelected] = useState<string[]>([]);
-  const [loginProgress, setLoginProgress] = useState<{ done: number; total: number } | null>(null);
-  const loginRunRef = useRef<LoginRun | null>(null);
-  const loginPendingIds = useRef<string[]>([]);
   const [groupChoice, setGroupChoice] = useState("keep");
   const [jumpChoice, setJumpChoice] = useState("keep");
   const [credentialChoice, setCredentialChoice] = useState("keep");
@@ -313,12 +324,6 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
   const [port, setPort] = useState("22");
   const [publicKey, setPublicKey] = useState("");
   const [authorizedKeysPath, setAuthorizedKeysPath] = useState("~/.ssh/authorized_keys");
-  const [production, setProduction] = useState<{
-    request: DeployPublicKeyRequest;
-    challenge: ExecBatchProductionChallenge;
-  } | null>(null);
-  const activeDeployRef = useRef<string | null>(null);
-
   useEffect(() => {
     const available = new Set(targets.map((target) => target.id));
     setSelected((current) => current.filter((id) => available.has(id)));
@@ -329,15 +334,8 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
     setLoginSelected((current) => current.filter((id) => available.has(id)));
   }, [loginTargets]);
 
-  useEffect(
-    () => () => {
-      const active = activeDeployRef.current;
-      activeDeployRef.current = null;
-      if (active) void execBatchApi.cancel(active).catch(() => undefined);
-      if (loginRunRef.current) loginRunRef.current.canceled = true;
-    },
-    [],
-  );
+  // Unmounting only detaches: runs continue in the store and a remounted panel re-attaches to them.
+  useEffect(() => releaseBulkMaintenanceView, []);
 
   const selectedAssets = targets.filter((target) => selected.includes(target.id))
     .map((target) => assets.find((asset) => asset.id === target.id))
@@ -389,7 +387,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
       setError(t("请至少选择一个要修改的字段"));
       return;
     }
-    setBusy("edit");
+    setEditing(true);
     try {
       if (groupId !== undefined) {
         // Moving hosts into a group can change which credential, authentication or jump they use.
@@ -415,17 +413,11 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
     } catch (cause) {
       setError(describeError(cause));
     } finally {
-      setBusy(null);
+      setEditing(false);
     }
   };
 
   const runDeploy = async (request: DeployPublicKeyRequest) => {
-    if (activeDeployRef.current) return;
-    activeDeployRef.current = request.batchId;
-    setBusy("deploy");
-    setError(null);
-    setDeployResults([]);
-    setProduction(null);
     const sessionAssets = new Map(request.sessionIds.map((sessionId) => {
       const assetId = [...sessionByAsset.entries()].find(([, session]) => session.id === sessionId)?.[0] ?? sessionId;
       return [sessionId, assetId] as const;
@@ -433,31 +425,17 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
     const offline = selectedAssets.filter((asset) => !sessionByAsset.has(asset.id)).map((asset) => ({
       assetId: asset.id, label: asset.name, ok: false, detail: t("没有可复用的已连接 SSH 会话"),
     }));
-    try {
-      const batch = await maintenanceApi.deployPublicKey(request);
-      const remote = batch.results.map((result) => {
+    setLocalError(null);
+    await runBulkDeploy({
+      request,
+      offline,
+      toResults: (batch) => batch.results.map((result) => {
         const assetId = result.assetId || sessionAssets.get(result.sessionId) || result.sessionId;
         const outcome = deployResult(result);
         return { assetId, label: resultLabel(assetId), ...outcome };
-      });
-      setDeployResults([...offline, ...remote]);
-    } catch (cause) {
-      const challenge = getProductionChallenge(cause, "exec_batch_production_confirmation");
-      if (challenge?.batchId === request.batchId) {
-        const unconfirmed = { ...request };
-        delete unconfirmed.productionConfirmation;
-        setProduction({ request: unconfirmed, challenge });
-      } else {
-        const message = describeError(cause);
-        setError(message);
-        setDeployResults(selectedAssets.map((asset) => ({ assetId: asset.id, label: asset.name, ok: false, detail: message })));
-      }
-    } finally {
-      if (activeDeployRef.current === request.batchId) {
-        activeDeployRef.current = null;
-        setBusy(null);
-      }
-    }
+      }),
+      failureResults: (message) => selectedAssets.map((asset) => ({ assetId: asset.id, label: asset.name, ok: false, detail: message })),
+    });
   };
 
   const deploy = () => {
@@ -477,7 +455,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
     }
     const sessionIds = selectedAssets.map((asset) => sessionByAsset.get(asset.id)?.id).filter((id): id is string => id !== undefined);
     if (sessionIds.length === 0) {
-      setDeployResults(selectedAssets.map((asset) => ({ assetId: asset.id, label: asset.name, ok: false, detail: t("没有可复用的已连接 SSH 会话") })));
+      setBulkDeployResults(selectedAssets.map((asset) => ({ assetId: asset.id, label: asset.name, ok: false, detail: t("没有可复用的已连接 SSH 会话") })));
       return;
     }
     void runDeploy({
@@ -498,75 +476,28 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
       setError(t("每次最多测试 {MAX_TARGETS} 个资产", { MAX_TARGETS }));
       return;
     }
-    const run: LoginRun = { canceled: false, settled: new Set(), inFlight: new Set() };
-    loginRunRef.current = run;
-    const order = new Map(ids.map((id, index) => [id, index]));
-    const settle = (fresh: LoginResult) => {
-      run.settled.add(fresh.assetId);
-      setLoginResults((current) => {
-        const exists = current.some((result) => result.assetId === fresh.assetId);
-        const next = exists
-          ? current.map((result) => (result.assetId === fresh.assetId ? fresh : result))
-          : [...current, fresh];
-        return merge ? next : next.sort((x, y) => (order.get(x.assetId) ?? 0) - (order.get(y.assetId) ?? 0));
-      });
-      setLoginProgress({ done: run.settled.size, total: ids.length });
-    };
-    if (!merge) setLoginResults([]);
-    setLoginProgress({ done: 0, total: ids.length });
-    setBusy("login");
-    let cursor = 0;
-    const worker = async () => {
-      while (!run.canceled && cursor < ids.length) {
-        const id = ids[cursor++];
-        run.inFlight.add(id);
+    await runBulkLogin({
+      ids,
+      merge,
+      probe: async (id) => {
         const target = assets.find((candidate) => candidate.id === id);
         try {
           const response = await maintenanceApi.testLogin([id], LOGIN_TIMEOUT_MS, 1);
-          if (run.canceled) return;
           const result = response.results.find((candidate) => candidate.assetId === id) ?? response.results[0]
             ?? { assetId: id, reachable: false, kind: "internal", error: "", durationMs: 0 };
-          settle(describeLoginResult(result, target?.kind, resultLabel(id), Boolean(target?.credId)));
+          return describeLoginResult(result, target?.kind, resultLabel(id), Boolean(target?.credId));
         } catch (cause) {
-          if (run.canceled) return;
-          settle(describeLoginResult(
+          return describeLoginResult(
             { assetId: id, reachable: false, kind: "internal", error: describeError(cause), durationMs: 0 },
             target?.kind, resultLabel(id),
-          ));
-        } finally {
-          run.inFlight.delete(id);
+          );
         }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(LOGIN_CONCURRENCY, ids.length) }, worker));
-    if (loginRunRef.current === run && !run.canceled) {
-      loginRunRef.current = null;
-      setBusy(null);
-      setLoginProgress(null);
-    }
-  };
-
-  // Cancel stops queueing and releases the UI at once. Requests already sent cannot be
-  // interrupted (each is bounded by the probe timeout), so their late results are dropped.
-  const cancelLoginTest = () => {
-    const run = loginRunRef.current;
-    if (!run || run.canceled) return;
-    run.canceled = true;
-    loginRunRef.current = null;
-    const pending = loginPendingIds.current.filter((id) => !run.settled.has(id));
-    setLoginResults((current) => {
-      const have = new Set(current.map((result) => result.assetId));
-      const added = pending.filter((id) => !have.has(id) || current.find((result) => result.assetId === id)?.tone === "canceled")
-        .map((id) => canceledLoginResult(id, resultLabel(id), run.inFlight.has(id)));
-      const replaced = new Set(added.map((result) => result.assetId));
-      return [...current.filter((result) => !replaced.has(result.assetId)), ...added];
+      },
+      canceledResult: (id, inFlight) => canceledLoginResult(id, resultLabel(id), inFlight),
     });
-    setBusy(null);
-    setLoginProgress(null);
   };
 
   const startLoginTest = (ids: string[], merge: boolean) => {
-    loginPendingIds.current = ids;
     void runLoginTest(ids, merge);
   };
 
@@ -591,7 +522,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
         {onClose && (
           <>
             <span className="nx-spacer" />
-            <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭批量维护")} onClick={onClose}>
+            <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭批量维护")} onClick={() => { discardBulkMaintenanceRun(); onClose(); }}>
               <IconClose size={13} />
             </button>
           </>
@@ -707,7 +638,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
               {busy === "login" ? t("正在测试 {value}/{value2}…", { value: loginProgress?.done ?? 0, value2: loginProgress?.total ?? 0 }) : t("开始连接测试")}
             </button>
             {busy === "login" && (
-              <button type="button" className="nx-btn" onClick={cancelLoginTest}>{t("取消测试")}</button>
+              <button type="button" className="nx-btn" onClick={cancelBulkLogin}>{t("取消测试")}</button>
             )}
             {busy === "login" && <span className="text-[10px] text-neutral-500">{t("每台最多等待 10 秒；取消后已发出的请求结果不采用")}</span>}
           </div>
@@ -721,7 +652,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
         <ProductionConfirmationDialog
           challenge={production.challenge}
           contentHash={production.challenge.commandHash}
-          command={t("向 {authorizedKeysPath} 追加公钥：\n{publicKey}", { authorizedKeysPath, publicKey })}
+          command={t("向 {authorizedKeysPath} 追加公钥：\n{publicKey}", { authorizedKeysPath: production.request.path ?? authorizedKeysPath, publicKey: production.request.publicKey })}
           onCancel={() => setProduction(null)}
           onConfirm={(environmentNames) => void runDeploy({
             ...production.request,
@@ -741,8 +672,13 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
 export function BulkMaintenanceDialog({ sessions, onClose }: { sessions: SessionInfo[]; onClose: () => void }) {
   const modalRef = useRef<HTMLDivElement>(null);
   const layer = useOverlayFocus(true, modalRef, { initialFocus: () => modalRef.current });
+  // Closing is an explicit user action, so it stops a live run; unmounting alone does not.
+  const close = () => {
+    discardBulkMaintenanceRun();
+    onClose();
+  };
   return createPortal(
-    <div className="nx-overlay" onClick={onClose}>
+    <div className="nx-overlay" onClick={close}>
       <div
         ref={modalRef}
         className="nx-modal flex max-h-[88vh] nx-modal-lg flex-col"
@@ -756,14 +692,14 @@ export function BulkMaintenanceDialog({ sessions, onClose }: { sessions: Session
           if (!layer.isTopmost()) return;
           if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
             event.preventDefault();
-            onClose();
+            close();
             return;
           }
           trapOverlayTab(event, modalRef.current);
         }}
       >
         <div className="min-h-0 overflow-y-auto">
-          <BulkMaintenancePanel sessions={sessions} onClose={onClose} />
+          <BulkMaintenancePanel sessions={sessions} onClose={close} />
         </div>
       </div>
     </div>,

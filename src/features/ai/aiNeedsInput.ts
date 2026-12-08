@@ -32,3 +32,7 @@ export function aiNeedsInputCount(): number {
 export function useAiNeedsInputCount(): number {
   return useSyncExternalStore(subscribe, aiNeedsInputCount);
 }
+
+export function useAiTabNeedsInput(tabKey: string): boolean {
+  return useSyncExternalStore(subscribe, () => waiting.has(tabKey));
+}

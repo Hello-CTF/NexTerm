@@ -2433,6 +2433,7 @@ export type ProductionSettingsDTO = {
   targetSetConnectProductionOptIn: boolean;
   aiTerminalConnectOptIn: boolean;
   aiTerminalConnectProductionOptIn: boolean;
+  aiDurableWaitSeconds: number;
 };
 
 export type ProductionSettingsUpdateRequest = {
@@ -2445,6 +2446,7 @@ export type ProductionSettingsUpdateRequest = {
   targetSetConnectProductionOptIn?: boolean | null;
   aiTerminalConnectOptIn?: boolean | null;
   aiTerminalConnectProductionOptIn?: boolean | null;
+  aiDurableWaitSeconds?: number | null;
 };
 
 export type Prompt = {
@@ -3860,6 +3862,12 @@ export type TranscriptRetentionRequest = {
 export type TranscriptSearchRequest = {
   id: string;
   query: string;
+};
+
+export type TranscriptSearchResult = {
+  matches: TranscriptMatchDTO[];
+  truncated: boolean;
+  truncatedReason?: string;
 };
 
 export type TranscriptShareCreateRequest = {

@@ -254,25 +254,22 @@ export function useFileOps(sessionId: string) {
       finishFileEditorRename(guard, false);
       renameToken = null;
       invalidateAfterRename(listKey, entry.path);
-      if (!alive(seq)) return;
-      onRenamed?.(entry.path, to);
+      if (alive(seq)) onRenamed?.(entry.path, to);
       pushToast("success", tr("已重命名：{name} → {name2}", { name: entry.name, name2: name }));
     } catch (e) {
       const unknownToken = renameToken !== null && renameResultUnknown(e) ? renameToken : null;
       if (renameToken !== null) finishFileEditorRename(renameToken, unknownToken !== null);
       renameToken = null;
       if (unknownToken !== null) {
-        if (alive(seq)) {
-          pushToast(
-            "error",
-            tr("重命名结果未知：请重新连接后确认远端旧路径和新路径；确认前已禁止向旧路径保存，不会自动重试。"),
-          );
-        }
+        pushToast(
+          "error",
+          tr("重命名结果未知：请重新连接后确认远端旧路径和新路径；确认前已禁止向旧路径保存，不会自动重试。"),
+        );
         const resolved = await confirmUnknownRename(unknownToken, entry.path);
         if (resolved?.renamed && alive(seq)) {
           onRenamed?.(resolved.operation.from, resolved.operation.to);
         }
-      } else if (alive(seq)) {
+      } else {
         pushToast("error", tr("重命名失败：{value}", { value: describeError(e) }));
       }
     } finally {
@@ -310,11 +307,10 @@ export function useFileOps(sessionId: string) {
       const go = await ask(confirmText, { title: tr("权限"), kind: danger ? "warning" : "info" });
       if (!go || !alive(seq)) return;
       await fsApi.chmod(sessionId, entry.path, next);
-      if (!alive(seq)) return;
       void qc.invalidateQueries({ queryKey: ["fs", sessionId, listKey] });
       pushToast("success", tr("权限已更新：{path} → {value}", { path: entry.path, value: formatMode(next) }));
     } catch (e) {
-      if (alive(seq)) pushToast("error", tr("修改权限失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("修改权限失败：{value}", { value: describeError(e) }));
     } finally {
       end(seq);
     }
@@ -333,11 +329,10 @@ export function useFileOps(sessionId: string) {
       );
       if (!go || !alive(seq)) return;
       await fsApi.chmod(sessionId, entry.path, readOnly ? WINDOWS_READONLY_MODE : WINDOWS_WRITABLE_MODE);
-      if (!alive(seq)) return;
       void qc.invalidateQueries({ queryKey: ["fs", sessionId, listKey] });
       pushToast("success", readOnly ? tr("已设为只读：{path}", { path: entry.path }) : tr("已取消只读：{path}", { path: entry.path }));
     } catch (e) {
-      if (alive(seq)) pushToast("error", tr("修改只读属性失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("修改只读属性失败：{value}", { value: describeError(e) }));
     } finally {
       end(seq);
     }
@@ -361,14 +356,12 @@ export function useFileOps(sessionId: string) {
       const label = CHECKSUM_ALGOS.find((a) => a.key === algo)?.label ?? algo;
       pushToast("info", tr("正在计算 {label}…", { label }));
       const hash = await fsApi.checksum(sessionId, entry.path, algo);
-      if (!alive(seq)) return;
       await promptText(tr("{label} · {path}（已全选，可直接复制）", { label, path: entry.path }), hash, {
         multiLine: false,
       });
-      if (!alive(seq)) return;
       pushToast("success", tr("校验完成：{name}", { name: entry.name }));
     } catch (e) {
-      if (alive(seq)) pushToast("error", tr("计算校验值失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("计算校验值失败：{value}", { value: describeError(e) }));
     } finally {
       end(seq);
     }

@@ -442,7 +442,7 @@ func TestTranscriptVerticalContracts(t *testing.T) {
 		{name: "transcript_keyframes", input: "TranscriptIDRequest", output: "TranscriptKeyframeDTO[]"},
 		{name: "transcript_list", input: "TranscriptListRequest", output: "TranscriptSummaryDTO[]"},
 		{name: "transcript_read", input: "TranscriptReadRequest", output: "TranscriptReadResult"},
-		{name: "transcript_search", input: "TranscriptSearchRequest", output: "TranscriptMatchDTO[]"},
+		{name: "transcript_search", input: "TranscriptSearchRequest", output: "TranscriptSearchResult"},
 		{name: "transcript_search_host", input: "TranscriptHostSearchRequest", output: "TranscriptHostSearchResult"},
 		{name: "transcript_delete", input: "TranscriptIDRequest", output: "unknown"},
 		{name: "transcript_export_archive", input: "TranscriptExportArchiveRequest", output: "TranscriptExportArchiveResult"},

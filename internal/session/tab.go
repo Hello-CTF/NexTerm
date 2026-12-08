@@ -436,10 +436,12 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 	}
 	generation := session.generation
 	transport := session.transport
-	kind := session.asset.Kind
-	encoding := session.asset.Encoding
-	startupCommand := session.asset.StartupCommand
-	environment := session.asset.Env
+	// Asset() carries the configuration a reconnect reloaded; the asset field keeps the one the session opened with.
+	asset := session.Asset()
+	kind := asset.Kind
+	encoding := asset.Encoding
+	startupCommand := asset.StartupCommand
+	environment := asset.Env
 	session.mu.Unlock()
 	m.mu.Unlock()
 	if options.Retainable && (kind != KindLocal || !options.Ephemeral || options.Durable != nil) {
@@ -451,6 +453,11 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 	if options.Durable != nil {
 		var err error
 		switch {
+		case kind == KindSSH && options.durableCachedOnly:
+			provider = session.cachedDurableProvider(transport, generation)
+			if provider == nil {
+				return TabInfo{}, fmt.Errorf("%w: 会话已重新连接，持久终端组件需要重新准备", ErrDurableUnavailable)
+			}
 		case kind == KindSSH && options.DurableFallback && !options.Durable.Recover:
 			provider, err = m.automaticDurableProvider(ctx, session, transport, generation)
 		case kind == KindLocal:
@@ -786,6 +793,14 @@ type CreateTabOptions struct {
 	// Command is an optional startup command written to the new shell; only
 	// kinds with createTabCommandSupported accept it, others reject the call.
 	Command string
+	// RequireDurable makes the call return a durable tab or an error wrapping
+	// ErrDurableUnavailable; it never falls back to a regular terminal and does
+	// not wait for the helper (use WaitDurable first when it may still deploy).
+	RequireDurable bool
+	// ForceRegular opens a regular terminal even when the asset or account would
+	// use a durable one (ssh and local; device terminals are always durable).
+	// It cannot be combined with RequireDurable.
+	ForceRegular bool
 }
 
 func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabInfo, error) {
@@ -794,9 +809,15 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 		return TabInfo{}, err
 	}
 	kind := session.Asset().Kind
+	if options.ForceRegular && options.RequireDurable {
+		return TabInfo{}, fmt.Errorf("%w: ForceRegular and RequireDurable are mutually exclusive", ErrUnsupported)
+	}
 	// Remote shells have no backend channel; creating a tab there would panic in OpenTab. Other kinds
 	// (local/ssh/docker/device/winrm) all support detached creation.
 	if kind == KindRemote {
+		if options.RequireDurable {
+			return TabInfo{}, fmt.Errorf("%w: %w", ErrDurableUnavailable, ErrUnsupported)
+		}
 		return TabInfo{}, ErrUnsupported
 	}
 	if options.Command != "" && !createTabCommandSupported(kind) {
@@ -821,11 +842,23 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 	if err != nil {
 		return TabInfo{}, err
 	}
-	if kind == KindDevice || kind == KindSSH && mode != TerminalModeRegular {
+	if options.RequireDurable {
+		readiness, err := m.PrepareDurable(ctx, options.SessionID)
+		if err != nil {
+			return TabInfo{}, err
+		}
+		if readiness.State != DurableReady {
+			return TabInfo{}, durableUnavailableError(readiness)
+		}
+		open.Ephemeral = false
+		open.Durable = &DurableTabOptions{}
+		open.DurableFallback = false
+		open.durableCachedOnly = kind == KindSSH
+	} else if kind == KindDevice || kind == KindSSH && mode != TerminalModeRegular && !options.ForceRegular {
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = kind == KindSSH
 	}
-	if kind == KindLocal && mode != TerminalModeRegular && m.localDurableEnabled() {
+	if !options.RequireDurable && !options.ForceRegular && kind == KindLocal && mode != TerminalModeRegular && m.localDurableEnabled() {
 		open.Ephemeral = false
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = true
@@ -835,6 +868,9 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 	session.mu.Unlock()
 	info, err := m.OpenTab(ctx, open)
 	if err != nil {
+		if options.RequireDurable && (sshHelperUnavailable(err) || localHelperUnavailable(err)) {
+			return TabInfo{}, fmt.Errorf("%w: %s", ErrDurableUnavailable, durableReadinessReason(err))
+		}
 		return TabInfo{}, err
 	}
 	fallbackNotice := info.FallbackNotice
