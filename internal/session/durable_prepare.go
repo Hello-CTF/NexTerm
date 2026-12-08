@@ -31,6 +31,12 @@ type DurableReadiness struct {
 // PrepareDurable reports the durable terminal readiness of a connected session and, for SSH sessions whose helper
 // is neither ready nor deploying, starts the background helper deployment. It never waits for the deployment.
 func (m *Manager) PrepareDurable(ctx context.Context, sessionID string) (DurableReadiness, error) {
+	return m.prepareDurable(ctx, sessionID, true)
+}
+
+// prepareDurable is PrepareDurable; with start false it never launches a deployment, and a session that has
+// neither a running deployment nor a stored outcome (a deployment the user cancelled) reports unavailable.
+func (m *Manager) prepareDurable(ctx context.Context, sessionID string, start bool) (DurableReadiness, error) {
 	connected, err := m.SessionFor(ctx, sessionID)
 	if err != nil {
 		return DurableReadiness{}, err
@@ -84,6 +90,9 @@ func (m *Manager) PrepareDurable(ctx context.Context, sessionID string) (Durable
 	if current && failure != nil && m.now().Sub(failedAt) < durableFailureRetryWindow {
 		return DurableReadiness{State: DurableUnavailable, Reason: durableReadinessReason(failure)}, nil
 	}
+	if !start {
+		return DurableReadiness{State: DurableUnavailable, Reason: durableReadinessReason(context.Canceled)}, nil
+	}
 	if _, _, err := m.ensureBackgroundHelper(connected, transport, generation, true); err != nil {
 		if errors.Is(err, ErrDisconnected) || errors.Is(err, ErrStaleGeneration) {
 			return DurableReadiness{State: DurableUnavailable, Reason: "会话未连接"}, nil
@@ -121,44 +130,57 @@ func durableUnavailableError(readiness DurableReadiness) error {
 	return fmt.Errorf("%w: %s", ErrDurableUnavailable, reason)
 }
 
-// durableWaitPoll bounds how long WaitDurable sleeps when no deployment is running to wait on.
-const durableWaitPoll = 20 * time.Millisecond
+// durableWaitPoll is the backstop interval used only when no running deployment exists to wait on, such as a
+// local helper that is still starting.
+const durableWaitPoll = 50 * time.Millisecond
 
 // WaitDurable starts the helper deployment when needed (see PrepareDurable) and waits until the readiness is
 // ready, disabled or unavailable. When timeout elapses first it returns the last readiness (preparing) and a nil
-// error; a timeout of zero or less checks once. A cancelled ctx returns its cause.
+// error; a timeout of zero or less checks once. A cancelled ctx returns its cause. A deployment the user cancelled
+// is reported unavailable and is not restarted.
 func (m *Manager) WaitDurable(ctx context.Context, sessionID string, timeout time.Duration) (DurableReadiness, error) {
 	readiness, err := m.PrepareDurable(ctx, sessionID)
 	if err != nil || readiness.State != DurablePreparing || timeout <= 0 {
 		return readiness, err
 	}
+	session, err := m.Session(sessionID)
+	if err != nil {
+		return DurableReadiness{}, err
+	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	for {
-		// Wait on the running deployment's completion; the poll only covers the instant between a deployment
-		// finishing and its outcome becoming visible, or a local helper that is starting.
+		session.mu.Lock()
+		transport, generation := session.transport, session.generation
+		session.mu.Unlock()
+		entry := matchingBackgroundHelper(session, transport, generation)
 		var wake <-chan struct{}
-		poll := time.NewTimer(durableWaitPoll)
-		if connected, err := m.SessionFor(ctx, sessionID); err == nil {
-			connected.mu.Lock()
-			transport, generation := connected.transport, connected.generation
-			connected.mu.Unlock()
-			if entry := matchingBackgroundHelper(connected, transport, generation); entry != nil {
-				wake = entry.done
+		var poll *time.Timer
+		var pollC <-chan time.Time
+		if entry != nil {
+			wake = entry.done
+		} else {
+			poll = time.NewTimer(durableWaitPoll)
+			pollC = poll.C
+		}
+		stopPoll := func() {
+			if poll != nil {
+				poll.Stop()
 			}
 		}
 		select {
 		case <-wake:
-		case <-poll.C:
+		case <-pollC:
 		case <-timer.C:
-			poll.Stop()
+			stopPoll()
 			return readiness, nil
 		case <-ctx.Done():
-			poll.Stop()
+			stopPoll()
 			return DurableReadiness{}, context.Cause(ctx)
 		}
-		poll.Stop()
-		if readiness, err = m.PrepareDurable(ctx, sessionID); err != nil || readiness.State != DurablePreparing {
+		stopPoll()
+		// Only the first check may start a deployment, so a user's cancel is not undone by the wait.
+		if readiness, err = m.prepareDurable(ctx, sessionID, false); err != nil || readiness.State != DurablePreparing {
 			return readiness, err
 		}
 	}

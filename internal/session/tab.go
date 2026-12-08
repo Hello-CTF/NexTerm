@@ -451,6 +451,11 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 	if options.Durable != nil {
 		var err error
 		switch {
+		case kind == KindSSH && options.durableCachedOnly:
+			provider = session.cachedDurableProvider(transport, generation)
+			if provider == nil {
+				return TabInfo{}, fmt.Errorf("%w: 会话已重新连接，持久终端组件需要重新准备", ErrDurableUnavailable)
+			}
 		case kind == KindSSH && options.DurableFallback && !options.Durable.Recover:
 			provider, err = m.automaticDurableProvider(ctx, session, transport, generation)
 		case kind == KindLocal:
@@ -801,6 +806,9 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 	// Remote shells have no backend channel; creating a tab there would panic in OpenTab. Other kinds
 	// (local/ssh/docker/device/winrm) all support detached creation.
 	if kind == KindRemote {
+		if options.RequireDurable {
+			return TabInfo{}, fmt.Errorf("%w: %w", ErrDurableUnavailable, ErrUnsupported)
+		}
 		return TabInfo{}, ErrUnsupported
 	}
 	if options.Command != "" && !createTabCommandSupported(kind) {
@@ -836,6 +844,7 @@ func (m *Manager) CreateTab(ctx context.Context, options CreateTabOptions) (TabI
 		open.Ephemeral = false
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = false
+		open.durableCachedOnly = kind == KindSSH
 	} else if kind == KindDevice || kind == KindSSH && mode != TerminalModeRegular {
 		open.Durable = &DurableTabOptions{}
 		open.DurableFallback = kind == KindSSH
