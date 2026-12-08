@@ -19,7 +19,8 @@ export { AI_RESYNC_BACKOFF_MS, AI_RESYNC_MAX_ATTEMPTS, AI_SYNC_NOTICE_DISMISS_MS
 function boardTerminalTarget(workspace: Workspace | undefined): { sessionId?: string; tabId?: string } {
   if (!workspace || workspace.kind !== "session") return {};
   const pane = workspace.panes.find((candidate) => candidate.id === workspace.activePaneId) ?? workspace.panes[0];
-  const tab = pane?.tabs.find((candidate) => candidate.id === pane.activeTabId) ?? pane?.tabs[pane.tabs.length - 1];
+  // Same derivation as the shell (App.tsx) uses for the front workspace, so a board resolves one target either way.
+  const tab = pane?.tabs.find((candidate) => candidate.id === pane.activeTabId);
   return { sessionId: workspace.sessionId, tabId: tab?.kind === "terminal" ? tab.tabId : undefined };
 }
 

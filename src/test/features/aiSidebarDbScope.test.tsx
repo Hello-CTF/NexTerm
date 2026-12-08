@@ -308,6 +308,8 @@ describe("AiSidebar database workspace scope", () => {
 
     await showWorkspace(boardB, { sessionId: "session-2", tabId: "tab-2" });
     await flushUntil(() => permissionLookupsFor((scope) => scope.sessionId === "session-2") > 0);
+    // While B is in front, no lookup mixes B's terminal with A's chat: every session-2 scope is B's own.
+    expect(permissionLookupsFor((scope) => scope.sessionId === "session-2" && scope.assetId !== "asset-other")).toBe(0);
     await showWorkspace(boardA, { sessionId: "session-1", tabId: "tab-1" });
 
     // Board A's hidden chat kept its own session and terminal, so its scope never changed and was never re-resolved.

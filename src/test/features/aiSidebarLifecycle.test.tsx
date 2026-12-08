@@ -322,6 +322,22 @@ describe("AiSidebar board lifecycle", () => {
     expect(view!.container.querySelector(".nx-alert")).not.toBeNull();
   });
 
+  it("does not mount or restore a board the user has not visited", async () => {
+    mocks.conversationList.mockResolvedValue([{ id: "conv-b", title: "B", createdAt: 0, updatedAt: 0, scope: {} }]);
+    useUi.setState({
+      aiBoards: {
+        ...useUi.getState().aiBoards,
+        [boardB]: { tabs: [{ id: "tab-b", title: "B", conversationId: "conv-b" }], activeTabId: "tab-b" },
+      },
+    });
+    mountSidebar();
+    await flush();
+    expect(mocks.messages).not.toHaveBeenCalledWith("conv-b");
+
+    await switchBoard(boardB);
+    await flushUntil(() => mocks.messages.mock.calls.some(([id]) => id === "conv-b"));
+  });
+
   it("closes a live channel only once across terminal, late events and unmount", async () => {
     mountSidebar();
     await flush();
