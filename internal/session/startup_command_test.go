@@ -100,3 +100,19 @@ func TestTabInfoEncodingTracksAssetAndRuntimeSwitch(t *testing.T) {
 		t.Fatalf("default tab encoding = %q, want utf-8", got)
 	}
 }
+
+func TestOpenTabUsesStartupCommandReloadedByReconnect(t *testing.T) {
+	connector := newFakeConnector()
+	manager := newOpenReconnectOnceManager(t, connector)
+	session, err := manager.Connect(context.Background(), Asset{ID: "startup", Kind: KindSSH, StartupCommand: "echo old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.ReconnectOnceFor(context.Background(), session.ID, Asset{ID: "startup", Kind: KindSSH, StartupCommand: "echo new"}); err != nil {
+		t.Fatalf("reconnect = %v", err)
+	}
+	openTestTab(t, manager, session, "client-a", "a-1")
+	if got := string(connector.transport(1).channel(0).written()); got != "echo new\n" {
+		t.Fatalf("startup command after reconnect = %q, want the reloaded command", got)
+	}
+}

@@ -81,6 +81,7 @@ vi.mock("../../ui/dialogs", () => ({
 
 import { AiSidebar } from "../../features/ai/AiSidebar";
 import { aiTabBusyIds, aiTabRunControls, clearAiTabRuns } from "../../features/ai/runOwnership";
+import { aiNeedsInputCount, resetAiNeedsInputForTest } from "../../features/ai/aiNeedsInput";
 import { useUi } from "../../app/store";
 
 function runOf(overrides: Partial<AiRunDto>): AiRunDto {
@@ -146,6 +147,7 @@ describe("AiSidebar board lifecycle", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearAiTabRuns([...aiTabBusyIds, ...aiTabRunControls.keys()]);
+    resetAiNeedsInputForTest();
     mocks.channels.length = 0;
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       setTimeout(cb, 0);
@@ -244,7 +246,7 @@ describe("AiSidebar board lifecycle", () => {
     return mocks.dispose.mock.calls.filter(([candidate]) => candidate === channel).length;
   }
 
-  it("detaches a streaming run on board switch without canceling and isolates late events", async () => {
+  it("keeps applying a run's events while another board is in front, without canceling or stealing focus", async () => {
     mountSidebar();
     await flush();
     await send("Live question");
@@ -252,11 +254,13 @@ describe("AiSidebar board lifecycle", () => {
     emit(channel, { type: "delta", text: "OLD-PARTIAL", seq: 1 });
     await flush();
     expect(view!.container.textContent).toContain("OLD-PARTIAL");
-    const messagesBeforeReturn = mocks.messages.mock.calls.length;
 
     await switchBoard(boardB);
-    expect(disposeCalls(channel)).toBe(1);
+    expect(disposeCalls(channel)).toBe(0);
     expect(mocks.cancel).not.toHaveBeenCalled();
+    // Focus subscribers (attention-seen, tab recency, dock follow) must never observe board A, even transiently.
+    const observedActive: (string | null)[] = [];
+    const stopObserving = useUi.subscribe((state) => observedActive.push(state.activeWorkspaceId));
 
     emit(channel, { type: "toolCall", id: "call-old", name: "terminal_create", display: "terminal_create", seq: 2 });
     emit(channel, {
@@ -269,19 +273,69 @@ describe("AiSidebar board lifecycle", () => {
     emit(channel, { type: "done", answer: "OLD-DONE", seq: 4 });
     await flush();
 
-    expect(view!.container.textContent).not.toContain("OLD-PARTIAL");
-    expect(view!.container.textContent).not.toContain("OLD-DONE");
-    expect(useUi.getState().aiBoards[boardB].tabs[0].conversationId).toBeUndefined();
-    const terminalIds = useUi.getState().workspaces.flatMap((workspace) =>
-      workspace.panes.flatMap((pane) => pane.tabs.map((tab) => tab.tabId)),
-    );
-    expect(terminalIds).not.toContain("tab-old");
+    stopObserving();
+    expect(observedActive.filter((id) => id !== boardB)).toEqual([]);
+
+    // The created terminal lands in its own session's workspace while board B keeps focus.
+    const state = useUi.getState();
+    expect(state.activeWorkspaceId).toBe(boardB);
+    const workspaceA = state.workspaces.find((workspace) => workspace.id === boardA)!;
+    expect(workspaceA.panes.flatMap((pane) => pane.tabs.map((tab) => tab.tabId))).toContain("tab-old");
+    expect(state.aiBoards[boardB].tabs[0].conversationId).toBeUndefined();
+    expect(state.aiBoards[boardA].tabs[0].conversationId).toBe("conv-a");
     expect(disposeCalls(channel)).toBe(1);
     expect(mocks.cancel).not.toHaveBeenCalled();
+    expect(aiTabBusyIds.has("tab-a")).toBe(false);
+
+    const messagesBeforeReturn = mocks.messages.mock.calls.length;
+    await switchBoard(boardA);
+    expect(view!.container.textContent).toContain("OLD-DONE");
+    expect(mocks.messages.mock.calls.length).toBe(messagesBeforeReturn);
+  });
+
+  it("raises the needs-input count for an approval that arrives while its board is hidden", async () => {
+    mountSidebar();
+    await flush();
+    await send("Needs approval");
+    const channel = mocks.channels[0];
+    await switchBoard(boardB);
+    expect(aiNeedsInputCount()).toBe(0);
+
+    emit(channel, { type: "toolCall", id: "call-w", name: "write_file", display: "write_file", args: {}, seq: 1 });
+    emit(channel, {
+      type: "confirmRequired",
+      id: "call-w",
+      tool: "write_file",
+      args: { path: "/var/log/app.log" },
+      risk: "needs_confirm",
+      rendered: "write_file /var/log/app.log",
+      rulePattern: "/var/log/**",
+      confirmationNonce: "n-call-w",
+      requestId: "req-call-w",
+      attempt: 1,
+      seq: 2,
+    });
+    await flush();
+    expect(aiNeedsInputCount()).toBe(1);
 
     await switchBoard(boardA);
-    await flushUntil(() => mocks.messages.mock.calls.length > messagesBeforeReturn);
-    expect(mocks.messages).toHaveBeenCalledWith("conv-a");
+    expect(view!.container.querySelector(".nx-alert")).not.toBeNull();
+  });
+
+  it("does not mount or restore a board the user has not visited", async () => {
+    mocks.conversationList.mockResolvedValue([{ id: "conv-b", title: "B", createdAt: 0, updatedAt: 0, scope: {} }]);
+    useUi.setState({
+      aiBoards: {
+        ...useUi.getState().aiBoards,
+        [boardB]: { tabs: [{ id: "tab-b", title: "B", conversationId: "conv-b" }], activeTabId: "tab-b" },
+      },
+    });
+    mountSidebar();
+    await flush();
+    expect(mocks.messages).not.toHaveBeenCalledWith("conv-b");
+
+    await switchBoard(boardB);
+    await flushUntil(() => mocks.messages.mock.calls.some(([id]) => id === "conv-b"));
   });
 
   it("closes a live channel only once across terminal, late events and unmount", async () => {
@@ -302,26 +356,26 @@ describe("AiSidebar board lifecycle", () => {
     expect(mocks.cancel).not.toHaveBeenCalled();
   });
 
-  it("invalidates an unfinished restore when the board changes", async () => {
+  it("finishes a restore started before a board switch without touching the other board", async () => {
     bindConversation("conv-old");
     const pendingEvents = deferred<AiRunEventDto[]>();
     mocks.messages.mockResolvedValue([messageOf(1, "conv-old")]);
     mocks.runs.mockResolvedValue([
       runOf({ id: "run-needed", status: "interrupted", finishedAt: undefined }),
     ]);
-    mocks.runEvents.mockReturnValue(pendingEvents.promise);
+    mocks.runEvents.mockReturnValueOnce(pendingEvents.promise);
     mountSidebar();
     await flushUntil(() => mocks.runEvents.mock.calls.length === 1);
 
     await switchBoard(boardB);
     pendingEvents.resolve([{ type: "delta", text: "OLD-RESTORE", seq: 1 }]);
     await flush();
-
-    expect(view!.container.textContent).not.toContain("OLD-RESTORE");
     expect(view!.container.textContent).toContain("开始新的对话");
     expect(useUi.getState().aiBoards[boardB].tabs[0].conversationId).toBeUndefined();
-    expect(mocks.hitlSnapshot).not.toHaveBeenCalled();
-    expect(mocks.runEvents).toHaveBeenCalledTimes(1);
+
+    await switchBoard(boardA);
+    expect(view!.container.textContent).toContain("OLD-RESTORE");
+    expect(useUi.getState().aiBoards[boardA].tabs[0].conversationId).toBe("conv-old");
   });
 
   it("bounds run restoration and fetches events only for runs that need replay", async () => {

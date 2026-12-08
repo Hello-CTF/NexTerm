@@ -54,8 +54,9 @@ export function createTabSlice(set: UiSet, get: UiGet) {
       });
     },
 
-    addTab: (tab, paneId) => {
+    addTab: (tab, paneId, options) => {
       if (rejectPendingFileLocator(tab)) return;
+      const focus = options?.focus !== false;
       const paneWorkspace = paneId
         ? get().workspaces.find((w) => w.panes.some((p) => p.id === paneId))
         : undefined;
@@ -68,7 +69,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
         return;
       }
 
-      const wsId = resolveWorkspaceId(tab, get(), paneWorkspace?.id);
+      const wsId = resolveWorkspaceId(tab, get(), paneWorkspace?.id, focus);
       if (isWorkspaceToolTab(tab)) {
         const current = get();
         const migrated = migrateToolTabs(current.workspaces, current.aiBoards);
@@ -111,12 +112,12 @@ export function createTabSlice(set: UiSet, get: UiGet) {
             ? { ...scopedTab, assetId: exists.assetId }
             : scopedTab;
         set((st) => ({
-          activeWorkspaceId: w.id,
+          ...(focus ? { activeWorkspaceId: w.id } : {}),
           workspaces: st.workspaces.map((x) =>
             x.id === w.id
               ? {
                   ...x,
-                  activePaneId: p.id,
+                  ...(focus ? { activePaneId: p.id } : {}),
                   panes: x.panes.map((q) =>
                     q.id === p.id
                       ? {
@@ -124,7 +125,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
                           tabs: q.tabs.map((t) =>
                             t.id === exists.id ? { ...t, ...tabPatch, id: exists.id } : t,
                           ),
-                          activeTabId: exists.id,
+                          ...(focus ? { activeTabId: exists.id } : {}),
                         }
                       : q,
                   ),
@@ -135,15 +136,19 @@ export function createTabSlice(set: UiSet, get: UiGet) {
         return;
       }
       set((st) => ({
-        activeWorkspaceId: wsId,
+        ...(focus ? { activeWorkspaceId: wsId } : {}),
         workspaces: st.workspaces.map((x) =>
           x.id === wsId
             ? {
                 ...x,
-                activePaneId: target.id,
+                activePaneId: focus || !x.panes.length ? target.id : x.activePaneId,
                 panes: panes.map((q) =>
                   q.id === target.id
-                    ? { ...q, tabs: [...q.tabs, scopedTab], activeTabId: scopedTab.id }
+                    ? {
+                        ...q,
+                        tabs: [...q.tabs, scopedTab],
+                        activeTabId: focus || !q.activeTabId ? scopedTab.id : q.activeTabId,
+                      }
                     : q,
                 ),
               }

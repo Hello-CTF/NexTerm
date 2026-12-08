@@ -167,8 +167,10 @@ describe("AiSidebar restored run placement", () => {
     return view!.container.textContent ?? "";
   }
 
-  async function switchBoard(board: string) {
-    act(() => useUi.getState().setActiveWorkspace(board));
+  // A chat that was not mounted (the app restarted, or the account switched back) adopts its run on mount.
+  async function unmountSidebar() {
+    view?.unmount();
+    view = null;
     await flush();
   }
 
@@ -191,14 +193,14 @@ describe("AiSidebar restored run placement", () => {
     return mocks.toast.mock.calls.map((call) => String(call[1]));
   }
 
-  it("retries a run that failed while its board was away with the original message", async () => {
+  it("retries a run that failed while its chat was not mounted with the original message", async () => {
     mountSidebar();
     await flush();
     await send("部署服务");
     act(() => mocks.channels[0].onEvent({ type: "toolCall", id: "call-1", name: "exec_commands", display: "执行部署", seq: 1 }));
     await flush();
 
-    await switchBoard(boardB);
+    await unmountSidebar();
     mocks.messages.mockResolvedValue([
       messageOf(1, "user", { content: "部署服务", imageCount: 1, jobId: "job-a" }),
     ]);
@@ -210,7 +212,7 @@ describe("AiSidebar restored run placement", () => {
         { type: "error", message: "模型服务暂时不可用", retryable: true, seq: 3 },
       ],
     });
-    await switchBoard(boardA);
+    mountSidebar();
     await flushUntil(() => text().includes("模型服务暂时不可用"));
 
     expectInOrder(["部署服务", "执行部署", "工具执行成功", "模型服务暂时不可用"]);
@@ -265,7 +267,7 @@ describe("AiSidebar restored run placement", () => {
     expectInOrder(["问题一", "补充一", "读取一", "错误一", "问题二", "回答二", "问题三", "读取三", "错误三"]);
   });
 
-  it("shows a tool result emitted while the board was away once the adopted run reports it", async () => {
+  it("shows a tool result emitted while its chat was not mounted once the adopted run reports it", async () => {
     vi.useFakeTimers();
     mountSidebar();
     await flush();
@@ -273,14 +275,14 @@ describe("AiSidebar restored run placement", () => {
     act(() => mocks.channels[0].onEvent({ type: "toolCall", id: "call-w", name: "wait_for", display: "等待就绪", seq: 1 }));
     await flush();
 
-    await switchBoard(boardB);
+    await unmountSidebar();
     const log: Record<string, AiRunEventDto[]> = {
       "job-a": [{ type: "toolCall", id: "call-w", name: "wait_for", display: "等待就绪", seq: 1 }],
     };
     serveEvents(log);
     mocks.messages.mockResolvedValue([messageOf(1, "user", { content: "等服务就绪", jobId: "job-a" })]);
     mocks.runs.mockResolvedValue([runOf({ status: "running" })]);
-    await switchBoard(boardA);
+    mountSidebar();
     await flushUntil(() => text().includes("等待就绪"));
     expect(text()).toContain("工具执行中");
     expect(view!.container.querySelector('button[aria-label="停止"]')).not.toBeNull();

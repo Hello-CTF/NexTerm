@@ -133,17 +133,16 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
       }
       pushToast("info", current.kind === "takeover" ? t("正在停止接管，等待终端退出…") : t("正在停止…"));
     }
-    if (!isLifecycleActive()) {
-      const deadline = Date.now() + 4500;
-      while (cancelOperationRef.current === operation) {
-        if (await confirmCancellationFromQuery(operation)) return;
-        const remaining = deadline - Date.now();
-        if (remaining <= 0) return;
-        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(100, remaining)));
-      }
-      return;
+    // Poll the backend until the stop is confirmed or the waiters' deadline is near, whether or not a channel is
+    // open: a run adopted on restore, or one whose terminal event was lost, has no channel event to wait for. A
+    // terminal event on a live channel ends the operation and with it this loop.
+    const deadline = Date.now() + 4500;
+    while (cancelOperationRef.current === operation) {
+      if (await confirmCancellationFromQuery(operation)) return;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return;
+      await new Promise<void>((resolve) => setTimeout(resolve, Math.min(isLifecycleActive() ? 250 : 100, remaining)));
     }
-    await confirmCancellationFromQuery(operation);
   };
 
   const requestCancellation = (closeTab: boolean): Promise<boolean> => {
@@ -214,9 +213,9 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
       if (!isLifecycleActive()) return;
       const st = useUi.getState();
       const session = st.sessions.find((s) => s.id === terminal.sessionId);
+      // Only the chat the user is looking at moves focus to its terminal; any other chat, including one on a hidden
+      // board, adds the tab in the background without touching the active workspace.
       const activate = activeRef.current && rightOpenRef.current;
-      const previousActiveWorkspaceId = st.activeWorkspaceId;
-      const previousWorkspaces = st.workspaces;
       st.addTab({
         id: nextTabId(`term-${terminal.sessionId}`),
         kind: "terminal",
@@ -226,24 +225,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
         sessionId: terminal.sessionId,
         tabId: terminal.tabId,
         closable: true,
-      });
-      if (activate) continue;
-      const previousById = new Map(previousWorkspaces.map((workspace) => [workspace.id, workspace]));
-      useUi.setState((state) => ({
-        activeWorkspaceId: previousActiveWorkspaceId,
-        workspaces: state.workspaces.map((workspace) => {
-          const previous = previousById.get(workspace.id);
-          if (!previous) return workspace;
-          return {
-            ...workspace,
-            activePaneId: previous.activePaneId,
-            panes: workspace.panes.map((pane) => {
-              const previousPane = previous.panes.find((candidatePane) => candidatePane.id === pane.id);
-              return previousPane ? { ...pane, activeTabId: previousPane.activeTabId } : pane;
-            }),
-          };
-        }),
-      }));
+      }, undefined, { focus: activate });
     }
   }, [activeRef, activeRunRef, isLifecycleActive, rightOpenRef]);
 

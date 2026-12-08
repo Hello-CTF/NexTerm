@@ -751,9 +751,8 @@ describe("AiSidebar stuck busy-state fixes", () => {
 
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(useUi.getState().workspaces.some((workspace) => workspace.id === workspaceA)).toBe(true);
-    mocks.runs.mockResolvedValue([
-      { id: "job-1", conversationId: "conv-1", status: "canceled", finishedAt: 2000 },
-    ]);
+    // Board A's chat is still mounted behind board B, so the live channel confirms the stop.
+    emit({ type: "canceled", message: "已停止" }, 0);
     await act(async () => {
       await closing;
     });
@@ -761,6 +760,38 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(useUi.getState().workspaces.some((workspace) => workspace.id === workspaceB)).toBe(true);
     expect(useUi.getState().aiBoards[workspaceA]).toBeUndefined();
     expect(useUi.getState().aiBoards[workspaceB]).toBeDefined();
+  });
+
+  it("closes a background workspace when only the backend confirms the stop", async () => {
+    view?.unmount();
+    useUi.setState({ workspaces: [], activeWorkspaceId: null, aiBoards: {}, workspaceRuntime: {} });
+    const workspaceA = useUi.getState().ensureWorkspace({ kind: "session", sessionId: "s1", title: "A" });
+    const workspaceB = useUi.getState().ensureWorkspace({ kind: "session", sessionId: "s2", title: "B" });
+    useUi.getState().setActiveWorkspace(workspaceA);
+    view = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
+    await flush();
+    await send(view!, "Run in A");
+    act(() => useUi.getState().setActiveWorkspace(workspaceB));
+    await flush();
+
+    // The channel never delivers a terminal event, and the run list still shows the run as running when first
+    // asked after the cancel: only a later query reports the stop.
+    mocks.cancel.mockImplementation(async () => {
+      mocks.runs
+        .mockResolvedValueOnce([{ id: "job-1", conversationId: "conv-1", status: "running" }])
+        .mockResolvedValue([{ id: "job-1", conversationId: "conv-1", status: "canceled", finishedAt: 2000 }]);
+    });
+    let closed: boolean | undefined;
+    act(() => {
+      void useUi.getState().closeWorkspace(workspaceA).then((value) => {
+        closed = value;
+      });
+    });
+    await flushUntil(() => closed !== undefined, 300);
+
+    expect(closed).toBe(true);
+    expect(useUi.getState().workspaces.some((workspace) => workspace.id === workspaceA)).toBe(false);
+    expect(useUi.getState().workspaces.some((workspace) => workspace.id === workspaceB)).toBe(true);
   });
 
   it("does not let a pending outcome replay block a later tab close", async () => {
@@ -789,7 +820,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flushReplay();
   });
 
-  it.each(["host", "tools"] as const)("confirms a detached run through the backend after a %s board round trip", async (startKind) => {
+  it.each(["host", "tools"] as const)("confirms a stop over the live channel after a %s board round trip", async (startKind) => {
     view?.unmount();
     useUi.setState({ workspaces: [], activeWorkspaceId: null, aiBoards: {}, workspaceRuntime: {} });
     const first = useUi.getState().ensureWorkspace(
@@ -814,12 +845,9 @@ describe("AiSidebar stuck busy-state fixes", () => {
 
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(useUi.getState().aiBoards[boardKey].tabs.some((tab) => tab.id === tabId)).toBe(true);
+    // The round trip did not detach the run: its own channel still delivers the terminal event that closes the tab.
+    expect(mocks.channels).toHaveLength(1);
     emit({ type: "canceled", message: "已停止" }, 0);
-    await flush();
-    expect(useUi.getState().aiBoards[boardKey].tabs.some((tab) => tab.id === tabId)).toBe(true);
-    mocks.runs.mockResolvedValue([
-      { id: "job-1", conversationId: "conv-1", status: "canceled", finishedAt: 2000 },
-    ]);
     await flushUntil(
       () => !useUi.getState().aiBoards[boardKey].tabs.some((tab) => tab.id === tabId),
       300,
