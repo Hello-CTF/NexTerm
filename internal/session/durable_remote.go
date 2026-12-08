@@ -1261,3 +1261,13 @@ func (m *Manager) reclaimStaleLocalTab(ctx context.Context, tabID string) {
 		_ = m.closeTab(tab, false)
 	}
 }
+
+// cachedDurableProvider returns the stored helper provider when it belongs to this transport and generation.
+func (s *Session) cachedDurableProvider(transport *transportHandle, generation uint64) base.DurableProvider {
+	s.durableMu.Lock()
+	defer s.durableMu.Unlock()
+	if s.durableGen != generation || s.durableTransport != transport {
+		return nil
+	}
+	return s.durableProvider
+}
