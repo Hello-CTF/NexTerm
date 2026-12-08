@@ -36,11 +36,14 @@ interface Slot {
   responding: number;
   respondGeneration: number;
   abortPrompt: (() => void) | null;
+  pollFailures: number;
 }
 
 const EMPTY: MultiHostRunSnapshot = { run: null, busy: false, canceling: false, error: null };
 const EMPTY_CONTEXT: MultiHostRenderContext = { sessions: new Map(), assets: new Map(), labels: new Map() };
 const POLL_MS = 700;
+// Consecutive failed polls after which the backend run is treated as gone (restart, reaped).
+const MAX_POLL_FAILURES = 5;
 
 const slots = new Map<string, Slot>();
 const listeners = new Set<() => void>();
@@ -58,7 +61,7 @@ function getSlot(id: string): Slot {
   if (!slot) {
     slot = {
       snapshot: EMPTY, epoch: 0, pendingRunId: null, transitioning: false, values: {}, context: EMPTY_CONTEXT,
-      timer: null, indicator: null, responding: 0, respondGeneration: 0, abortPrompt: null,
+      timer: null, indicator: null, responding: 0, respondGeneration: 0, abortPrompt: null, pollFailures: 0,
     };
     slots.set(id, slot);
   }
@@ -122,6 +125,21 @@ function applyRun(id: string, slot: Slot, next: RunbookRunState, epoch: number):
   return next;
 }
 
+// The backend no longer answers for this run: finish it locally so the indicator and poll do not linger.
+function markLost(slot: Slot) {
+  const run = slot.snapshot.run;
+  stopPoll(slot);
+  endIndicator(slot);
+  if (!run || terminalRun(run.status)) return;
+  setSnapshot(slot, { run: { ...run, status: "failed" }, error: t("后端已找不到这次运行，已结束"), busy: false, canceling: false });
+}
+
+function noteLost(slot: Slot, epoch: number) {
+  if (!isActive(slot, epoch)) return;
+  slot.pollFailures += 1;
+  if (slot.pollFailures >= MAX_POLL_FAILURES) markLost(slot);
+}
+
 function startPoll(id: string, slot: Slot) {
   if (slot.timer !== null) return;
   const epoch = slot.epoch;
@@ -137,12 +155,18 @@ function startPoll(id: string, slot: Slot) {
     const generation = slot.respondGeneration;
     void Promise.resolve(runbookApi.get(run.runId))
       .then((next) => {
+        if (!isActive(slot, epoch)) return;
+        if (!next) {
+          noteLost(slot, epoch);
+          return;
+        }
+        slot.pollFailures = 0;
         const current = slot.snapshot.run;
         if (slot.responding > 0 || slot.respondGeneration !== generation) return;
         if (!next || next.status !== "running" || !current || current.runId !== run.runId || current.status !== "running") return;
         applyRun(id, slot, next, epoch);
       })
-      .catch(() => undefined)
+      .catch(() => { noteLost(slot, epoch); })
       .finally(() => { inFlight = false; });
   }, POLL_MS);
 }
@@ -338,7 +362,10 @@ export async function cancelMultiHostRun(snippetId: string): Promise<void> {
     const canceled = await runbookApi.cancel(current.runId);
     if (isActive(slot, epoch) && slot.snapshot.run?.runId === current.runId) applyRun(snippetId, slot, canceled, epoch);
   } catch (cause) {
-    if (isActive(slot, epoch)) setSnapshot(slot, { error: t("取消失败：{value}", { value: describeError(cause) }) });
+    if (isActive(slot, epoch)) {
+      if (slot.pollFailures > 0) markLost(slot);
+      else setSnapshot(slot, { error: t("取消失败：{value}", { value: describeError(cause) }) });
+    }
   } finally {
     if (isActive(slot, epoch)) setSnapshot(slot, { canceling: false });
   }
@@ -403,6 +430,12 @@ export function discardMultiHostRun(snippetId: string) {
   if (current && !terminalRun(current.status)) runIds.add(current.runId);
   resetSlot(slot);
   for (const runId of runIds) void runbookApi.cancel(runId).catch(() => undefined);
+}
+
+// Account switch or logout: another account must not see or drive these runs.
+export function discardAllMultiHostRuns() {
+  for (const id of [...slots.keys()]) discardMultiHostRun(id);
+  slots.clear();
 }
 
 export function resetMultiHostRunStoreForTests() {

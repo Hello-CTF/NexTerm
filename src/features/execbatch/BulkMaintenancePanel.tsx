@@ -24,6 +24,7 @@ import {
 } from "./maintenanceApi";
 import {
   cancelBulkLogin,
+  discardBulkMaintenanceRun,
   clearBulkProduction,
   clearBulkRunError,
   releaseBulkMaintenanceView,
@@ -521,7 +522,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
         {onClose && (
           <>
             <span className="nx-spacer" />
-            <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭批量维护")} onClick={onClose}>
+            <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭批量维护")} onClick={() => { discardBulkMaintenanceRun(); onClose(); }}>
               <IconClose size={13} />
             </button>
           </>
@@ -671,8 +672,13 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
 export function BulkMaintenanceDialog({ sessions, onClose }: { sessions: SessionInfo[]; onClose: () => void }) {
   const modalRef = useRef<HTMLDivElement>(null);
   const layer = useOverlayFocus(true, modalRef, { initialFocus: () => modalRef.current });
+  // Closing is an explicit user action, so it stops a live run; unmounting alone does not.
+  const close = () => {
+    discardBulkMaintenanceRun();
+    onClose();
+  };
   return createPortal(
-    <div className="nx-overlay" onClick={onClose}>
+    <div className="nx-overlay" onClick={close}>
       <div
         ref={modalRef}
         className="nx-modal flex max-h-[88vh] nx-modal-lg flex-col"
@@ -686,14 +692,14 @@ export function BulkMaintenanceDialog({ sessions, onClose }: { sessions: Session
           if (!layer.isTopmost()) return;
           if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
             event.preventDefault();
-            onClose();
+            close();
             return;
           }
           trapOverlayTab(event, modalRef.current);
         }}
       >
         <div className="min-h-0 overflow-y-auto">
-          <BulkMaintenancePanel sessions={sessions} onClose={onClose} />
+          <BulkMaintenancePanel sessions={sessions} onClose={close} />
         </div>
       </div>
     </div>,

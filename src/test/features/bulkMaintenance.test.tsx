@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import type { Asset, SessionInfo } from "../../ipc/commands";
 import type { ExecBatch, ExecBatchResult } from "../../ipc/execBatchApi";
 import {
@@ -47,7 +47,7 @@ vi.mock("../../features/execbatch/maintenanceApi", () => ({
   },
 }));
 
-import { BulkMaintenancePanel } from "../../features/execbatch/BulkMaintenancePanel";
+import { BulkMaintenanceDialog, BulkMaintenancePanel } from "../../features/execbatch/BulkMaintenancePanel";
 import { resetBulkMaintenanceRunForTests } from "../../features/execbatch/bulkMaintenanceRunStore";
 
 function asset(id: string, name: string, updatedAt: number): Asset {
@@ -458,6 +458,37 @@ describe("BulkMaintenancePanel", () => {
     await flushUntil(() => true);
     expect(mocks.testLogin.mock.calls.length).toBe(calls);
     expect(loginRow("b")?.getAttribute("data-tone")).toBe("canceled");
+  });
+
+  it("cancels a running deployment when the user closes the panel explicitly", async () => {
+    mocks.deploy.mockReturnValue(new Promise(() => undefined));
+    const onClose = vi.fn();
+    mounted = mountWithClient(createElement(BulkMaintenancePanel, { sessions, onClose }));
+    await flushUntil(() => mounted?.container.querySelector('input[type="checkbox"][value="a"]') !== null);
+    click(target("a"));
+    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST operator");
+    clickButton(mounted!.container, "部署公钥");
+    await flushUntil(() => mocks.deploy.mock.calls.length === 1);
+    click(inputByLabel("关闭批量维护"));
+    expect(mocks.cancel).toHaveBeenCalledWith("maintenance-batch");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a running deployment when the dialog is dismissed with Escape", async () => {
+    mocks.deploy.mockReturnValue(new Promise(() => undefined));
+    const onClose = vi.fn();
+    mounted = mountWithClient(createElement(BulkMaintenanceDialog, { sessions, onClose }));
+    await flushUntil(() => document.body.querySelector('input[type="checkbox"][value="a"]') !== null);
+    click(document.body.querySelector<HTMLInputElement>('input[type="checkbox"][value="a"]')!);
+    setInputValue(document.body.querySelector<HTMLTextAreaElement>('[aria-label="部署公钥内容"]')!, "ssh-ed25519 AAAATEST operator");
+    clickButton(document.body, "部署公钥");
+    await flushUntil(() => mocks.deploy.mock.calls.length === 1);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).toHaveBeenCalledWith("maintenance-batch");
   });
 
   it("shows a request that fails outright as a per-asset result instead of a panel error", async () => {

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { ExecBatch } from "../../ipc/execBatchApi";
+import { execBatchApi, type ExecBatch } from "../../ipc/execBatchApi";
 import { getProductionChallenge, type ExecBatchProductionChallenge } from "../production/productionChallenge";
 import { describeError } from "../../ui/errorText";
 import { maintenanceApi, type DeployPublicKeyRequest } from "./maintenanceApi";
@@ -87,8 +87,10 @@ export async function runBulkDeploy(options: DeployRunOptions): Promise<void> {
   patch({ busy: "deploy", error: null, deployResults: [], production: null });
   try {
     const batch = await maintenanceApi.deployPublicKey(request);
+    if (activeDeploy !== request.batchId) return;
     patch({ deployResults: [...options.offline, ...options.toResults(batch)] });
   } catch (cause) {
+    if (activeDeploy !== request.batchId) return;
     const challenge = getProductionChallenge(cause, "exec_batch_production_confirmation");
     if (challenge?.batchId === request.batchId) {
       const unconfirmed = { ...request };
@@ -178,6 +180,17 @@ export function cancelBulkLogin() {
     busy: null,
     loginProgress: null,
   });
+}
+
+// Stops everything this store runs and returns to idle. Explicit close, account switch and logout use it;
+// plain unmounting only releases.
+export function discardBulkMaintenanceRun() {
+  cancelBulkLogin();
+  const deploy = activeDeploy;
+  activeDeploy = null;
+  if (deploy) void Promise.resolve(execBatchApi.cancel(deploy)).catch(() => undefined);
+  state = IDLE;
+  for (const listener of [...listeners]) listener();
 }
 
 export function resetBulkMaintenanceRunForTests() {

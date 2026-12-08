@@ -106,6 +106,15 @@ export function consumeOperationCompletion(scope: string) {
   if (getOperationSlot(scope).completion) patch(scope, { completion: null });
 }
 
+// Account switch or logout: cancel what is running and drop every slot so nothing reaches the next account.
+export function resetOperationStore() {
+  const running = [...slots.values()].map((slot) => slot.runningId).filter((id): id is string => id !== null);
+  const watching = [...listeners.values()].flatMap((set) => [...set]);
+  slots.clear();
+  for (const id of running) void Promise.resolve(execBatchApi.cancel(id)).catch(() => undefined);
+  for (const listener of watching) listener();
+}
+
 export function resetOperationStoreForTests() {
   slots.clear();
   listeners.clear();
