@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSessionList } from "../../app/store";
 import { assetApi, type Asset, type SessionInfo } from "../../ipc/commands";
 import type { ExecBatchResult, ExecBatchResultRow, ExecBatchStatus } from "../../ipc/execBatchApi";
 import {
-  createRunbookId,
   runbookApi,
   type RunbookConfirmationPolicy,
   type RunbookHistory,
-  type RunbookRunState,
   type RunbookStep,
   type RunbookStepState,
 } from "../../ipc/runbookApi";
@@ -21,10 +19,25 @@ import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmatio
 import { TargetSetPicker, type TargetSetPickerTarget } from "../execbatch/TargetSetPicker";
 import { assetTagValues } from "./assetSearch";
 import { useSnippetVariablePrompt } from "./SnippetVariablePrompt";
-import { analyzeSnippetSteps, renderSnippetForTargets, type SnippetVariableValues } from "./snippetVariables";
+import { analyzeSnippetSteps } from "./snippetVariables";
 import { isMultiStep, type Snippet } from "./snippetInsert";
 import { Select } from "../../ui/Select";
 import { t } from "../../i18n";
+
+import {
+  abortMultiHostPrompt,
+  cancelMultiHostRun,
+  confirmMultiHostProduction,
+  confirmMultiHostStep,
+  discardMultiHostRun,
+  dismissMultiHostRun,
+  respondToMultiHostPrompt,
+  retryMultiHostPrepare,
+  setMultiHostRenderContext,
+  startMultiHostRun,
+  terminalRun,
+  useMultiHostRun,
+} from "./multiHostRunStore";
 
 const MAX_TARGETS = 64;
 
@@ -67,10 +80,6 @@ const TARGET_STATUS_LABELS: Record<ExecBatchStatus, string> = {
   canceled: t("已取消"),
   skipped: t("已跳过"),
 };
-
-function terminalRun(status: string): boolean {
-  return status === "success" || status === "failed" || status === "canceled";
-}
 
 function statusClass(status: string): string {
   if (status === "success") return "text-green-300";
@@ -181,37 +190,18 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
   const [selected, setSelected] = useState<string[]>([]);
   const [policy, setPolicy] = useState<RunbookConfirmationPolicy>("every_step");
   const [stopOnFailure, setStopOnFailure] = useState(true);
-  const [run, setRun] = useState<RunbookRunState | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [canceling, setCanceling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { run, busy, canceling, error: runError } = useMultiHostRun(snippet.id);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const promptingRef = useRef(false);
+  const error = localError ?? runError;
   const [history, setHistory] = useState<RunbookHistory | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const runRef = useRef<RunbookRunState | null>(null);
-  const pendingRunIdRef = useRef<string | null>(null);
-  const lifecycleEpochRef = useRef(0);
-  const transitionRef = useRef(false);
-  // One set of values is collected before the run and shared by every step.
-  const valuesRef = useRef<SnippetVariableValues>({});
   const mountedRef = useRef(true);
   const modalRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const layer = useOverlayFocus(true, modalRef);
   const { promptForValues, promptElement } = useSnippetVariablePrompt();
-
-  const isActiveEpoch = (epoch: number) => mountedRef.current && lifecycleEpochRef.current === epoch;
-
-  const applyRun = (next: RunbookRunState, epoch: number): RunbookRunState | null => {
-    if (!isActiveEpoch(epoch)) return null;
-    const current = runRef.current;
-    if (current && current.runId !== next.runId) return null;
-    if (!current && pendingRunIdRef.current !== next.runId) return null;
-    if (current?.runId === next.runId && terminalRun(current.status) && !terminalRun(next.status)) return current;
-    runRef.current = next;
-    setRun(next);
-    return next;
-  };
 
   useEffect(() => {
     const available = new Set(targets.map((target) => target.id));
@@ -221,266 +211,93 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
     });
   }, [targets]);
 
-  const invalidateAndCancel = useCallback(() => {
-    mountedRef.current = false;
-    lifecycleEpochRef.current += 1;
-    const pendingRunId = pendingRunIdRef.current;
-    const current = runRef.current;
-    pendingRunIdRef.current = null;
-    runRef.current = null;
-    const runIds = new Set<string>();
-    if (pendingRunId) runIds.add(pendingRunId);
-    if (current && !terminalRun(current.status)) runIds.add(current.runId);
-    for (const runId of runIds) void runbookApi.cancel(runId).catch(() => undefined);
-  }, []);
-
+  // The run belongs to the store: unmounting only detaches this view.
   useEffect(() => {
     mountedRef.current = true;
-    return invalidateAndCancel;
-  }, [invalidateAndCancel]);
+    return () => {
+      mountedRef.current = false;
+      if (promptingRef.current) abortMultiHostPrompt(snippet.id);
+    };
+  }, [snippet.id]);
 
-  const prepareState = async (state: RunbookRunState, epoch: number): Promise<RunbookRunState | null> => {
-    if (!isActiveEpoch(epoch)) return null;
-    const step = state.steps[state.currentStep - 1];
-    if (!step) throw new Error(t("当前步骤不存在"));
-    const current = runRef.current;
-    if (!isActiveEpoch(epoch) || !current || current.runId !== state.runId || terminalRun(current.status)) return null;
-    const sessionsById = new Map(sessions.map((session) => [session.id, session]));
-    const assetsById = new Map((assetsQuery.data ?? []).map((asset) => [asset.id, asset]));
-    const targetsById = new Map(targets.map((target) => [target.id, target]));
-    const rendered = renderSnippetForTargets(step.step.command, valuesRef.current, state.sessionIds.map((id) => {
-      const session = sessionsById.get(id);
-      const asset = session?.assetId ? assetsById.get(session.assetId) : undefined;
-      return { id, label: targetsById.get(id)?.label ?? session?.name ?? id, asset };
-    }));
-    for (const target of rendered) {
-      if (!target.command.trim()) throw new Error(t("目标「{id}」渲染后的命令不能为空", { id: target.id }));
-      if (/[\r\n\0]/.test(target.command)) {
-        throw new Error(t("目标「{id}」填入变量后的命令包含换行或空字符；多主机执行只支持单行命令", { id: target.id }));
-      }
-    }
-    if (!isActiveEpoch(epoch)) return null;
-    const prepared = await runbookApi.prepare({
-      runId: state.runId,
-      stepNumber: state.currentStep,
-      commands: rendered.map((target) => ({ sessionId: target.id, command: target.command })),
-    });
-    return applyRun(prepared, epoch);
-  };
-
-  const advanceState = async (
-    state: RunbookRunState,
-    confirmed: boolean,
-    epoch: number,
-    productionConfirmation?: { confirmed: true; targetSetHash: string; commandHash: string; environmentNames?: string[] },
-  ): Promise<RunbookRunState | null> => {
-    if (!isActiveEpoch(epoch) || runRef.current?.runId !== state.runId) return null;
-    const next = await runbookApi.advance({
-      runId: state.runId,
-      stepNumber: state.currentStep,
-      confirmed,
-      ...(productionConfirmation ? { productionConfirmation } : {}),
-    });
-    return applyRun(next, epoch);
-  };
-
-  const drive = async (initial: RunbookRunState, epoch: number) => {
-    let state: RunbookRunState | null = initial;
-    while (state && isActiveEpoch(epoch) && runRef.current?.runId === state.runId && !terminalRun(state.status)) {
-      if (state.status === "awaiting_render") {
-        state = await prepareState(state, epoch);
-        continue;
-      }
-      if (
-        state.status === "awaiting_confirmation" &&
-        state.confirmationPolicy === "production_only" &&
-        state.steps[state.currentStep - 1]?.step.confirm !== true
-      ) {
-        state = await advanceState(state, false, epoch);
-        continue;
-      }
-      return;
-    }
-  };
-
-  const transition = async (work: (epoch: number) => Promise<void>) => {
-    if (transitionRef.current || !mountedRef.current) return;
-    const epoch = lifecycleEpochRef.current;
-    transitionRef.current = true;
-    setBusy(true);
-    setError(null);
-    setHistoryError(null);
-    try {
-      await work(epoch);
-    } catch (cause) {
-      if (isActiveEpoch(epoch)) setError(describeError(cause));
-    } finally {
-      transitionRef.current = false;
-      if (isActiveEpoch(epoch)) setBusy(false);
-    }
-  };
+  const renderContext = useMemo(() => ({
+    sessions: new Map(sessions.map((session) => [session.id, session])),
+    assets: new Map((assetsQuery.data ?? []).map((asset) => [asset.id, asset])),
+    labels: new Map(targets.map((target) => [target.id, target.label])),
+  }), [sessions, assetsQuery.data, targets]);
+  useEffect(() => { setMultiHostRenderContext(snippet.id, renderContext); }, [snippet.id, renderContext]);
 
   const start = () => {
     if (selected.length === 0) {
-      setError(t("请至少选择一个已连接的 SSH 或受管设备会话"));
+      setLocalError(t("请至少选择一个已连接的 SSH 或受管设备会话"));
       return;
     }
+    if (promptingRef.current || busy) return;
     setHistory(null);
-    void transition(async (epoch) => {
-      const analysis = analyzeSnippetSteps(steps.map((step) => step.command));
-      if (analysis.unknownVariables.length > 0) {
-        throw new Error(t("未知变量：{join}", { join: analysis.unknownVariables.map((variable) => `「${variable}」`).join("、") }));
-      }
-      const values = analysis.hasVariables
-        ? await promptForValues(t("填写变量 · {name}", { name: snippet.name }), analysis.variables)
-        : {};
-      if (values === null) {
-        if (isActiveEpoch(epoch)) setError(t("已取消填写变量，未开始执行"));
+    setLocalError(null);
+    void (async () => {
+      let analysis: ReturnType<typeof analyzeSnippetSteps>;
+      try {
+        analysis = analyzeSnippetSteps(steps.map((step) => step.command));
+      } catch (cause) {
+        setLocalError(describeError(cause));
         return;
       }
-      if (!isActiveEpoch(epoch)) return;
-      valuesRef.current = values;
-      const selectedIds = targets.filter((target) => selected.includes(target.id)).map((target) => target.id);
-      const runId = createRunbookId();
-      pendingRunIdRef.current = runId;
-      try {
-        const initial = await runbookApi.start({
-          runId, snippetId: snippet.id,
-          sessionIds: selectedIds,
-          confirmationPolicy: policy,
-          stopOnFailure,
-          timeoutMs: 30000,
-          maxConcurrent: 4,
-        });
-        if (!isActiveEpoch(epoch) || pendingRunIdRef.current !== runId) {
-          void runbookApi.cancel(runId).catch(() => undefined);
-          return;
-        }
-        const applied = applyRun(initial, epoch);
-        if (!applied) {
-          void runbookApi.cancel(runId).catch(() => undefined);
-          return;
-        }
-        await drive(applied, epoch);
-      } finally {
-        if (pendingRunIdRef.current === runId) pendingRunIdRef.current = null;
+      if (analysis.unknownVariables.length > 0) {
+        setLocalError(t("未知变量：{join}", { join: analysis.unknownVariables.map((variable) => `「${variable}」`).join("、") }));
+        return;
       }
-    });
-  };
-
-  const confirmStep = () => {
-    if (!run) return;
-    void transition(async (epoch) => {
-      const next = await advanceState(run, true, epoch);
-      if (next) await drive(next, epoch);
-    });
-  };
-
-  const retryPrepare = () => {
-    if (!run) return;
-    void transition((epoch) => drive(run, epoch));
-  };
-
-  const confirmProduction = (environmentNames?: string[]) => {
-    const challenge = run?.productionChallenge;
-    if (!run || !challenge) return;
-    void transition(async (epoch) => {
-      const next = await advanceState(run, false, epoch, {
-        confirmed: true,
-        targetSetHash: challenge.targetSetHash,
-        commandHash: challenge.commandHash,
-        ...(environmentNames ? { environmentNames } : {}),
+      setMultiHostRenderContext(snippet.id, renderContext);
+      await startMultiHostRun({
+        snippetId: snippet.id,
+        snippetName: snippet.name,
+        stepCount: steps.length,
+        sessionIds: targets.filter((target) => selected.includes(target.id)).map((target) => target.id),
+        policy,
+        stopOnFailure,
+        collectValues: async () => {
+          if (!analysis.hasVariables) return {};
+          promptingRef.current = true;
+          try {
+            return await promptForValues(t("填写变量 · {name}", { name: snippet.name }), analysis.variables);
+          } finally {
+            promptingRef.current = false;
+          }
+        },
       });
-      if (next) await drive(next, epoch);
-    });
+    })();
   };
 
-  const cancelRun = async () => {
-    const current = runRef.current;
-    if (!current || terminalRun(current.status) || canceling) return;
-    const epoch = lifecycleEpochRef.current;
-    setCanceling(true);
-    setError(null);
-    try {
-      const canceled = await runbookApi.cancel(current.runId);
-      if (isActiveEpoch(epoch) && runRef.current?.runId === current.runId) applyRun(canceled, epoch);
-    } catch (cause) {
-      if (isActiveEpoch(epoch)) setError(t("取消失败：{value}", { value: describeError(cause) }));
-    } finally {
-      if (isActiveEpoch(epoch)) setCanceling(false);
-    }
-  };
+  const confirmStep = () => { void confirmMultiHostStep(snippet.id); };
+  const retryPrepare = () => { void retryMultiHostPrepare(snippet.id); };
+  const confirmProduction = (environmentNames?: string[]) => { void confirmMultiHostProduction(snippet.id, environmentNames); };
+  const cancelRun = () => cancelMultiHostRun(snippet.id);
+  const respondToPrompt = (prompt: Prompt, value: string, applyAll: boolean) =>
+    respondToMultiHostPrompt(snippet.id, prompt.id, value, applyAll);
 
-  // A poll that started before, or overlaps, a respond may still carry the prompt that was just answered.
-  const respondingRef = useRef(0);
-  const respondGenerationRef = useRef(0);
-  const runId = run?.runId;
-  const polling = run?.status === "running";
-  useEffect(() => {
-    if (!runId || !polling) return undefined;
-    // The advance call blocks while scripts run, so the live state (prompts,
-    // sub-steps, progress) is read separately. Only running snapshots are applied:
-    // the advance response stays the single source of every state transition.
-    const epoch = lifecycleEpochRef.current;
-    let inFlight = false;
-    const timer = window.setInterval(() => {
-      if (inFlight) return;
-      inFlight = true;
-      const generation = respondGenerationRef.current;
-      void Promise.resolve(runbookApi.get(runId))
-        .then((next) => {
-          const current = runRef.current;
-          if (respondingRef.current > 0 || respondGenerationRef.current !== generation) return;
-          if (!next || next.status !== "running" || !current || current.runId !== runId || current.status !== "running") return;
-          applyRun(next, epoch);
-        })
-        .catch(() => undefined)
-        .finally(() => { inFlight = false; });
-    }, 700);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, polling]);
-
-  const respondToPrompt = async (prompt: Prompt, value: string, applyAll: boolean) => {
-    const current = runRef.current;
-    if (!current) return;
-    const epoch = lifecycleEpochRef.current;
-    setError(null);
-    respondingRef.current += 1;
-    try {
-      const next = await runbookApi.respond({ runId: current.runId, promptId: prompt.id, value, ...(applyAll ? { applyAll: true } : {}) });
-      if (next && next.status === "running" && runRef.current?.status === "running") applyRun(next, epoch);
-    } catch (cause) {
-      if (isActiveEpoch(epoch)) setError(t("提交回答失败：{value}", { value: describeError(cause) }));
-    } finally {
-      respondingRef.current -= 1;
-      respondGenerationRef.current += 1;
-    }
-  };
-
+  // Closing or going back is an explicit user action, so it still stops a live run; unmounting does not.
   const closePanel = () => {
-    invalidateAndCancel();
+    discardMultiHostRun(snippet.id);
     onClose();
   };
 
   const backToSnippets = () => {
-    invalidateAndCancel();
+    discardMultiHostRun(snippet.id);
     onBack?.();
   };
 
   const loadHistory = async () => {
     if (!run || historyLoading) return;
-    const epoch = lifecycleEpochRef.current;
     const runId = run.runId;
     setHistoryLoading(true);
     setHistoryError(null);
     try {
       const result = await runbookApi.historyGet(runId);
-      if (isActiveEpoch(epoch) && runRef.current?.runId === runId) setHistory(result);
+      if (mountedRef.current) setHistory(result);
     } catch (cause) {
-      if (isActiveEpoch(epoch)) setHistoryError(t("未能读取历史：{value}", { value: describeError(cause) }));
+      if (mountedRef.current) setHistoryError(t("未能读取历史：{value}", { value: describeError(cause) }));
     } finally {
-      if (isActiveEpoch(epoch)) setHistoryLoading(false);
+      if (mountedRef.current) setHistoryLoading(false);
     }
   };
 
@@ -630,7 +447,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
         </div>
         <div className="nx-modal-footer shrink-0">
           <span className="nx-hint mr-auto">{t("取消会停止当前步骤和后续步骤，不会关闭终端。")}</span>
-          {run && terminalRun(run.status) && <button type="button" className="nx-btn" onClick={() => { runRef.current = null; setRun(null); setHistory(null); setError(null); }}>{t("返回")}</button>}
+          {run && terminalRun(run.status) && <button type="button" className="nx-btn" onClick={() => { dismissMultiHostRun(snippet.id); setHistory(null); setLocalError(null); }}>{t("返回")}</button>}
           {active && <button type="button" className="nx-btn nx-btn-danger" disabled={canceling} onClick={() => void cancelRun()}><IconStop size={12} />{canceling ? t("正在取消…") : t("取消执行")}</button>}
           {!run && <button type="button" className="nx-btn nx-btn-primary" disabled={busy || targets.length === 0} onClick={start}><IconPlay size={13} />{t("开始运行")}</button>}
           <button type="button" className="nx-btn nx-btn-ghost" onClick={closePanel}>{t("关闭")}</button>

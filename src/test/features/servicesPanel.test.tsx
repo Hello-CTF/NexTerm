@@ -56,6 +56,7 @@ vi.mock("../../ipc/events", async (importOriginal) => {
 });
 
 import { ServicesPanel } from "../../features/services/ServicesPanel";
+import { resetOperationStoreForTests } from "../../features/services/execOperationStore";
 
 const sessions: SessionInfo[] = [
   { id: "s1", assetId: "a1", name: "web-one", kind: "ssh", status: "connected", tabs: [], createdAt: 0 },
@@ -106,6 +107,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetOperationStoreForTests();
   mounted?.unmount();
   mounted = undefined;
 });
@@ -141,6 +143,48 @@ describe("ServicesPanel", () => {
     setInputValue(filter, "HTTP");
     expect(panel().container.querySelector('tr[data-unit="nginx.service"]')).not.toBeNull();
     expect(panel().container.querySelector('tr[data-unit="postgres.service"]')).toBeNull();
+  });
+
+  it("keeps a running load alive across an unmount and shows its result in the remounted panel", async () => {
+    let finish: (value: ServiceOperationBatch) => void = () => undefined;
+    mocks.list.mockReturnValue(new Promise<ServiceOperationBatch>((resolve) => { finish = resolve; }));
+    mounted = mount(createElement(ServicesPanel, { targets, sessions }));
+    click(target("s1"));
+    clickButton(panel().container, "加载服务");
+    await flushUntil(() => mocks.list.mock.calls.length === 1);
+
+    mounted.unmount();
+    mounted = undefined;
+    expect(mocks.cancel).not.toHaveBeenCalled();
+
+    mounted = mount(createElement(ServicesPanel, { targets, sessions }));
+    expect(panel().container.textContent).toContain("取消");
+    await act(async () => {
+      finish(batch([{ result: result("s1"), platform: "systemd", systemd: "supported", units: [nginx] }]));
+      await flushMacrotask();
+    });
+    await flushUntil(() => panel().container.textContent?.includes("nginx.service") ?? false);
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  it("cancels the batch only on an explicit cancel, also from a remounted panel", async () => {
+    mocks.list.mockReturnValue(new Promise(() => undefined));
+    mounted = mount(createElement(ServicesPanel, { targets, sessions }));
+    click(target("s1"));
+    clickButton(panel().container, "加载服务");
+    await flushUntil(() => mocks.list.mock.calls.length === 1);
+    mounted.unmount();
+    mounted = undefined;
+    expect(mocks.cancel).not.toHaveBeenCalled();
+
+    mounted = mount(createElement(ServicesPanel, { targets, sessions }));
+    await act(async () => {
+      clickButton(panel().container, "取消");
+      await flushMacrotask();
+    });
+    expect(mocks.cancel).toHaveBeenCalledTimes(1);
+    expect(mocks.cancel).toHaveBeenCalledWith("batch-1");
   });
 
   it("runs a row action with the parsed unit and only its owning host", async () => {
