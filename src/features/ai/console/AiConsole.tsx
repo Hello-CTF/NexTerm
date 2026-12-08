@@ -173,6 +173,7 @@ export function AiConsole({ visible }: { visible: boolean }) {
   };
 
   const releaseRename = async (tab: AiDockTab) => {
+    const epoch = useUi.getState().aiAccountEpoch;
     let title = tr("新对话");
     if (tab.conversationId) {
       try {
@@ -182,7 +183,12 @@ export function AiConsole({ visible }: { visible: boolean }) {
         // Without the conversation record the default title stands; the next automatic title replaces it.
       }
     }
-    updateAiTab(AI_CONSOLE_BOARD_KEY, tab.id, { renamedByUser: undefined, title }, useUi.getState().aiAccountEpoch);
+    const now = useUi.getState();
+    // A rename made while the lookup was pending, or an account switch, wins over this release.
+    if (now.aiAccountEpoch !== epoch) return;
+    const current = now.aiBoards[AI_CONSOLE_BOARD_KEY]?.tabs.find((candidate) => candidate.id === tab.id);
+    if (!current || current.title !== tab.title || current.renamedByUser !== tab.renamedByUser) return;
+    updateAiTab(AI_CONSOLE_BOARD_KEY, tab.id, { renamedByUser: undefined, title }, epoch);
   };
 
   const commitRename = (tab: AiDockTab, raw: string) => {

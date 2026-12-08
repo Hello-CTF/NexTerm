@@ -319,6 +319,27 @@ describe("AI workspace", () => {
     expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[0]).toMatchObject({ title: "C1", renamedByUser: undefined });
   });
 
+  it("does not let a pending name release overwrite a newer rename", async () => {
+    await mountShell();
+    act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-one", { conversationId: "conv-1", title: "旧名", renamedByUser: true }));
+    let resolveList: (value: unknown) => void = () => undefined;
+    mocks.conversationList.mockReturnValueOnce(new Promise((resolve) => { resolveList = resolve; }));
+    act(() => {
+      rowOf("tab-one").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    const input = rowOf("tab-one").querySelector<HTMLInputElement>("input")!;
+    setInputValue(input, "");
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-one", { title: "新名", renamedByUser: true }));
+    await act(async () => {
+      resolveList([{ id: "conv-1", title: "C1", createdAt: 0, updatedAt: 0, scope: {} }]);
+    });
+    await flush();
+    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[0]).toMatchObject({ title: "新名", renamedByUser: true });
+  });
+
   it("ignores split, zoom and equalize in the AI workspace", () => {
     const before = useUi.getState().workspaces.find((w) => w.id === aiWorkspace)!;
     expect(useUi.getState().splitPane("right", undefined, aiWorkspace)).toBeNull();
