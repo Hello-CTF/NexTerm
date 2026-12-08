@@ -716,7 +716,7 @@ describe("rename (FileTree)", () => {
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
   });
 
-  it("ignores completion callbacks that arrive after unmount (stale completion)", async () => {
+  it("reports completion through the global toast after unmount without calling back into the tree", async () => {
     const pending = deferred<void>();
     mocks.rename.mockReturnValueOnce(pending.promise);
     await triggerRename("c.txt");
@@ -724,7 +724,7 @@ describe("rename (FileTree)", () => {
     mounted = undefined;
     pending.resolve();
     await flush();
-    expect(mocks.toast).not.toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
   });
 });
@@ -1065,7 +1065,7 @@ describe("R2 rename editor locator migration", () => {
     pending.resolve();
     await flush();
     expect(storedTab(tab.id)).toMatchObject({ path: "~/c.txt", title: "c.txt" });
-    expect(mocks.toast).not.toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
   });
 
@@ -1284,7 +1284,8 @@ describe("R2 rename editor locator migration", () => {
     expect(mocks.askChoice).toHaveBeenCalledOnce();
     expect(storedTab(tab.id).path).toBe("~/c.txt");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["fs", SID] });
-    expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
+    // The unknown outcome is still reported to the user after the tree is gone.
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("重命名结果未知"));
   });
 
   it("reconciles the original unknown operation from its target path for a clean editor", async () => {
@@ -1573,6 +1574,29 @@ describe("checksum (FileTree)", () => {
       "md5-hash-value",
       expect.objectContaining({ multiLine: false }),
     );
+  });
+
+  it("still presents the result and toasts when the tree unmounts while the checksum runs", async () => {
+    mocks.askChoice.mockResolvedValue("sha256");
+    let resolveHash!: (hash: string) => void;
+    mocks.checksum.mockReturnValue(new Promise<string>((resolve) => (resolveHash = resolve)));
+    openRowMenu(mounted!.container, "~/a.txt");
+    clickMenuItem(mounted!.container, "校验值…");
+    await flush();
+    expect(mocks.checksum).toHaveBeenCalledWith(SID, "~/a.txt", "sha256");
+
+    // A workspace switch unmounts the tree before the hash finishes.
+    mounted!.unmount();
+    mounted = undefined;
+    resolveHash("abc123");
+    await flush();
+
+    expect(mocks.promptText).toHaveBeenCalledWith(
+      expect.stringContaining("SHA-256"),
+      "abc123",
+      expect.objectContaining({ multiLine: false }),
+    );
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("a.txt"));
   });
 
   it("does not touch the backend when algorithm selection is canceled", async () => {

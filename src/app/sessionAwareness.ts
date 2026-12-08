@@ -2,7 +2,10 @@ import { terminalApi } from "../ipc/commands";
 import { EVENTS, listenEvent, type TerminalAttentionEvent } from "../ipc/events";
 import { onEventsResync } from "../ipc/webTransport";
 import { resetSessionAggregate, startSessionAggregateTracking } from "./sessionAggregate";
-import { useUi } from "./store";
+import { useUi, zoomedPaneOf, type Workspace } from "./store";
+import { workspaceLayoutTree } from "./paneLayout";
+import { resolveActivePane } from "./splitTree";
+import { isSinglePaneViewport } from "./shell/shellMode";
 import { isMobileHomeOpen, useMobileHome } from "./shell/mobileHome";
 import {
   applyAwareness,
@@ -94,14 +97,25 @@ export async function refreshAwareness(): Promise<void> {
   applyAwareness(listed);
 }
 
-// visibleTerminalTabIds are the backend ids of the terminal tabs on screen: the active tab of each pane in the
+// shownPanes are the panes of a workspace the user can see: all of them, except in the single-pane view or while a
+// pane is zoomed, where only the focused pane is shown and the others stay mounted but hidden (see SplitView).
+export function shownPanes(workspace: Workspace): Workspace["panes"] {
+  const zoomed = zoomedPaneOf(workspace, useUi.getState().zoomedPanes);
+  const single = typeof window !== "undefined" && isSinglePaneViewport();
+  if (!single && zoomed === null) return workspace.panes;
+  const tree = workspaceLayoutTree(workspace);
+  const focused = zoomed ?? (tree ? resolveActivePane(tree, workspace.activePaneId) : workspace.activePaneId);
+  return workspace.panes.filter((pane) => pane.id === focused);
+}
+
+// visibleTerminalTabIds are the backend ids of the terminal tabs on screen: the active tab of each shown pane in the
 // active workspace. While the mobile home covers the workspaces, no terminal is on screen.
 export function visibleTerminalTabIds(): Set<string> {
   const visible = new Set<string>();
   if (isMobileHomeOpen()) return visible;
   const { workspaces, activeWorkspaceId } = useUi.getState();
   const workspace = workspaces.find((w) => w.id === activeWorkspaceId);
-  for (const pane of workspace?.panes ?? []) {
+  for (const pane of workspace ? shownPanes(workspace) : []) {
     const tab = pane.tabs.find((t) => t.id === pane.activeTabId);
     if (tab?.kind === "terminal" && tab.tabId) visible.add(tab.tabId);
   }

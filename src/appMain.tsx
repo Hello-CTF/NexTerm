@@ -26,6 +26,7 @@ import { startUnlessFramed } from "./app/frameGuard";
 import { Lazy } from "./ui/LazyBoundary";
 import { notifyAi } from "./features/inbox/inboxNotifications";
 import { t } from "./i18n";
+import { bindTransferQueryClient } from "./features/files/transferStore";
 
 // Public share pages carry their own terminal/preview stack; keep it out of the main app's entry chunk.
 const PublicPreviewApp = lazy(() => import("./features/sharing/PublicPreviewApp").then((m) => ({ default: m.PublicPreviewApp })));
@@ -34,6 +35,8 @@ const PublicReplayApp = lazy(() => import("./features/sharing/PublicReplayApp").
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
+
+bindTransferQueryClient(queryClient);
 
 const eventVersions = new EventVersionGate();
 

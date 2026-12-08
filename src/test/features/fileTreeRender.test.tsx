@@ -7,6 +7,7 @@ import { mount, waitForRendered, type MountedView } from "./reactTestUtils";
 const mocks = vi.hoisted(() => ({
   roots: vi.fn(),
   list: vi.fn(),
+  download: vi.fn(),
   connectLocal: vi.fn(),
   listenEvent: vi.fn(),
 }));
@@ -16,7 +17,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   return createCommandsMock(await importOriginal<typeof import("../../ipc/commands")>(), {
     fsApi: {
       watch: () => new Promise<never>(() => undefined),
-      unwatch: async () => ({}), roots: mocks.roots, list: mocks.list },
+      unwatch: async () => ({}), roots: mocks.roots, list: mocks.list, download: mocks.download },
     sessionApi: { connectLocal: mocks.connectLocal },
   });
 });
@@ -29,7 +30,7 @@ vi.mock("../../ipc/events", async (importOriginal) => {
 import { FileTree } from "../../features/files/FileTree";
 import { resetCwdFollowForTest } from "../../features/files/cwdFollow";
 import { useUi, type AppTab } from "../../app/store";
-import { useTransferStore } from "../../features/files/transferStore";
+import { bindTransferQueryClient, enqueueDownload, resetTransferQueue, useTransferStore } from "../../features/files/transferStore";
 import type { FileEntryDto } from "../../ipc/types";
 
 const SID = "s1";
@@ -158,6 +159,33 @@ describe("FileTree large directory rendering", () => {
       await client.invalidateQueries({ queryKey: ["fs", SID] });
     });
     expect(mocks.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a file whose transfer settled while the tree was unmounted", async () => {
+    const unbind = bindTransferQueryClient(client);
+    try {
+      mounted = mountTree();
+      await waitForRendered(() => expect(renderedPaths().length).toBeGreaterThan(3));
+      expect(renderedPaths()).not.toContain("~/a-uploaded.bin");
+
+      // The workspace switch unmounts the tree; the transfer finishes while another host is shown.
+      mounted.unmount();
+      mocks.list.mockImplementation(() => Promise.resolve([...HOME, entry("a-uploaded.bin", "file")].map((e) => ({ ...e }))));
+      mocks.download.mockResolvedValue(10);
+      await act(async () => {
+        enqueueDownload(SID, { remotePath: "~/a-uploaded.bin", localPath: "/tmp/a-uploaded.bin" });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(useTransferStore.getState().tasks[0]?.status).toBe("done");
+
+      mounted = mountTree();
+      await waitForRendered(() => expect(renderedPaths()).toContain("~/a-uploaded.bin"));
+    } finally {
+      unbind();
+      mounted?.unmount();
+      mounted = undefined;
+      resetTransferQueue();
+    }
   });
 
   it("restores the view and its cached listings when the tree mounts again", async () => {

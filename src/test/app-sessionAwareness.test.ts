@@ -112,6 +112,30 @@ describe("seen state", () => {
     }
   });
 
+  it("counts only the zoomed pane as visible, not the other panes of the workspace", () => {
+    useUi.setState({
+      workspaces: [
+        {
+          ...ws("ws", [
+            { id: "p", tabs: [terminal("t1", "T1")], activeTabId: "t1" },
+            { id: "p2", tabs: [terminal("t2", "T2")], activeTabId: "t2" },
+          ]),
+          activePaneId: "p2",
+        },
+      ],
+      activeWorkspaceId: "ws",
+      zoomedPanes: { ws: "p2" },
+    });
+    applyAwareness([event("T1", 1), event("T2", 2)]);
+    markVisibleAwarenessSeen();
+    expect(mocks.attentionSeen).toHaveBeenCalledTimes(1);
+    expect(mocks.attentionSeen).toHaveBeenCalledWith("T2", event("T2", 2).since);
+
+    useUi.setState({ zoomedPanes: {} });
+    markVisibleAwarenessSeen();
+    expect(mocks.attentionSeen).toHaveBeenCalledWith("T1", event("T1", 1).since);
+  });
+
   it("reports a needs_me state on a visible tab once, and not for tabs out of view", () => {
     applyAwareness([event("T1", 1), event("T2", 2), event("T3", 3)]);
     markVisibleAwarenessSeen();
