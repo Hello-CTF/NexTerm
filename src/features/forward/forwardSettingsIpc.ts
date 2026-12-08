@@ -1,5 +1,5 @@
 import { call } from "../../ipc/commands";
-import type { ForwardRecoverySettings, ForwardRuleSettings, ForwardSettingsApi } from "./forwardSettingsApi";
+import type { ForwardRecoverySettings, ForwardRecoverySkip,ForwardRuleSettings, ForwardSettingsApi } from "./forwardSettingsApi";
 
 // Production IPC adapter for the R-11/R-12 settings slice. The backend keeps
 // every guardrail: saved rules are loopback-only local forwards by
@@ -37,14 +37,17 @@ export function createForwardSettingsIpcApi(): ForwardSettingsApi {
     setRecoverySettings: async (settings: ForwardRecoverySettings): Promise<void> => {
       await call("forward_rule_recovery_settings_set", { enabled: settings.enabled });
     },
-    recoverNow: async (): Promise<void> => {
+    recoverNow: async (): Promise<ForwardRecoverySkip[]> => {
       const outcomes = await call("forward_rule_recover_now");
-      // Deliberate skips (production assets) are documented in the panel;
-      // real failures stay visible instead of being swallowed.
+      // Real failures throw; deliberate skips are returned so the panel can
+      // name each skipped asset and why.
       const failures = outcomes.filter((outcome) => typeof outcome.error === "string" && outcome.error !== "");
       if (failures.length > 0) {
         throw new Error(failures.map((outcome) => `${outcome.assetId}: ${outcome.error}`).join("\n"));
       }
+      return outcomes
+        .filter((outcome) => typeof outcome.skipped === "string" && outcome.skipped !== "")
+        .map((outcome) => ({ assetId: outcome.assetId, reason: outcome.skipped as string }));
     },
   };
 }

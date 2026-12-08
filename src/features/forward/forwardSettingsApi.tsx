@@ -36,12 +36,19 @@ export const DEFAULT_FORWARD_RECOVERY_SETTINGS: ForwardRecoverySettings = {
   skipProduction: true,
 };
 
+// ForwardRecoverySkip is one asset the recovery deliberately did not touch,
+// with the backend's reason.
+export interface ForwardRecoverySkip {
+  assetId: string;
+  reason: string;
+}
+
 export interface ForwardSettingsApi {
   listRules(): Promise<ForwardRuleSettings[]>;
   setRuleAutoStart(id: string, autoStart: boolean): Promise<void>;
   getRecoverySettings(): Promise<ForwardRecoverySettings>;
   setRecoverySettings(settings: ForwardRecoverySettings): Promise<void>;
-  recoverNow(): Promise<void>;
+  recoverNow(): Promise<ForwardRecoverySkip[]>;
 }
 
 const ForwardSettingsApiContext = createContext<ForwardSettingsApi | null>(null);

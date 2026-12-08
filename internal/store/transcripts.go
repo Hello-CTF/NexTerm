@@ -327,11 +327,28 @@ func (s *Store) TranscriptChunks(ctx context.Context, transcriptID string, after
 }
 
 func (s *Store) TranscriptSearch(ctx context.Context, transcriptID string, text []byte, maxMatches, maxScanBytes int) ([]TranscriptMatch, error) {
+	result, err := s.TranscriptSearchLimited(ctx, transcriptID, text, maxMatches, maxScanBytes)
+	return result.Matches, err
+}
+
+// TranscriptSearchResult is one transcript search plus the reason it ended
+// early, so callers can tell "no matches" from "stopped before the end".
+type TranscriptSearchResult struct {
+	Matches []TranscriptMatch
+	// MatchesFull is set when the match cap ended the scan with output unread.
+	MatchesFull bool
+	// ScanLimited is set when the scan byte budget or chunk cap ended the scan.
+	ScanLimited bool
+}
+
+func (r TranscriptSearchResult) Truncated() bool { return r.MatchesFull || r.ScanLimited }
+
+func (s *Store) TranscriptSearchLimited(ctx context.Context, transcriptID string, text []byte, maxMatches, maxScanBytes int) (TranscriptSearchResult, error) {
 	if len(text) == 0 {
-		return nil, badParam(fmt.Errorf("transcript search query is empty"))
+		return TranscriptSearchResult{}, badParam(fmt.Errorf("transcript search query is empty"))
 	}
 	if len(text) > 256 {
-		return nil, badParam(fmt.Errorf("transcript search query is too long"))
+		return TranscriptSearchResult{}, badParam(fmt.Errorf("transcript search query is too long"))
 	}
 	if maxMatches <= 0 || maxMatches > 500 {
 		maxMatches = 100
@@ -339,8 +356,12 @@ func (s *Store) TranscriptSearch(ctx context.Context, transcriptID string, text 
 	if maxScanBytes <= 0 || maxScanBytes > 64<<20 {
 		maxScanBytes = 8 << 20
 	}
-	matches, _, _, err := s.scanTranscriptOutput(ctx, transcriptID, text, maxMatches, maxScanBytes)
-	return matches, err
+	matches, _, stop, err := s.scanTranscriptOutput(ctx, transcriptID, text, maxMatches, maxScanBytes)
+	return TranscriptSearchResult{
+		Matches:     matches,
+		MatchesFull: stop == transcriptScanMatchesFull,
+		ScanLimited: stop == transcriptScanLimited,
+	}, err
 }
 
 // transcriptScanStop says why a transcript scan ended while unread output

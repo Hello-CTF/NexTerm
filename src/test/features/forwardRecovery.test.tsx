@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS: ForwardRecoverySettings = {
 function fakeApi(overrides: Partial<ForwardStartupRecoveryApi> = {}): ForwardStartupRecoveryApi {
   return {
     getRecoverySettings: vi.fn().mockResolvedValue(DEFAULT_SETTINGS),
-    recoverNow: vi.fn().mockResolvedValue(undefined),
+    recoverNow: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
@@ -147,7 +147,7 @@ describe("ForwardStartupRecovery", () => {
   });
 
   it("suppresses a late failure after cancellation but keeps current failures visible", async () => {
-    const recovery = deferred<void>();
+    const recovery = deferred<[]>();
     const api = fakeApi({
       getRecoverySettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, enabled: true }),
       recoverNow: vi.fn().mockReturnValue(recovery.promise),

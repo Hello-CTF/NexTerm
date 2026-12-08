@@ -163,7 +163,7 @@ beforeEach(() => {
   mocks.transcriptHosts.mockResolvedValue([]);
   mocks.transcriptList.mockResolvedValue([]);
   mocks.transcriptRead.mockResolvedValue(readResult([]));
-  mocks.transcriptSearch.mockResolvedValue([]);
+  mocks.transcriptSearch.mockResolvedValue({ matches: [], truncated: false });
   mocks.ask.mockResolvedValue(true);
   mocks.copyText.mockResolvedValue(undefined);
   mocks.web = true;
@@ -359,7 +359,7 @@ describe("TranscriptHistoryPanel", () => {
   it("searches the selected transcript and jumps to matches", async () => {
     mocks.transcriptList.mockResolvedValue([summary()]);
     mocks.transcriptRead.mockResolvedValue(readResult([{ seq: 0, dataBase64: b64("needle here\r\n") }]));
-    mocks.transcriptSearch.mockResolvedValue([{ seq: 0, ts: 1700000000000, preview: "needle here" }]);
+    mocks.transcriptSearch.mockResolvedValue({ matches: [{ seq: 0, ts: 1700000000000, preview: "needle here" }], truncated: false });
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
     await flushUntil(
       () =>
@@ -376,6 +376,39 @@ describe("TranscriptHistoryPanel", () => {
     click(searchButton!);
     await flushUntil(() => mounted!.container.querySelector('button[title="needle here"]') !== null);
     expect(mocks.transcriptSearch).toHaveBeenCalledWith(summary().id, "needle");
+  });
+
+  async function searchSelected(result: unknown, expectedText: string) {
+    mocks.transcriptList.mockResolvedValue([summary()]);
+    mocks.transcriptRead.mockResolvedValue(readResult([{ seq: 0, dataBase64: b64("data\r\n") }]));
+    mocks.transcriptSearch.mockResolvedValue(result);
+    mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    click(mounted.container.querySelector("tbody tr")!);
+    await flushUntil(() => mounted!.container.querySelector("pre") !== null);
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]');
+    setInputValue(input!, "x");
+    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "搜索");
+    click(searchButton!);
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes(expectedText));
+  }
+
+  it("says the search limit was reached instead of reporting no matches", async () => {
+    await searchSelected({ matches: [], truncated: true, truncatedReason: "scan_limit" }, "已达搜索上限");
+    expect(mounted!.container.textContent).not.toContain("没有匹配的内容");
+  });
+
+  it("warns that results are partial when the match cap was reached", async () => {
+    await searchSelected(
+      { matches: [{ seq: 0, ts: 1700000000000, preview: "needle here" }], truncated: true, truncatedReason: "matches" },
+      "已达搜索上限",
+    );
+    expect(mounted!.container.querySelector('button[title="needle here"]')).not.toBeNull();
+  });
+
+  it("keeps the plain no-match message when the search was complete", async () => {
+    await searchSelected({ matches: [], truncated: false }, "没有匹配的内容");
+    expect(mounted!.container.textContent).not.toContain("已达搜索上限");
   });
 
   it("shows search error state", async () => {
@@ -614,7 +647,7 @@ describe("TranscriptHistoryPanel", () => {
       done: true,
       totalBytes: 42,
     });
-    mocks.transcriptSearch.mockResolvedValue([{ seq: 1, ts: 1700000000001, preview: "needle here" }]);
+    mocks.transcriptSearch.mockResolvedValue({ matches: [{ seq: 1, ts: 1700000000001, preview: "needle here" }], truncated: false });
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
     click(mounted.container.querySelector("tbody tr")!);
@@ -694,8 +727,8 @@ describe("TranscriptHistoryPanel", () => {
   });
 
   it("does not let stale search responses overwrite a newer search", async () => {
-    const first = deferred<{ seq: number; ts: number; preview: string }[]>();
-    const second = deferred<{ seq: number; ts: number; preview: string }[]>();
+    const first = deferred<{ matches: { seq: number; ts: number; preview: string }[]; truncated: boolean }>();
+    const second = deferred<{ matches: { seq: number; ts: number; preview: string }[]; truncated: boolean }>();
     mocks.transcriptList.mockResolvedValue([summary()]);
     mocks.transcriptSearch
       .mockReturnValueOnce(first.promise)
@@ -719,9 +752,9 @@ describe("TranscriptHistoryPanel", () => {
     });
     await flushUntil(() => mocks.transcriptSearch.mock.calls.length === 2);
 
-    second.resolve([{ seq: 0, ts: 1, preview: "new match" }]);
+    second.resolve({ matches: [{ seq: 0, ts: 1, preview: "new match" }], truncated: false });
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("new match"));
-    first.resolve([{ seq: 0, ts: 1, preview: "old match" }]);
+    first.resolve({ matches: [{ seq: 0, ts: 1, preview: "old match" }], truncated: false });
     await flush();
 
     expect(mounted.container.textContent).toContain("new match");

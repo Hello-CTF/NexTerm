@@ -292,7 +292,7 @@ function fakeSettingsApi(overrides: Partial<ForwardSettingsApi> = {}) {
       skipProduction: true,
     } satisfies ForwardRecoverySettings),
     setRecoverySettings: vi.fn().mockResolvedValue(undefined),
-    recoverNow: vi.fn().mockResolvedValue(undefined),
+    recoverNow: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
@@ -384,6 +384,28 @@ describe("Forward settings", () => {
     await waitFor(() => expect(api.setRecoverySettings).toHaveBeenCalledOnce());
     clickButton(settingsMounted.container, "立即恢复");
     await waitFor(() => expect(api.recoverNow).toHaveBeenCalledOnce());
+  });
+
+  it("names every asset that recover-now skipped and why", async () => {
+    const api = {
+      ...fakeSettingsApi(),
+      recoverNow: vi.fn().mockResolvedValue([
+        { assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-2", reason: "未配置" },
+      ]),
+    };
+    settingsMounted = mountSettings(api);
+    await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
+    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    await waitFor(() => expect(api.setRecoverySettings).toHaveBeenCalledOnce());
+    clickButton(settingsMounted.container, "立即恢复");
+    await waitFor(() => expect(api.recoverNow).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      const text = settingsMounted!.container.textContent ?? "";
+      expect(text).toContain("已跳过 2 个");
+      expect(text).toContain("asset-prod — 生产环境资产不参与启动恢复");
+      expect(text).toContain("asset-2 — 未配置");
+    });
   });
 });
 
@@ -528,7 +550,7 @@ describe("Forward settings generations and eligibility", () => {
   });
 
   it("disables recover-now after the first click until the in-flight recovery settles", async () => {
-    const recover = deferred<void>();
+    const recover = deferred<[]>();
     const api = fakeSettingsApi({
       getRecoverySettings: vi.fn().mockResolvedValue({
         enabled: true,
@@ -550,7 +572,7 @@ describe("Forward settings generations and eligibility", () => {
     await flush();
     expect(api.recoverNow).toHaveBeenCalledOnce();
 
-    recover.resolve(undefined);
+    recover.resolve([]);
     await act(async () => {
       await recover.promise;
     });

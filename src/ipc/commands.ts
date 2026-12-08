@@ -833,6 +833,14 @@ export interface TranscriptMatch {
   preview: string;
 }
 
+export interface TranscriptSearchResult {
+  matches: TranscriptMatch[];
+  // True when the search stopped before the end of the transcript, so an empty
+  // or short list does not prove the text is absent.
+  truncated: boolean;
+  truncatedReason?: "matches" | "scan_limit";
+}
+
 export interface TranscriptHost {
   assetId: string;
   assetName: string;
@@ -884,7 +892,7 @@ export const transcriptApi = {
     };
   },
   search: (id: string, query: string) =>
-    call("transcript_search", { id, query }) as Promise<TranscriptMatch[]>,
+    call("transcript_search", { id, query }) as Promise<TranscriptSearchResult>,
   remove: (id: string) => call("transcript_delete", { id }) as Promise<void>,
   syncOptIn: (id: string, optIn: boolean) =>
     call("transcript_sync_opt_in", { id, optIn }) as unknown as Promise<void>,

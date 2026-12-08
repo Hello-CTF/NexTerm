@@ -7,6 +7,7 @@ import {
   isAutoStartEligible,
   useForwardSettingsApi,
   type ForwardRecoverySettings,
+  type ForwardRecoverySkip,
   type ForwardRuleSettings,
   type ForwardSettingsApi,
 } from "./forwardSettingsApi";
@@ -68,6 +69,7 @@ interface BusyOp {
 export function ForwardSettingsPanel() {
   const api = useForwardSettingsApi();
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
+  const [skipped, setSkipped] = useState<ForwardRecoverySkip[]>([]);
   const [busy, setBusy] = useState<BusyOp | null>(null);
   const generationRef = useRef(0);
   const opSeqRef = useRef(0);
@@ -162,9 +164,11 @@ export function ForwardSettingsPanel() {
     if (recovery === null || !recovery.enabled) return;
     const op = beginOp("recover");
     if (op === null) return;
+    setSkipped([]);
     try {
-      await api.recoverNow();
+      const skips = await api.recoverNow();
       if (!isCurrentOp(op)) return;
+      setSkipped(Array.isArray(skips) ? skips : []);
     } catch (e) {
       if (!isCurrentOp(op)) return;
       setSnapshot((current) => (current && current.api === api ? { ...current, error: describeError(e) } : current));
@@ -250,6 +254,15 @@ export function ForwardSettingsPanel() {
           </button>
         )}
       </div>
+
+      {skipped.length > 0 && (
+        <div role="status" className="text-[11px] text-amber-300">
+          {t("已跳过 {count} 个：{items}", {
+            count: skipped.length,
+            items: skipped.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
+          })}
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="text-[11px] text-red-300">
