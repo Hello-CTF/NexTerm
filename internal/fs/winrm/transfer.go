@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io/fs"
+	"strconv"
+	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -37,6 +39,41 @@ func (f *FileSystem) ReadFile(ctx context.Context, path string, maxBytes int64) 
 		return nil, fmt.Errorf("file exceeds read limit (%d > %d bytes)", len(data), maxBytes)
 	}
 	return data, nil
+}
+
+// ReadRange returns up to maxBytes from offset plus the file's total size. The script prints "<size>:<base64>" so one
+// round trip carries both.
+func (f *FileSystem) ReadRange(ctx context.Context, path string, offset, maxBytes int64) ([]byte, int64, error) {
+	if offset < 0 {
+		return nil, 0, fmt.Errorf("read offset must not be negative")
+	}
+	if maxBytes <= 0 {
+		return nil, 0, fmt.Errorf("maximum read size must be positive")
+	}
+	script := "$ErrorActionPreference='Stop'; " + resolvePath(path) + fmt.Sprintf("$f=Get-Item -LiteralPath $__nextermPath; if ($f.PSIsContainer) { throw 'Path is a directory' }; "+
+		"$s=[IO.File]::Open($f.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite); try { $n=$s.Length; $b=New-Object byte[] 0; "+
+		"if (%d -lt $n) { [void]$s.Seek(%d,[IO.SeekOrigin]::Begin); $b=New-Object byte[] ([int][Math]::Min([int64]%d,$n-%d)); $r=0; while ($r -lt $b.Length) { $k=$s.Read($b,$r,$b.Length-$r); if ($k -le 0) { break }; $r+=$k }; if ($r -lt $b.Length) { [Array]::Resize([ref]$b,$r) } }; "+
+		"[string]$n+':'+[Convert]::ToBase64String($b) } finally { $s.Dispose() }", offset, offset, maxBytes, offset)
+	output, err := f.execute(ctx, script)
+	if err != nil {
+		return nil, 0, err
+	}
+	sizeText, encoded, ok := strings.Cut(output, ":")
+	if !ok {
+		return nil, 0, fmt.Errorf("unexpected WinRM range response")
+	}
+	size, err := strconv.ParseInt(sizeText, 10, 64)
+	if err != nil || size < 0 {
+		return nil, 0, fmt.Errorf("parse WinRM file size %q", sizeText)
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, 0, fmt.Errorf("decode WinRM file content: %w", err)
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, 0, fmt.Errorf("WinRM range read returned %d bytes, more than %d", len(data), maxBytes)
+	}
+	return data, size, nil
 }
 
 func (f *FileSystem) WriteFile(ctx context.Context, path string, data []byte, backup bool) error {

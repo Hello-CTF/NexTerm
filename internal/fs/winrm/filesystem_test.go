@@ -155,6 +155,37 @@ func TestReadFileBase64AndLimit(t *testing.T) {
 	}
 }
 
+func TestReadRangeParsesSizeAndContent(t *testing.T) {
+	content := []byte{0x89, 'P', 'N', 'G'}
+	executor := &fakeExecutor{result: success("1234:" + base64.StdEncoding.EncodeToString(content) + "\r\n")}
+	filesystem := New(executor)
+	got, size, err := filesystem.ReadRange(context.Background(), `C:\O'Brien\a.png`, 8, 4)
+	if err != nil || string(got) != string(content) || size != 1234 {
+		t.Fatalf("ReadRange = %v, %d, %v", got, size, err)
+	}
+	script := executor.scripts[0]
+	if !strings.Contains(script, `GetUnresolvedProviderPathFromPSPath('C:\O''Brien\a.png'`) || !strings.Contains(script, "Seek(8,") || !strings.Contains(script, "[int64]4") {
+		t.Fatalf("range script = %s", script)
+	}
+	executor.result = success("0:")
+	if got, size, err := filesystem.ReadRange(context.Background(), "empty", 0, 4); err != nil || len(got) != 0 || size != 0 {
+		t.Fatalf("empty ReadRange = %v, %d, %v", got, size, err)
+	}
+	for _, output := range []string{"no-size", "x:AAAA", "5:not base64!"} {
+		executor.result = success(output)
+		if _, _, err := filesystem.ReadRange(context.Background(), "file", 0, 4); err == nil {
+			t.Fatalf("output %q succeeded", output)
+		}
+	}
+	executor.result = success("10:" + base64.StdEncoding.EncodeToString([]byte("too long")))
+	if _, _, err := filesystem.ReadRange(context.Background(), "file", 0, 4); err == nil {
+		t.Fatal("content longer than the requested range succeeded")
+	}
+	if _, _, err := filesystem.ReadRange(context.Background(), "file", -1, 4); err == nil {
+		t.Fatal("negative offset succeeded")
+	}
+}
+
 func TestWriteFileQuotesBackupAndEnforcesLimit(t *testing.T) {
 	executor := &fakeExecutor{result: success("")}
 	filesystem := New(executor)

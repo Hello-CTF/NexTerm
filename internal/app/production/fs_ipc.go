@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"path/filepath"
@@ -455,6 +456,38 @@ type rangeReadProvider interface {
 	ReadRange(context.Context, string, int64, int64) ([]byte, int64, error)
 }
 
+// readRange uses the filesystem's own range read, or a seek on its streaming reader, so every file service that can
+// read a file can also serve the viewers and the editor's probe.
+func readRange(ctx context.Context, filesystem base.FileSystem, path string, offset, maxBytes int64) ([]byte, int64, error) {
+	if provider, ok := filesystem.(rangeReadProvider); ok {
+		return provider.ReadRange(ctx, path, offset, maxBytes)
+	}
+	reader, err := filesystem.OpenRead(ctx, path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer reader.Close()
+	size := reader.Size()
+	if offset >= size {
+		return []byte{}, size, nil
+	}
+	if offset > 0 {
+		seeker, ok := reader.(io.Seeker)
+		if !ok {
+			if _, err := io.CopyN(io.Discard, reader, offset); err != nil {
+				return nil, 0, err
+			}
+		} else if _, err := seeker.Seek(offset, io.SeekStart); err != nil {
+			return nil, 0, err
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(reader, maxBytes))
+	if err != nil {
+		return nil, 0, err
+	}
+	return data, size, ctx.Err()
+}
+
 type sshPackDownloader interface {
 	PackDownload(context.Context, string, string, sshfs.TransferOptions) (int64, error)
 }
@@ -563,10 +596,6 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				if err != nil {
 					return fsRangeReadDTO{}, fsIPCError(kind, err)
 				}
-				provider, ok := filesystem.(rangeReadProvider)
-				if !ok {
-					return fsRangeReadDTO{}, terminalIPCError(base.ErrUnsupported)
-				}
 				if input.Offset < 0 {
 					return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("offset 不能为负数"))
 				}
@@ -577,7 +606,7 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				if maxBytes < 0 || maxBytes > fsRangeReadMaxBytes {
 					return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("maxBytes 必须在 1 到 %d 字节之间", fsRangeReadMaxBytes))
 				}
-				data, size, err := provider.ReadRange(ctx, input.Path, input.Offset, maxBytes)
+				data, size, err := readRange(ctx, filesystem, input.Path, input.Offset, maxBytes)
 				return fsRangeReadDTO{
 					Path:          input.Path,
 					Offset:        input.Offset,

@@ -931,7 +931,8 @@ func TestProductionFSReadRange(t *testing.T) {
 	}
 }
 
-func TestProductionFSReadRangeUnsupportedForNonSSH(t *testing.T) {
+// The local device's file service serves range reads, which the image/PDF/media viewer and the editor's probe use.
+func TestProductionFSReadRangeLocalSession(t *testing.T) {
 	events := &fsEventRecorder{}
 	connector := session.ConnectorFunc(func(_ context.Context, _ session.Asset, _ uint64) (base.Transport, error) {
 		return local.NewWithConfig(local.Config{Shell: "/bin/sh"}), nil
@@ -949,9 +950,40 @@ func TestProductionFSReadRangeUnsupportedForNonSSH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response := production.Dispatcher.Dispatch(t.Context(), ipc.Request{Command: "fs_read_range", Args: json.RawMessage(`{"sessionId":"` + connected.ID + `","path":"/tmp/app.log","offset":0}`)}, production.Environment(""))
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeUnsupported {
-		t.Fatalf("local fs_read_range = %+v, want unsupported", response)
+	path := filepath.Join(t.TempDir(), "image.png")
+	content := []byte("\x89PNG\r\n\x1a\n0123456789")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]any{"sessionId": connected.ID, "path": path, "offset": 0, "maxBytes": 1})
+	response := production.Dispatcher.Dispatch(t.Context(), ipc.Request{Command: "fs_read_range", Args: args}, production.Environment(""))
+	var read fsRangeReadDTO
+	requireStoreTestResponse(t, response, &read)
+	decoded, _ := base64.StdEncoding.DecodeString(read.ContentBase64)
+	if string(decoded) != string(content[:1]) || read.Size != int64(len(content)) || !read.Truncated {
+		t.Fatalf("local fs_read_range = %q, %+v", decoded, read)
+	}
+}
+
+// rangelessFS hides a filesystem's own range read, as a backend without one would.
+type rangelessFS struct{ base.FileSystem }
+
+func TestReadRangeFallsBackToStreamingReader(t *testing.T) {
+	dir := t.TempDir()
+	content := "0123456789"
+	if err := os.WriteFile(filepath.Join(dir, "a.bin"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	filesystem := rangelessFS{fslocal.New()}
+	path := filepath.Join(dir, "a.bin")
+	for _, tc := range []struct {
+		offset, max int64
+		want        string
+	}{{0, 1, "0"}, {3, 4, "3456"}, {8, 10, "89"}, {10, 5, ""}, {20, 5, ""}} {
+		data, size, err := readRange(t.Context(), filesystem, path, tc.offset, tc.max)
+		if err != nil || string(data) != tc.want || size != int64(len(content)) {
+			t.Fatalf("readRange(%d,%d) = %q, %d, %v; want %q", tc.offset, tc.max, data, size, err, tc.want)
+		}
 	}
 }
 
