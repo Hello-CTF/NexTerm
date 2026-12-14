@@ -18,9 +18,8 @@ const (
 )
 
 // keychainAccount is the account prefix; every protected DEK lives in "<prefix>/<vault id>"
-// (see keychain_envelope.go). Tests replace it to stay clear of real entries. The bare
-// prefix is the v1 account, which is read for old envelopes but never written or deleted.
-var keychainAccount = keychainLegacyAccount
+// (see keychain_envelope.go). Tests replace it to stay clear of real entries.
+var keychainAccount = keychainAccountBase
 
 func systemProtect(data []byte) ([]byte, error) {
 	envelope, account, err := newKeychainEnvelope(keychainAccount)
@@ -37,13 +36,8 @@ func systemProtect(data []byte) ([]byte, error) {
 	return envelope, nil
 }
 
-func systemEnvelopeIsLegacy(envelope []byte) bool {
-	_, legacy, err := parseKeychainEnvelope(envelope, keychainAccount)
-	return err == nil && legacy
-}
-
 func systemUnprotect(envelope []byte) ([]byte, error) {
-	account, _, err := parseKeychainEnvelope(envelope, keychainAccount)
+	account, err := parseKeychainEnvelope(envelope, keychainAccount)
 	if err != nil {
 		return nil, err
 	}
@@ -62,9 +56,9 @@ func systemUnprotect(envelope []byte) ([]byte, error) {
 	return plaintext, nil
 }
 
-// systemDiscard deletes the entry behind a v2 envelope that was never persisted.
+// systemDiscard deletes the entry behind an envelope that was never persisted.
 func systemDiscard(envelope []byte) error {
-	account, err := keychainDiscardAccount(envelope, keychainAccount)
+	account, err := parseKeychainEnvelope(envelope, keychainAccount)
 	if err != nil {
 		return err
 	}
@@ -80,7 +74,7 @@ func systemDiscard(envelope []byte) error {
 func cleanupKeychainForTests(envelopes ...[]byte) error {
 	accounts := []string{keychainAccount}
 	for _, envelope := range envelopes {
-		if account, _, err := parseKeychainEnvelope(envelope, keychainAccount); err == nil {
+		if account, err := parseKeychainEnvelope(envelope, keychainAccount); err == nil {
 			accounts = append(accounts, account)
 		}
 	}
