@@ -74,7 +74,7 @@ vi.mock("../../app/lazyPanels", async () => ({
 
 import { AI_CONSOLE_BOARD_KEY, GLOBAL_AI_BOARD_KEY, openAiWorkspace, useUi, useWorkspaceList } from "../../app/store";
 import { WorkspaceBody } from "../../app/shell/WorkspaceBody";
-import { aiNeedsInputCount, resetAiNeedsInputForTest } from "../../features/ai/aiNeedsInput";
+import { aiNeedsInputCount, resetAiNeedsInputForTest, setAiTabNeedsInput } from "../../features/ai/aiNeedsInput";
 import { aiTabBusyIds, aiTabRunControls, clearAiTabRuns, setAiTabBusy } from "../../features/ai/runOwnership";
 
 // Mirrors the app: the dock is open unless the AI workspace is in front.
@@ -403,6 +403,91 @@ describe("AI workspace", () => {
     // Opening it again finds the same assistants.
     openAiWorkspace();
     expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs).toHaveLength(2);
+  });
+
+  // Reports the given width for the console root only; every other observed element sees no change.
+  function stubConsoleWidth(width: number) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          if (!target.hasAttribute("data-ai-console")) return;
+          this.callback([{ target, contentRect: { width } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  }
+
+  const drawerToggle = () => consoleRoot().querySelector<HTMLButtonElement>("[data-ai-console-drawer-toggle]");
+  const assistantList = () => consoleRoot().querySelector<HTMLElement>("aside")!;
+
+  it("keeps the assistant list beside the chat on a wide console", async () => {
+    stubConsoleWidth(1024);
+    await mountShell();
+    expect(consoleRoot().dataset.layout).toBe("columns");
+    expect(drawerToggle()).toBeNull();
+  });
+
+  it("puts the assistant list in a drawer on a narrow console and closes it on a choice", async () => {
+    stubConsoleWidth(390);
+    await mountShell();
+    expect(consoleRoot().dataset.layout).toBe("drawer");
+    const toggle = drawerToggle()!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(assistantList().dataset.open).toBeUndefined();
+    // The chat keeps the whole console and stays mounted.
+    expect(consoleRoot().querySelectorAll("textarea")).toHaveLength(1);
+
+    click(toggle);
+    await flush();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(assistantList().dataset.open).toBe("true");
+    expect(document.activeElement).toBe(rowOf("tab-one"));
+
+    click(rowOf("tab-two"));
+    await flush();
+    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].activeTabId).toBe("tab-two");
+    expect(assistantList().dataset.open).toBeUndefined();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes the drawer on Escape and returns focus to its button", async () => {
+    stubConsoleWidth(390);
+    await mountShell();
+    click(drawerToggle()!);
+    await flush();
+    act(() => {
+      rowOf("tab-one").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+    expect(assistantList().dataset.open).toBeUndefined();
+    expect(document.activeElement).toBe(drawerToggle());
+  });
+
+  it("flags another assistant that needs you on the closed drawer's button", async () => {
+    stubConsoleWidth(390);
+    await mountShell();
+    expect(drawerToggle()!.querySelector("[data-ai-console-others]")).toBeNull();
+
+    // The assistant on screen shows its own card; only the hidden ones mark the button.
+    act(() => setAiTabNeedsInput("tab-one", true));
+    await flush();
+    expect(drawerToggle()!.querySelector("[data-ai-console-others]")).toBeNull();
+
+    act(() => setAiTabNeedsInput("tab-two", true));
+    await flush();
+    expect(drawerToggle()!.querySelector('[data-ai-console-others="needs-you"]')).not.toBeNull();
+
+    act(() => setAiTabNeedsInput("tab-two", false));
+    await flush();
+    expect(drawerToggle()!.querySelector("[data-ai-console-others]")).toBeNull();
+
+    act(() => setAiTabBusy("tab-two", true));
+    await flush();
+    expect(drawerToggle()!.querySelector('[data-ai-console-others="running"]')).not.toBeNull();
   });
 
   it("routes a tab opened while the AI workspace is in front to the tools workspace", () => {

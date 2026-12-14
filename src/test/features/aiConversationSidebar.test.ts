@@ -677,6 +677,25 @@ describe("AiSidebar conversation stream UX", () => {
     expect(sc.scrollCalls.at(-1)).toBe(2000);
   });
 
+  it("offers the way back to the end whenever the reader scrolls up, before any new output", async () => {
+    const sc = stubScroller(view!.container.querySelector('[role="log"]') as HTMLDivElement);
+    await send("Scroll back test");
+    sc.setMetrics({ scrollHeight: 1000, clientHeight: 200, scrollTop: 800 });
+    emit({ type: "delta", text: "Long answer" });
+    act(runFrames);
+    const jump = () => view!.container.querySelector<HTMLButtonElement>('button[aria-label="回到最新输出"]');
+    expect(jump()).toBeNull();
+
+    sc.setMetrics({ scrollTop: 100 });
+    act(() => sc.dispatchScroll());
+    expect(jump()).not.toBeNull();
+    expect(textOf(view!)).not.toContain("↓ 新输出");
+
+    click(jump()!);
+    expect(sc.scrollCalls.at(-1)).toBe(1000);
+    expect(jump()).toBeNull();
+  });
+
   it("keeps honoring manual scroll-up after a sidebar close/reopen cycle", async () => {
     await send("Scroll lifecycle");
     const first = view!.container.querySelector('[role="log"]');

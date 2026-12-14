@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { modelApi } from "../../../ipc/commands";
-import { IconAlert, IconRefresh, IconBot, IconShield, IconInfo, IconList } from "../../../ui/icons";
+import { IconAlert, IconArrowDown, IconRefresh, IconBot, IconShield, IconInfo, IconList } from "../../../ui/icons";
 import { useUi } from "../../../app/store";
 import { PLAN_EXECUTE_MESSAGE, confirmTitle, toolLabel, CONFIRM_HELP, permanentScopeText, interceptionRuleFromCard } from "./aiSidebarShared";
 import { CONFIRM_ACTION_LABELS, CONFIRM_ALWAYS_BLOCK_LABEL } from "./aiConfirmLabels";
@@ -380,14 +380,17 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
             </div>
           )}
         </div>
-        {follow.newOutput && (
+        {/* Scrolled away from the end, the way back is always one tap; it names new output when some arrived. */}
+        {(follow.newOutput || !follow.following) && (
           <button
             type="button"
-            className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full border border-neutral-700 bg-neutral-800/95 px-3 py-1 text-[11px] text-neutral-200 shadow-lg hover:bg-neutral-700"
+            className="absolute bottom-2 left-1/2 z-10 inline-flex min-h-7 min-w-7 -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/95 px-3 py-1 text-[11px] text-neutral-200 shadow-lg hover:bg-neutral-700 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
             aria-label={tr("回到最新输出")}
+            title={tr("回到最新输出")}
+            data-new-output={follow.newOutput ? "true" : undefined}
             onClick={follow.jumpToLatest}
           >
-            {tr("↓ 新输出")}
+            {follow.newOutput ? tr("↓ 新输出") : <IconArrowDown size={12} />}
           </button>
         )}
       </div>
