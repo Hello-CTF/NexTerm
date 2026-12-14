@@ -5,18 +5,14 @@ import (
 	"testing"
 )
 
-func TestLocalHelperStateDirsShareOnlyWhenAskedTo(t *testing.T) {
+func TestLocalHelperStateDirSharesOnlyWhenAskedTo(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), "data")
-	own := filepath.Join(dataDir, "durable", "supervisor")
-
-	stateDir, legacy := localHelperStateDirs(ProductionConfig{DataDir: dataDir})
-	if stateDir != own || legacy != "" {
-		t.Fatalf("isolated: %q, %q", stateDir, legacy)
+	if got, want := localHelperStateDir(ProductionConfig{DataDir: dataDir}), filepath.Join(dataDir, "durable", "supervisor"); got != want {
+		t.Fatalf("isolated: %q, want %q", got, want)
 	}
 
 	shared := filepath.Join(t.TempDir(), "shared")
-	stateDir, legacy = localHelperStateDirs(ProductionConfig{DataDir: dataDir, SharedHelperStateDir: shared})
-	if stateDir != shared || legacy != own {
-		t.Fatalf("shared: %q, %q", stateDir, legacy)
+	if got := localHelperStateDir(ProductionConfig{DataDir: dataDir, SharedHelperStateDir: shared}); got != shared {
+		t.Fatalf("shared: %q, want %q", got, shared)
 	}
 }

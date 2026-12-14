@@ -21,70 +21,11 @@ export interface HelperOfflineTrustPresentation {
 }
 
 export interface HelperUpdatePresentation {
-  status: "current" | "available" | "deferred" | "interrupted" | "updated" | "rolled_back" | "legacy" | "replaced" | "unknown";
+  status: "current" | "available" | "deferred" | "interrupted" | "updated" | "rolled_back" | "unknown";
   detail?: string | null;
   updated?: boolean;
   interrupted?: boolean;
   rolledBack?: boolean;
-  endedSessions?: number;
-  endedCount?: "exact" | "atLeast" | "unknown";
-  /** This action ended the older helper; absent or false when it was already gone. */
-  stopped?: boolean;
-  forced?: boolean;
-}
-
-/** A consented replacement that failed: where, and what had already happened to the older helper. */
-export interface HelperReplaceFailurePresentation {
-  stage: string;
-  stopped: boolean;
-  forced: boolean;
-  rolledBack: boolean;
-  cause?: string;
-}
-
-const FORCED_STOP_NOTE = t("旧版组件未响应退出请求，已被强制结束，部分后台进程可能仍在运行。");
-
-/** "结束了 N 个会话", "结束了至少 N 个终端会话" or "结束了全部会话", as exact as the old helper reported. */
-export function endedSessionsText(count: number | undefined, kind: "exact" | "atLeast" | "unknown" | undefined): string {
-  if (kind === "exact") return t("结束了 {value} 个会话", { value: count ?? 0 });
-  if (kind === "atLeast") return t("结束了至少 {value} 个终端会话", { value: count ?? 0 });
-  return t("结束了全部会话");
-}
-
-const ALREADY_GONE_TEXT = t("旧版组件已不在运行，已启用新版组件");
-
-/** What a completed replacement did; it claims ended sessions only when this action ended the older helper. */
-export function replacedText(update: Pick<HelperUpdatePresentation, "stopped" | "endedSessions" | "endedCount">): string {
-  if (update.stopped !== true) return ALREADY_GONE_TEXT;
-  return t("已终止旧版组件并启用新版持久终端组件，{value}", { value: endedSessionsText(update.endedSessions, update.endedCount) });
-}
-
-function replaceFailureText(failure: HelperReplaceFailurePresentation): string {
-  switch (failure.stage) {
-    case "verify":
-      return t("无法核实主机上的旧版组件，未做任何更改。");
-    case "terminate":
-      return t("未能结束旧版组件，它和其中的会话仍在运行；未启动新版持久终端组件。");
-    case "start":
-      if (failure.stopped && failure.rolledBack) return t("旧版组件已结束（其中的会话已终止），但新版持久终端组件未能启动；已重新启动旧版组件，原会话不会恢复。");
-      if (failure.stopped) return t("旧版组件已结束（其中的会话已终止），但新版持久终端组件未能启动。");
-      return t("新版持久终端组件未能启动。");
-    default:
-      return t("替换持久终端组件失败。");
-  }
-}
-
-/** An older-protocol helper that blocks durable terminals until the user agrees to end it. */
-export interface LegacyHelperPresentation {
-  protocol: number;
-  pid?: number;
-  ptySessions: number;
-  execSessions: number;
-  activityKnown: boolean;
-  ptyListed: boolean;
-  release?: string;
-  consentToken?: string;
-  stale?: boolean;
 }
 
 export interface HelperOperationViewProps {
@@ -104,8 +45,6 @@ export interface HelperOperationViewProps {
   busyLabel?: string;
   offlineTrust?: HelperOfflineTrustPresentation | null;
   update?: HelperUpdatePresentation | null;
-  legacy?: LegacyHelperPresentation | null;
-  replaceFailure?: HelperReplaceFailurePresentation | null;
   /** A managed device: its agent is the helper, compared with this app's own version rather than a carried copy. */
   deviceAgent?: boolean;
   onRetryPersistent?: () => void;
@@ -115,8 +54,6 @@ export interface HelperOperationViewProps {
   onUpdate?: () => void;
   onDeferUpdate?: () => void;
   onInterruptAndUpdate?: () => void;
-  /** Ends the legacy helper the user approved; only offered with a consent token. */
-  onReplaceLegacy?: () => void;
 }
 
 const STAGE_LABELS = new Map<string, string>([
@@ -236,11 +173,9 @@ function versionSummary(version: HelperVersionPresentation): string {
   return parts.join(" · ") || t("组件版本");
 }
 
-// An older helper that was inspected is replaced in the app after explicit consent (the 旧版持久终端组件 section). Any other
-// incompatible helper reports no process or session count, so the only way past it is to stop it on the host.
+// An incompatible helper is never replaced by the app, so the only way past it is to stop it on the host.
 const INCOMPATIBLE_REMEDY =
   t("可在主机上手动结束旧的持久终端组件进程（其中运行的终端会话会随之结束），然后重新连接，NexTerm 会安装新组件。");
-const LEGACY_REMEDY = t("可在下方「旧版持久终端组件」中查看其中的会话并确认替换。");
 
 function versionCompatibilityText(
   compatibility: HelperCompatibility,
@@ -248,7 +183,6 @@ function versionCompatibilityText(
   running: HelperVersionPresentation | null | undefined,
   update: HelperUpdatePresentation | null | undefined,
   failed: boolean,
-  legacy: boolean,
 ): string {
   switch (compatibility) {
     case "compatible": {
@@ -261,7 +195,7 @@ function versionCompatibilityText(
       const localProtocol = versionValue(local, "protocol");
       const runningProtocol = versionValue(running, "protocol");
       const protocols = localProtocol && runningProtocol ? t("（本地 {localProtocol}，主机 {runningProtocol}）", { localProtocol, runningProtocol }) : "";
-      return t("协议不兼容{protocols}：NexTerm 无法使用主机上正在运行的持久终端组件，也不会自动替换它，持久终端暂不可用。{value}", { protocols, value: legacy ? LEGACY_REMEDY : INCOMPATIBLE_REMEDY });
+      return t("协议不兼容{protocols}：NexTerm 无法使用主机上正在运行的持久终端组件，也不会自动替换它，持久终端暂不可用。{value}", { protocols, value: INCOMPATIBLE_REMEDY });
     }
     case "unknown":
       return t("无法确认兼容性，不能推断可安全继续。");
@@ -284,91 +218,6 @@ function activateFromKeyboard(event: KeyboardEvent<HTMLButtonElement | HTMLInput
   }
   event.preventDefault();
   event.currentTarget.click();
-}
-
-function legacySessionText(legacy: LegacyHelperPresentation): string {
-  if (legacy.activityKnown) {
-    const total = legacy.ptySessions + legacy.execSessions;
-    if (total === 0) return t("其中没有正在运行的会话。");
-    return t("其中有 {total} 个会话在运行（终端 {ptySessions} 个，后台命令 {execSessions} 个），包括其他设备或客户端创建的会话。", { total, ptySessions: legacy.ptySessions, execSessions: legacy.execSessions });
-  }
-  if (legacy.ptyListed) {
-    return t("其中至少有 {ptySessions} 个终端会话在运行（包括其他设备或客户端创建的会话）；后台命令数未知。", { ptySessions: legacy.ptySessions });
-  }
-  return t("无法确认其中有多少会话在运行。");
-}
-
-function legacyConsentLabel(legacy: LegacyHelperPresentation): string {
-  if (legacy.activityKnown) {
-    const total = legacy.ptySessions + legacy.execSessions;
-    return total === 0 ? t("我已了解：将终止旧版组件") : t("我已了解：将终止这 {total} 个会话，且无法恢复", { total });
-  }
-  if (legacy.ptyListed) return t("我已了解：将终止旧版组件中的全部会话（至少 {ptySessions} 个终端会话），且无法恢复", { ptySessions: legacy.ptySessions });
-  return t("我已了解：将终止旧版组件中的全部会话，且无法恢复");
-}
-
-function LegacySection({
-  legacy,
-  controlsDisabled,
-  onReplaceLegacy,
-}: {
-  legacy: LegacyHelperPresentation;
-  controlsDisabled: boolean;
-  onReplaceLegacy?: () => void;
-}) {
-  const id = useId();
-  const noteId = `${id}-legacy-note`;
-  const [agreed, setAgreed] = useState(false);
-  const identity = [
-    t("协议 v{protocol}", { protocol: legacy.protocol }),
-    legacy.release ? t("版本 {release}", { release: legacy.release }) : null,
-    legacy.pid ? t("进程 {pid}", { pid: legacy.pid }) : null,
-  ].filter(Boolean).join("，");
-  const canReplace = Boolean(legacy.consentToken) && onReplaceLegacy !== undefined;
-  return (
-    <section aria-label={t("旧版持久终端组件")} className="flex flex-col gap-2 rounded border border-[var(--nx-fg-warning)]/40 p-2">
-      <h3 className="font-medium text-neutral-200">{t("旧版持久终端组件")}</h3>
-      <p>
-        {t("主机上仍在运行旧版持久终端组件（{identity}），当前版本无法接入其中的终端；不替换时它们继续在旧版组件中运行。", { identity })}
-      </p>
-      <p>{legacySessionText(legacy)}</p>
-      {legacy.stale && <p role="alert" className="text-[var(--nx-fg-warning)]">{t("旧版组件的状态已变化，请核对上面最新的会话数后重新确认。")}</p>}
-      {legacy.consentToken ? (
-        <p id={noteId} className="text-[var(--nx-fg-warning)]">
-          {t("替换时会先请求旧版组件退出，超时后强制结束，再启动新版组件。上述会话会被终止且无法恢复；它们的输出记录保留为只读。")}
-        </p>
-      ) : (
-        <p className="text-neutral-500">{t("无法核实旧版组件的进程归属或会话数，不能在应用内替换。")}</p>
-      )}
-      {canReplace && (
-        <div className="flex flex-col gap-2">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={agreed}
-              disabled={controlsDisabled}
-              aria-describedby={noteId}
-              onChange={(event) => setAgreed(event.currentTarget.checked)}
-              onKeyDown={activateFromKeyboard}
-            />
-            {legacyConsentLabel(legacy)}
-          </label>
-          <div>
-            <button
-              type="button"
-              className="nx-btn nx-btn-danger nx-btn-sm"
-              disabled={controlsDisabled || !agreed}
-              aria-describedby={noteId}
-              onClick={onReplaceLegacy}
-              onKeyDown={activateFromKeyboard}
-            >
-              {t("终止旧版组件并替换为新版")}
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
-  );
 }
 
 function Definition({ term, value }: { term: string; value: string }) {
@@ -507,7 +356,6 @@ function VersionComparison({
   compatibility,
   update,
   failed,
-  legacy,
   deviceAgent,
 }: {
   local: HelperVersionPresentation | null | undefined;
@@ -515,7 +363,6 @@ function VersionComparison({
   compatibility: HelperCompatibility | undefined;
   update: HelperUpdatePresentation | null | undefined;
   failed: boolean;
-  legacy: boolean;
   deviceAgent: boolean;
 }) {
   if (local?.known === true && versionsIdentical(local, running)) return <IdenticalVersion version={local} />;
@@ -532,7 +379,7 @@ function VersionComparison({
       )}
       <p className="text-neutral-400">
         <span className="font-medium">{t("兼容性：")}</span>
-        {versionCompatibilityText(compatibility ?? "unknown", local, running, update, failed, legacy)}
+        {versionCompatibilityText(compatibility ?? "unknown", local, running, update, failed)}
       </p>
     </div>
   );
@@ -560,8 +407,6 @@ export function HelperOperationView({
   busyLabel,
   offlineTrust,
   update,
-  legacy,
-  replaceFailure,
   deviceAgent,
   onRetryPersistent,
   onContinueOrdinary,
@@ -570,7 +415,6 @@ export function HelperOperationView({
   onUpdate,
   onDeferUpdate,
   onInterruptAndUpdate,
-  onReplaceLegacy,
 }: HelperOperationViewProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -647,7 +491,6 @@ export function HelperOperationView({
                 compatibility={compatibility}
                 update={update}
                 failed={failed}
-                legacy={Boolean(legacy)}
                 deviceAgent={Boolean(deviceAgent)}
               />
             )}
@@ -715,25 +558,6 @@ export function HelperOperationView({
         </div>
       )}
 
-      {replaceFailure && (
-        <section aria-label={t("持久终端组件替换失败")} className="flex flex-col gap-1 rounded border border-red-500/40 p-2">
-          <h3 className="font-medium text-neutral-200">{t("持久终端组件替换失败")}</h3>
-          <p role="alert" className="text-red-300">{replaceFailureText(replaceFailure)}</p>
-          {replaceFailure.forced && <p className="text-[var(--nx-fg-warning)]">{FORCED_STOP_NOTE}</p>}
-          {replaceFailure.cause && <p className="break-words text-neutral-500">{replaceFailure.cause}</p>}
-          <p className="text-neutral-500">{t("不会自动重试；如需再次替换，请重新检查组件状态并确认。")}</p>
-        </section>
-      )}
-
-      {legacy && (
-        <LegacySection
-          key={legacy.consentToken ?? "uninspected"}
-          legacy={legacy}
-          controlsDisabled={controlsDisabled}
-          onReplaceLegacy={onReplaceLegacy}
-        />
-      )}
-
       {offlineTrust && (
         <section
           aria-label={t("信任离线组件文件")}
@@ -782,10 +606,6 @@ export function HelperOperationView({
             {update.status === "interrupted" && <p>{update.updated ? t("已中断运行中的进程并完成更新。") : t("活动进程已中断，尚未确认更新完成。")}</p>}
             {update.status === "updated" && !update.updated && <p>{t("持久终端组件已更新。")}</p>}
             {update.status === "rolled_back" && <p>{t("更新失败，已恢复为原版本。")}</p>}
-            {update.status === "replaced" && (
-              <p>{replacedText(update)}。</p>
-            )}
-            {update.status === "replaced" && update.stopped === true && update.forced && <p className="text-[var(--nx-fg-warning)]">{FORCED_STOP_NOTE}</p>}
             {update.status === "unknown" && (
               <p>
                 {compatibility === "incompatible"

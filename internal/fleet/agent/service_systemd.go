@@ -147,27 +147,3 @@ func systemdEscape(value string) string {
 	)
 	return "\"" + replacer.Replace(value) + "\""
 }
-
-// RecordedEnvironment reads a SHELL and PATH that an older install stored in the unit.
-func (m *systemdManager) RecordedEnvironment() (ServiceEnvironment, bool) {
-	data, err := os.ReadFile(m.unitPath)
-	if err != nil {
-		return ServiceEnvironment{}, false
-	}
-	var env ServiceEnvironment
-	unquote := strings.NewReplacer("%%", "%", "\\\"", "\"", "\\\\", "\\")
-	for _, line := range strings.Split(string(data), "\n") {
-		rest, ok := strings.CutPrefix(line, "Environment=\"")
-		if !ok || !strings.HasSuffix(rest, "\"") {
-			continue
-		}
-		rest = unquote.Replace(strings.TrimSuffix(rest, "\""))
-		switch {
-		case strings.HasPrefix(rest, "SHELL="):
-			env.Shell = strings.TrimPrefix(rest, "SHELL=")
-		case strings.HasPrefix(rest, "PATH="):
-			env.Path = strings.TrimPrefix(rest, "PATH=")
-		}
-	}
-	return env, true
-}

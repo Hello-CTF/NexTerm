@@ -1,85 +1,8 @@
 package supervisor
 
 import (
-	"context"
-	"errors"
 	"testing"
 )
-
-func settleWith(running RunningHelper, inspectErr, stopErr error) (StateDirChoice, *int) {
-	stops := 0
-	choice := SettleStateDir(context.Background(), "/shared", "/legacy", StateDirSteps{
-		Inspect: func(_ context.Context, dir string) (RunningHelper, error) {
-			if dir != "/legacy" {
-				panic("inspected " + dir)
-			}
-			return running, inspectErr
-		},
-		Stop: func(context.Context, string, RunningHelper) error { stops++; return stopErr },
-	})
-	return choice, &stops
-}
-
-func TestSettleStateDirUsesSharedWithoutLegacy(t *testing.T) {
-	for _, legacy := range []string{"", "/shared"} {
-		choice := SettleStateDir(context.Background(), "/shared", legacy, StateDirSteps{})
-		if choice.Dir != "/shared" || choice.Legacy {
-			t.Fatalf("legacy %q: %+v", legacy, choice)
-		}
-	}
-}
-
-func TestSettleStateDirSharedWhenNoLegacyHelperRuns(t *testing.T) {
-	choice, stops := settleWith(RunningHelper{}, ErrHelperNotRunning, nil)
-	if choice.Dir != "/shared" || choice.Legacy || *stops != 0 {
-		t.Fatalf("%+v stops=%d", choice, *stops)
-	}
-}
-
-func TestSettleStateDirWaitsWhileLegacyHasSessions(t *testing.T) {
-	running := RunningHelper{ActivityKnown: true, Activity: ActivitySnapshot{PTY: 2}}
-	choice, stops := settleWith(running, nil, nil)
-	if choice.Dir != "/legacy" || !choice.Legacy || choice.LegacySessions != 2 || !choice.LegacyKnown || *stops != 0 {
-		t.Fatalf("%+v stops=%d", choice, *stops)
-	}
-}
-
-func TestSettleStateDirWaitsWhenSessionsAreUnknown(t *testing.T) {
-	choice, stops := settleWith(RunningHelper{ActivityKnown: false}, nil, nil)
-	if choice.Dir != "/legacy" || choice.LegacyKnown || *stops != 0 {
-		t.Fatalf("%+v stops=%d", choice, *stops)
-	}
-}
-
-func TestSettleStateDirStopsIdleLegacyAndSwitches(t *testing.T) {
-	choice, stops := settleWith(RunningHelper{ActivityKnown: true}, nil, nil)
-	if choice.Dir != "/shared" || choice.Legacy || !choice.Stopped || *stops != 1 {
-		t.Fatalf("%+v stops=%d", choice, *stops)
-	}
-}
-
-func TestSettleStateDirStaysWhenIdleLegacyWillNotStop(t *testing.T) {
-	boom := errors.New("boom")
-	choice, _ := settleWith(RunningHelper{ActivityKnown: true}, nil, boom)
-	if choice.Dir != "/legacy" || !errors.Is(choice.Err, boom) {
-		t.Fatalf("%+v", choice)
-	}
-}
-
-func TestSettleStateDirStaysWhenLegacyDoesNotAnswer(t *testing.T) {
-	hung := errors.New("hello timed out")
-	choice, stops := settleWith(RunningHelper{}, hung, nil)
-	if choice.Dir != "/legacy" || !errors.Is(choice.Err, hung) || *stops != 0 {
-		t.Fatalf("%+v stops=%d", choice, *stops)
-	}
-}
-
-func TestSettleStateDirRealDefaultsFindNoHelper(t *testing.T) {
-	choice := SettleStateDir(context.Background(), t.TempDir()+"/shared", t.TempDir()+"/legacy", StateDirSteps{})
-	if choice.Legacy || choice.Err != nil {
-		t.Fatalf("%+v", choice)
-	}
-}
 
 func TestNewerThan(t *testing.T) {
 	helper := func(version string, protocol int) RunningHelper {

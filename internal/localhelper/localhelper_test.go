@@ -282,79 +282,6 @@ func TestServiceDoesNotCountAHelperAPeerReplaced(t *testing.T) {
 	}
 }
 
-func TestServiceAsksBeforeRestartingAnOlderProtocolHelperWithSessions(t *testing.T) {
-	world := newFakeWorld()
-	world.running = &supervisor.RunningHelper{Protocol: 2, PID: 7, Activity: supervisor.ActivitySnapshot{PTY: 1}, ActivityKnown: true, StateDigest: "abcd1234"}
-	config := world.config(t)
-	config.PollInterval = time.Hour
-	service := startService(t, config)
-	status := waitState(t, service, StateOutdated)
-	if status.ActiveSessions != 1 || status.ConsentToken == "" || status.Reason == "" {
-		t.Fatalf("outdated status = %+v", status)
-	}
-	if _, err := service.WaitReady(context.Background(), time.Second); err == nil {
-		t.Fatal("new terminals must not go to a helper of another protocol")
-	}
-	if _, err := service.WaitExisting(context.Background(), 0); err == nil || errors.Is(err, ErrNotRunning) {
-		t.Fatalf("existing terminals of a protocol 2 helper = %v, want the outdated reason", err)
-	}
-	if err := service.Restart(context.Background(), "2:8:1:1"); !errors.Is(err, ErrStaleConsent) {
-		t.Fatalf("restart for another pid = %v, want ErrStaleConsent", err)
-	}
-	world.mu.Lock()
-	world.running.Activity.PTY = 3
-	world.mu.Unlock()
-	if err := service.Restart(context.Background(), status.ConsentToken); !errors.Is(err, ErrStaleConsent) {
-		t.Fatalf("restart after sessions grew = %v, want ErrStaleConsent", err)
-	}
-	updated := waitState(t, service, StateOutdated)
-	for updated.ActiveSessions != 3 {
-		time.Sleep(time.Millisecond)
-		updated = service.Status()
-	}
-	if world.connectCount() != 0 {
-		t.Fatal("a helper was started beside the outdated one")
-	}
-	if err := service.Restart(context.Background(), updated.ConsentToken); err != nil {
-		t.Fatal(err)
-	}
-	waitState(t, service, StateReady)
-}
-
-func TestServiceNeverStopsAHelperWithAnUnknownSessionCount(t *testing.T) {
-	world := newFakeWorld()
-	world.running = &supervisor.RunningHelper{Protocol: 2, PID: 7, StateDigest: "abcd1234"}
-	service := startService(t, world.config(t))
-	if _, err := service.WaitReady(context.Background(), time.Second); err == nil {
-		t.Fatal("a helper with unknown sessions was replaced for a new terminal")
-	}
-	status := waitState(t, service, StateOutdated)
-	if status.ActivityKnown || !strings.Contains(status.Reason, "数量未知") {
-		t.Fatalf("status = %+v, want an unknown session count", status)
-	}
-	if !errors.Is(settled(t, service), ErrStaleConsent) || world.stopCount() != 0 {
-		t.Fatalf("stops = %d; an unknown session count must never be stopped as idle", world.stopCount())
-	}
-}
-
-func TestServiceReplacesAnIdleOlderProtocolHelperOnlyWhenATerminalNeedsOne(t *testing.T) {
-	world := newFakeWorld()
-	world.running = &supervisor.RunningHelper{Protocol: 2, PID: 9, ActivityKnown: true, StateDigest: "abcd1234"}
-	config := world.config(t)
-	config.PollInterval = time.Hour
-	service := startService(t, config)
-	waitState(t, service, StateOutdated)
-	if world.stopCount() != 0 {
-		t.Fatal("an idle helper was replaced before any terminal needed one")
-	}
-	ready(t, service)
-	world.mu.Lock()
-	defer world.mu.Unlock()
-	if len(world.stops) != 1 || world.stops[0].PID != 9 {
-		t.Fatalf("stops = %+v, want the idle helper replaced", world.stops)
-	}
-}
-
 func TestServiceKeepsUsingASameProtocolHelperFromAnotherBuild(t *testing.T) {
 	world := newFakeWorld()
 	world.running = &supervisor.RunningHelper{Protocol: supervisor.ProtocolVersion, PID: 11, Activity: supervisor.ActivitySnapshot{PTY: 4}, ActivityKnown: true, StateDigest: "abcd1234",
@@ -615,12 +542,16 @@ func TestStartNeverSpawnsWhenTheHelperVanishesBeforeTheAttach(t *testing.T) {
 
 func TestRestartRefusesAHandMadeTokenThatHidesTheSessionCount(t *testing.T) {
 	world := newFakeWorld()
-	world.running = &supervisor.RunningHelper{Protocol: 2, PID: 7, Activity: supervisor.ActivitySnapshot{PTY: 3}, ActivityKnown: true, StateDigest: "abcd1234"}
+	world.running = &supervisor.RunningHelper{Protocol: supervisor.ProtocolVersion, PID: 7, Activity: supervisor.ActivitySnapshot{PTY: 3}, ActivityKnown: true, StateDigest: "abcd1234",
+		Runtime: &supervisor.RuntimeMetadata{Version: "1.2.9", SHA256: "other"}}
 	config := world.config(t)
 	config.PollInterval = time.Hour
 	service := startService(t, config)
-	waitState(t, service, StateOutdated)
-	if err := service.Restart(context.Background(), "2:7:0:0"); !errors.Is(err, ErrStaleConsent) {
+	ready(t, service)
+	if status := waitState(t, service, StateReady); !status.UpdateAvailable {
+		t.Fatalf("status = %+v, want a helper of another build", status)
+	}
+	if err := service.Restart(context.Background(), fmt.Sprintf("%d:7:0:0::abcd1234", supervisor.ProtocolVersion)); !errors.Is(err, ErrStaleConsent) {
 		t.Fatalf("restart with an unknown-count token for a known count = %v, want ErrStaleConsent", err)
 	}
 	if world.stopCount() != 0 {

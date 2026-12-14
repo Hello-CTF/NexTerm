@@ -347,12 +347,7 @@ func (s *Service) openRelayDeviceStream(ctx context.Context, deviceID string, pl
 		}
 		return nil, &refusal
 	}
-	relayed := bridge.(*wsConn)
-	if plan.stream {
-		// A stream bridge carries rstream frames; no create-frame rewrite may touch the bytes.
-		relayed.createEnv = nil
-	}
-	return relayed, nil
+	return bridge.(*wsConn), nil
 }
 
 // serveRelayAgent serves an agent session: it authenticates like /ws/device, becomes the device's relay

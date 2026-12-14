@@ -17,16 +17,12 @@ const consentDigestLength = 16
 
 // HelperConsentToken names exactly the helper and session count a user saw:
 // "protocol:pid:sessions:count:start:digest". count is 1 when every session
-// was counted, 2 when only PTY sessions were listed and 0 when the count is
-// unknown; start is the process start time (empty where the platform cannot
+// was counted and 0 when the count is unknown; start is the process start time (empty where the platform cannot
 // read it) and digest the start of the state digest.
 func HelperConsentToken(running RunningHelper) string {
 	count := 0
-	switch {
-	case running.ActivityKnown:
+	if running.ActivityKnown {
 		count = 1
-	case running.PTYListed:
-		count = 2
 	}
 	start := ""
 	if running.StartTime != 0 {
@@ -54,13 +50,13 @@ func ParseHelperConsent(token string) (RunningHelper, bool) {
 		}
 		values[index] = value
 	}
-	if values[0] <= 0 || values[1] <= 0 || values[3] > 2 {
+	if values[0] <= 0 || values[1] <= 0 || values[3] > 1 {
 		return RunningHelper{}, false
 	}
 	running := RunningHelper{
 		Protocol: values[0], PID: values[1],
 		Activity:      ActivitySnapshot{PTY: values[2]},
-		ActivityKnown: values[3] == 1, PTYListed: values[3] == 2,
+		ActivityKnown: values[3] == 1,
 	}
 	if parts[4] != "" {
 		start, err := strconv.ParseUint(parts[4], 10, 64)
@@ -94,7 +90,7 @@ func sameProcessStart(consent, current RunningHelper) bool {
 func ConsentCovers(consent, current RunningHelper) bool {
 	return consent.PID == current.PID && consent.Protocol == current.Protocol && sameProcessStart(consent, current) &&
 		(consent.StateDigest != "" && strings.HasPrefix(current.StateDigest, consent.StateDigest)) &&
-		consent.ActivityKnown == current.ActivityKnown && consent.PTYListed == current.PTYListed &&
+		consent.ActivityKnown == current.ActivityKnown &&
 		current.Activity.Total() <= consent.Activity.Total()
 }
 
@@ -184,10 +180,9 @@ type replaceSteps struct {
 	// restore starts executable again as the helper of the old protocol and
 	// reports whether the process it started is the one that now serves.
 	restore func(ctx context.Context, executable string, protocol int) (bool, error)
-	// sameProtocol is set when the helper to replace speaks this build's protocol and differs only in its
-	// build: the verified helper must still be that older build for the consent to apply.
-	sameProtocol bool
-	stillOlder   func(RunningHelper) bool
+	// stillOlder reports whether the verified helper still runs an older build than this one; the consent
+	// applies only while it does.
+	stillOlder func(RunningHelper) bool
 }
 
 // replaceRun walks the transition table once.
@@ -252,12 +247,6 @@ func (s replaceSteps) run(ctx context.Context, consent RunningHelper) (*Helper, 
 	}
 	startErr := err
 	run.enter(ReplaceRollback)
-	if errors.Is(startErr, ErrLegacyHelperRunning) {
-		// Another client started an older helper again between the stop and
-		// this start. It serves its own sessions; it is not stopped without
-		// new consent.
-		return fail(ReplaceStart, false, startErr)
-	}
 	if executable == "" {
 		return fail(ReplaceStart, false, fmt.Errorf("%w; the older helper's executable is unknown, so it was not started again", startErr))
 	}
@@ -271,13 +260,10 @@ func (s replaceSteps) run(ctx context.Context, consent RunningHelper) (*Helper, 
 	return fail(ReplaceStart, true, startErr)
 }
 
-// staleMismatch reports a verified helper that the replacement in progress does not apply to: a
-// same-protocol replacement needs a helper still running an older build, any other needs an older protocol.
+// staleMismatch reports a verified helper that the replacement in progress does not apply to: it must
+// speak this build's protocol and still run an older build.
 func (s replaceSteps) staleMismatch(current RunningHelper) bool {
-	if s.sameProtocol {
-		return current.Protocol != ProtocolVersion || s.stillOlder == nil || !s.stillOlder(current)
-	}
-	return current.Protocol >= ProtocolVersion
+	return current.Protocol != ProtocolVersion || s.stillOlder == nil || !s.stillOlder(current)
 }
 
 // helperReplaceWait bounds how long a replacement waits for another
@@ -305,60 +291,6 @@ func waitReplaceLock(ctx context.Context, stateDir string) (func(), error) {
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-}
-
-// ReplaceLegacyHelper ends the older helper a consent token names, with all
-// of its sessions, and starts this build's helper for config.StateDir. The
-// token must come from a LegacyHelperError the user approved; a helper that
-// changed since (another process, more sessions, a count it no longer
-// reports) is refused with a fresh *LegacyHelperError (Stale) before anything
-// is signalled. Stopping is StopHelper: the owner and pid of the endpoint are
-// verified, then TERM, a bounded wait, KILL, and the wait for the state lock.
-// Replacements of one state directory are serialized across processes by
-// helper.replace.lock; one that waited finds the older helper gone and
-// attaches to the helper the first one started. When this build's helper
-// does not start, the older helper's executable is started again
-// (HelperCommand --state-dir only) when it is known, and a
-// *HelperReplaceError reports the failure. Nothing is retried.
-func ReplaceLegacyHelper(ctx context.Context, config HelperConfig, token string) (*Helper, ReplaceResult, error) {
-	consent, ok := ParseHelperConsent(token)
-	if !ok || consent.Protocol >= ProtocolVersion {
-		return nil, ReplaceResult{}, fmt.Errorf("%w: malformed helper replacement consent", ErrInvalidInput)
-	}
-	stateDir, err := filepath.Abs(config.StateDir)
-	if err != nil || config.StateDir == "" {
-		return nil, ReplaceResult{}, fmt.Errorf("%w: helper state directory is required", ErrInvalidInput)
-	}
-	config.StateDir = stateDir
-	config.NoSpawn = false
-	logHelperRequest(stateDir, "replace_request", "consent", token, "protocol", consent.Protocol, "pid", consent.PID, "sessions", consent.Activity.Total())
-	unlock, err := waitReplaceLock(ctx, stateDir)
-	if err != nil {
-		return nil, ReplaceResult{}, &HelperReplaceError{Stage: ReplaceVerify, Cause: err}
-	}
-	defer unlock()
-	steps := replaceSteps{
-		verify: func(ctx context.Context, protocol int) (RunningHelper, error) {
-			running, err := inspectHelperVersion(ctx, stateDir, protocol)
-			if errors.Is(err, errNoListener) {
-				// It exited, or was already replaced: starting attaches to a
-				// helper of this build that serves already.
-				return RunningHelper{}, fmt.Errorf("%w: %v", ErrHelperNotRunning, err)
-			}
-			return running, err
-		},
-		stop: func(ctx context.Context, expected RunningHelper) (StopResult, error) {
-			return stopHelper(ctx, stateDir, expected)
-		},
-		start: func(ctx context.Context) (*Helper, error) {
-			return ConnectHelper(ctx, config)
-		},
-		restore: func(ctx context.Context, executable string, protocol int) (bool, error) {
-			return restoreHelper(ctx, stateDir, executable, protocol)
-		},
-	}
-	helper, result, _, err := steps.run(ctx, consent)
-	return helper, result, err
 }
 
 // helperRestoreWait bounds how long a restored older helper may take to serve.
@@ -397,52 +329,91 @@ func restoreHelper(ctx context.Context, stateDir, executable string, protocol in
 	}
 }
 
-// ReplaceLegacyHelper asks the side that runs the helpers to end the older
-// helper named by token and continue on this build's helper. Over a bridge
-// (SSH, a device bridge) the bridge on that host verifies and stops the
-// helper; for a local client this process does. It returns once this build's
-// helper serves, a *LegacyHelperError when the consent is stale or an older
-// helper still serves, or an error matching ErrHelperReplaceFailed.
-func (c *Client) ReplaceLegacyHelper(ctx context.Context, token string) (ReplaceResult, error) {
-	if c.dial == nil {
-		_, result, err := ReplaceLegacyHelper(ctx, HelperConfig{StateDir: c.stateDir}, token)
-		return result, err
-	}
-	netConn, err := c.dial(ctx)
-	if err != nil {
-		return ReplaceResult{}, fmt.Errorf("%w: dial supervisor: %v", ErrUnavailable, err)
-	}
-	conn := &clientConn{conn: netConn}
-	defer func() { _ = conn.Close() }()
-	kind, payload, err := conn.request(ctx, frameHello, helloMsg{Version: ProtocolVersion, StateDigest: c.stateDigest, ReplaceLegacy: token})
-	if err != nil {
-		return ReplaceResult{}, err
-	}
-	switch kind {
-	case frameOK:
-		// The bridge replaced the older helper and reports how.
-		var replaced replacedMsg
-		if err := unmarshalFrame(payload, &replaced); err != nil {
-			return ReplaceResult{}, err
-		}
-		return ReplaceResult{Stopped: replaced.Stopped, Forced: replaced.Forced}, nil
-	case frameHelloAck:
-		// This build's helper already serves: nothing was left to replace.
-		var ack helloMsg
-		if err := unmarshalFrame(payload, &ack); err != nil {
-			return ReplaceResult{}, err
-		}
-		if ack.Version != ProtocolVersion {
-			return ReplaceResult{}, versionMismatchError(ack.Version, "hello acknowledged with another protocol version")
-		}
-		return ReplaceResult{}, nil
-	default:
-		return ReplaceResult{}, protocolMismatch(kind)
-	}
-}
-
 // replacedMsg answers a replace_legacy hello once this build's helper serves.
 type replacedMsg struct {
 	Stopped bool `json:"stopped,omitempty"`
 	Forced  bool `json:"forced,omitempty"`
+}
+
+// LegacyHelperError is ErrLegacyHelperRunning with what the user must see
+// before agreeing again to end a helper of an older build: the helper as
+// inspected on its host (owner and pid verified), its session count and the
+// consent token naming exactly that helper and count. A replacement returns
+// it with Stale set when the consent it was given no longer covers the
+// running helper.
+type LegacyHelperError struct {
+	Helper       RunningHelper
+	ConsentToken string
+	// Stale is set when a replacement was requested with a token that no
+	// longer names the running helper; Helper and ConsentToken are fresh.
+	Stale   bool
+	message string
+}
+
+func (e *LegacyHelperError) Error() string {
+	return fmt.Sprintf("%v (%s)", ErrLegacyHelperRunning, e.message)
+}
+
+func (e *LegacyHelperError) Unwrap() error { return ErrLegacyHelperRunning }
+
+// legacyErrorWire is the helper detail carried by a legacy_helper_running
+// error frame.
+type legacyErrorWire struct {
+	PID           int    `json:"pid,omitempty"`
+	PTY           int    `json:"pty"`
+	Exec          int    `json:"exec"`
+	ActivityKnown bool   `json:"activity_known,omitempty"`
+	Release       string `json:"release,omitempty"`
+	ConsentToken  string `json:"consent_token,omitempty"`
+	Stale         bool   `json:"stale,omitempty"`
+}
+
+func legacyErrorMessage(detail *LegacyHelperError) errorMsg {
+	msg := errorMsg{Code: codeLegacyHelper, Message: detail.message, Version: detail.Helper.Protocol}
+	wire := &legacyErrorWire{
+		PID: detail.Helper.PID, PTY: detail.Helper.Activity.PTY, Exec: detail.Helper.Activity.Exec,
+		ActivityKnown: detail.Helper.ActivityKnown,
+		ConsentToken:  detail.ConsentToken, Stale: detail.Stale,
+	}
+	if detail.Helper.Runtime != nil {
+		wire.Release = detail.Helper.Runtime.Version
+	}
+	msg.Legacy = wire
+	return msg
+}
+
+func decodedLegacyError(msg errorMsg) error {
+	detail := &LegacyHelperError{Helper: RunningHelper{Protocol: msg.Version}, message: msg.Message}
+	if wire := msg.Legacy; wire != nil && wire.PTY >= 0 && wire.Exec >= 0 {
+		detail.Helper.PID = wire.PID
+		detail.Helper.Activity = ActivitySnapshot{PTY: wire.PTY, Exec: wire.Exec}
+		detail.Helper.ActivityKnown = wire.ActivityKnown
+		if wire.Release != "" {
+			detail.Helper.Runtime = &RuntimeMetadata{Version: wire.Release, Protocol: msg.Version}
+		}
+		detail.ConsentToken = wire.ConsentToken
+		detail.Stale = wire.Stale
+		// The token carries the process start time and state digest.
+		if parsed, ok := ParseHelperConsent(wire.ConsentToken); ok {
+			detail.Helper.StartTime = parsed.StartTime
+			detail.Helper.StateDigest = parsed.StateDigest
+		}
+	}
+	return detail
+}
+
+func replaceErrorMessage(err error) errorMsg {
+	var legacy *LegacyHelperError
+	if errors.As(err, &legacy) {
+		return legacyErrorMessage(legacy)
+	}
+	var failed *HelperReplaceError
+	if errors.As(err, &failed) {
+		message := err.Error()
+		if failed.Cause != nil {
+			message = failed.Cause.Error()
+		}
+		return errorMsg{Code: codeReplaceFailed, Message: message, Stage: string(failed.Stage), Stopped: failed.Stopped, Forced: failed.Forced, RolledBack: failed.RolledBack}
+	}
+	return errorMessage(err)
 }

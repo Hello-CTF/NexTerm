@@ -51,8 +51,8 @@ func Valid(id string) bool {
 }
 
 // ValidTerminal reports a terminal tab or session ID: a ULID, or the 32-digit
-// lowercase hex form earlier versions generated, which saved layouts and
-// preferences synced from older devices still carry.
+// lowercase hex ID of a Docker exec stream (internal/docker), which the client
+// shows and mutes as a terminal tab.
 func ValidTerminal(id string) bool {
 	if Valid(id) {
 		return true

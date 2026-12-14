@@ -531,9 +531,6 @@ func (c *Client) dialHello(ctx context.Context, push bool) (*clientConn, error) 
 	owner := c.rulesOwner()
 	netConn, err := c.dialNet(ctx)
 	if err != nil {
-		if legacyErr := c.legacyHelperError(ctx); legacyErr != nil {
-			return nil, legacyErr
-		}
 		return nil, fmt.Errorf("%w: dial supervisor: %v", ErrUnavailable, err)
 	}
 	digest := c.stateDigest

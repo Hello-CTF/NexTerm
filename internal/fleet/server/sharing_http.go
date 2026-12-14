@@ -206,13 +206,6 @@ func (v *shareTerminalWS) discardInput() error {
 	}
 }
 
-// serveSharePublicGone answers every request to the removed legacy /share/public/{token} route, including WS
-// upgrades, with 410 and no-store; it never consults tokens, storage or the SPA entry.
-func serveSharePublicGone(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	writeFleetJSON(w, http.StatusGone, ipc.Failure(ipc.NewError(ipc.CodeNotFound, "公开分享链接已不再支持")))
-}
-
 // serveShareTerminalOpen handles GET /share/devices/{id}/terminal: a registered user
 // (AuthorizeTerminalOpen already audited) opens a new terminal via the host agent, with bytes flowing both ways through the
 // sharing Gate, and permission shrinkage taking effect immediately.
@@ -380,9 +373,6 @@ func shareTermination(err error) (string, string, bool) {
 		return "read_only", "分享授权为只读", true
 	case errors.Is(err, supervisor.ErrNotFound):
 		return "not_found", "分享会话不存在", true
-	case errors.Is(err, supervisor.ErrLegacyHelperRunning):
-		// The agent is current, but the helper it started before its upgrade still owns the state directory.
-		return "helper_upgrade_required", "设备上的持久终端组件版本过旧，暂时无法打开终端；已有终端会继续运行", true
 	case errors.Is(err, supervisor.ErrHelperUpgradeRequired):
 		return "helper_upgrade_required", "设备代理版本过旧，请升级后重试", true
 	case errors.Is(err, supervisor.ErrUnavailable):

@@ -825,17 +825,14 @@ func TestRuntimeRoutesTerminalBridge(t *testing.T) {
 	}
 }
 
-// When an older helper still owns the state directory, ensureHelper reports a
-// helper upgrade but the bridge is still dialed: the helper bridge answers the
-// server's hello with that reason instead of leaving the server waiting until
-// it declares the device offline. Other helper failures still abort the bridge.
-func TestRuntimeBridgesWhenHelperNeedsUpgrade(t *testing.T) {
+// A helper that cannot be ensured aborts the bridge, whatever the reason.
+func TestRuntimeAbortsTheBridgeWhenTheHelperFails(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		err    error
 		dialed bool
 	}{
-		{"legacy helper", fmt.Errorf("connect: %w", supervisor.ErrLegacyHelperRunning), true},
+		{"helper needs upgrade", fmt.Errorf("connect: %w", supervisor.ErrHelperUpgradeRequired), false},
 		{"helper unavailable", fmt.Errorf("connect: %w", supervisor.ErrUnavailable), false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

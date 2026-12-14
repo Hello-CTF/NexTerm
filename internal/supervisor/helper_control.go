@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// RunningHelper describes the helper process that serves a state directory,
-// whichever protocol it speaks. It is read through the helper's own endpoint,
-// so the counts include sessions other clients created.
+// RunningHelper describes the helper process that serves a state directory.
+// It is read through the helper's own endpoint, so the counts include
+// sessions other clients created.
 type RunningHelper struct {
 	// Protocol is the protocol version the helper speaks.
 	Protocol int
@@ -23,13 +23,9 @@ type RunningHelper struct {
 	// peer credentials and checked against the helper's pid file.
 	PID      int
 	Activity ActivitySnapshot
-	// ActivityKnown is false for a protocol 2 helper that did not report its
-	// sessions: an unknown count is not zero sessions.
+	// ActivityKnown is false when the helper did not report its sessions:
+	// an unknown count is not zero sessions.
 	ActivityKnown bool
-	// PTYListed is set when such a helper answered its own session list:
-	// Activity.PTY counts its live PTY sessions (whoever created them), and
-	// the exec count stays unknown because protocol 2 lists hide exec.
-	PTYListed bool
 	// Runtime is nil when the helper did not report the executable it runs.
 	Runtime *RuntimeMetadata
 	// StartEnv is the SHELL and PATH digest the helper inherited at start; nil when it did not report them.
@@ -63,12 +59,10 @@ var (
 
 const helperInspectWait = 5 * time.Second
 
-// probeHelloMsg is a hello understood by protocol 2 and 3 helpers: protocol 2
-// returns runtime metadata and activity only for the features it was offered.
+// probeHelloMsg is the inspection hello and its acknowledgement.
 type probeHelloMsg struct {
 	Version     int               `json:"version"`
 	StateDigest string            `json:"state_digest,omitempty"`
-	Features    []string          `json:"features,omitempty"`
 	Generation  string            `json:"generation,omitempty"`
 	Runtime     *RuntimeMetadata  `json:"runtime,omitempty"`
 	Activity    *ActivitySnapshot `json:"activity,omitempty"`
@@ -77,36 +71,28 @@ type probeHelloMsg struct {
 }
 
 // InspectHelper reports the helper that serves stateDir on this build's
-// protocol or an older one. It changes nothing: no session is attached and no
-// process is signalled. ErrHelperNotRunning means no helper listens; any
-// other error means one may run but could not be inspected.
+// protocol. It changes nothing: no session is attached and no process is
+// signalled. ErrHelperNotRunning means no helper listens; any other error
+// means one may run but could not be inspected.
 func InspectHelper(ctx context.Context, stateDir string) (RunningHelper, error) {
 	absolute, err := filepath.Abs(stateDir)
 	if err != nil {
 		return RunningHelper{}, fmt.Errorf("%w: helper state directory: %v", ErrInvalidInput, err)
 	}
-	var errs []error
-	listening := false
-	for version := ProtocolVersion; version >= ProtocolVersion-1 && version >= 1; version-- {
-		helper, err := inspectHelperVersion(ctx, absolute, version)
-		if err == nil {
-			return helper, nil
-		}
-		if ctx.Err() != nil {
-			return RunningHelper{}, context.Cause(ctx)
-		}
-		if !errors.Is(err, errNoListener) {
-			listening = true
-		}
-		errs = append(errs, err)
+	helper, err := inspectHelperVersion(ctx, absolute, ProtocolVersion)
+	if err == nil {
+		return helper, nil
 	}
-	if !listening {
-		return RunningHelper{}, fmt.Errorf("%w: %s: %w", ErrHelperNotRunning, absolute, errors.Join(errs...))
+	if ctx.Err() != nil {
+		return RunningHelper{}, context.Cause(ctx)
+	}
+	if errors.Is(err, errNoListener) {
+		return RunningHelper{}, fmt.Errorf("%w: %s: %w", ErrHelperNotRunning, absolute, err)
 	}
 	// Something answers but cannot be inspected (a hello that times out, a
 	// pid that does not match helper.pid, a protocol error): that is not the
 	// same as no helper, so the caller must not treat it as one.
-	return RunningHelper{}, fmt.Errorf("%w: the supervisor helper serving %s cannot be inspected: %w", ErrUnavailable, absolute, errors.Join(errs...))
+	return RunningHelper{}, fmt.Errorf("%w: the supervisor helper serving %s cannot be inspected: %w", ErrUnavailable, absolute, err)
 }
 
 // ErrHelperNotRunning reports that no helper listens on any endpoint of a
@@ -124,9 +110,6 @@ func inspectHelperVersion(ctx context.Context, stateDir string, version int) (Ru
 	helper, conn, err := inspectHelperConn(ctx, stateDir, version)
 	if err != nil {
 		return RunningHelper{}, err
-	}
-	if version < 3 {
-		_ = writeDetach(conn)
 	}
 	_ = conn.Close()
 	return helper, nil
@@ -171,9 +154,6 @@ func inspectHelperConn(ctx context.Context, stateDir string, version int) (_ Run
 	stop := context.AfterFunc(probeCtx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
 	hello := probeHelloMsg{Version: version, StateDigest: digest}
-	if version < 3 {
-		hello.Features = []string{"runtime_metadata", "activity"}
-	}
 	payload, err := marshalFrame(frameHello, hello)
 	if err != nil {
 		return RunningHelper{}, nil, err
@@ -212,13 +192,8 @@ func inspectHelperConn(ctx context.Context, stateDir string, version int) (_ Run
 			return RunningHelper{}, nil, fmt.Errorf("%w: negative daemon activity count", ErrProtocol)
 		}
 		helper.Activity = *ack.Activity
-	} else if version >= 3 {
+	} else {
 		return RunningHelper{}, nil, fmt.Errorf("%w: hello acknowledgement lacks daemon activity", ErrProtocol)
-	} else if live, err := listLiveSessions(conn); err == nil {
-		// A protocol 2 helper from before the activity feature still lists
-		// its PTY sessions, including those other clients created.
-		helper.Activity.PTY = live
-		helper.PTYListed = true
 	}
 	if ack.Runtime != nil && validateRuntimeMetadata(*ack.Runtime, version) == nil {
 		runtime := *ack.Runtime
@@ -231,48 +206,6 @@ func inspectHelperConn(ctx context.Context, stateDir string, version int) (_ Run
 	helper.SpawnedBy = ack.SpawnedBy
 	_ = conn.SetDeadline(time.Time{})
 	return helper, conn, nil
-}
-
-// countKnown reports whether the helper reported a session count: every
-// session, or at least its PTY sessions.
-func (h RunningHelper) countKnown() bool {
-	return h.ActivityKnown || h.PTYListed
-}
-
-// listLiveSessions asks a protocol 2 helper for its session list on an open
-// inspection connection and counts the sessions that are still running.
-func listLiveSessions(conn net.Conn) (int, error) {
-	if err := writeFrame(conn, frameList, []byte("{}")); err != nil {
-		return 0, err
-	}
-	kind, reply, err := readFrame(conn)
-	if err != nil {
-		return 0, err
-	}
-	if kind != frameListed {
-		return 0, protocolMismatch(kind)
-	}
-	var infos []struct {
-		Dead bool `json:"dead"`
-	}
-	if err := unmarshalFrame(reply, &infos); err != nil {
-		return 0, err
-	}
-	live := 0
-	for _, info := range infos {
-		if !info.Dead {
-			live++
-		}
-	}
-	return live, nil
-}
-
-func writeDetach(conn net.Conn) error {
-	payload, err := marshalFrame(frameDetach, struct{}{})
-	if err != nil {
-		return err
-	}
-	return writeFrame(conn, frameDetach, payload)
 }
 
 func recordedHelperPID(stateDir string) (int, error) {
@@ -337,7 +270,7 @@ func stopHelper(ctx context.Context, stateDir string, expected RunningHelper) (S
 	if current.PID != expected.PID || expected.PID <= 0 || !sameProcessStart(expected, current) {
 		return result, fmt.Errorf("%w: pid %d now serves the state directory, consent covered pid %d", ErrHelperChanged, current.PID, expected.PID)
 	}
-	if expected.countKnown() && (!current.countKnown() || current.Activity.Total() > expected.Activity.Total()) {
+	if expected.ActivityKnown && (!current.ActivityKnown || current.Activity.Total() > expected.Activity.Total()) {
 		return result, fmt.Errorf("%w: the helper now runs %d sessions, consent covered %d", ErrHelperChanged, current.Activity.Total(), expected.Activity.Total())
 	}
 	if path, err := helperProcessExecutable(current.PID); err == nil {

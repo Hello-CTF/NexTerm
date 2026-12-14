@@ -201,10 +201,13 @@ func ensureHelperBuild(ctx context.Context, config HelperConfig, local RuntimeMe
 }
 
 // ReplaceStaleHelper ends the same-protocol helper of an older build that the consent token names, with
-// all its sessions, and starts this build's helper. It follows ReplaceLegacyHelper: the helper is
-// verified against the consent (process, state directory, no more sessions than agreed) and a helper
-// that changed, or is no longer older, is refused with a fresh *LegacyHelperError before anything is
-// signalled.
+// all its sessions, and starts this build's helper. The helper is verified against the consent
+// (process, state directory, no more sessions than agreed) and a helper that changed, or is no longer
+// older, is refused with a fresh *LegacyHelperError (Stale) before anything is signalled. Stopping is
+// StopHelper: the owner and pid of the endpoint are verified, then TERM, a bounded wait, KILL, and the
+// wait for the state lock. Replacements of one state directory are serialized across processes by
+// helper.replace.lock. When this build's helper does not start, the older helper's executable is
+// started again when it is known, and a *HelperReplaceError reports the failure. Nothing is retried.
 func ReplaceStaleHelper(ctx context.Context, config HelperConfig, token string) (*Helper, ReplaceResult, error) {
 	local, err := configRelease(config)
 	if err != nil {
@@ -255,7 +258,6 @@ func replaceStaleHelper(ctx context.Context, config HelperConfig, token string, 
 		restore: func(ctx context.Context, executable string, protocol int) (bool, error) {
 			return restoreHelper(ctx, stateDir, executable, protocol)
 		},
-		sameProtocol: true,
 		stillOlder: func(running RunningHelper) bool {
 			return !running.NewerThan(local) && running.StaleReason(local, expectedStartEnv()) != ""
 		},

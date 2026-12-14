@@ -363,14 +363,6 @@ func runSharing(h *harness) error {
 	}
 	h.check("root path serves the SPA", status == 200 && strings.Contains(indexBody, "<title>NexTerm</title>") &&
 		strings.Contains(indexBody, `window.__NEXTERM_TRANSPORT__="web"`), fmt.Sprintf("HTTP %d %s", status, truncate(indexBody, 120)))
-	status, cacheControl, tokenBody, err := plainGet(server.port, "/share/public/not-a-real-token")
-	if err != nil {
-		return err
-	}
-	h.check("legacy public URL answers 410 without the SPA", status == http.StatusGone && tokenBody != indexBody, fmt.Sprintf("HTTP %d", status))
-	h.check("legacy public URL responds with no-store", cacheControl == "no-store", fmt.Sprintf("Cache-Control=%q", cacheControl))
-	goneStatus := wsHandshakeStatus(server.port, "/share/public/not-a-real-token")
-	h.check("legacy public WS handshake answers 410", goneStatus == http.StatusGone, fmt.Sprintf("status=%d", goneStatus))
 
 	fmt.Println("== open a terminal through a registered share ==")
 	status, body, err = carol.request("GET", fmt.Sprintf("/share/devices/%s/terminal", deviceID), nil, false)

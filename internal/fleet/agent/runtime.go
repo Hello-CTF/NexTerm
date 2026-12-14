@@ -55,13 +55,12 @@ type Options struct {
 	// StateDir is the supervisor helper state directory and is authoritative
 	// when set. Left empty, a runtime on the default agent data directory
 	// shares one helper with the desktop app of the same OS user (see
-	// platform.SharedHelperStateDir) and migrates from <DataDir>/durable/supervisor
-	// once the helper there runs no session; any other DataDir (--data-dir,
-	// NEXTERM_DATA_DIR, tests) keeps <DataDir>/durable/supervisor.
+	// platform.SharedHelperStateDir); any other DataDir (--data-dir,
+	// NEXTERM_DATA_DIR, tests) uses <DataDir>/durable/supervisor.
 	StateDir string
 	// StateDirSource, when set, supplies the state directory for every use and
-	// moves with its owner (a desktop's local helper settles its own
-	// migration); it takes precedence over StateDir.
+	// follows its owner (a desktop's local helper); it takes precedence over
+	// StateDir.
 	StateDirSource func() string
 	Collector      Collector
 	EnsureHelper   func(ctx context.Context) error
@@ -104,15 +103,11 @@ type Runtime struct {
 	selfRelease func() (supervisor.RuntimeMetadata, error)
 
 	// stateDir is the helper directory in use (guarded by mu); stateSource
-	// replaces it when set. While sharedDir is set the runtime starts on
-	// legacyDir and moves to sharedDir once the helper there runs no session.
+	// replaces it when set. sharedDir is set when stateDir is the directory
+	// shared with the desktop app.
 	stateDir    string
 	stateSource func() string
 	sharedDir   string
-	legacyDir   string
-	settleSteps supervisor.StateDirSteps
-	settled     bool
-	settleMu    sync.Mutex
 	// beforeChannelRegister, set by tests, runs between dialling the control channel and registering its cancel.
 	beforeChannelRegister func()
 	// digestDir is the directory stateDigest was computed for.
@@ -122,10 +117,9 @@ type Runtime struct {
 	// noticePID and noticeText are the helper build hint last logged, so it is not repeated every cycle.
 	noticePID  int
 	noticeText string
-	// buildWaiting and settleWaiting (guarded by mu) report a stale helper, or a helper in the previous
-	// directory, that waits only for its terminals to end; the build loop then checks often.
-	buildWaiting  bool
-	settleWaiting bool
+	// buildWaiting (guarded by mu) reports a stale helper that waits only for its terminals to end; the
+	// build loop then checks often.
+	buildWaiting bool
 	// helperBuildEvery and helperBuildWaitingEvery pace helperBuildLoop; tests shorten them.
 	helperBuildEvery        time.Duration
 	helperBuildWaitingEvery time.Duration
@@ -216,11 +210,11 @@ func New(options Options) (*Runtime, error) {
 		executable = resolved
 	}
 	stateDir := options.StateDir
-	var sharedDir, legacyDir string
+	var sharedDir string
 	if stateDir == "" && options.StateDirSource == nil {
 		stateDir = filepath.Join(options.DataDir, "durable", "supervisor")
 		if shared, ok := sharedHelperDir(options.DataDir); ok {
-			sharedDir, legacyDir = shared, stateDir
+			stateDir, sharedDir = shared, shared
 		}
 	}
 	collector := options.Collector
@@ -264,7 +258,6 @@ func New(options Options) (*Runtime, error) {
 		stateDir:                stateDir,
 		stateSource:             options.StateDirSource,
 		sharedDir:               sharedDir,
-		legacyDir:               legacyDir,
 		executable:              executable,
 		selfRelease:             sync.OnceValues(func() (supervisor.RuntimeMetadata, error) { return supervisor.RuntimeMetadataForExecutable(executable) }),
 		helperBuildEvery:        helperBuildInterval,
@@ -351,50 +344,8 @@ func (r *Runtime) helperConfig() supervisor.HelperConfig {
 	}
 }
 
-// settleStateDir moves a runtime that shares its helper with the desktop from
-// the previous directory to the shared one once the helper there runs no
-// session (an idle one is stopped). It keeps the previous directory while
-// sessions run, so no terminal ends.
-func (r *Runtime) settleStateDir(ctx context.Context) {
-	if r.sharedDir == "" {
-		return
-	}
-	// One settle at a time: a second concurrent stop would fail and must not move a settled runtime back.
-	r.settleMu.Lock()
-	defer r.settleMu.Unlock()
-	r.mu.Lock()
-	done := r.settled
-	r.mu.Unlock()
-	if done {
-		return
-	}
-	choice := supervisor.SettleStateDir(ctx, r.sharedDir, r.legacyDir, r.settleSteps)
-	if ctx.Err() != nil {
-		return
-	}
-	r.mu.Lock()
-	r.settleWaiting = choice.Legacy && choice.Err == nil && choice.LegacyKnown && choice.LegacySessions > 0
-	r.mu.Unlock()
-	if choice.Legacy {
-		r.logger.Info("terminals keep running in the previous supervisor helper until they end",
-			"dir", choice.Dir, "sessions", choice.LegacySessions, "sessions_known", choice.LegacyKnown, "error", choice.Err)
-		r.useStateDir(choice.Dir, false)
-		return
-	}
-	r.logger.Info("supervisor helper moved to the directory shared with the desktop app", "dir", choice.Dir, "stopped_previous", choice.Stopped)
-	r.useStateDir(choice.Dir, true)
-}
-
-func (r *Runtime) useStateDir(dir string, settled bool) {
-	r.mu.Lock()
-	r.stateDir = dir
-	r.settled = r.settled || settled
-	r.mu.Unlock()
-	r.reconcileDigest()
-}
-
-// reconcileDigest recomputes the state digest when the directory in use (a settled migration, or the
-// owner's StateDirSource moving) is no longer the one it was computed for, and ends the control channel so
+// reconcileDigest recomputes the state digest when the directory in use (the owner's StateDirSource
+// moving) is no longer the one it was computed for, and ends the control channel so
 // it re-announces the new digest. A channel dialled with an older hello is caught by channelLoop's re-check.
 func (r *Runtime) reconcileDigest() {
 	dir := r.currentStateDir()
@@ -459,9 +410,6 @@ func (r *Runtime) Run(ctx context.Context) error {
 	r.currentURL = config.CurrentURL
 	r.mu.Unlock()
 	r.loadUpgradeFailure()
-	if r.desiredSnapshot().TerminalEnabled {
-		r.settleStateDir(ctx)
-	}
 	r.computeStateDigest()
 
 	runCtx, cancel := context.WithCancel(ctx)
@@ -527,9 +475,6 @@ func (r *Runtime) Run(ctx context.Context) error {
 			}
 			return err
 		case <-r.reconfigCh:
-			if r.desiredSnapshot().TerminalEnabled {
-				r.settleStateDir(runCtx)
-			}
 			r.reconcileService(runCtx)
 			if updated := time.Duration(r.desiredSnapshot().MetricsIntervalMS) * time.Millisecond; updated != interval {
 				interval = updated
@@ -901,7 +846,6 @@ func (r *Runtime) helperBuildLoop(ctx context.Context) {
 			return
 		case <-timer.C:
 			if r.desiredSnapshot().TerminalEnabled {
-				r.settleStateDir(ctx)
 				r.checkHelperBuild(ctx)
 			}
 			timer.Reset(r.helperBuildDelay())
@@ -915,7 +859,7 @@ func (r *Runtime) helperBuildDelay() time.Duration {
 		return r.helperBuildEvery
 	}
 	r.mu.Lock()
-	waiting := r.buildWaiting || r.settleWaiting
+	waiting := r.buildWaiting
 	r.mu.Unlock()
 	if waiting {
 		return r.helperBuildWaitingEvery
@@ -1353,14 +1297,10 @@ func (r *Runtime) serveTerminalStream(ctx context.Context, bridgeID string, conn
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	defer func() { _ = conn.Close() }()
-	r.settleStateDir(ctx)
 	ensureCtx, cancel := context.WithTimeout(ctx, helperEnsureTimeout)
 	err := r.ensureHelper(ensureCtx)
 	cancel()
-	switch {
-	case errors.Is(err, supervisor.ErrHelperUpgradeRequired):
-		r.logger.Warn("supervisor helper needs upgrade; bridging to report it", "bridge_id", bridgeID, "error", err)
-	case err != nil:
+	if err != nil {
 		r.logger.Warn("bridge aborted: supervisor helper unavailable", "bridge_id", bridgeID, "error", err)
 		return
 	}
@@ -1376,18 +1316,10 @@ func (r *Runtime) handleTerminalBridge(bridgeID, purpose string) {
 	go func() {
 		defer r.loopWg.Done()
 		ctx := r.runCtx
-		// A terminal enabled after Run started must not spawn a helper in the previous directory.
-		r.settleStateDir(ctx)
 		ensureCtx, cancel := context.WithTimeout(ctx, helperEnsureTimeout)
 		err := r.ensureHelper(ensureCtx)
 		cancel()
-		switch {
-		case errors.Is(err, supervisor.ErrHelperUpgradeRequired):
-			// An older helper still owns the state directory. The bridge is still
-			// dialed so the helper bridge answers the server's hello with the
-			// upgrade reason instead of leaving the server to time out.
-			r.logger.Warn("supervisor helper needs upgrade; bridging to report it", "bridge_id", bridgeID, "error", err)
-		case err != nil:
+		if err != nil {
 			r.logger.Warn("bridge aborted: supervisor helper unavailable", "bridge_id", bridgeID, "error", err)
 			return
 		}

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/durable"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -62,23 +61,12 @@ func assertHelperUpgrade(t *testing.T, err error) {
 	}
 }
 
-func assertLegacyHelper(t *testing.T, err error) {
-	t.Helper()
-	assertHelperUpgrade(t, err)
-	if !errors.Is(err, ErrLegacyHelperRunning) {
-		t.Fatalf("error = %v, want ErrLegacyHelperRunning", err)
-	}
-}
-
 func TestV3ClientReportsHelperUpgradeForV2Helper(t *testing.T) {
 	path := v2HelperServer(t)
 	stateDir := filepath.Join(t.TempDir(), "state")
 	client := NewClient(path, stateDir)
 	_, err := client.List(context.Background())
 	assertHelperUpgrade(t, err)
-	if errors.Is(err, ErrLegacyHelperRunning) {
-		t.Fatalf("v2 helper answering itself = %v, must not read as a leftover legacy helper", err)
-	}
 
 	remote := NewRemoteClient(func(ctx context.Context) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
@@ -112,69 +100,6 @@ func TestHelperTellsOlderClientToUpdate(t *testing.T) {
 	if msg.Code != codeVersionMismatch || msg.Version != ProtocolVersion || !strings.Contains(msg.Message, "update the client") {
 		t.Fatalf("rejection = %+v, want a version mismatch telling the client to update", msg)
 	}
-}
-
-// legacyHelperEndpoint occupies the endpoint an older helper for stateDir
-// would serve, without touching the state directory itself.
-func legacyHelperEndpoint(t *testing.T, stateDir string) {
-	t.Helper()
-	endpoint, err := helperEndpointVersion(stateDir, ProtocolVersion-1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(endpoint), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(endpoint)) })
-	listener, err := net.Listen("unix", endpoint)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			_ = conn.Close()
-		}
-	}()
-}
-
-func TestLegacyHelperOnStateDirReportsUpgrade(t *testing.T) {
-	stateDir := filepath.Join(t.TempDir(), "state")
-	if err := os.MkdirAll(stateDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	legacyHelperEndpoint(t, stateDir)
-	endpoint, err := HelperEndpoint(stateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	t.Run("local client", func(t *testing.T) {
-		_, err := NewClient(endpoint, stateDir).List(ctx)
-		assertLegacyHelper(t, err)
-	})
-	t.Run("bridge", func(t *testing.T) {
-		digest, err := stateDigestFor(stateDir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		client := NewRemoteClient(func(ctx context.Context) (net.Conn, error) {
-			return DialHelperBridge(ctx, stateDir)
-		}, digest)
-		_, err = client.List(ctx)
-		assertLegacyHelper(t, err)
-	})
-	t.Run("connect does not spawn", func(t *testing.T) {
-		missing := filepath.Join(t.TempDir(), "no-such-helper")
-		_, err := ConnectHelper(ctx, HelperConfig{StateDir: stateDir, Executable: missing, SpawnTimeout: time.Second})
-		assertLegacyHelper(t, err)
-	})
 }
 
 func TestMissingHelperIsUnavailableNotUpgrade(t *testing.T) {

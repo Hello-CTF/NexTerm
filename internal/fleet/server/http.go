@@ -84,7 +84,6 @@ var fleetRoutePatterns = []string{
 	"POST /share/host-shares",
 	"GET /share/host-shares",
 	"POST /share/host-shares/{id}/revoke",
-	"GET /share/public/{token}",
 	"GET /share/devices/{id}/terminal",
 	"GET /fleet/p2p/config",
 	"POST /fleet/devices/{id}/p2p/grant",
@@ -160,9 +159,7 @@ func (s *Service) mountRoutes(mux routeRegistrar) {
 	sessionCSRF("POST /share/host-shares/{id}/revoke", s.serveHostShareRevoke)
 
 	// Share data plane: registered share terminals require an account session; like the other session routes,
-	// the GET upgrade requires no CSRF. The legacy public-link route was removed; it answers 410 for every
-	// request so an old URL can neither fall through to the SPA shell nor reach any data path.
-	mux.HandleFunc("GET /share/public/{token}", serveSharePublicGone)
+	// the GET upgrade requires no CSRF.
 	session("GET /share/devices/{id}/terminal", s.serveShareTerminalOpen)
 
 	s.mountP2PRoutes(mux)

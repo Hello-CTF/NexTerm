@@ -101,14 +101,15 @@ func TestStopHelperRequiresTheInspectedHelperAndReleasesTheState(t *testing.T) {
 	}
 }
 
-// fakeLegacyHelper serves the protocol 2 endpoint of stateDir the way a
-// protocol 2 helper answered a hello offering the activity feature.
-func fakeLegacyHelper(t *testing.T, stateDir string, activity *ActivitySnapshot) {
+// fakeHelper serves the endpoint of stateDir the way a helper of this
+// protocol answers an inspection hello; a nil activity is left out of the
+// acknowledgement.
+func fakeHelper(t *testing.T, stateDir string, activity *ActivitySnapshot) {
 	t.Helper()
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := helperEndpointVersion(stateDir, 2)
+	endpoint, err := helperEndpointVersion(stateDir, ProtocolVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,16 +141,12 @@ func fakeLegacyHelper(t *testing.T, stateDir string, activity *ActivitySnapshot)
 					return
 				}
 				var hello probeHelloMsg
-				if unmarshalFrame(payload, &hello) != nil || hello.Version != 2 || hello.StateDigest != digest {
+				if unmarshalFrame(payload, &hello) != nil || hello.Version != ProtocolVersion || hello.StateDigest != digest {
 					reply, _ := marshalFrame(frameError, errorMsg{Code: codeVersionMismatch, Message: "unsupported"})
 					_ = writeFrame(conn, frameError, reply)
 					return
 				}
-				ack := probeHelloMsg{Version: 2, Activity: activity}
-				if activity != nil {
-					ack.Features = []string{"activity"}
-				}
-				reply, _ := marshalFrame(frameHelloAck, ack)
+				reply, _ := marshalFrame(frameHelloAck, probeHelloMsg{Version: ProtocolVersion, Activity: activity})
 				_ = writeFrame(conn, frameHelloAck, reply)
 				_, _, _ = readFrame(conn)
 			}()
@@ -157,23 +154,18 @@ func fakeLegacyHelper(t *testing.T, stateDir string, activity *ActivitySnapshot)
 	}()
 }
 
-func TestInspectHelperCountsTheSessionsOfAProtocol2Helper(t *testing.T) {
+func TestInspectHelperCountsTheSessionsOfAHelper(t *testing.T) {
 	stateDir, err := filepath.Abs(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fakeLegacyHelper(t, stateDir, &ActivitySnapshot{PTY: 2, Exec: 1})
+	fakeHelper(t, stateDir, &ActivitySnapshot{PTY: 2, Exec: 1})
 	running, err := InspectHelper(context.Background(), stateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if running.Current() || running.Protocol != 2 || !running.ActivityKnown || running.Activity.Total() != 3 || running.PID != os.Getpid() {
-		t.Fatalf("legacy helper = %+v, want protocol 2 with 3 sessions served by pid %d", running, os.Getpid())
-	}
-	// A current client meets the legacy helper as an upgrade error, never by
-	// replacing it.
-	if _, err := ConnectHelper(context.Background(), HelperConfig{StateDir: stateDir, SpawnTimeout: 5 * time.Second}); !errors.Is(err, ErrLegacyHelperRunning) {
-		t.Fatalf("connect beside a legacy helper = %v, want ErrLegacyHelperRunning", err)
+	if !running.Current() || !running.ActivityKnown || running.Activity.Total() != 3 || running.PID != os.Getpid() {
+		t.Fatalf("helper = %+v, want 3 sessions served by pid %d", running, os.Getpid())
 	}
 }
 
@@ -182,7 +174,7 @@ func TestInspectHelperRejectsAHelperThatIsNotThePidFileOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fakeLegacyHelper(t, stateDir, &ActivitySnapshot{PTY: 1})
+	fakeHelper(t, stateDir, &ActivitySnapshot{PTY: 1})
 	if err := os.WriteFile(filepath.Join(stateDir, "helper.pid"), []byte(strconv.Itoa(os.Getpid()+1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -207,18 +199,15 @@ func TestConnectHelperReportsAHelperThatExitsDuringStartup(t *testing.T) {
 	}
 }
 
-func TestInspectHelperKeepsAnUnreportedProtocol2SessionCountUnknown(t *testing.T) {
+func TestInspectHelperRejectsAHelperThatDoesNotReportItsSessions(t *testing.T) {
 	stateDir, err := filepath.Abs(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fakeLegacyHelper(t, stateDir, nil)
-	running, err := InspectHelper(context.Background(), stateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if running.ActivityKnown || running.Protocol != 2 {
-		t.Fatalf("legacy helper without activity = %+v, want an unknown session count", running)
+	fakeHelper(t, stateDir, nil)
+	_, err = InspectHelper(context.Background(), stateDir)
+	if !errors.Is(err, ErrProtocol) || errors.Is(err, ErrHelperNotRunning) {
+		t.Fatalf("inspect of a helper without a session count = %v, want a protocol error, not a missing helper", err)
 	}
 }
 

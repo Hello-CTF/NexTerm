@@ -605,7 +605,7 @@ func localHelperDigest(helper *localhelper.Service) func() string {
 		return nil
 	}
 	return func() string {
-		if state := helper.Status().State; state != localhelper.StateReady && state != localhelper.StateOutdated {
+		if helper.Status().State != localhelper.StateReady {
 			return ""
 		}
 		digest, err := supervisor.LocalStateDigest(helper.StateDir())

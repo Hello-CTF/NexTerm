@@ -13,7 +13,7 @@ func localHelperInstanceID(helper *localhelper.Service) func() string {
 		return nil
 	}
 	return func() string {
-		if state := helper.Status().State; state != localhelper.StateReady && state != localhelper.StateOutdated {
+		if helper.Status().State != localhelper.StateReady {
 			return ""
 		}
 		id, err := supervisor.HelperInstanceID(helper.StateDir())

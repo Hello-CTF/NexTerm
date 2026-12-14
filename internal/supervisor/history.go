@@ -174,13 +174,8 @@ func (h *history) load() error {
 	}
 	var segments []loadedSegment
 	var malformed []string
-	legacy := false
 	for _, dirent := range dirents {
 		name := dirent.Name()
-		if name == recordingName {
-			legacy = true
-			continue
-		}
 		if !strings.HasPrefix(name, historySegmentPrefix) {
 			continue
 		}
@@ -194,19 +189,6 @@ func (h *history) load() error {
 			segment.size, segment.valid = uint64(info.Size()), true
 		}
 		segments = append(segments, segment)
-	}
-	if legacy {
-		if len(segments) > 0 || len(malformed) > 0 {
-			return errors.New("a legacy recording and segments are both present; the legacy recording is left untouched")
-		}
-		path := filepath.Join(h.dir, recordingName)
-		info, err := os.Lstat(path)
-		if err != nil || privateRegularFile(info) != nil {
-			return errors.New("the legacy recording is not a private regular file")
-		}
-		h.segments = []historySegment{{start: 0, path: path, modes: &terminalModes{}}}
-		h.next = uint64(info.Size())
-		return nil
 	}
 	sort.Slice(segments, func(i, j int) bool { return segments[i].start < segments[j].start })
 	first := len(segments)

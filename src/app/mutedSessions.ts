@@ -11,8 +11,8 @@ const STORAGE_KEY = "nexterm.mutedSessions.v1";
 // sessions that ended long ago.
 export const MUTED_SESSIONS_LIMIT = 200;
 
-// A temporary terminal's tab id is 32 lowercase hex characters; a durable terminal's is the 26-character id the backend
-// generates with ids.New, the same on every device. internal/account/preferences.go accepts exactly these two forms.
+// A Docker exec tab's id is 32 lowercase hex characters; any other terminal's is the 26-character id the backend
+// generates with ids.New. internal/account/preferences.go accepts exactly these two forms.
 const TAB_ID = /^(?:[0-9a-f]{32}|[0-9A-Za-z]{26})$/;
 
 export function parseMutedSessions(value: unknown): string[] | null {
