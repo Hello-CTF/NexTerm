@@ -216,6 +216,24 @@ describe("AssetEditor remote desktop kinds", () => {
     expect(createdPayload()).toMatchObject({ kind: "rdp", options: { legacyTLS: true } });
   });
 
+  it("offers H.264 for RDP, on by default, and saves it turned off", async () => {
+    mountEditor();
+    chooseKind("RDP");
+    await flush();
+    fillRequiredFields("win-h264");
+    expect(field("H.264 图形编码").checked).toBe(true);
+    click(field("H.264 图形编码"));
+    await save();
+    expect(createdPayload()).toMatchObject({ kind: "rdp", options: { h264: false } });
+  });
+
+  it("does not offer H.264 for VNC", async () => {
+    mountEditor();
+    chooseKind("VNC");
+    await flush();
+    expect(mounted!.container.querySelector('input[aria-label="H.264 图形编码"]')).toBeNull();
+  });
+
   it("does not offer legacy TLS for VNC", async () => {
     mountEditor();
     chooseKind("VNC");

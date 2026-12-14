@@ -90,6 +90,7 @@ const options = (patch: Partial<ClientOptions> = {}): ClientOptions => ({
   viewOnly: false,
   clipboard: true,
   clipboardAutoSync: true,
+  h264: true,
   initialSize: null,
   ...patch,
 });

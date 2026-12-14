@@ -243,6 +243,7 @@ export class RdpClient implements RemoteClient {
   private redact: string[] = [];
   private readonly held = new Set<string>();
   private releasePermissionPatch: (() => void) | null = null;
+  private stopVisibilityWatch: (() => void) | null = null;
 
   private readonly options: ClientOptions;
 
@@ -299,6 +300,7 @@ export class RdpClient implements RemoteClient {
           }),
         )
         .withExtension(rdp.displayControl(true))
+        .withExtension(rdp.gfxH264(this.options.h264))
         // The package announces 16 bpp unless told otherwise, and servers such as xrdp refuse the EGFX
         // graphics pipeline below 32 bpp.
         .withExtension(rdp.colorDepth(32));
@@ -317,6 +319,7 @@ export class RdpClient implements RemoteClient {
       // The handshake is over: the password is no longer held; the ticket stays for later reports.
       this.redact = this.redact.slice(1);
       this.connected = true;
+      this.watchVisibility(rdp.displayUpdates);
       this.guardFocus();
       const canvas = this.canvas();
       if (canvas) {
@@ -535,7 +538,30 @@ export class RdpClient implements RemoteClient {
     this.teardown();
   }
 
+  // While the page is hidden the server stops sending the desktop, as for a minimized desktop client, and repaints all
+  // of it once the page is shown. Besides the bandwidth, this covers H.264: a browser may reclaim the WebCodecs decoder
+  // of a hidden page, and the session then drops pictures until the next key frame, which the repaint brings.
+  private watchVisibility(displayUpdates: (allow: boolean) => unknown): void {
+    this.stopVisibilityWatch?.();
+    let allowed = true;
+    const apply = () => {
+      const visible = document.visibilityState !== "hidden";
+      if (visible === allowed || !this.wasmSession?.invokeExtension) return;
+      try {
+        this.wasmSession.invokeExtension(displayUpdates(visible));
+        allowed = visible;
+      } catch (error) {
+        console.warn("rdp: display updates", error);
+      }
+    };
+    document.addEventListener("visibilitychange", apply);
+    this.stopVisibilityWatch = () => document.removeEventListener("visibilitychange", apply);
+    apply();
+  }
+
   private teardown(): void {
+    this.stopVisibilityWatch?.();
+    this.stopVisibilityWatch = null;
     this.releasePermissionPatch?.();
     this.releasePermissionPatch = null;
     this.observer?.disconnect();

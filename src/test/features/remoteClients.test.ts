@@ -36,6 +36,8 @@ vi.mock("@devolutions/iron-remote-desktop-rdp", () => ({
   displayControl: vi.fn(() => ({})),
   colorDepth: vi.fn(() => ({})),
   credentialsCallback: vi.fn(() => ({})),
+  gfxH264: vi.fn(() => ({})),
+  displayUpdates: vi.fn(() => ({})),
 }));
 
 import { VncClient } from "../../features/remote/VncClient";
@@ -44,7 +46,7 @@ import { classifyFailure, mayAutoReconnect } from "../../features/remote/connect
 import type { ClientCallbacks, ClientOptions } from "../../features/remote/remoteTypes";
 
 const prepared = { ticket: "t", protocol: "vnc", assetId: "a", name: "n", host: "h", port: 1, username: "", domain: "", promptPassword: false, hasPassword: true, expiresAtMs: 1 };
-const options = (patch: Partial<ClientOptions> = {}): ClientOptions => ({ prepared, secret: null, viewOnly: false, clipboard: true, clipboardAutoSync: true, initialSize: { width: 800, height: 600 }, ...patch });
+const options = (patch: Partial<ClientOptions> = {}): ClientOptions => ({ prepared, secret: null, viewOnly: false, clipboard: true, clipboardAutoSync: true, h264: true, initialSize: { width: 800, height: 600 }, ...patch });
 const callbacks = (): ClientCallbacks => ({ onConnected: vi.fn(), onDisconnected: vi.fn() });
 
 class FakeObserver {

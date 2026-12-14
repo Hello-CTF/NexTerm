@@ -85,6 +85,8 @@ export interface ClientOptions {
   clipboard: boolean;
   // A remote copy is written to the local clipboard while the tab is in front and the window has focus.
   clipboardAutoSync: boolean;
+  // RDP: offer H.264 on the graphics pipeline.
+  h264: boolean;
   // The size the desktop should start with (RDP).
   initialSize: { width: number; height: number } | null;
 }

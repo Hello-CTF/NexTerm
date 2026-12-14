@@ -228,6 +228,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
                 viewOnly: parsed.viewOnly,
                 clipboard: parsed.clipboard,
                 clipboardAutoSync: parsed.clipboardAutoSync,
+                h264: parsed.h264,
                 initialSize: { width, height },
               },
               callbacks,

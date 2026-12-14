@@ -173,6 +173,12 @@ export function RemoteDesktopFields({
               {t("TLS 1.0/1.1 已不再安全，可能被中间人降级或解密，连接会记入审计日志。请尽快升级主机并关闭此选项。")}
             </p>
           )}
+          <ToggleRow
+            label={t("H.264 图形编码")}
+            hint={t("由浏览器解码 H.264（通常有硬件加速），画面变化大时更流畅、更省带宽；浏览器不支持时自动改用其他编码。出现花屏、局部画面不更新或彩色文字发虚时请关闭。")}
+            checked={values.h264}
+            onChange={(h264) => onChange({ h264 })}
+          />
         </>
       )}
       {protocol === "vnc" && (

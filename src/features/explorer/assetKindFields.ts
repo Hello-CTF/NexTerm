@@ -96,7 +96,7 @@ export function isRemoteDesktopKind(kind: string): kind is "rdp" | "vnc" {
 }
 
 // Options the remote desktop form edits. The backend reads viaAssetId, promptPassword, domain, width, height and legacyTLS;
-// clipboard, clipboardAutoSync, commandAsCtrl and viewOnly are read by the client.
+// clipboard, clipboardAutoSync, commandAsCtrl, viewOnly and h264 are read by the client.
 export interface RemoteDesktopOptions {
   domain: string;
   promptPassword: boolean;
@@ -108,6 +108,9 @@ export interface RemoteDesktopOptions {
   viewOnly: boolean;
   // RDP only: also accept TLS 1.0/1.1 for hosts that offer nothing newer.
   legacyTLS: boolean;
+  // RDP only: offer H.264 (AVC420) on the graphics pipeline, decoded by the browser's WebCodecs. On unless turned off;
+  // a browser without H.264 in WebCodecs falls back to the other codecs by itself.
+  h264: boolean;
   resolution: "follow" | "fixed";
   width: number;
   height: number;
@@ -139,6 +142,7 @@ export function readRemoteDesktopOptions(kind: string, options: Record<string, u
     // A VNC session starts read-only only when asked; the default is a normal session.
     viewOnly: raw.viewOnly === true,
     legacyTLS: kind === "rdp" && raw.legacyTLS === true,
+    h264: raw.h264 !== false,
     resolution: kind === "rdp" && fixed ? "fixed" : "follow",
     width: fixed ? width : DEFAULT_RESOLUTION.width,
     height: fixed ? height : DEFAULT_RESOLUTION.height,
@@ -162,6 +166,7 @@ export function writeRemoteDesktopOptions(
   delete options.commandAsCtrl;
   delete options.viewOnly;
   delete options.legacyTLS;
+  delete options.h264;
   if (values.promptPassword) options.promptPassword = true;
   if (!values.clipboard) options.clipboard = false;
   if (!values.clipboardAutoSync) options.clipboardAutoSync = false;
@@ -169,6 +174,7 @@ export function writeRemoteDesktopOptions(
   if (kind === "rdp") {
     if (values.domain.trim()) options.domain = values.domain.trim();
     if (values.legacyTLS) options.legacyTLS = true;
+    if (!values.h264) options.h264 = false;
     if (values.resolution === "fixed") {
       options.width = values.width;
       options.height = values.height;
@@ -268,7 +274,7 @@ export function writeWinRMAuthOptions(base: Record<string, unknown>, values: Win
 
 // Options the local terminal form writes; on another kind they would describe a shell that does not run there.
 const LOCAL_OPTION_KEYS = ["shell", "cwd"];
-const REMOTE_DESKTOP_OPTION_KEYS = ["domain", "width", "height", "promptPassword", "clipboard", "clipboardAutoSync", "commandAsCtrl", "viewOnly", "legacyTLS"];
+const REMOTE_DESKTOP_OPTION_KEYS = ["domain", "width", "height", "promptPassword", "clipboard", "clipboardAutoSync", "commandAsCtrl", "viewOnly", "legacyTLS", "h264"];
 
 // optionsForKindChange drops the options the previous kind's form wrote when an asset changes kind, so a host switched
 // from SSH to RDP (or back) does not keep hidden settings the new form can neither show nor clear.

@@ -69,6 +69,8 @@ const wasm = vi.hoisted(() => {
     pastes: [] as ClipboardData[],
     inputs: [] as InputTransaction[],
     applyInputs: true,
+    // Extensions the client invoked on the running session.
+    invoked: [] as unknown[],
     ClipboardData,
     FileTransfer,
     fileChannel: false,
@@ -90,6 +92,7 @@ const wasm = vi.hoisted(() => {
           state.pastes.push(data);
         },
         ...(state.applyInputs ? { applyInputs: (transaction: InputTransaction) => state.inputs.push(transaction) } : {}),
+        invokeExtension: (ext: unknown) => state.invoked.push(ext),
       };
     }
   }
@@ -125,6 +128,8 @@ vi.mock("@devolutions/iron-remote-desktop-rdp", () => ({
   },
   displayControl: vi.fn((enabled: boolean) => ({ displayControl: enabled })),
   colorDepth: vi.fn((bitsPerPixel: number) => ({ colorDepth: bitsPerPixel })),
+  gfxH264: vi.fn((enabled: boolean) => ({ gfxH264: enabled })),
+  displayUpdates: vi.fn((allow: boolean) => ({ displayUpdates: allow })),
   credentialsCallback: vi.fn((callback: (requirement: string) => unknown) => ({ credentials: callback })),
 }));
 
@@ -217,6 +222,7 @@ const options = (patch: Partial<ClientOptions> = {}): ClientOptions => ({
   viewOnly: false,
   clipboard: true,
   clipboardAutoSync: true,
+  h264: true,
   initialSize: { width: 1280, height: 720 },
   ...patch,
 });
@@ -314,7 +320,7 @@ describe("RdpClient connect", () => {
     expect(calls("withDestination")).toEqual(["10.0.0.5:3389"]);
     expect(calls("withProxyAddress")).toEqual(["nxrd://remotedesktop"]);
     expect(calls("withAuthToken")).toEqual(["tick"]);
-    expect(calls("withExtension")).toEqual([{ credentials: expect.any(Function) }, { displayControl: true }, { colorDepth: 32 }]);
+    expect(calls("withExtension")).toEqual([{ credentials: expect.any(Function) }, { displayControl: true }, { gfxH264: true }, { colorDepth: 32 }]);
     expect(calls("withDesktopSize")).toEqual([{ width: 1280, height: 720 }]);
     expect(scenario.ui.setEnableClipboard).toHaveBeenCalledWith(true);
     expect(scenario.ui.setEnableAutoClipboard).toHaveBeenCalledWith(false);
@@ -714,6 +720,57 @@ describe("RdpClient input", () => {
     await vi.runAllTimersAsync();
     await pending;
     expect(events.map((event) => `${event.type}:${event.code}`)).toEqual(["keydown:AltLeft", "keydown:Tab", "keyup:Tab", "keyup:AltLeft"]);
+  });
+
+  it("offers H.264 only when the asset leaves it on", async () => {
+    await connected(options({ h264: false }));
+    expect(calls("withExtension")).toContainEqual({ gfxH264: false });
+    expect(calls("withExtension")).not.toContainEqual({ gfxH264: true });
+  });
+
+  describe("display updates follow the page visibility", () => {
+    let visibility: DocumentVisibilityState = "visible";
+    const setVisibility = (state: DocumentVisibilityState) => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    const clients: RdpClient[] = [];
+    const connectedClient = async () => {
+      connectThroughModule();
+      const { client } = await connected();
+      clients.push(client);
+      return client;
+    };
+    beforeEach(() => {
+      visibility = "visible";
+      wasm.state.invoked = [];
+      vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    });
+    afterEach(() => {
+      for (const client of clients.splice(0)) client.disconnect();
+    });
+
+    it("stops them while the page is hidden and resumes them once, when it is shown", async () => {
+      await connectedClient();
+      expect(wasm.state.invoked).toEqual([]);
+      setVisibility("hidden");
+      setVisibility("hidden");
+      setVisibility("visible");
+      expect(wasm.state.invoked).toEqual([{ displayUpdates: false }, { displayUpdates: true }]);
+    });
+
+    it("stops them at once when the session comes up in a hidden page", async () => {
+      visibility = "hidden";
+      await connectedClient();
+      expect(wasm.state.invoked).toEqual([{ displayUpdates: false }]);
+    });
+
+    it("no longer reaches the session after a disconnect", async () => {
+      const client = await connectedClient();
+      client.disconnect();
+      setVisibility("hidden");
+      expect(wasm.state.invoked).toEqual([]);
+    });
   });
 
   it("types text through Unicode mode and sends characters beyond one code unit to the session directly", async () => {

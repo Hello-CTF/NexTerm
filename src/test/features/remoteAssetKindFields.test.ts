@@ -83,6 +83,16 @@ describe("remote desktop options", () => {
     expect(writeRemoteDesktopOptions("vnc", { legacyTLS: true }, readRemoteDesktopOptions("vnc", undefined))).toEqual({});
   });
 
+  it("keeps H.264 on unless it was turned off, and stores only the change, for RDP", () => {
+    expect(readRemoteDesktopOptions("rdp", undefined).h264).toBe(true);
+    const off = writeRemoteDesktopOptions("rdp", {}, { ...readRemoteDesktopOptions("rdp", undefined), h264: false });
+    expect(off).toEqual({ h264: false });
+    expect(readRemoteDesktopOptions("rdp", off).h264).toBe(false);
+    expect(writeRemoteDesktopOptions("rdp", off, readRemoteDesktopOptions("rdp", undefined))).toEqual({});
+    expect(writeRemoteDesktopOptions("vnc", { h264: false }, readRemoteDesktopOptions("vnc", undefined))).toEqual({});
+    expect(optionsForKindChange("rdp", "ssh", { h264: false })).toEqual({});
+  });
+
   it("reads a fixed resolution only when both sides are set", () => {
     expect(readRemoteDesktopOptions("rdp", { width: 1280, height: 720 })).toMatchObject({ resolution: "fixed", width: 1280, height: 720 });
     expect(readRemoteDesktopOptions("rdp", { width: 1280 }).resolution).toBe("follow");
