@@ -8,7 +8,34 @@ import (
 	"sync/atomic"
 )
 
-type teeConfig struct{ w io.Writer }
+type teeConfig struct {
+	w       io.Writer
+	done    chan struct{}
+	mu      sync.Mutex
+	workers sync.WaitGroup
+	closed  bool
+}
+
+func (c *teeConfig) addWorker() (<-chan struct{}, func(), bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return c.done, func() {}, false
+	}
+	c.workers.Add(1)
+	var once sync.Once
+	return c.done, func() { once.Do(c.workers.Done) }, true
+}
+
+func (c *teeConfig) stop() {
+	c.mu.Lock()
+	if !c.closed {
+		c.closed = true
+		close(c.done)
+	}
+	c.mu.Unlock()
+	c.workers.Wait()
+}
 
 type teeState struct{ cfg atomic.Pointer[teeConfig] }
 
@@ -43,6 +70,14 @@ type fanoutHandler struct {
 
 func newFanoutHandler(primary slog.Handler, state *teeState) *fanoutHandler {
 	return &fanoutHandler{primary: primary, state: state}
+}
+
+func (h *fanoutHandler) debugWorker() (<-chan struct{}, func(), bool) {
+	cfg := h.state.cfg.Load()
+	if cfg == nil {
+		return nil, func() {}, false
+	}
+	return cfg.addWorker()
 }
 
 func (h *fanoutHandler) tee() slog.Handler {

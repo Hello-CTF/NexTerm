@@ -147,6 +147,31 @@ func TestDebugTeeDoesNotDoubleLogAndReachesEarlierDerivedLoggers(t *testing.T) {
 	}
 }
 
+func TestDebugTeeDetachWaitsForRegisteredWorker(t *testing.T) {
+	logger, err := NewLogger(platform.NewPaths(t.TempDir()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logger.Close()
+	detach := logger.AttachDebugTee(&bytes.Buffer{})
+	debugDone, workerDone, registered := RegisterDebugWorker(logger.Logger)
+	if !registered {
+		t.Fatal("debug worker was not registered")
+	}
+	exited := make(chan struct{})
+	go func() {
+		<-debugDone
+		close(exited)
+		workerDone()
+	}()
+	detach()
+	select {
+	case <-exited:
+	default:
+		t.Fatal("detach returned before the registered worker exited")
+	}
+}
+
 func TestDebugTeeDropsRecordsCarryingPayloads(t *testing.T) {
 	paths := platform.NewPaths(t.TempDir())
 	logger, err := NewLogger(paths, nil)

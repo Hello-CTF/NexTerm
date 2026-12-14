@@ -45,6 +45,24 @@ func (h *aggregateHostFake) list(ctx context.Context) ([]base.DurableDescriptor,
 	return descriptors, nil
 }
 
+type gatedDescriptorProvider struct {
+	base.DurableProvider
+	calls   atomic.Int32
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *gatedDescriptorProvider) ListDurableDescriptors(ctx context.Context) ([]base.DurableDescriptor, error) {
+	p.calls.Add(1)
+	p.entered <- struct{}{}
+	select {
+	case <-p.release:
+		return p.DurableProvider.ListDurableDescriptors(ctx)
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+}
+
 type aggregateUpdates struct {
 	ch chan struct {
 		owner  string
@@ -440,6 +458,173 @@ func TestAggregateListingUsesTheHelperAConnectionResolved(t *testing.T) {
 	}
 	if resolver.callCount() != before {
 		t.Fatalf("resolver calls %d -> %d; the resolved helper must be reused", before, resolver.callCount())
+	}
+}
+
+func TestAggregateAndDirectListingShareInflightProviderCall(t *testing.T) {
+	provider := &gatedDescriptorProvider{
+		DurableProvider: &listingDurableProvider{fakeDurableProvider: newFakeDurableProvider()},
+		entered:         make(chan struct{}, 2),
+		release:         make(chan struct{}),
+	}
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(provider.release) }) }
+	t.Cleanup(release)
+	manager := NewManager(Config{
+		Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(),
+		DurableResolver: &countingResolver{provider: provider}, OpenAccess: true,
+	})
+	t.Cleanup(func() { _ = manager.Close() })
+	ctx := WithOpenAccess(context.Background())
+	connected, err := manager.Connect(ctx, Asset{ID: "ssh-shared-list", Name: "shared", Kind: KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := manager.OpenTab(ctx, OpenTabOptions{
+		SessionID: connected.ID, ClientID: "client", ChannelID: "durable", Cols: 80, Rows: 24, Durable: &DurableTabOptions{},
+	})
+	if err != nil || !tab.Durable {
+		t.Fatalf("durable tab = %+v, %v", tab, err)
+	}
+	targets, err := manager.AggregateTargetsFor(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aggregator := NewAggregator(AggregatorConfig{})
+	t.Cleanup(aggregator.Close)
+
+	aggregateDone := make(chan AggregateList, 1)
+	go func() { aggregateDone <- aggregator.List(ctx, "", targets, time.Minute) }()
+	select {
+	case <-provider.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("aggregate listing did not reach the provider")
+	}
+	directDone := make(chan error, 1)
+	go func() {
+		descriptors, listErr := manager.ListRemoteDurable(ctx, connected.ID)
+		if listErr == nil && len(descriptors) != 1 {
+			listErr = errors.New("direct listing returned an unexpected descriptor count")
+		}
+		directDone <- listErr
+	}()
+
+	session := mustSession(t, manager, connected.ID)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		session.durableListMu.Lock()
+		waiters := 0
+		for _, call := range session.durableLists {
+			waiters += call.waiters
+		}
+		session.durableListMu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("direct listing did not join the aggregate provider call")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	release()
+
+	select {
+	case list := <-aggregateDone:
+		if got := sessionIDs(list); len(got) != 1 || got[tab.ID] == "" {
+			t.Fatalf("aggregate sessions = %v, want %s", got, tab.ID)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("aggregate listing did not finish")
+	}
+	if err := <-directDone; err != nil {
+		t.Fatal(err)
+	}
+	if got := provider.calls.Load(); got != 1 {
+		t.Fatalf("provider listing calls = %d, want one shared call", got)
+	}
+}
+
+// A waiter that joined a shared listing must not inherit the leader's cancellation or deadline.
+func TestDurableListingWaiterOutlivesCancelledLeader(t *testing.T) {
+	provider := &gatedDescriptorProvider{
+		DurableProvider: &listingDurableProvider{fakeDurableProvider: newFakeDurableProvider()},
+		entered:         make(chan struct{}, 2),
+		release:         make(chan struct{}),
+	}
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(provider.release) }) }
+	t.Cleanup(release)
+	manager := NewManager(Config{
+		Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(),
+		DurableResolver: &countingResolver{provider: provider}, OpenAccess: true,
+	})
+	t.Cleanup(func() { _ = manager.Close() })
+	ctx := WithOpenAccess(context.Background())
+	connected, err := manager.Connect(ctx, Asset{ID: "ssh-cancelled-leader", Name: "shared", Kind: KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tab, err := manager.OpenTab(ctx, OpenTabOptions{
+		SessionID: connected.ID, ClientID: "client", ChannelID: "durable", Cols: 80, Rows: 24, Durable: &DurableTabOptions{},
+	}); err != nil || !tab.Durable {
+		t.Fatalf("durable tab = %+v, %v", tab, err)
+	}
+
+	leaderCtx, cancelLeader := context.WithCancel(ctx)
+	defer cancelLeader()
+	leaderDone := make(chan error, 1)
+	go func() {
+		_, listErr := manager.ListRemoteDurable(leaderCtx, connected.ID)
+		leaderDone <- listErr
+	}()
+	select {
+	case <-provider.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("leader did not reach the provider")
+	}
+	waiterDone := make(chan error, 1)
+	go func() {
+		descriptors, listErr := manager.ListRemoteDurable(ctx, connected.ID)
+		if listErr == nil && len(descriptors) != 1 {
+			listErr = errors.New("waiter listing returned an unexpected descriptor count")
+		}
+		waiterDone <- listErr
+	}()
+	session := mustSession(t, manager, connected.ID)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		session.durableListMu.Lock()
+		waiters := 0
+		for _, call := range session.durableLists {
+			waiters += call.waiters
+		}
+		session.durableListMu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("waiter did not join the leader's provider call")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancelLeader()
+	if err := <-leaderDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("leader error = %v, want context.Canceled", err)
+	}
+	select {
+	case <-provider.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiter did not list again after the leader was cancelled")
+	}
+	release()
+	select {
+	case err := <-waiterDone:
+		if err != nil {
+			t.Fatalf("waiter error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiter listing did not finish")
 	}
 }
 

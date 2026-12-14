@@ -710,14 +710,7 @@ func (m *Manager) listReadyDurable(ctx context.Context, sessionID string) ([]bas
 		}
 		provider = entry.provider
 	}
-	descriptors, err := provider.ListDurableDescriptors(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if descriptors == nil {
-		descriptors = []base.DurableDescriptor{}
-	}
-	return descriptors, nil
+	return session.listDurableDescriptors(ctx, provider, transport, generation)
 }
 
 // listLocalDurable lists the local helper's sessions without a local

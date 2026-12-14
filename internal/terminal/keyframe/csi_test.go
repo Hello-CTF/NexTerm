@@ -8,9 +8,17 @@ import (
 	"github.com/charmbracelet/x/ansi/parser"
 )
 
+func paramValues(p params) []int {
+	values := make([]int, p.len())
+	for i := range values {
+		values[i] = p.at(i)
+	}
+	return values
+}
+
 func TestToParamsDefaultsInlineGrowthAndSubparameters(t *testing.T) {
 	empty := toParams(nil)
-	if !reflect.DeepEqual(empty.vals, []int{0}) || empty.subs != nil {
+	if !reflect.DeepEqual(paramValues(empty), []int{0}) || empty.subs != nil {
 		t.Fatalf("empty params = %+v, want vals [0] and nil subs", empty)
 	}
 	if empty.at(0) != 0 || empty.at(3) != 0 || empty.or1(0) != 1 {
@@ -24,7 +32,7 @@ func TestToParamsDefaultsInlineGrowthAndSubparameters(t *testing.T) {
 		wantMany[i] = i + 1
 	}
 	grown := toParams(many)
-	if !reflect.DeepEqual(grown.vals, wantMany) || grown.subs != nil {
+	if !reflect.DeepEqual(paramValues(grown), wantMany) || grown.subs != nil {
 		t.Fatalf("grown params = %+v, want vals %v and nil subs", grown, wantMany)
 	}
 
@@ -40,8 +48,8 @@ func TestToParamsDefaultsInlineGrowthAndSubparameters(t *testing.T) {
 		ansi.Param(ansi.Parameter(parser.MissingParam, false)),
 	}
 	got := toParams(raw)
-	if !reflect.DeepEqual(got.vals, []int{38, 4, 0}) {
-		t.Fatalf("vals = %v, want [38 4 0]", got.vals)
+	if !reflect.DeepEqual(paramValues(got), []int{38, 4, 0}) {
+		t.Fatalf("vals = %v, want [38 4 0]", paramValues(got))
 	}
 	wantSubs := map[int][]int{0: {2, -1, 10, 20, 30}, 1: {3}}
 	if !reflect.DeepEqual(got.subs, wantSubs) {
@@ -49,7 +57,7 @@ func TestToParamsDefaultsInlineGrowthAndSubparameters(t *testing.T) {
 	}
 }
 
-func TestToParamsWithoutSubparametersAllocatesOnlyInlineBuffer(t *testing.T) {
+func TestToParamsWithoutSubparametersDoesNotAllocate(t *testing.T) {
 	raw := ansi.Params{
 		ansi.Param(ansi.Parameter(1, false)),
 		ansi.Param(ansi.Parameter(38, false)),
@@ -61,7 +69,7 @@ func TestToParamsWithoutSubparametersAllocatesOnlyInlineBuffer(t *testing.T) {
 		if out.subs != nil {
 			t.Fatal("subs map must stay nil without sub-parameters")
 		}
-	}); allocs > 1 {
-		t.Fatalf("toParams allocated %.1f objects per CSI, want at most the inline buffer", allocs)
+	}); allocs != 0 {
+		t.Fatalf("toParams allocated %.1f objects per CSI, want zero", allocs)
 	}
 }

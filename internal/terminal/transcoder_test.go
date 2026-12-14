@@ -72,6 +72,30 @@ func TestTranscoderAllEncodingsEverySplit(t *testing.T) {
 	}
 }
 
+func TestTranscoderValidUTF8FastPathDoesNotAllocate(t *testing.T) {
+	tr := NewTranscoder(UTF8)
+	payload := []byte("中文输出测试 mixed ASCII ✓")
+	if allocs := testing.AllocsPerRun(100, func() {
+		out := tr.Feed(payload)
+		if !bytes.Equal(out, payload) {
+			t.Fatalf("got %q, want %q", out, payload)
+		}
+	}); allocs != 0 {
+		t.Fatalf("valid UTF-8 allocated %.1f objects per feed, want zero", allocs)
+	}
+}
+
+func TestTranscoderLegacyEncodingUsesOneOutputBuffer(t *testing.T) {
+	tr := NewTranscoder(GBK)
+	payload := encodeForTest(t, simplifiedchinese.GBK, "服务器编码转换性能测试。")
+	_ = tr.Feed(payload)
+	if allocs := testing.AllocsPerRun(100, func() {
+		_ = tr.Feed(payload)
+	}); allocs > 1 {
+		t.Fatalf("legacy encoding allocated %.1f objects per feed, want one output buffer", allocs)
+	}
+}
+
 func TestTranscoderInvalidByteReplacedNotDropped(t *testing.T) {
 	tr := NewTranscoder(UTF8)
 	out := tr.Feed([]byte{'a', 0xFF, 'b'})

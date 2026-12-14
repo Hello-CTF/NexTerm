@@ -101,14 +101,34 @@ func (l *Logger) Level() *slog.LevelVar {
 // AttachDebugTee mirrors every record at Debug level and above to w, in addition to the regular sinks.
 // Records pass through the redacting handler first, so w never sees unmasked secrets. A record enabled for
 // the primary sinks is written to them once; the tee only adds a second copy. The returned function detaches
-// the tee; attaching a new tee replaces the previous one.
+// the tee and waits for workers registered with RegisterDebugWorker. Attaching a new tee replaces the previous one.
 func (l *Logger) AttachDebugTee(w io.Writer) (detach func()) {
 	if l == nil || l.tee == nil || w == nil {
 		return func() {}
 	}
-	cfg := &teeConfig{w: &lockedWriter{w: w}}
-	l.tee.cfg.Store(cfg)
-	return func() { l.tee.cfg.CompareAndSwap(cfg, nil) }
+	cfg := &teeConfig{w: &lockedWriter{w: w}, done: make(chan struct{})}
+	if previous := l.tee.cfg.Swap(cfg); previous != nil {
+		previous.stop()
+	}
+	return func() {
+		if l.tee.cfg.CompareAndSwap(cfg, nil) {
+			cfg.stop()
+		}
+	}
+}
+
+// RegisterDebugWorker ties work started because debug logging is enabled to the current tee's lifetime.
+func RegisterDebugWorker(logger *slog.Logger) (<-chan struct{}, func(), bool) {
+	if logger == nil {
+		return nil, func() {}, false
+	}
+	provider, ok := logger.Handler().(interface {
+		debugWorker() (<-chan struct{}, func(), bool)
+	})
+	if !ok {
+		return nil, func() {}, false
+	}
+	return provider.debugWorker()
 }
 
 func NewRedactingHandler(next slog.Handler) slog.Handler {
@@ -143,6 +163,16 @@ func (h redactingHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (h redactingHandler) WithGroup(name string) slog.Handler {
 	return redactingHandler{next: h.next.WithGroup(RedactText(name)), sensitiveGroup: h.sensitiveGroup || sensitiveLogKey(name)}
+}
+
+func (h redactingHandler) debugWorker() (<-chan struct{}, func(), bool) {
+	provider, ok := h.next.(interface {
+		debugWorker() (<-chan struct{}, func(), bool)
+	})
+	if !ok {
+		return nil, func() {}, false
+	}
+	return provider.debugWorker()
 }
 
 func redactLogAttr(attr slog.Attr, sensitiveGroup bool) slog.Attr {
@@ -184,7 +214,15 @@ func sensitiveLogKey(key string) bool {
 }
 
 func (l *Logger) Close() error {
-	if l == nil || l.file == nil {
+	if l == nil {
+		return nil
+	}
+	if l.tee != nil {
+		if cfg := l.tee.cfg.Swap(nil); cfg != nil {
+			cfg.stop()
+		}
+	}
+	if l.file == nil {
 		return nil
 	}
 	return l.file.Close()

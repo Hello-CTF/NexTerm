@@ -59,7 +59,7 @@ func (e *Engine) collectAIPermission(ctx context.Context, objects map[string]loc
 
 func (e *Engine) collectPreferences(ctx context.Context, userID string, objects map[string]localObject) error {
 	prefix := account.PreferenceUserKeyPrefix(userID)
-	rows, err := store.SettingRowsWithPrefix(ctx, e.store.GORM(), prefix)
+	rows, err := e.store.SettingRowsWithPrefix(ctx, prefix)
 	if err != nil {
 		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
 	}

@@ -186,3 +186,28 @@ func TestStoreQueryTemplateAvoidsFullDAORebuild(t *testing.T) {
 		t.Fatalf("SettingGet allocated %d bytes per call; cached template must avoid the ~300KB query.Use rebuild", perCall)
 	}
 }
+
+func TestStoreSettingPrefixAvoidsFullDAORebuild(t *testing.T) {
+	ctx := context.Background()
+	db := testStore(t)
+	if err := db.SettingSet(ctx, "alloc.prefix.key", "v"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SettingRowsWithPrefix(ctx, "alloc.prefix."); err != nil {
+		t.Fatal(err)
+	}
+
+	var before, after runtime.MemStats
+	const rounds = 50
+	runtime.ReadMemStats(&before)
+	for range rounds {
+		rows, err := db.SettingRowsWithPrefix(ctx, "alloc.prefix.")
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("SettingRowsWithPrefix returned %d rows, err=%v", len(rows), err)
+		}
+	}
+	runtime.ReadMemStats(&after)
+	if perCall := (after.TotalAlloc - before.TotalAlloc) / rounds; perCall > 64<<10 {
+		t.Fatalf("SettingRowsWithPrefix allocated %d bytes per call; cached template must avoid the ~300KB query.Use rebuild", perCall)
+	}
+}

@@ -4,17 +4,19 @@ import "github.com/charmbracelet/x/ansi"
 
 // params are CSI parameters as xterm's IParams sees them: a missing
 // parameter is 0, a missing sub-parameter -1.
+const inlineParamCount = 8
+
 type params struct {
-	vals []int
-	subs map[int][]int
+	inline [inlineParamCount]int
+	extra  []int
+	count  int
+	subs   map[int][]int
 }
 
 func toParams(p ansi.Params) params {
-	var buf [8]int
-	out := params{vals: buf[:0]}
+	var out params
 	for i := 0; i < len(p); i++ {
-		out.vals = append(out.vals, p[i].Param(0))
-		top := len(out.vals) - 1
+		top := out.push(p[i].Param(0))
 		for p[i].HasMore() && i+1 < len(p) {
 			if out.subs == nil {
 				out.subs = make(map[int][]int)
@@ -23,17 +25,33 @@ func toParams(p ansi.Params) params {
 			out.subs[top] = append(out.subs[top], p[i].Param(-1))
 		}
 	}
-	if len(out.vals) == 0 {
-		out.vals = append(out.vals, 0)
+	if out.count == 0 {
+		out.push(0)
 	}
 	return out
 }
 
-func (p params) at(i int) int {
-	if i < len(p.vals) {
-		return p.vals[i]
+func (p *params) push(value int) int {
+	index := p.count
+	if index < len(p.inline) {
+		p.inline[index] = value
+	} else {
+		p.extra = append(p.extra, value)
 	}
-	return 0
+	p.count++
+	return index
+}
+
+func (p params) len() int { return p.count }
+
+func (p params) at(i int) int {
+	if i < 0 || i >= p.count {
+		return 0
+	}
+	if i < len(p.inline) {
+		return p.inline[i]
+	}
+	return p.extra[i-len(p.inline)]
 }
 
 // or1 is xterm's `params.params[i] || 1`.
@@ -104,7 +122,7 @@ func (s *Screen) csi(cmd ansi.Cmd, raw ansi.Params) {
 		s.setCursor(p.or1(0)-1, b.y)
 	case 'H', 'f':
 		x := 0
-		if len(p.vals) >= 2 {
+		if p.len() >= 2 {
 			x = p.or1(1) - 1
 		}
 		s.setCursor(x, p.or1(0)-1)
@@ -162,8 +180,8 @@ func (s *Screen) csi(cmd ansi.Cmd, raw ansi.Params) {
 			b.tabs = map[int]bool{}
 		}
 	case 'h', 'l':
-		for _, mode := range p.vals {
-			if mode == 4 {
+		for i := 0; i < p.len(); i++ {
+			if p.at(i) == 4 {
 				s.insert = final == 'h'
 			}
 		}
@@ -172,8 +190,8 @@ func (s *Screen) csi(cmd ansi.Cmd, raw ansi.Params) {
 	case 'r':
 		top := p.or1(0)
 		bottom := s.rows
-		if len(p.vals) >= 2 {
-			if v := p.vals[1]; v != 0 && v <= s.rows {
+		if p.len() >= 2 {
+			if v := p.at(1); v != 0 && v <= s.rows {
 				bottom = v
 			}
 		}
@@ -319,7 +337,8 @@ func (s *Screen) repeatPreceding(n int) {
 }
 
 func (s *Screen) setPrivateModes(p params, set bool) {
-	for _, mode := range p.vals {
+	for i := 0; i < p.len(); i++ {
+		mode := p.at(i)
 		switch mode {
 		case 2:
 			if set {
@@ -395,7 +414,7 @@ func (s *Screen) extractColor(p params, pos int) int {
 			cSpace = 1
 		}
 		advance++
-		if !(advance+pos < len(p.vals) && advance+cSpace < len(accu)) {
+		if !(advance+pos < p.len() && advance+cSpace < len(accu)) {
 			break
 		}
 	}
@@ -430,13 +449,13 @@ func (s *Screen) underline(style int) {
 
 // charAttributes is xterm's SGR handler.
 func (s *Screen) charAttributes(p params) {
-	if len(p.vals) == 1 && p.vals[0] == 0 {
+	if p.len() == 1 && p.at(0) == 0 {
 		s.pen = attr{}
 		return
 	}
 	a := &s.pen
-	for i := 0; i < len(p.vals); i++ {
-		v := p.vals[i]
+	for i := 0; i < p.len(); i++ {
+		v := p.at(i)
 		switch {
 		case v >= 30 && v <= 37:
 			a.fg = colorP16 | color(v-30)

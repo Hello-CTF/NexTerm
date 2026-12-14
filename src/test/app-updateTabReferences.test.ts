@@ -61,6 +61,22 @@ beforeEach(() => {
 });
 
 describe("updateTab reference stability", () => {
+  it("keeps the whole state stable for a no-op patch", () => {
+    const beforeState = useUi.getState();
+    const before = beforeState.workspaces;
+    const target = before[1].panes[1].tabs[1];
+
+    useUi.getState().updateTab(target.id, {
+      title: target.title,
+      sessionId: target.sessionId,
+      tabId: target.tabId,
+      restorePending: target.restorePending,
+    });
+
+    expect(useUi.getState()).toBe(beforeState);
+    expect(useUi.getState().workspaces).toBe(before);
+  });
+
   it("rebuilds only the target workspace, pane, and tab", () => {
     const before = useUi.getState().workspaces;
 

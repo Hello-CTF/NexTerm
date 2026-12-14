@@ -77,6 +77,17 @@ func BenchmarkFeedRandomBinary(b *testing.B) {
 	}
 }
 
+func BenchmarkTranscodeUTF8(b *testing.B) {
+	raw := bytes.Repeat([]byte("服务器 UTF-8 输出测试 mixed ASCII.\r\n"), 4096)
+	tr := NewTranscoder(UTF8)
+	b.SetBytes(int64(len(raw)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_ = tr.Feed(raw)
+	}
+}
+
 func BenchmarkTranscodeGBK(b *testing.B) {
 	raw, err := simplifiedchinese.GBK.NewEncoder().Bytes(bytes.Repeat([]byte("服务器编码转换性能测试。"), 4096))
 	if err != nil {
@@ -84,6 +95,7 @@ func BenchmarkTranscodeGBK(b *testing.B) {
 	}
 	tr := NewTranscoder(GBK)
 	b.SetBytes(int64(len(raw)))
+	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_ = tr.Feed(raw)
