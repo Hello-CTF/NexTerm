@@ -2602,7 +2602,7 @@
   "用户暂停": "Pausado por el usuario",
   "用户退出": "El usuario salió",
   "用法：agent <enroll|run|install|uninstall|status|update|version> [选项]": "Uso: agent <enroll|run|install|uninstall|status|update|version> [opciones]",
-  "由主机 %q 的 ProxyJump %s 自动生成的跳板机": "Host de salto generado automáticamente a partir de ProxyJump %s del host %q",
+  "由主机 %q 的 ProxyJump %s 自动生成的跳板机": "Host de salto generado automáticamente a partir de ProxyJump %[2]s del host %[1]q",
   "登录会话已失效": "La sesión de inicio de sesión ha caducado",
   "登录尝试过于频繁，请稍后再试": "Demasiados intentos de inicio de sesión; inténtalo de nuevo más tarde",
   "登录状态已过期，请重新登录": "El inicio de sesión ha caducado; vuelve a iniciar sesión",

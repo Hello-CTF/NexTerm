@@ -2602,7 +2602,7 @@
   "用户暂停": "Vom Benutzer pausiert",
   "用户退出": "Vom Benutzer beendet",
   "用法：agent <enroll|run|install|uninstall|status|update|version> [选项]": "Verwendung: agent <enroll|run|install|uninstall|status|update|version> [Optionen]",
-  "由主机 %q 的 ProxyJump %s 自动生成的跳板机": "Jump-Host, automatisch erzeugt aus ProxyJump %s des Hosts %q",
+  "由主机 %q 的 ProxyJump %s 自动生成的跳板机": "Jump-Host, automatisch erzeugt aus ProxyJump %[2]s des Hosts %[1]q",
   "登录会话已失效": "Die Anmeldesitzung ist abgelaufen.",
   "登录尝试过于频繁，请稍后再试": "Zu viele Anmeldeversuche. Bitte später erneut versuchen.",
   "登录状态已过期，请重新登录": "Die Anmeldung ist abgelaufen. Bitte melden Sie sich erneut an.",

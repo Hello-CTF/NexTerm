@@ -2602,7 +2602,7 @@
   "用户暂停": "Paused by user",
   "用户退出": "Exited by user",
   "用法：agent <enroll|run|install|uninstall|status|update|version> [选项]": "Usage: agent <enroll|run|install|uninstall|status|update|version> [options]",
-  "由主机 %q 的 ProxyJump %s 自动生成的跳板机": "Jump host generated automatically from ProxyJump %s of host %q",
+  "由主机 %q 的 ProxyJump %s 自动生成的跳板机": "Jump host generated automatically from ProxyJump %[2]s of host %[1]q",
   "登录会话已失效": "The sign-in session has expired",
   "登录尝试过于频繁，请稍后再试": "Too many sign-in attempts. Try again later.",
   "登录状态已过期，请重新登录": "Your sign-in has expired. Sign in again.",
