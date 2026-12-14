@@ -58,18 +58,15 @@ An upgrade replaces binaries, web assets and units, but preserves
 master key (an explicit NEXTERM_MASTER_KEY_FILE, an existing
 <data-dir>/master.key, or /etc/nexterm/master.key, in that order; a new
 key is generated only when none exists). Missing environment keys are
-backfilled with the safe defaults from the shipped examples, explicit
-legacy unit flags (--listen, --auth, --data-dir, --web-root,
---master-key-file) are migrated into the env files instead of being
-discarded, legacy unit copies under /usr/lib/systemd/system or
-/lib/systemd/system are removed, the previous payload is saved to
+backfilled with the safe defaults from the shipped examples, unit
+copies under /usr/lib/systemd/system or /lib/systemd/system are removed, the previous payload is saved to
 /opt/nexterm/.rollback, and only units that were active are restarted.
 For a SQLite database the units are stopped before the restart and
 data.db (with its -wal/-shm files) is copied into the rollback backup, so
 --rollback can return to the pre-upgrade database. PostgreSQL, MySQL and
 MariaDB are not snapshotted: dump them before upgrading.
 An interrupted upgrade keeps its original rollback backup, env-origin
-record, active-unit list, and pending legacy migrations across retries;
+record and active-unit list across retries;
 an interrupted first install records the same env origin and resumes,
 finishing with enable --now.
 
@@ -83,7 +80,7 @@ Options:
   --keep-database  with --rollback, keep the current database and restore
                  only the program files
   --no-enable    do not enable and start nexterm-server on first install
-  -y, --yes      do not ask for confirmation when upgrading from before 1.3.0
+  -y, --yes      do not ask for confirmation when upgrading from 1.x to 2.0
                  or when --rollback restores the database snapshot
   -h, --help     show this help
 
@@ -135,14 +132,10 @@ UNAME="${NEXTERM_INSTALL_UNAME:-uname}"
 SUPPORTED_DISTRO_IDS="debian ubuntu raspbian rhel fedora centos rocky almalinux ol amzn arch manjaro sles opensuse-leap opensuse-tumbleweed"
 MODE="first"
 ACTIVE_UNITS=""
-SERVER_LEGACY_VALUES=""
-ONLYSERVER_LEGACY_VALUES=""
 NEXTERM_ENV_PREEXISTED=0
 ONLYSERVER_ENV_PREEXISTED=0
 INCOMPLETE_MARKER="$OPT_DIR/.install-incomplete"
 FIRST_INSTALL_STATE="$OPT_DIR/.install-transaction"
-MIGRATED_KEY_FILE_NEXTERM=0
-MIGRATED_KEY_FILE_ONLYSERVER=0
 WORKING_DIR_NEXTERM="/var/lib/nexterm"
 WORKING_DIR_ONLYSERVER="/var/lib/nexterm"
 
@@ -255,260 +248,6 @@ capture_active_units() {
   done
 }
 
-is_legacy_unit() {
-  grep -qE '^EnvironmentFile=-' "$1" ||
-    grep -qE '^[[:space:]]*--(listen|auth|data-dir|web-root|master-key-file)([[:space:]=]|$)' "$1"
-}
-
-legacy_exec_line() {
-  local file="$1" line acc="" continuing=0
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line%"${line##*[![:blank:]]}"}"
-    case "$line" in
-      ExecStart=*) acc="${line#ExecStart=}"; continuing=1 ;;
-      *) if [ "$continuing" -eq 1 ]; then acc="$acc $line"; fi ;;
-    esac
-    if [ "$continuing" -eq 1 ]; then
-      case "$acc" in
-        *\\) acc="${acc%\\}" ;;
-        *) continuing=0 ;;
-      esac
-    fi
-    if [ "$continuing" -eq 0 ] && [ -n "$acc" ]; then break; fi
-  done < <(tr -d '\r' < "$file")
-  printf '%s' "$acc"
-}
-
-utf8_encode() {
-  local cp="$1"
-  if [ "$cp" -lt 128 ]; then
-    printf "\\$(printf '%03o' "$cp")"
-  elif [ "$cp" -lt 2048 ]; then
-    printf "\\$(printf '%03o' $((192 | (cp >> 6))))\\$(printf '%03o' $((128 | (cp & 63))))"
-  elif [ "$cp" -lt 65536 ]; then
-    printf "\\$(printf '%03o' $((224 | (cp >> 12))))\\$(printf '%03o' $((128 | ((cp >> 6) & 63))))\\$(printf '%03o' $((128 | (cp & 63))))"
-  else
-    printf "\\$(printf '%03o' $((240 | (cp >> 18))))\\$(printf '%03o' $((128 | ((cp >> 12) & 63))))\\$(printf '%03o' $((128 | ((cp >> 6) & 63))))\\$(printf '%03o' $((128 | (cp & 63))))"
-  fi
-}
-
-codepoint_valid() {
-  # mirrors systemd's unichar_is_valid: reject NUL, out-of-range, UTF-16
-  # surrogates, the U+FDD0..U+FDEF noncharacters, and U+xFFFE/U+xFFFF
-  local val="$1"
-  [ "$val" -ne 0 ] &&
-    [ "$val" -le 1114111 ] &&
-    { [ "$val" -lt 55296 ] || [ "$val" -gt 57343 ]; } &&
-    { [ "$val" -lt 64976 ] || [ "$val" -gt 65007 ]; } &&
-    [ $((val & 65534)) -ne 65534 ]
-}
-
-systemd_split() {
-  local input="$1" token="" state=plain return_state=plain c hex oct val present=0
-  local i=0 len=${#input}
-  while [ "$i" -lt "$len" ]; do
-    c="${input:$i:1}"
-    case "$state" in
-      plain)
-        case "$c" in
-          ' '|$'\t')
-            if [ "$present" -eq 1 ]; then printf '%s\n' "$token"; token=""; present=0; fi
-            ;;
-          "'") state=single; present=1 ;;
-          '"') state=double; present=1 ;;
-          \\) return_state=plain; state=escape; present=1 ;;
-          *) token="$token$c"; present=1 ;;
-        esac
-        ;;
-      single)
-        case "$c" in
-          "'") state=plain ;;
-          \\) return_state=single; state=escape ;;
-          *) token="$token$c" ;;
-        esac
-        ;;
-      double)
-        case "$c" in
-          '"') state=plain ;;
-          \\) return_state=double; state=escape ;;
-          *) token="$token$c" ;;
-        esac
-        ;;
-      escape)
-        case "$c" in
-          a) token="$token"$'\a'; state="$return_state" ;;
-          b) token="$token"$'\b'; state="$return_state" ;;
-          f) token="$token"$'\f'; state="$return_state" ;;
-          n) return 3 ;;
-          r) return 3 ;;
-          t) token="$token"$'\t'; state="$return_state" ;;
-          v) token="$token"$'\v'; state="$return_state" ;;
-          \\) token="$token\\"; state="$return_state" ;;
-          '"') token="$token\""; state="$return_state" ;;
-          "'") token="$token'"; state="$return_state" ;;
-          s) token="$token "; state="$return_state" ;;
-          x)
-            if [ $((i + 2)) -lt "$len" ]; then
-              hex="${input:$((i + 1)):2}"
-              case "$hex" in
-                *[!0-9a-fA-F]*|'') token="$token\\x" ;;
-                *)
-                  val=$((16#$hex))
-                  if [ "$val" -eq 10 ] || [ "$val" -eq 13 ]; then
-                    return 3
-                  elif [ "$val" -ne 0 ]; then
-                    token="$token$(printf "\\$(printf '%03o' "$val")")"
-                    i=$((i + 2))
-                  else
-                    token="$token\\x"
-                  fi
-                  ;;
-              esac
-            else
-              token="$token\\x"
-            fi
-            state="$return_state"
-            ;;
-          u)
-            if [ $((i + 4)) -lt "$len" ]; then
-              hex="${input:$((i + 1)):4}"
-              case "$hex" in
-                *[!0-9a-fA-F]*|'') token="$token\\u" ;;
-                *)
-                  val=$((16#$hex))
-                  if [ "$val" -eq 10 ] || [ "$val" -eq 13 ]; then
-                    return 3
-                  elif [ "$val" -ne 0 ]; then
-                    token="$token$(utf8_encode "$val")"
-                    i=$((i + 4))
-                  else
-                    token="$token\\u"
-                  fi
-                  ;;
-              esac
-            else
-              token="$token\\u"
-            fi
-            state="$return_state"
-            ;;
-          U)
-            if [ $((i + 8)) -lt "$len" ]; then
-              hex="${input:$((i + 1)):8}"
-              case "$hex" in
-                *[!0-9a-fA-F]*|'') token="$token\\U" ;;
-                *)
-                  val=$((16#$hex))
-                  if [ "$val" -eq 10 ] || [ "$val" -eq 13 ]; then
-                    return 3
-                  elif codepoint_valid "$val"; then
-                    token="$token$(utf8_encode "$val")"
-                    i=$((i + 8))
-                  else
-                    token="$token\\U"
-                  fi
-                  ;;
-              esac
-            else
-              token="$token\\U"
-            fi
-            state="$return_state"
-            ;;
-          [0-7])
-            if [ $((i + 2)) -lt "$len" ]; then
-              oct="${input:$i:3}"
-              case "$oct" in
-                *[!0-7]*|'') token="$token\\$c" ;;
-                *)
-                  val=$((8#$oct))
-                  if [ "$val" -eq 10 ] || [ "$val" -eq 13 ]; then
-                    return 3
-                  elif [ "$val" -le 255 ] && [ "$val" -ne 0 ]; then
-                    token="$token$(printf "\\$(printf '%03o' "$val")")"
-                    i=$((i + 2))
-                  else
-                    token="$token\\$c"
-                  fi
-                  ;;
-              esac
-            else
-              token="$token\\$c"
-            fi
-            state="$return_state"
-            ;;
-          *) token="$token\\$c"; state="$return_state" ;;
-        esac
-        ;;
-    esac
-    i=$((i + 1))
-  done
-  if [ "$state" = "escape" ]; then
-    if [ "$return_state" = "plain" ]; then
-      token="$token\\"
-      state=plain
-    else
-      return 1
-    fi
-  fi
-  if [ "$state" != "plain" ]; then return 1; fi
-  if [ "$present" -eq 1 ]; then printf '%s\n' "$token"; fi
-  return 0
-}
-
-legacy_flag_value() {
-  local exec_line="$1" want="--$2" rc
-  # Feed awk straight from systemd_split: command substitution would strip the
-  # trailing newlines and lose a final empty argument's record boundary.
-  systemd_split "$exec_line" | awk -v want="$want" '
-    $0 == want { if ((getline nxt) > 0) { value = nxt; found = 1 }; next }
-    index($0, want "=") == 1 { value = substr($0, length(want) + 2); found = 1; next }
-    END { if (found) { print value; exit 0 }; exit 1 }
-  '
-  rc=("${PIPESTATUS[@]}")
-  if [ "${rc[0]}" -eq 3 ]; then return 3; fi
-  if [ "${rc[0]}" -ne 0 ]; then return 2; fi
-  return "${rc[1]}"
-}
-
-capture_legacy_values() {
-  local file="$1" exec_line flag key value probe rc
-  exec_line="$(legacy_exec_line "$file")"
-  [ -n "$exec_line" ] || return 0
-  for flag in listen auth data-dir web-root master-key-file; do
-    if value="$(legacy_flag_value "$exec_line" "$flag")"; then
-      :
-    else
-      rc=$?
-      if [ "$rc" -eq 1 ]; then
-        continue
-      fi
-      return "$rc"
-    fi
-    case "$value" in
-      *%*)
-        probe="$(printf '%s' "$value" | sed 's/%%//g')"
-        case "$probe" in
-          *%*) return 4 ;;
-        esac
-        value="$(printf '%s' "$value" | sed 's/%%/%/g')"
-        ;;
-    esac
-    if ! env_utf8_valid "$value"; then
-      return 5
-    fi
-    if [ -z "$value" ] && [ "$flag" != "master-key-file" ]; then
-      continue
-    fi
-    case "$flag" in
-      listen) key=NEXTERM_LISTEN ;;
-      auth) key=NEXTERM_AUTH ;;
-      data-dir) key=NEXTERM_DATA_DIR ;;
-      web-root) key=NEXTERM_WEB_ROOT ;;
-      master-key-file) key=NEXTERM_MASTER_KEY_FILE ;;
-    esac
-    printf '%s=%s\n' "$key" "$value"
-  done
-}
-
 env_join_continuations() {
   # join lines ending with an odd number of backslashes: the backslash and
   # the newline are eaten, per systemd's VALUE_ESCAPE rules. Comment lines
@@ -607,28 +346,6 @@ env_quote_if_needed() {
       ;;
     *) printf '%s' "$value" ;;
   esac
-}
-
-env_utf8_valid() {
-  # mirrors systemd's utf8_is_valid as used by load_env_file: the value must
-  # be structurally valid UTF-8 (iconv rejects overlongs, surrogate encodings,
-  # lone continuations, and invalid lead bytes) and every codepoint must pass
-  # unichar_is_valid (no surrogates, no U+FDD0..U+FDEF or U+xFFFE/U+xFFFF
-  # noncharacters, nothing above U+10FFFF)
-  local value="$1"
-  printf '%s' "$value" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
-  printf '%s' "$value" | iconv -f UTF-8 -t UTF-32BE 2>/dev/null | od -An -v -tx1 | awk '
-    BEGIN { for (i = 0; i < 256; i++) hex[sprintf("%02x", i)] = i }
-    {
-      for (i = 1; i + 3 <= NF; i += 4) {
-        cp = hex[$(i)] * 16777216 + hex[$(i + 1)] * 65536 + hex[$(i + 2)] * 256 + hex[$(i + 3)]
-        if (cp >= 1114112) exit 1
-        if (cp >= 55296 && cp <= 57343) exit 1
-        if (cp >= 64976 && cp <= 65007) exit 1
-        if (cp % 65536 >= 65534) exit 1
-      }
-    }
-  '
 }
 
 env_get() {
@@ -870,7 +587,6 @@ backup_current() {
     if [ -f "$OPT_DIR/$f" ]; then cp -p "$OPT_DIR/$f" "$BACKUP_DIR/$f"; fi
   done
   if [ -d "$OPT_DIR/web" ]; then cp -R "$OPT_DIR/web" "$BACKUP_DIR/web"; fi
-  if [ -d "$OPT_DIR/ai-runtime" ]; then cp -R "$OPT_DIR/ai-runtime" "$BACKUP_DIR/ai-runtime"; fi
   for unit in $UNITS; do
     for d in "$UNIT_DIR" "$ROOT_PREFIX/usr/lib/systemd/system" "$ROOT_PREFIX/lib/systemd/system"; do
       if [ -f "$d/$unit" ]; then
@@ -905,7 +621,7 @@ backup_current() {
 # configuration opens, resolved like the server resolves it. It returns 2
 # for a remote database backend and 1 when nothing can be resolved.
 service_db_path() {
-  local name="$1" env_file="$ETC_DIR/$1.env" db data_dir="" wd unit file line
+  local name="$1" env_file="$ETC_DIR/$1.env" db data_dir="" wd unit file
   if [ "$name" = "nexterm" ]; then wd="$WORKING_DIR_NEXTERM"; unit="$SERVER_UNIT"; else wd="$WORKING_DIR_ONLYSERVER"; unit="$ONLYSERVER_UNIT"; fi
   if [ -f "$env_file" ]; then
     db="$(env_get "$env_file" NEXTERM_DB)" || return 1
@@ -915,14 +631,10 @@ service_db_path() {
     esac
     data_dir="$(env_get "$env_file" NEXTERM_DATA_DIR)" || return 1
   else
-    # A legacy install has no env file yet: use what its unit passes to the
-    # server, else the server defaults (<working dir>/data).
+    # Without an env file the server uses its default <working dir>/data.
     file="$(pick_effective_unit "$unit" "$ROOT_PREFIX" || true)"
     if [ -n "$file" ]; then
       wd="$(unit_working_dir "$file")" || return 1
-      while IFS= read -r line; do
-        case "$line" in NEXTERM_DATA_DIR=*) data_dir="${line#NEXTERM_DATA_DIR=}" ;; esac
-      done < <(capture_legacy_values "$file" 2>/dev/null || true)
     fi
   fi
   [ -n "$data_dir" ] || data_dir="$(join_path "$wd" data)"
@@ -999,24 +711,6 @@ install_web() {
   rm -rf "$OPT_DIR/web.old"
 }
 
-# The privacy engine is built into nexterm-server. Releases before 1.4.6-rc.4
-# installed ONNX Runtime in ai-runtime/; the rollback backup keeps a copy so a
-# failed upgrade restores it together with the old binary.
-remove_legacy_ai_runtime() {
-  fail_at ai-runtime
-  rm -rf "$OPT_DIR/ai-runtime.new" "$OPT_DIR/ai-runtime.old" "$OPT_DIR/ai-runtime"
-}
-
-legacy_capture_failed() {
-  local file="$1" rc="$2"
-  case "$rc" in
-    3) die "legacy ExecStart values in ${file#$ROOT_PREFIX} contain a newline, which cannot be represented in an environment file; migrate the settings to the ${ETC_DIR#$ROOT_PREFIX} env files manually" ;;
-    4) die "legacy ExecStart values in ${file#$ROOT_PREFIX} contain systemd specifiers, which this installer cannot expand safely; migrate the settings to the ${ETC_DIR#$ROOT_PREFIX} env files manually" ;;
-    5) die "legacy ExecStart values in ${file#$ROOT_PREFIX} decode to bytes that cannot be represented in an environment file (invalid UTF-8 or Unicode noncharacters); migrate the settings to the ${ETC_DIR#$ROOT_PREFIX} env files manually" ;;
-    *) die "cannot parse the legacy ExecStart in ${file#$ROOT_PREFIX} (unsupported quoting); fix the unit or restore it from the rollback backup and re-run" ;;
-  esac
-}
-
 install_units() {
   fail_at units
   local unit d effective base wd
@@ -1036,24 +730,13 @@ install_units() {
     else
       WORKING_DIR_ONLYSERVER="$wd"
     fi
-    if is_legacy_unit "$effective"; then
-      if transaction_pending; then
-        log "recovering legacy unit settings for $unit from the rollback backup (interrupted upgrade)"
-      fi
-      log "migrating legacy unit $unit (inline ExecStart flags move to the ${ETC_DIR#$ROOT_PREFIX} env files)"
-      if [ "$unit" = "$SERVER_UNIT" ]; then
-        SERVER_LEGACY_VALUES="$(capture_legacy_values "$effective")" || legacy_capture_failed "$effective" $?
-      else
-        ONLYSERVER_LEGACY_VALUES="$(capture_legacy_values "$effective")" || legacy_capture_failed "$effective" $?
-      fi
-    fi
   done
   for unit in $UNITS; do
     install -m 0644 "$SOURCE_DIR/$unit" "$UNIT_DIR/$unit"
     for d in "$ROOT_PREFIX/usr/lib/systemd/system" "$ROOT_PREFIX/lib/systemd/system"; do
       if [ -f "$d/$unit" ]; then
         rm -f "$d/$unit"
-        log "removed legacy unit copy ${d#$ROOT_PREFIX}/$unit (canonical location is ${UNIT_DIR#$ROOT_PREFIX})"
+        log "removed unit copy ${d#$ROOT_PREFIX}/$unit (canonical location is ${UNIT_DIR#$ROOT_PREFIX})"
       fi
     done
   done
@@ -1061,7 +744,7 @@ install_units() {
 
 ensure_env_files() {
   fail_at env
-  local name env_file example legacy line key pre_existed record_file wd data_dir_migrated data_dir_value configured_key_value path_value
+  local name env_file example line key pre_existed record_file wd data_dir_value configured_key_value path_value
   for name in nexterm onlyserver; do
     env_file="$ETC_DIR/$name.env"
     example="$SOURCE_DIR/$name.env.example"
@@ -1081,20 +764,6 @@ ensure_env_files() {
       install -m 0600 "$example" "$env_file"
       log "installed ${env_file#$ROOT_PREFIX} with safe defaults"
     fi
-    if [ "$name" = "nexterm" ]; then legacy="$SERVER_LEGACY_VALUES"; else legacy="$ONLYSERVER_LEGACY_VALUES"; fi
-    if [ -n "$legacy" ]; then
-      while IFS= read -r line || [ -n "$line" ]; do
-        [ -n "$line" ] || continue
-        key="${line%%=*}"
-        env_set "$env_file" "$key" "${line#*=}"
-        if [ "$key" = "NEXTERM_MASTER_KEY_FILE" ]; then
-          if [ "$name" = "nexterm" ]; then MIGRATED_KEY_FILE_NEXTERM=1; else MIGRATED_KEY_FILE_ONLYSERVER=1; fi
-        fi
-        log "migrated legacy unit setting $key=${line#*=} into ${env_file#$ROOT_PREFIX}"
-      done <<EOF
-$legacy
-EOF
-    fi
     for key in $ENV_KEYS; do
       if [ "$key" = "NEXTERM_MASTER_KEY_FILE" ] || [ "$key" = "NEXTERM_DATA_DIR" ]; then continue; fi
       line="$(grep -m1 "^$key=" "$example" || true)"
@@ -1105,8 +774,7 @@ EOF
       fi
     done
     if [ "$name" = "nexterm" ]; then wd="$WORKING_DIR_NEXTERM"; else wd="$WORKING_DIR_ONLYSERVER"; fi
-    case "$legacy" in *NEXTERM_DATA_DIR=*) data_dir_migrated=1 ;; *) data_dir_migrated=0 ;; esac
-    if [ "$MODE" = "upgrade" ] && [ "$data_dir_migrated" -eq 0 ]; then
+    if [ "$MODE" = "upgrade" ]; then
       if [ "$pre_existed" -eq 1 ] && ! env_has_key "$env_file" NEXTERM_DATA_DIR; then
         env_set "$env_file" NEXTERM_DATA_DIR "$(join_path "$wd" data)"
         log "pinned NEXTERM_DATA_DIR=$(join_path "$wd" data) in ${env_file#$ROOT_PREFIX} (the previous effective location)"
@@ -1121,7 +789,7 @@ EOF
         log "pinned NEXTERM_DATA_DIR=$(join_path "$wd" data) in ${env_file#$ROOT_PREFIX} (existing data at the fallback location)"
       fi
     fi
-    if [ "$MODE" = "upgrade" ] && [ "$data_dir_migrated" -eq 0 ] && [ "$wd" != "/var/lib/nexterm" ]; then
+    if [ "$MODE" = "upgrade" ] && [ "$wd" != "/var/lib/nexterm" ]; then
       if ! data_dir_value="$(env_get "$env_file" NEXTERM_DATA_DIR)"; then
         die "cannot parse NEXTERM_DATA_DIR in ${env_file#$ROOT_PREFIX} (unsupported EnvironmentFile syntax); fix the file and re-run"
       fi
@@ -1158,16 +826,14 @@ EOF
 
 ensure_master_key() {
   fail_at masterkey
-  local env_file configured data_dir data_dir_key key_file physical parent name pre_existed migrated_key wd
+  local env_file configured data_dir data_dir_key key_file physical parent name pre_existed wd
   for name in nexterm onlyserver; do
     env_file="$ETC_DIR/$name.env"
     if [ "$name" = "nexterm" ]; then
       pre_existed="$NEXTERM_ENV_PREEXISTED"
-      migrated_key="$MIGRATED_KEY_FILE_NEXTERM"
       wd="$WORKING_DIR_NEXTERM"
     else
       pre_existed="$ONLYSERVER_ENV_PREEXISTED"
-      migrated_key="$MIGRATED_KEY_FILE_ONLYSERVER"
       wd="$WORKING_DIR_ONLYSERVER"
     fi
     if ! configured="$(env_get "$env_file" NEXTERM_MASTER_KEY_FILE)"; then
@@ -1183,7 +849,7 @@ ensure_master_key() {
     fi
     data_dir="$(lex_clean "$data_dir")"
     data_dir_key="$data_dir/master.key"
-    if [ -n "$configured" ] && { [ "$pre_existed" -eq 1 ] || [ "$migrated_key" -eq 1 ]; }; then
+    if [ -n "$configured" ] && [ "$pre_existed" -eq 1 ]; then
       key_file="$configured"
     elif [ -f "$(resolve_path "$data_dir_key" "$wd")" ]; then
       key_file="$data_dir_key"
@@ -1401,23 +1067,24 @@ preflight_server_binary() {
   log "payload server version: ${output:-unknown}"
 }
 
-# 1.3.0 changed the sync protocol: pre-1.3.0 devices and servers can no longer
-# sync with it. Warn once (the warning disappears after the upgrade) and ask for
-# confirmation only when a terminal is available.
+# 2.0 drops backward compatibility with 1.x data and settings. Warn when the
+# installed server is 1.x or its version cannot be read (the warning disappears
+# after the upgrade) and ask for confirmation only when a terminal is available.
 warn_breaking_upgrade() {
-  local installed major minor answer
+  local installed major answer
   [ -x "$OPT_DIR/nexterm-server" ] || return 0
   installed="$(timeout 5 "$OPT_DIR/nexterm-server" --version 2>/dev/null | head -n 1 || true)"
-  if [[ "$installed" =~ ^v?([0-9]+)\.([0-9]+)\. ]]; then
-    major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"
-    if [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 3 ]; }; then
+  if [[ "$installed" =~ ^v?([0-9]+)\.[0-9]+\. ]]; then
+    major="${BASH_REMATCH[1]}"
+    if [ "$major" -ge 2 ]; then
       return 0
     fi
   else
     installed="unknown"
   fi
-  log "WARNING: upgrading from NexTerm ${installed} to 1.3.0 or newer is a breaking change."
-  log "WARNING: 1.3.0 devices and servers no longer sync with pre-1.3.0 ones; upgrade ALL devices and servers that sync with this server."
+  log "WARNING: upgrading from NexTerm ${installed} to 2.0 or newer is a breaking change without backward compatibility."
+  log "WARNING: data and settings from 1.x may need manual migration; back up the data directory (default /var/lib/nexterm), ${ETC_DIR#$ROOT_PREFIX} and any remote database first."
+  log "WARNING: options passed as ExecStart flags in a 1.x unit are not carried over; configure them in the ${ETC_DIR#$ROOT_PREFIX} env files."
   if [ "$ASSUME_YES" = "1" ] || [ "$ROOT_PREFIX" != "/" ]; then
     return 0
   fi
@@ -1481,7 +1148,6 @@ run_install() {
   fi
   install_binaries
   install_web
-  remove_legacy_ai_runtime
   install_units
   ensure_env_files
   ensure_master_key
@@ -1615,7 +1281,6 @@ run_rollback() {
     if [ -f "$OPT_DIR/$f" ]; then mv "$OPT_DIR/$f" "$FAILED_DIR/$f"; fi
   done
   if [ -d "$OPT_DIR/web" ]; then mv "$OPT_DIR/web" "$FAILED_DIR/web"; fi
-  if [ -d "$OPT_DIR/ai-runtime" ]; then mv "$OPT_DIR/ai-runtime" "$FAILED_DIR/ai-runtime"; fi
   for unit in $UNITS; do
     for rel in "etc/systemd/system" "usr/lib/systemd/system" "lib/systemd/system"; do
       if [ -f "$ROOT_PREFIX/$rel/$unit" ] && [ ! -f "$BACKUP_DIR/units/$rel/$unit" ]; then
@@ -1633,7 +1298,6 @@ run_rollback() {
     if [ -f "$BACKUP_DIR/$f" ]; then install -m 0755 "$BACKUP_DIR/$f" "$OPT_DIR/$f"; fi
   done
   if [ -d "$BACKUP_DIR/web" ]; then cp -R "$BACKUP_DIR/web" "$OPT_DIR/web"; fi
-  if [ -d "$BACKUP_DIR/ai-runtime" ]; then cp -R "$BACKUP_DIR/ai-runtime" "$OPT_DIR/ai-runtime"; fi
   if [ -d "$BACKUP_DIR/units" ]; then
     (cd "$BACKUP_DIR/units" && find . -type f | sed 's|^\./||' | while read -r rel; do
       mkdir -p "$ROOT_PREFIX/$(dirname "$rel")"

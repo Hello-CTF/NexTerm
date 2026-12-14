@@ -6,7 +6,6 @@ import { helperTargets } from "../../.github/scripts/helper-matrix.mjs";
 import { HOST_OS, LINUX_DESKTOP_ENTRY, ROOT, SOURCE_DATE_EPOCH, VERSION, VERSION_INFO, archiveTool, die, log, option, run, wailsConfig } from "./build-context.mjs";
 import { runWails } from "./build-wails.mjs";
 import { validateBinaryForPackaging } from "./build-evidence.mjs";
-import { writeLegacyRuntimeMarker } from "./legacy-runtime-marker.mjs";
 import { inspectBinary } from "./build-inspect.mjs";
 import { runRetryingBusy, sleepSync } from "./retry-busy.mjs";
 
@@ -75,7 +74,6 @@ function packageLinuxDesktop(binary, goarch) {
   fs.mkdirSync(assets, { recursive: true });
   fs.copyFileSync(binary, path.join(dataDir, "usr/bin/nexterm-desktop"));
   copyHelpers(path.join(dataDir, "usr/bin"));
-  writeLegacyRuntimeMarker(path.join(dataDir, "usr/bin/ai-runtime"));
   fs.copyFileSync(path.join(ROOT, "public/brand/nexterm-mark-256.png"), path.join(dataDir, "usr/share/icons/hicolor/256x256/apps/nexterm.png"));
   fs.copyFileSync(path.join(ROOT, "LICENSE"), path.join(dataDir, "usr/share/doc/nexterm/copyright"));
   fs.writeFileSync(path.join(dataDir, LINUX_DESKTOP_ENTRY), `[Desktop Entry]\nType=Application\nName=NexTerm\nComment=SSH / SFTP / Docker / database operations terminal\nExec=nexterm-desktop %u\nIcon=nexterm\nTerminal=false\nCategories=System;TerminalEmulator;\nMimeType=x-scheme-handler/nexterm;\nStartupWMClass=${wailsConfig.info.productIdentifier}\n`);
@@ -179,12 +177,8 @@ function packageWindows(binary, goarch) {
   const icon = path.join(ROOT, "public/brand/icon.ico");
   if (!fs.existsSync(icon)) die("Windows icon.ico asset is missing");
   const installer = path.join(assets, `nexterm-desktop_windows_${goarch}_${VERSION}.exe`);
-  const legacyMarker = path.join(work, "ai-runtime");
-  fs.rmSync(legacyMarker, { recursive: true, force: true });
-  writeLegacyRuntimeMarker(legacyMarker);
   const defines = [
     `NEXTERM_BINARY=${binary}`,
-    `NEXTERM_LEGACY_RUNTIME_MARKER=${legacyMarker}`,
     `NEXTERM_VERSION=${VERSION}`,
     `NEXTERM_NUMERIC_VERSION=${VERSION_INFO.core}.0`,
     `NEXTERM_OUT=${installer}`,

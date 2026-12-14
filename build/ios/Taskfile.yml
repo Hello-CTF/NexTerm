@@ -248,27 +248,6 @@ tasks:
     cmds:
       - task: compile:ios:link
 
-  generate:ios:bindings:
-    internal: true
-    summary: Generates bindings for iOS with proper CGO flags
-    sources:
-      - "**/*.go"
-      - go.mod
-      - go.sum
-    generates:
-      - frontend/bindings/**/*
-    vars:
-      SDK_PATH:
-        sh: 'if command -v xcrun >/dev/null 2>&1; then xcrun --sdk {{.IOS_SDK}} --show-sdk-path; fi'
-    cmds:
-      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true
-    env:
-      GOOS: ios
-      CGO_ENABLED: 1
-      GOARCH: '{{.ARCH | default "arm64"}}'
-      CGO_CFLAGS: '-isysroot {{.SDK_PATH}} -target {{.IOS_TARGET}} {{.IOS_VERSION_MIN_FLAG}}'
-      CGO_LDFLAGS: '-isysroot {{.SDK_PATH}} -target {{.IOS_TARGET}}'
-
   ensure-simulator:
     internal: true
     summary: Ensure iOS Simulator is running and booted

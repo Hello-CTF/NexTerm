@@ -9,7 +9,6 @@ import { HOST_ARCH, HOST_OS, LINUX_DESKTOP_ENTRY, ROOT, VERSION, archiveTool, op
 import { defaultBinaryPath } from "./build-targets.mjs";
 import { distManifest } from "./build-frontend.mjs";
 import { helperBinaryMetadata, helperProtocolMetadata } from "./build-evidence.mjs";
-import { legacyRuntimeMarkerAssertions } from "./legacy-runtime-marker.mjs";
 import { glibcPortableProblems, inspectBinary } from "./build-inspect.mjs";
 import { sha256, zipMembers } from "./build-report.mjs";
 import { debVersion, linuxDesktopDepends } from "./build-package.mjs";
@@ -194,7 +193,6 @@ export function packageAssertions(kind, file, goos, goarch) {
       checks.push(assertion("nsis-extract", extracted !== null, "7-Zip must extract the NSIS installer"));
       if (extracted !== null) {
         checks.push(...packagedHelperAssertions(work, "", false));
-        checks.push(...legacyRuntimeMarkerAssertions(path.join(work, "ai-runtime")));
       }
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
@@ -222,13 +220,12 @@ export function packageAssertions(kind, file, goos, goarch) {
       const missingHelpers = missingHelperArchiveMembers(members, "usr/bin/");
       checks.push(assertion("linux-desktop-deb-members", goos === "linux" && listing !== null && missingHelpers.length === 0 && required.every((member) => members.has(member)), `required members: ${[...required, ...helperArchiveMembers("usr/bin/")].join(", ")}; missing helpers: ${missingHelpers.join(", ") || "none"}`));
       const unpacked = output(resolveTar(), ["-xJf", path.join(work, "data.tar.xz"), "-C", work,
-        ...helperArchiveMembers("usr/bin/"), "usr/bin/ai-runtime", "usr/bin/nexterm-desktop"], { allowFailure: true });
+        ...helperArchiveMembers("usr/bin/"), "usr/bin/nexterm-desktop"], { allowFailure: true });
       checks.push(assertion("linux-desktop-deb-helper-extract", unpacked !== null, "all helpers must extract from data.tar.xz"));
       if (unpacked !== null) {
         const depends = linuxDesktopDepends(path.join(work, "usr/bin/nexterm-desktop"));
         checks.push(assertion("linux-desktop-deb-depends", control.includes(`\nDepends: ${depends}\n`), `control Depends must match the packaged binary: ${depends}`));
         checks.push(...packagedHelperAssertions(work, "usr/bin", true));
-        checks.push(...legacyRuntimeMarkerAssertions(path.join(work, "usr/bin/ai-runtime")));
       }
     } finally {
       fs.rmSync(work, { recursive: true, force: true });

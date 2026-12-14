@@ -69,12 +69,12 @@ func (fixture *releaseFixture) server(t *testing.T) *httptest.Server {
 	return server
 }
 
-func tarGz(t *testing.T, name, content string, extra ...payloadEntry) []byte {
+func tarGz(t *testing.T, name, content string) []byte {
 	t.Helper()
 	var buffer bytes.Buffer
 	compressed := gzip.NewWriter(&buffer)
 	writer := tar.NewWriter(compressed)
-	for _, entry := range append([]payloadEntry{{name: name, body: content}}, extra...) {
+	for _, entry := range []payloadEntry{{name: name, body: content}} {
 		if err := writer.WriteHeader(&tar.Header{Name: entry.name, Mode: 0o755, Size: int64(len(entry.body)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
 		}
@@ -92,9 +92,9 @@ func tarGz(t *testing.T, name, content string, extra ...payloadEntry) []byte {
 }
 
 // tarXz recompresses a tarGz payload with xz, the compression release debs use for data.tar.
-func tarXz(t *testing.T, name, content string, extra ...payloadEntry) []byte {
+func tarXz(t *testing.T, name, content string) []byte {
 	t.Helper()
-	plain, err := gzip.NewReader(bytes.NewReader(tarGz(t, name, content, extra...)))
+	plain, err := gzip.NewReader(bytes.NewReader(tarGz(t, name, content)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func tarXz(t *testing.T, name, content string, extra ...payloadEntry) []byte {
 
 func debArchive(t *testing.T, version, content string) []byte {
 	t.Helper()
-	dataTarXz := tarXz(t, "usr/bin/nexterm-desktop", content, payloadEntry{name: "usr/bin/ai-runtime/runtime.json", body: `{"unavailable":"test"}`})
+	dataTarXz := tarXz(t, "usr/bin/nexterm-desktop", content)
 	controlTarGz := tarGz(t, "control", "Package: nexterm\nVersion: "+version+"\n")
 	var buffer bytes.Buffer
 	buffer.WriteString("!<arch>\n")
