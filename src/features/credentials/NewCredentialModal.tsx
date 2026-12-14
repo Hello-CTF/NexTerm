@@ -10,6 +10,7 @@ import { resolveInlineKeyContent, useInlineKeyPicker } from "./keyStaging";
 import { useVaultInitGate } from "./useVaultInitGate";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
 import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
+import { GeneratorToggle, PasswordGenerator } from "./PasswordGenerator";
 import { t } from "../../i18n";
 
 type Origin = "ref" | "vault";
@@ -17,9 +18,12 @@ type Origin = "ref" | "vault";
 export function NewCredentialModal({
   onClose,
   onSaved,
+  onGenerateKey,
 }: {
   onClose: () => void;
   onSaved: (id: string) => void;
+  /** Switches to the key-pair generator, carrying the name typed so far. */
+  onGenerateKey?: (name: string) => void;
 }) {
   const pushToast = useUi((s) => s.pushToast);
   const { ensureVaultReady, vaultInitGate } = useVaultInitGate();
@@ -35,6 +39,7 @@ export function NewCredentialModal({
   const [pastedKey, setPastedKey] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [saving, setSaving] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -190,6 +195,18 @@ export function NewCredentialModal({
 
           {isKey ? (
             <>
+              {onGenerateKey && (
+                <div className="nx-form-row flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-purple-500/25 bg-purple-500/[.06] px-2.5 py-2 text-[12px] text-neutral-300">
+                  <span className="min-w-0 flex-1">{t("还没有私钥？可以直接生成新的密钥对并加密入库。")}</span>
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
+                    onClick={() => onGenerateKey(name.trim())}
+                  >
+                    {t("生成新密钥对")}
+                  </button>
+                </div>
+              )}
               <div className="nx-form-row">
                 <span className="nx-label">{t("私钥来源")}</span>
                 <div className="nx-segment mb-2">
@@ -314,7 +331,14 @@ export function NewCredentialModal({
             </>
           ) : (
             <div className="nx-form-row">
-              <label className="nx-label" htmlFor={valueId}>{t("值")}</label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="nx-label" htmlFor={valueId}>{t("值")}</label>
+                <GeneratorToggle
+                  open={generatorOpen}
+                  onToggle={() => setGeneratorOpen((open) => !open)}
+                  label={kind === "password" ? t("生成随机密码") : t("生成随机密钥")}
+                />
+              </div>
               <input
                 id={valueId}
                 type="password"
@@ -323,6 +347,15 @@ export function NewCredentialModal({
                 autoComplete="off"
                 onChange={(e) => setValue(e.target.value)}
               />
+              {generatorOpen && (
+                <PasswordGenerator
+                  useLabel={kind === "password" ? undefined : t("使用此密钥")}
+                  onUse={(generated) => {
+                    setValue(generated);
+                    setGeneratorOpen(false);
+                  }}
+                />
+              )}
               <div className="nx-hint mt-1.5">
                 {t("↳ 填写密码或 API 密钥，保存后将加密存入凭据库。")}
               </div>

@@ -7,6 +7,7 @@ import { describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
 import { NewCredentialModal } from "./NewCredentialModal";
 import { GenerateKeyModal } from "./GenerateKeyModal";
+import { GeneratorToggle, PasswordGenerator } from "./PasswordGenerator";
 import { kindMeta, formatTime } from "./meta";
 import { resolveCredentialCopy, type CredentialCopyField } from "./credentialCopy";
 import { useRefreshCredentials, useVaultUnlock } from "./useVaultUnlock";
@@ -32,7 +33,8 @@ export function CredentialsPanel({ credId }: { credId?: string }) {
   const unlock = useVaultUnlock();
   const { ensureVaultInit, vaultInitGate } = useVaultInitGate();
   const [creating, setCreating] = useState(false);
-  const [generating, setGenerating] = useState(false);
+  // The initial name of an open key-pair generator; null while it is closed.
+  const [generating, setGenerating] = useState<string | null>(null);
 
   const startCreate = () =>
     void ensureVaultInit().then((ok) => {
@@ -89,7 +91,7 @@ export function CredentialsPanel({ credId }: { credId?: string }) {
           className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
           onClick={() =>
             void ensureVaultInit().then((ok) => {
-              if (ok) setGenerating(true);
+              if (ok) setGenerating("");
             })
           }
         >
@@ -152,11 +154,16 @@ export function CredentialsPanel({ credId }: { credId?: string }) {
             setCreating(false);
             refresh();
           }}
+          onGenerateKey={(initialName) => {
+            setCreating(false);
+            setGenerating(initialName);
+          }}
         />
       )}
-      {generating && (
+      {generating !== null && (
         <GenerateKeyModal
-          onClose={() => setGenerating(false)}
+          initialName={generating}
+          onClose={() => setGenerating(null)}
           onSaved={() => refresh()}
         />
       )}
@@ -184,6 +191,7 @@ function CredentialDetail({
   const [name, setName] = useState(cred.name);
   const [newSecret, setNewSecret] = useState("");
   const [newPassphrase, setNewPassphrase] = useState("");
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   const [revealed, setRevealed] = useState<RevealedCredential | null>(null);
   const [left, setLeft] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -426,14 +434,35 @@ function CredentialDetail({
                     </div>
                   </>
                 ) : (
-                  <input
-                    type="password"
-                    className="nx-input font-mono"
-                    placeholder={isKey ? t("新私钥内容（留空不修改）") : t("新值（留空不修改）")}
-                    value={newSecret}
-                    autoComplete="off"
-                    onChange={(e) => setNewSecret(e.target.value)}
-                  />
+                  <>
+                    <input
+                      type="password"
+                      className="nx-input font-mono"
+                      placeholder={isKey ? t("新私钥内容（留空不修改）") : t("新值（留空不修改）")}
+                      aria-label={isKey ? t("新私钥内容") : t("新值")}
+                      value={newSecret}
+                      autoComplete="off"
+                      onChange={(e) => setNewSecret(e.target.value)}
+                    />
+                    {!isKey && (
+                      <div className="mt-1.5 flex justify-end">
+                        <GeneratorToggle
+                          open={generatorOpen}
+                          onToggle={() => setGeneratorOpen((open) => !open)}
+                          label={cred.kind === "password" ? t("生成随机密码") : t("生成随机密钥")}
+                        />
+                      </div>
+                    )}
+                    {!isKey && generatorOpen && (
+                      <PasswordGenerator
+                        useLabel={cred.kind === "password" ? undefined : t("使用此密钥")}
+                        onUse={(generated) => {
+                          setNewSecret(generated);
+                          setGeneratorOpen(false);
+                        }}
+                      />
+                    )}
+                  </>
                 )}
                 {newSecret.length > 0 && cred.usedBy.length > 0 && (
                   <div className="nx-hint mt-1.5">
