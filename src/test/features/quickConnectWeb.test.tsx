@@ -171,6 +171,14 @@ describe("QuickConnect web mode (server assembly)", () => {
     );
     mountedViews.push(view);
 
+    // A browser pastes or uploads the config by default; reading a file on the server is the other choice.
+    expect(view.container.textContent).toContain("OpenSSH 配置内容");
+    click(
+      [...view.container.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === "服务器上的文件",
+      ) as HTMLButtonElement,
+    );
+    await flush();
     expect(view.container.textContent).toContain("服务器 SSH 配置文件路径");
     expect(view.container.textContent).toContain("不会读取浏览器所在电脑的文件");
     expect(view.container.textContent).not.toContain("Termius");

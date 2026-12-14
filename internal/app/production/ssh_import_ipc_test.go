@@ -1162,8 +1162,21 @@ func TestVaultGenerateKey(t *testing.T) {
 	var rsa generatedKeyDTO
 	requireStoreTestResponse(t, dispatchStoreTest(dispatcher, "vault_generate_key",
 		`{"args":{"name":"rsa-key","algorithm":"rsa"}}`), &rsa)
-	if rsa.Algorithm != "rsa" || !strings.HasPrefix(rsa.PublicKey, "ssh-rsa ") {
+	if rsa.Algorithm != "rsa" || rsa.Bits != 4096 || !strings.HasPrefix(rsa.PublicKey, "ssh-rsa ") {
 		t.Fatalf("rsa generated = %+v", rsa)
+	}
+
+	var ecdsaKey generatedKeyDTO
+	requireStoreTestResponse(t, dispatchStoreTest(dispatcher, "vault_generate_key",
+		`{"args":{"name":"ecdsa-key","algorithm":"ecdsa","bits":384,"comment":"ops@laptop"}}`), &ecdsaKey)
+	if ecdsaKey.Algorithm != "ecdsa" || ecdsaKey.Bits != 384 ||
+		!strings.HasPrefix(ecdsaKey.PublicKey, "ecdsa-sha2-nistp384 ") || !strings.HasSuffix(ecdsaKey.PublicKey, " ops@laptop") {
+		t.Fatalf("ecdsa generated = %+v", ecdsaKey)
+	}
+
+	response = dispatchStoreTest(dispatcher, "vault_generate_key", `{"args":{"name":"bad-comment","comment":"a\nb"}}`)
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
+		t.Fatalf("multi-line comment = %+v, want bad_param", response)
 	}
 
 	response = dispatchStoreTest(dispatcher, "vault_generate_key", `{"args":{"name":"bad","algorithm":"dsa"}}`)

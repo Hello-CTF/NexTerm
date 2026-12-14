@@ -324,3 +324,70 @@ func TestClientWalkSkipsSymlinksAndCapsDepth(t *testing.T) {
 		t.Fatalf("too-deep session was read: err = %v", err)
 	}
 }
+
+func TestMobaXtermLegacyCodePage(t *testing.T) {
+	// "生产" in GBK: an ANSI MobaXterm.ini written on a Chinese Windows.
+	gbk := []byte{0xC9, 0xFA, 0xB2, 0xFA}
+	ini := append([]byte("[Bookmarks_1]\r\nSubRep="), gbk...)
+	ini = append(ini, []byte("\r\nImgNum=41\r\nweb=#109#0%10.0.0.5%22%root%%-1%-1%%%22%%0%0%0%%%-1%0%0%0%%1080%%0%0%1#MobaFont%10%0%0%0%15%236,236,236%30,30,30%180,180,192%0%-1%0%%xterm%-1%-1%_Std_Colors_0_%80%24%0%1%-1%<none>%%0#0# #-1\r\n")...)
+	path := filepath.Join(t.TempDir(), "MobaXterm.ini")
+	if err := os.WriteFile(path, ini, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := PreviewMobaXterm(path, nil, nil, Limits{})
+	if err != nil {
+		t.Fatalf("PreviewMobaXterm: %v", err)
+	}
+	if len(preview.Hosts) != 1 || preview.Hosts[0].Group != "生产" {
+		t.Fatalf("hosts = %+v, want one host in group 生产", preview.Hosts)
+	}
+	found := false
+	for _, diagnostic := range preview.Diagnostics {
+		if diagnostic.Code == "encoding-assumed" && strings.Contains(diagnostic.Message, "GB18030") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("assumed code page not reported: %+v", preview.Diagnostics)
+	}
+}
+
+func TestDecodeClientTextLegacy(t *testing.T) {
+	// 0xE9 followed by a line break is not a GB18030 sequence, so "café" falls back to Windows-1252.
+	if text, assumed := decodeClientTextLegacy([]byte("caf\xe9\r\nx")); text != "café\nx" || assumed != "Windows-1252" {
+		t.Errorf("windows-1252 = %q (%s)", text, assumed)
+	}
+	if text, assumed := decodeClientTextLegacy([]byte("生产")); text != "生产" || assumed != "" {
+		t.Errorf("utf-8 = %q (%s), want it unchanged with no assumed code page", text, assumed)
+	}
+}
+
+func TestClientDefaultPaths(t *testing.T) {
+	env := func(name string) string {
+		if name == "APPDATA" {
+			return `C:\Users\me\AppData\Roaming`
+		}
+		return ""
+	}
+	if got := ClientDefaultPaths(SourceXshell, "windows", `C:\Users\me`, env); len(got) == 0 || got[0] != `C:\Users\me\Documents\NetSarang Computer\8\Xshell\Sessions` {
+		t.Errorf("xshell windows = %v", got)
+	}
+	if got := ClientDefaultPaths(SourceMobaXterm, "windows", `C:\Users\me`, env); !slices.Contains(got, `C:\Users\me\AppData\Roaming\MobaXterm\MobaXterm.ini`) {
+		t.Errorf("mobaxterm windows = %v", got)
+	}
+	if got := ClientDefaultPaths(SourceSecureCRT, "windows", `C:\Users\me`, env); !slices.Equal(got, []string{`C:\Users\me\AppData\Roaming\VanDyke\Config\Sessions`}) {
+		t.Errorf("securecrt windows = %v", got)
+	}
+	if got := ClientDefaultPaths(SourceSecureCRT, "darwin", "/Users/me", env); !slices.Equal(got, []string{"/Users/me/Library/Application Support/VanDyke/SecureCRT/Config/Sessions"}) {
+		t.Errorf("securecrt darwin = %v", got)
+	}
+	// Xshell and MobaXterm are Windows programs, and PuTTY keeps its sessions in the registry.
+	for _, source := range []string{SourceXshell, SourceMobaXterm, SourcePuTTY} {
+		if got := ClientDefaultPaths(source, "linux", "/home/me", env); len(got) != 0 {
+			t.Errorf("%s linux = %v, want none", source, got)
+		}
+	}
+	if got := ClientDefaultPaths(SourceSecureCRT, "linux", "", env); len(got) != 0 {
+		t.Errorf("no home = %v, want none", got)
+	}
+}

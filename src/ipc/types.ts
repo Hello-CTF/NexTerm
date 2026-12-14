@@ -306,7 +306,9 @@ identityFiles: string[], keyName: string, keyFingerprint: string, proxyJump: str
 source: string, action: SshImportAction, warnings: string[], };
 
 export type SshImportKeyDto = { id: string, aliases: string[], fingerprint: string, keyType: string,
-path: string, source: string, action: SshImportAction, warnings: string[], };
+path: string, source: string, action: SshImportAction, warnings: string[], encrypted?: boolean, };
+
+export type SshImportKeyResultDto = { id: string, name: string, outcome: "copied" | "referenced", reason: string, };
 
 export type SshImportDiagnosticDto = { code: string, source: string, message: string, };
 
@@ -314,7 +316,8 @@ export type SshImportPreviewDto = { source: string, path: string,
 hosts: SshImportHostDto[], keys: SshImportKeyDto[], diagnostics: SshImportDiagnosticDto[], truncated: boolean, };
 
 export type SshImportApplyDto = { assetsCreated: number, assetsUpdated: number,
-credentialsCreated: number, credentialsUpdated: number, groupsCreated?: number, skipped: number, warnings: string[], };
+credentialsCreated: number, credentialsUpdated: number, groupsCreated?: number, skipped: number, warnings: string[],
+keys?: SshImportKeyResultDto[], };
 
 export type GeneratedKeyDto = import("./generated/types").GeneratedKeyDTO;
 

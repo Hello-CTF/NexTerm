@@ -1524,6 +1524,12 @@
       "channel": false,
       "stream": "none"
     },
+    "remote_account_admin_delete_user": {
+      "scope": "remote",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
     "remote_account_admin_set_user_state": {
       "scope": "remote",
       "nested": true,
@@ -2596,6 +2602,48 @@
     },
     "vault_unlock": {
       "scope": "vault",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_append": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_cancel": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_cleanup": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_settings_get": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_settings_set": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_start": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_stop": {
+      "scope": "voice",
       "nested": false,
       "channel": false,
       "stream": "none"

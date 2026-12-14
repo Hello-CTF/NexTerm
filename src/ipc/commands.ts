@@ -1816,9 +1816,14 @@ export const vaultApi = {
       passphrase?: string;
     },
   ) => call("credential_update", { args: { id, ...patch } }) as Promise<void>,
-  generateKey: (name: string, algorithm?: "ed25519" | "rsa", passphrase?: string) =>
+  generateKey: (
+    name: string,
+    algorithm?: "ed25519" | "ecdsa" | "rsa",
+    passphrase?: string,
+    options?: { bits?: number; comment?: string },
+  ) =>
     call("vault_generate_key", {
-      args: { name, algorithm, passphrase },
+      args: { name, algorithm, passphrase, ...options },
     }) as Promise<import("./types").GeneratedKeyDto>,
 };
 
@@ -1827,7 +1832,8 @@ export type SshImportSource = "ssh-config" | "termius" | "ssh-home" | SshImportC
 export type SshImportItemAction = "import" | "overwrite" | "skip";
 
 export const sshImportApi = {
-  preview: (args: { source: SshImportSource; path?: string; confirmed?: boolean }) =>
+  // text is pasted or uploaded OpenSSH config (source "ssh-config"); it replaces path and reads no file.
+  preview: (args: { source: SshImportSource; path?: string; text?: string; confirmed?: boolean }) =>
     call("ssh_import_preview", { args }) as Promise<import("./types").SshImportPreviewDto>,
   apply: (args: {
     source: SshImportSource;
@@ -1837,6 +1843,10 @@ export const sshImportApi = {
     tags?: string;
     hosts: { id: string; action: SshImportItemAction }[];
     keys: { id: string; action: SshImportItemAction }[];
+    text?: string;
+    // copyKeys stores key file content in the vault; keyPassphrases maps key ids to passphrases of encrypted keys.
+    copyKeys?: boolean;
+    keyPassphrases?: Record<string, string>;
   }) => call("ssh_import_apply", { args }) as Promise<import("./types").SshImportApplyDto>,
 };
 

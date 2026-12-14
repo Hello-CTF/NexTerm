@@ -1,0 +1,40 @@
+# A config in the shape people keep by hand: trailing comments, a literal bastion, an old-style ProxyCommand.
+Include conf.d/team.conf
+
+Host *.internal
+    User ops
+    IdentityFile ~/.ssh/does-not-exist-review
+
+Host bastion   # the only public box
+    HostName 203.0.113.10  # elastic ip
+    Port 2222 # not 22
+    User "jump user"
+
+Host web-1
+    HostName web-1.internal
+    ProxyJump admin@10.0.0.1:2200
+
+Host web-2
+    HostName web-2.internal
+    ProxyJump admin@10.0.0.1:2200
+
+Host db
+    HostName db.internal
+    ProxyJump root@bastion:22
+
+Host legacy
+    HostName legacy.internal
+    ProxyCommand ssh -W %h:%p bastion
+
+Host direct
+    HostName direct.example.com
+    ProxyCommand none
+
+Host edge
+    HostName edge.example.com
+    ProxyJump gw.internal
+
+Host first-wins
+    HostName first.example.com
+    ProxyJump bastion
+    ProxyCommand nc -X 5 -x proxy:1080 %h %p
