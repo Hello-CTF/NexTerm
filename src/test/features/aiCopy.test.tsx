@@ -180,7 +180,7 @@ describe("M134 AI copy", () => {
   it("labels the default profile and keeps the key-storage hint free of internal cross-references", async () => {
     const manager = mount(createElement(ModelManager, {}));
     await flush();
-    const label = manager.container.querySelector("span.nx-hint.mr-auto");
+    const label = manager.container.querySelector("[data-profile-status]");
     expect(label?.textContent).toBe("默认");
     const text = manager.container.textContent ?? "";
     expect(text).not.toContain("当前激活");

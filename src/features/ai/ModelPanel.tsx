@@ -906,7 +906,13 @@ export function ModelManager({
       <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800/60 pt-3">
         {draft ? (
           <>
-            <span className="nx-hint mr-auto self-center text-[10.5px]">
+            {/* A zero basis with a fixed minimum keeps the line breaks the same
+                whether or not the unsaved marker is showing. */}
+            <span
+              data-profile-status
+              className="nx-hint min-w-24 flex-1 basis-0 self-center truncate text-[10.5px]"
+              title={dirty ? t("有未保存的修改") : undefined}
+            >
               {isNew ? t("新档案（尚未保存）") : isActive ? t("默认") : `${draft.name}`}
               {dirty && <span className="ml-1 text-[var(--nx-fg-warning)]">{t("· 有未保存的修改")}</span>}
             </span>
