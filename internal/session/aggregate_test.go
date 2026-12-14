@@ -544,6 +544,90 @@ func TestAggregateAndDirectListingShareInflightProviderCall(t *testing.T) {
 	}
 }
 
+// A waiter that joined a shared listing must not inherit the leader's cancellation or deadline.
+func TestDurableListingWaiterOutlivesCancelledLeader(t *testing.T) {
+	provider := &gatedDescriptorProvider{
+		DurableProvider: &listingDurableProvider{fakeDurableProvider: newFakeDurableProvider()},
+		entered:         make(chan struct{}, 2),
+		release:         make(chan struct{}),
+	}
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(provider.release) }) }
+	t.Cleanup(release)
+	manager := NewManager(Config{
+		Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(),
+		DurableResolver: &countingResolver{provider: provider}, OpenAccess: true,
+	})
+	t.Cleanup(func() { _ = manager.Close() })
+	ctx := WithOpenAccess(context.Background())
+	connected, err := manager.Connect(ctx, Asset{ID: "ssh-cancelled-leader", Name: "shared", Kind: KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tab, err := manager.OpenTab(ctx, OpenTabOptions{
+		SessionID: connected.ID, ClientID: "client", ChannelID: "durable", Cols: 80, Rows: 24, Durable: &DurableTabOptions{},
+	}); err != nil || !tab.Durable {
+		t.Fatalf("durable tab = %+v, %v", tab, err)
+	}
+
+	leaderCtx, cancelLeader := context.WithCancel(ctx)
+	defer cancelLeader()
+	leaderDone := make(chan error, 1)
+	go func() {
+		_, listErr := manager.ListRemoteDurable(leaderCtx, connected.ID)
+		leaderDone <- listErr
+	}()
+	select {
+	case <-provider.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("leader did not reach the provider")
+	}
+	waiterDone := make(chan error, 1)
+	go func() {
+		descriptors, listErr := manager.ListRemoteDurable(ctx, connected.ID)
+		if listErr == nil && len(descriptors) != 1 {
+			listErr = errors.New("waiter listing returned an unexpected descriptor count")
+		}
+		waiterDone <- listErr
+	}()
+	session := mustSession(t, manager, connected.ID)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		session.durableListMu.Lock()
+		waiters := 0
+		for _, call := range session.durableLists {
+			waiters += call.waiters
+		}
+		session.durableListMu.Unlock()
+		if waiters == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("waiter did not join the leader's provider call")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	cancelLeader()
+	if err := <-leaderDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("leader error = %v, want context.Canceled", err)
+	}
+	select {
+	case <-provider.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiter did not list again after the leader was cancelled")
+	}
+	release()
+	select {
+	case err := <-waiterDone:
+		if err != nil {
+			t.Fatalf("waiter error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiter listing did not finish")
+	}
+}
+
 func mustSession(t *testing.T, manager *Manager, id string) *Session {
 	t.Helper()
 	session, err := manager.Session(id)

@@ -668,8 +668,11 @@ func (s *Session) listDurableDescriptors(
 		case <-call.done:
 			s.durableListMu.Lock()
 			call.waiters--
-			descriptors, err := call.descriptors, call.err
+			descriptors, err, abandoned := call.descriptors, call.err, call.abandoned
 			s.durableListMu.Unlock()
+			if abandoned && ctx.Err() == nil {
+				return s.listDurableDescriptors(ctx, provider, transport, generation)
+			}
 			return descriptors, err
 		case <-ctx.Done():
 			s.durableListMu.Lock()
@@ -691,6 +694,7 @@ func (s *Session) listDurableDescriptors(
 	}
 	s.durableListMu.Lock()
 	call.descriptors, call.err = descriptors, err
+	call.abandoned = err != nil && ctx.Err() != nil
 	delete(s.durableLists, key)
 	close(call.done)
 	s.durableListMu.Unlock()

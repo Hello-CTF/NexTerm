@@ -384,6 +384,9 @@ type durableListingCall struct {
 	descriptors []base.DurableDescriptor
 	err         error
 	waiters     int
+	// abandoned means the leader's own context ended the call, so its error says nothing to a waiter that
+	// still has time.
+	abandoned bool
 }
 
 type Session struct {
