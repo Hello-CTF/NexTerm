@@ -681,7 +681,7 @@ export function BulkMaintenanceDialog({ sessions, onClose }: { sessions: Session
     <div className="nx-overlay" onClick={close}>
       <div
         ref={modalRef}
-        className="nx-modal flex max-h-[88vh] nx-modal-lg flex-col"
+        className="nx-modal flex max-h-[min(88vh,100%)] nx-modal-lg flex-col"
         role="dialog"
         aria-modal="true"
         aria-label={t("批量主机维护")}

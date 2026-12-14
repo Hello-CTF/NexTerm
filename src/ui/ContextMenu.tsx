@@ -43,27 +43,48 @@ export interface ContextMenuState {
 type ActionMenuItem = Extract<MenuItem, { kind: "item" }>;
 
 const MARGIN = 8;
+// Fired on a menu or flyout after it is placed again, so the flyouts inside it follow their rows.
+const MENU_PLACED_EVENT = "nx-menu-placed";
 const COARSE_POINTER_QUERY = "(pointer: coarse)";
 
-function measureSafeBottom(): number {
+type Insets = { top: number; right: number; bottom: number; left: number };
+
+// measureInsets reads the safe areas, plus the soft keyboard at the bottom, that a floating menu keeps clear of.
+function measureInsets(): Insets {
   const probe = document.createElement("div");
   probe.style.position = "fixed";
   probe.style.visibility = "hidden";
   probe.style.pointerEvents = "none";
-  probe.style.paddingBottom = "var(--nx-safe-bottom)";
+  probe.dataset.nxInsetProbe = "";
+  probe.style.paddingTop = "var(--nx-safe-top)";
+  probe.style.paddingRight = "var(--nx-safe-right)";
+  probe.style.paddingBottom = "calc(var(--nx-safe-bottom) + var(--nx-kb-inset, 0px))";
+  probe.style.paddingLeft = "var(--nx-safe-left)";
   document.body.append(probe);
-  const inset = Number.parseFloat(window.getComputedStyle(probe).paddingBottom);
+  const style = window.getComputedStyle(probe);
+  const read = (value: string) => {
+    const inset = Number.parseFloat(value);
+    return Number.isFinite(inset) ? inset : 0;
+  };
+  const insets = {
+    top: read(style.paddingTop),
+    right: read(style.paddingRight),
+    bottom: read(style.paddingBottom),
+    left: read(style.paddingLeft),
+  };
   probe.remove();
-  return Number.isFinite(inset) ? inset : 0;
+  return insets;
 }
 
-function clampMenuStart(start: number, size: number, viewport: number, safeBottom: number): number {
-  if (start + size + MARGIN + safeBottom <= viewport) return start;
-  return Math.max(MARGIN, viewport - size - MARGIN - safeBottom);
+// clampMenuStart keeps a menu of the given size inside [MARGIN + startInset, viewport - MARGIN - endInset] on one
+// axis, moving it back from the far edge first and never past the near one.
+function clampMenuStart(start: number, size: number, viewport: number, startInset = 0, endInset = 0): number {
+  const max = viewport - MARGIN - endInset - size;
+  return Math.max(MARGIN + startInset, Math.min(start, max));
 }
 
-function menuAvailableHeight(viewport: number, safeBottom: number): number {
-  return Math.max(0, viewport - 2 * MARGIN - safeBottom);
+function menuAvailableSize(viewport: number, startInset = 0, endInset = 0): number {
+  return Math.max(0, viewport - 2 * MARGIN - startInset - endInset);
 }
 
 // Does not use useCoarsePointer from app/platform: several terminal tests partially mock platform without exporting it.
@@ -109,6 +130,8 @@ function FloatingContextMenu({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  // Bumped by a resize, so the menu is placed again from its point instead of closing.
+  const [viewportTick, setViewportTick] = useState(0);
   const onCloseRef = useRef(onClose);
   const closedRef = useRef(false);
   onCloseRef.current = onClose;
@@ -128,20 +151,28 @@ function FloatingContextMenu({
 
   useLayoutEffect(() => {
     closedRef.current = false;
+  }, [state]);
+
+  useLayoutEffect(() => {
     if (!state) {
       setPos(null);
       return;
     }
     const element = boxRef.current;
     if (!element) return;
-    const { offsetWidth: width, offsetHeight: naturalHeight } = element;
-    let left = state.x;
-    if (left + width + MARGIN > window.innerWidth) left = Math.max(MARGIN, window.innerWidth - width - MARGIN);
-    const safeBottom = measureSafeBottom();
-    const maxHeight = menuAvailableHeight(window.innerHeight, safeBottom);
-    const top = clampMenuStart(state.y, Math.min(naturalHeight, maxHeight), window.innerHeight, safeBottom);
+    const { offsetWidth: width } = element;
+    // The full height, also when an earlier placement limited it with max-height.
+    const naturalHeight = element.scrollHeight + element.offsetHeight - element.clientHeight;
+    const insets = measureInsets();
+    const left = clampMenuStart(state.x, width, window.innerWidth, insets.left, insets.right);
+    const maxHeight = menuAvailableSize(window.innerHeight, insets.top, insets.bottom);
+    const top = clampMenuStart(state.y, Math.min(naturalHeight, maxHeight), window.innerHeight, insets.top, insets.bottom);
     setPos({ left, top, maxHeight });
-  }, [state]);
+  }, [state, viewportTick]);
+
+  useLayoutEffect(() => {
+    if (pos) boxRef.current?.dispatchEvent(new Event(MENU_PLACED_EVENT));
+  }, [pos]);
 
   useEffect(() => {
     if (!state) return;
@@ -156,6 +187,12 @@ function FloatingContextMenu({
       closeRef.current();
     };
     const dismiss = () => closeRef.current();
+    // A resize (a window resize, a rotation, a foldable folding or unfolding) places the menu again while the point
+    // it opened at is still on screen, and closes it otherwise.
+    const followResize = () => {
+      if (state.x < window.innerWidth && state.y < window.innerHeight) setViewportTick((tick) => tick + 1);
+      else closeRef.current();
+    };
     const dismissOnScroll = (event: WheelEvent) => {
       if (!layer.isTopmost() || boxRef.current?.contains(event.target as Node)) return;
       closeRef.current();
@@ -163,13 +200,13 @@ function FloatingContextMenu({
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("blur", dismiss);
-    window.addEventListener("resize", dismiss);
+    window.addEventListener("resize", followResize);
     window.addEventListener("wheel", dismissOnScroll, { passive: true });
     return () => {
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", dismiss);
-      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("resize", followResize);
       window.removeEventListener("wheel", dismissOnScroll);
     };
   }, [state, layer]);
@@ -394,6 +431,10 @@ function SubMenu({
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
 
+  useLayoutEffect(() => {
+    if (position) ref.current?.dispatchEvent(new Event(MENU_PLACED_EVENT));
+  }, [position]);
+
   const reposition = useCallback(() => {
     const element = ref.current;
     const row = element?.parentElement;
@@ -401,17 +442,17 @@ function SubMenu({
     // offset sizes ignore the scale animation that getBoundingClientRect would measure.
     const rect = { width: element.offsetWidth, height: element.offsetHeight };
     const anchor = row.getBoundingClientRect();
-    const safeBottom = measureSafeBottom();
-    const maxHeight = menuAvailableHeight(window.innerHeight, safeBottom);
+    const insets = measureInsets();
+    const maxHeight = menuAvailableSize(window.innerHeight, insets.top, insets.bottom);
     let left = anchor.right + 2;
-    if (left + rect.width + MARGIN > window.innerWidth) {
-      left = Math.max(MARGIN, anchor.left - rect.width - 2);
-    }
+    if (left + rect.width + MARGIN + insets.right > window.innerWidth) left = anchor.left - rect.width - 2;
+    left = clampMenuStart(left, rect.width, window.innerWidth, insets.left, insets.right);
     const top = clampMenuStart(
       anchor.top - 5,
       Math.min(rect.height, maxHeight),
       window.innerHeight,
-      safeBottom,
+      insets.top,
+      insets.bottom,
     );
     // Fixed positioning keeps the flyout outside the parent menu's scroll clipping.
     setPosition({ left, top, maxHeight });
@@ -431,9 +472,15 @@ function SubMenu({
         ancestors.push(parent);
       }
     }
-    for (const ancestor of ancestors) ancestor.addEventListener("scroll", reposition);
+    for (const ancestor of ancestors) {
+      ancestor.addEventListener("scroll", reposition);
+      ancestor.addEventListener(MENU_PLACED_EVENT, reposition);
+    }
     return () => {
-      for (const ancestor of ancestors) ancestor.removeEventListener("scroll", reposition);
+      for (const ancestor of ancestors) {
+        ancestor.removeEventListener("scroll", reposition);
+        ancestor.removeEventListener(MENU_PLACED_EVENT, reposition);
+      }
     };
   }, [reposition]);
 
@@ -530,16 +577,15 @@ function ContextMenuSheet({
       if (!layer.isTopmost() || boxRef.current?.contains(event.target as Node)) return;
       closeRef.current();
     };
+    // The sheet is placed by CSS, so a resize (the soft keyboard, a rotation, a fold or unfold) leaves it open.
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("blur", dismiss);
-    window.addEventListener("resize", dismiss);
     window.addEventListener("wheel", dismissOnScroll, { passive: true });
     return () => {
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", dismiss);
-      window.removeEventListener("resize", dismiss);
       window.removeEventListener("wheel", dismissOnScroll);
     };
   }, [state, layer]);

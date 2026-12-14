@@ -1,15 +1,20 @@
+/* The sheet rests on the soft keyboard when one is open, and never reaches under the status bar or notch. */
 .nx-overlay.nx-menu-sheet-overlay {
   align-items: flex-end;
   padding: 0;
+  padding-top: var(--nx-safe-top);
+  padding-bottom: var(--nx-kb-inset, 0px);
 }
 
 .nx-menu-sheet {
   display: flex;
   width: 100%;
   max-height: 60vh;
-  max-height: 60dvh;
+  max-height: min(60dvh, 100%);
   flex-direction: column;
+  padding-right: var(--nx-safe-right);
   padding-bottom: var(--nx-safe-bottom);
+  padding-left: var(--nx-safe-left);
   border: 1px solid var(--nx-border-strong);
   border-bottom: none;
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
@@ -24,11 +29,25 @@
 @media (min-width: 600px) {
   .nx-menu-sheet {
     max-width: 460px;
-    max-height: min(60dvh, 520px);
+    max-height: min(60dvh, 520px, calc(100% - 12px - var(--nx-safe-bottom)));
     margin-bottom: calc(12px + var(--nx-safe-bottom));
-    padding-bottom: 0;
+    padding: 0;
     border-bottom: 1px solid var(--nx-border-strong);
     border-radius: var(--radius-xl);
+  }
+}
+
+/* A phone in landscape or a short split view: 60% of the height leaves only a few rows, so the sheet may use the
+   whole height that the overlay leaves free. */
+@media (max-height: 560px) {
+  .nx-menu-sheet {
+    max-height: calc(100% - 8px);
+  }
+}
+
+@media (max-height: 560px) and (min-width: 600px) {
+  .nx-menu-sheet {
+    max-height: calc(100% - 20px - var(--nx-safe-bottom));
   }
 }
 
@@ -72,6 +91,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
+  min-height: 44px;
   padding: 8px 10px;
   border: none;
   border-radius: var(--radius-sm);
@@ -106,8 +126,8 @@
 }
 
 .nx-menu-sheet .nx-menu-trailing {
-  flex-basis: 40px;
-  height: 40px;
+  flex-basis: 44px;
+  height: 44px;
   margin-right: 6px;
 }
 

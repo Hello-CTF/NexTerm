@@ -242,6 +242,31 @@ describe("WorkspaceConnectionBar", () => {
     expect(bar()?.textContent).toContain("正在连接 prod-host");
     expect(bar()?.querySelector("button")).toBeNull();
   });
+
+  // The bar stays one row: the reason opens on request below it, and the message keeps its full text as a title.
+  it("keeps the disconnect reason behind 查看详情 and names its buttons for icon-only narrow layouts", () => {
+    useUi.setState({ sessions: [session("disconnected", { error: "connection reset by peer" })] });
+    renderBar(workspace([termTab]), termTab);
+    const details = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="查看详情"]');
+    const reason = bar()?.querySelector<HTMLElement>(`#${details?.getAttribute("aria-controls")}`);
+    expect(details?.getAttribute("aria-expanded")).toBe("false");
+    expect(reason?.hidden).toBe(true);
+    expect(reason?.textContent).toBe("connection reset by peer");
+    expect(bar()?.querySelector('[title="与 prod-host 的连接已断开"]')).not.toBeNull();
+    expect(bar()?.querySelector('button[aria-label="重新连接"]')).not.toBeNull();
+    click(details!);
+    expect(details?.getAttribute("aria-expanded")).toBe("true");
+    expect(reason?.hidden).toBe(false);
+    click(details!);
+    expect(reason?.hidden).toBe(true);
+  });
+
+  it("offers no details while reconnecting or unstable, where there is no reason to show", () => {
+    useUi.setState({ sessions: [session("reconnecting", { attempt: 2, error: "timeout" })] });
+    renderBar(workspace([termTab]), termTab);
+    expect(bar()?.querySelector('button[aria-label="查看详情"]')).toBeNull();
+    expect(bar()?.textContent).not.toContain("timeout");
+  });
 });
 
 describe("workspace strip reconnect menu", () => {

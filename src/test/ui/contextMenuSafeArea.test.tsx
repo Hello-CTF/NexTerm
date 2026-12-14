@@ -13,8 +13,10 @@ let mounted: MountedView | undefined;
 let menuHeight = 200;
 let anchorTop = 705;
 let submenuHeight = 200;
+let insets = { top: 0, right: 0, bottom: 34, left: 0 };
 
 beforeEach(() => {
+  insets = { top: 0, right: 0, bottom: 34, left: 0 };
   menuHeight = 200;
   anchorTop = 705;
   window.matchMedia = ((query: string) => ({
@@ -26,8 +28,8 @@ beforeEach(() => {
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
   vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
-    if (element instanceof HTMLElement && element.style.paddingBottom === "var(--nx-safe-bottom)") {
-      return { paddingBottom: "34px" } as CSSStyleDeclaration;
+    if (element instanceof HTMLElement && element.dataset.nxInsetProbe !== undefined) {
+      return { paddingTop: `${insets.top}px`, paddingRight: `${insets.right}px`, paddingBottom: `${insets.bottom}px`, paddingLeft: `${insets.left}px` } as CSSStyleDeclaration;
     }
     return realGetComputedStyle.call(window, element, pseudo);
   });
@@ -50,9 +52,9 @@ afterEach(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: realInnerWidth });
 });
 
-function mountMainMenu(onClose: () => void = vi.fn()): HTMLElement {
+function mountMainMenu(onClose: () => void = vi.fn(), x = 40, y = 580): HTMLElement {
   mounted = mount(createElement(ContextMenu, {
-    state: { x: 40, y: 580, items: [{ kind: "item", label: "Copy" }] },
+    state: { x, y, items: [{ kind: "item", label: "Copy" }] },
     onClose,
   }));
   const menu = mounted.container.querySelector<HTMLElement>(".nx-menu");
@@ -165,6 +167,61 @@ describe("floating context menu safe area", () => {
     expect(submenu.style.top).toBe("8px");
     expect(submenu.parentElement?.classList.contains("nx-menu-row")).toBe(true);
     expectVisibleBottom(submenu, 900);
+  });
+
+  it("keeps a menu clear of a top notch and side insets", () => {
+    insets = { top: 47, right: 59, bottom: 21, left: 59 };
+    const nearTopLeft = mountMainMenu(vi.fn(), 2, 3);
+
+    expect(nearTopLeft.style.left).toBe("67px");
+    expect(nearTopLeft.style.top).toBe("55px");
+    expect(nearTopLeft.style.maxHeight).toBe(`${800 - 16 - 47 - 21}px`);
+    mounted?.unmount();
+
+    const nearRight = mountMainMenu(vi.fn(), 990, 300);
+    expect(nearRight.style.left).toBe(`${1000 - 8 - 59 - 200}px`);
+  });
+
+  it("uses the keyboard-inclusive bottom inset the probe reports", () => {
+    insets = { top: 0, right: 0, bottom: 334, left: 0 };
+    const menu = mountMainMenu();
+
+    expect(menu.style.top).toBe(`${800 - 8 - 334 - 200}px`);
+    expect(menu.style.maxHeight).toBe(`${800 - 16 - 334}px`);
+  });
+
+  it("places the menu again on a resize while its point is on screen and closes it otherwise", () => {
+    const onClose = vi.fn();
+    const menu = mountMainMenu(onClose);
+    expect(menu.style.top).toBe("558px");
+
+    // A foldable folding: the viewport gets shorter but the point the menu opened at is still visible.
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 700 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(menu.style.top).toBe(`${700 - 8 - 34 - 200}px`);
+    expect(menu.style.maxHeight).toBe(`${700 - 16 - 34}px`);
+
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 500 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("places an open flyout again after a resize places its menu again", () => {
+    const submenu = openSubmenu(150);
+    expect(submenu.style.top).toBe("608px");
+
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 700 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(submenu.isConnected).toBe(true);
+    expect(submenu.style.top).toBe(`${700 - 8 - 34 - 150}px`);
+    expect(submenu.style.maxHeight).toBe(`${700 - 16 - 34}px`);
   });
 
   it("keeps the main menu open for internal wheel and closes for external wheel", () => {

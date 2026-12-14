@@ -192,7 +192,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     <div className="nx-overlay" onClick={onClose}>
       <div
         ref={modalRef}
-        className="nx-modal flex nx-modal-md max-h-[80vh] flex-col"
+        className="nx-modal flex nx-modal-md max-h-[min(80vh,100%)] flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -604,7 +604,7 @@ function SnippetEditor({
     >
       <div
         ref={modalRef}
-        className="nx-modal flex nx-modal-md max-h-[88dvh] flex-col"
+        className="nx-modal flex nx-modal-md max-h-[min(88dvh,100%)] flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

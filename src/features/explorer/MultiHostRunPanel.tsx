@@ -319,7 +319,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
     <div className="nx-overlay" onClick={(event) => { event.stopPropagation(); if (onBack) backToSnippets(); else closePanel(); }}>
       <div
         ref={modalRef}
-        className="nx-modal flex nx-modal-lg max-h-[88dvh] flex-col"
+        className="nx-modal flex nx-modal-lg max-h-[min(88dvh,100%)] flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

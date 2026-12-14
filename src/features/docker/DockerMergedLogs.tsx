@@ -186,7 +186,7 @@ export function DockerMergedLogs({
     <div className="nx-overlay" onClick={onClose}>
       <div
         ref={modalRef}
-        className="nx-modal flex h-[86dvh] w-[94vw] max-w-[1200px] flex-col"
+        className="nx-modal flex h-[86dvh] max-w-[1200px] flex-col"
         role="dialog"
         aria-modal="true"
         aria-label={t("合并日志")}

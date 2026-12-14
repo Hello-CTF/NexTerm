@@ -158,7 +158,7 @@ export function ComposeEditor({
       <div className="nx-overlay" onClick={onClose}>
         <div
           ref={modalRef}
-          className="nx-modal flex h-[86dvh] w-[94vw] max-w-[1200px] flex-col"
+          className="nx-modal flex h-[86dvh] max-w-[1200px] flex-col"
           role="dialog"
           aria-modal="true"
           aria-label={t("编辑并重新部署 {project}", { project: stack.project })}
@@ -251,7 +251,7 @@ function DiffSaveDialog({ pending, stack, busy, onCancel, onConfirm }: {
     <div className="nx-overlay" onClick={onCancel}>
       <div
         ref={ref}
-        className="nx-modal flex max-h-[80dvh] w-[720px] max-w-[92vw] flex-col"
+        className="nx-modal flex max-h-[min(80dvh,100%)] max-w-[720px] flex-col"
         role="dialog"
         aria-modal="true"
         aria-label={t("确认 Compose 变更")}

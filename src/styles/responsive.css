@@ -120,8 +120,8 @@
   }
 
   .nx-toasts {
-    right: 8px;
-    width: calc(100vw - 16px);
+    right: calc(8px + var(--nx-safe-right));
+    width: calc(100vw - 16px - var(--nx-safe-left) - var(--nx-safe-right));
   }
 }
 
@@ -173,8 +173,7 @@
 
 @media (max-height: 560px) {
   .nx-overlay {
-    padding: 12px;
-    padding-bottom: calc(12px + var(--nx-kb-inset, 0px) + var(--nx-safe-bottom));
+    --nx-overlay-gap: 12px;
   }
 
   .nx-command-modal {
@@ -208,6 +207,14 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+    /* Without a scrollbar, a shade at the edge that has more buttons beyond it shows that the rail scrolls: the local
+       canvas layers cover the shades once that edge is reached. */
+    background:
+      linear-gradient(var(--nx-bg-canvas) 40%, transparent) top / 100% 28px no-repeat local,
+      linear-gradient(transparent, var(--nx-bg-canvas) 60%) bottom / 100% 28px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.3), transparent) top / 100% 10px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.3), transparent) bottom / 100% 10px no-repeat scroll,
+      var(--nx-bg-canvas);
   }
 
   .nx-rail::-webkit-scrollbar {

@@ -35,12 +35,17 @@
 }
 
 .nx-command-item.is-active .nx-command-hint,
-.nx-menu-item:hover:not(:disabled) .nx-menu-hint,
-.nx-menu-item:hover:not(:disabled) .nx-menu-accel,
 .nx-menu-item:focus-visible .nx-menu-hint,
 .nx-menu-item:focus-visible .nx-menu-accel,
 .nx-row.is-selected .text-neutral-500 {
   color: var(--nx-fg-on-tint);
+}
+
+@media (hover: hover) {
+  .nx-menu-item:hover:not(:disabled) .nx-menu-hint,
+  .nx-menu-item:hover:not(:disabled) .nx-menu-accel {
+    color: var(--nx-fg-on-tint);
+  }
 }
 
 .nx-menu-hint.text-green-400\/80 {
@@ -81,6 +86,15 @@
 }
 
 @media (max-width: 560px) {
+  /* The full message wraps, but a banner may shrink to one line and scroll so the results stay in view on a short
+     screen or above the soft keyboard. */
+  .nx-command-error {
+    flex: 0 1 auto;
+    min-height: calc(1.5em + 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .nx-command-error > span {
     overflow: visible;
     overflow-wrap: anywhere;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   confirmSuspectReconnect,
   isConnectionLostTab,
@@ -12,10 +12,36 @@ import {
 } from "../store";
 import { sessionApi } from "../../ipc/commands";
 import { reattachLostTabs } from "../../features/terminal/backgroundSessionsAccess";
-import { IconRefresh } from "../../ui/icons";
+import { IconInfo, IconLayers, IconRefresh } from "../../ui/icons";
 import { describeError } from "../../ui/errorText";
 import { reconnectDialing, reconnectingText, RETRY_DIALING_LABEL, RETRY_NOW_LABEL } from "./reconnectText";
 import { t } from "../../i18n";
+
+// The bar stays one row on every width: the message takes the room its actions leave and clamps to two lines (the
+// full text stays in its title and in the status text), and the action labels give way to their icons on a narrow
+// bar (.nx-conn-bar in shell.css). Only a second action that cannot fit, or opened details, add a row.
+const BAR_CLASS =
+  "nx-conn-bar flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--nx-border)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_55%,var(--nx-bg-pane))] py-1 pr-1 pl-2.5 text-xs text-[var(--nx-fg)] pointer-coarse:min-h-[30px] pointer-coarse:py-0";
+const ACTION_CLASS = "nx-btn nx-btn-sm max-w-full shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center pointer-coarse:px-4";
+
+// A tap on a clamped message shows it whole: touch screens have no hover for its title.
+function BarText({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  return (
+    <span
+      className={`nx-conn-text min-w-[min(8rem,40%)] flex-1${whole ? " is-whole" : ""}`}
+      title={text}
+      onClick={() => setWhole((value) => !value)}
+    >
+      {text}
+    </span>
+  );
+}
+
+// ActionLabel is the button text a narrow bar hides; the button keeps it as its accessible name.
+function ActionLabel({ children }: { children: ReactNode }) {
+  return <span className="nx-conn-label">{children}</span>;
+}
 
 // WorkspaceConnectionBar is the workspace-level connection notice: it follows the host session of the active
 // workspace whatever tab is open, and is the only reconnect surface for the host. While the host is not connected
@@ -32,6 +58,7 @@ export function WorkspaceConnectionBar({
   const state = useUi((s) => workspaceConnectionState(ws, s.sessions));
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   // retryKey is the status the user pressed "retry now" on; a newer status (the attempt failed or succeeded) ends it.
   const [retryKey, setRetryKey] = useState<string | null>(null);
   const reconnecting = state === "reconnecting";
@@ -76,10 +103,10 @@ export function WorkspaceConnectionBar({
         role="status"
         data-testid="workspace-connection-bar"
         data-state={state}
-        className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--nx-border)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_55%,var(--nx-bg-pane))] py-1 pr-1 pl-2.5 text-xs text-[var(--nx-fg)] pointer-coarse:py-1.5"
+        className={BAR_CLASS}
       >
         <IconRefresh size={12} className="shrink-0 animate-spin text-[var(--nx-fg-tertiary)]" aria-hidden="true" />
-        <span className="min-w-[min(12rem,70%)] flex-1 break-words">{t("正在连接 {name}", { name: ws.title })}</span>
+        <BarText text={t("正在连接 {name}", { name: ws.title })} />
       </div>
     );
   }
@@ -94,25 +121,30 @@ export function WorkspaceConnectionBar({
         role="status"
         data-testid="workspace-connection-bar"
         data-state="terminals-lost"
-        className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--nx-border)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_55%,var(--nx-bg-pane))] py-1 pr-1 pl-2.5 text-xs text-[var(--nx-fg)] pointer-coarse:py-1.5"
+        className={BAR_CLASS}
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-        <span className="min-w-[min(12rem,70%)] flex-1 break-words">{t("{length} 个终端连接丢失，主机上的进程可能仍在运行", { length: lost.length })}</span>
+        <BarText text={t("{length} 个终端连接丢失，主机上的进程可能仍在运行", { length: lost.length })} />
         <button
           type="button"
-          className="nx-btn nx-btn-primary nx-btn-sm shrink-0 pointer-coarse:min-h-11 pointer-coarse:px-4"
+          className={`${ACTION_CLASS} nx-btn-primary`}
+          aria-label={t("重新接管")}
+          title={t("重新接管")}
           disabled={busy}
           onClick={() => void reattach(lost.map((tab) => tab.id))}
         >
           <IconRefresh size={13} className={busy ? "animate-spin" : undefined} />
-          {t("重新接管")}
+          <ActionLabel>{t("重新接管")}</ActionLabel>
         </button>
         <button
           type="button"
-          className="nx-btn nx-btn-ghost nx-btn-sm shrink-0 pointer-coarse:min-h-11 pointer-coarse:px-4"
+          className={`${ACTION_CLASS} nx-btn-ghost`}
+          aria-label={t("在后台会话中查看")}
+          title={t("在后台会话中查看")}
           onClick={openBackground}
         >
-          {t("在后台会话中查看")}
+          <IconLayers size={13} />
+          <ActionLabel>{t("在后台会话中查看")}</ActionLabel>
         </button>
       </div>
     );
@@ -139,52 +171,57 @@ export function WorkspaceConnectionBar({
   };
   const dialing = reconnecting && reconnectDialing(session, now, retrying);
   const dot = reconnecting || suspect ? "bg-[var(--nx-fg-tertiary)]" : "bg-red-500";
+  const message = reconnecting
+    ? reconnectingText(session, now, retrying)
+    : suspect
+      ? t("连接不稳定")
+      : t("与 {title} 的连接已断开", { title: ws.title });
+  const showReason = Boolean(reason) && !reconnecting && !suspect;
+  const actionLabel = reconnecting
+    ? dialing ? RETRY_DIALING_LABEL : RETRY_NOW_LABEL
+    : suspect ? t("立即重新连接") : t("重新连接");
   return (
     <div
       role="status"
       data-testid="workspace-connection-bar"
       data-state={state}
-      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--nx-border)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_55%,var(--nx-bg-pane))] py-1 pr-1 pl-2.5 text-xs text-[var(--nx-fg)] pointer-coarse:py-1.5"
+      className={BAR_CLASS}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
-      <span className="min-w-[min(12rem,70%)] flex-1 break-words">
-        {reconnecting ? (
-          reconnectingText(session, now, retrying)
-        ) : suspect ? (
-          t("连接不稳定")
-        ) : (
-          <>
-            {t("与 {title} 的连接已断开", { title: ws.title })}
-            {reason ? (
-              <details className="text-[var(--nx-fg-tertiary)]">
-                <summary className="cursor-pointer">{t("查看详情")}</summary>
-                <span className="break-all">{reason}</span>
-              </details>
-            ) : null}
-          </>
-        )}
-      </span>
-      {reconnecting && (
+      <BarText text={message} />
+      {showReason && (
         <button
           type="button"
-          className="nx-btn nx-btn-primary nx-btn-sm shrink-0 pointer-coarse:min-h-11 pointer-coarse:px-4"
-          disabled={dialing}
-          onClick={retryNow}
+          className={`${ACTION_CLASS} nx-btn-ghost`}
+          aria-label={t("查看详情")}
+          aria-expanded={detailsOpen}
+          aria-controls={`nx-conn-reason-${ws.id}`}
+          title={t("查看详情")}
+          onClick={() => setDetailsOpen((open) => !open)}
         >
-          <IconRefresh size={13} className={dialing ? "animate-spin" : undefined} />
-          {dialing ? RETRY_DIALING_LABEL : RETRY_NOW_LABEL}
+          <IconInfo size={13} />
+          <ActionLabel>{t("查看详情")}</ActionLabel>
         </button>
       )}
-      {!reconnecting && (
-        <button
-          type="button"
-          className="nx-btn nx-btn-primary nx-btn-sm shrink-0 pointer-coarse:min-h-11 pointer-coarse:px-4"
-          disabled={busy}
-          onClick={() => void reconnect()}
+      <button
+        type="button"
+        className={`${ACTION_CLASS} nx-btn-primary`}
+        aria-label={actionLabel}
+        title={actionLabel}
+        disabled={reconnecting ? dialing : busy}
+        onClick={reconnecting ? retryNow : () => void reconnect()}
+      >
+        <IconRefresh size={13} className={(reconnecting ? dialing : busy) ? "animate-spin" : undefined} />
+        <ActionLabel>{actionLabel}</ActionLabel>
+      </button>
+      {showReason && (
+        <div
+          id={`nx-conn-reason-${ws.id}`}
+          hidden={!detailsOpen}
+          className="nx-conn-reason basis-full pb-1 text-[var(--nx-fg-tertiary)]"
         >
-          <IconRefresh size={13} className={busy ? "animate-spin" : undefined} />
-          {suspect ? t("立即重新连接") : t("重新连接")}
-        </button>
+          {reason}
+        </div>
       )}
     </div>
   );
