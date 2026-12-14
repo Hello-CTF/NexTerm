@@ -50,9 +50,9 @@ export const COMPARE_KIND_LABELS: Record<string, string> = {
 export function compareRowLabel(state: CompareRowState): { text: string; tone: string; hint: string } {
   switch (state) {
     case "local-only":
-      return { text: t("仅本机"), tone: "", hint: t("服务端尚无该条数据，推送后将新建。") };
+      return { text: t("仅本机"), tone: "", hint: t("服务端无此数据，推送后新建。") };
     case "remote-only":
-      return { text: t("仅服务端"), tone: "", hint: t("本机尚无该条数据，拉取并应用后将新建。") };
+      return { text: t("仅服务端"), tone: "", hint: t("本机无此数据，拉取应用后新建。") };
     case "same":
       return { text: t("已一致"), tone: "nx-badge-green", hint: t("两边内容相同。") };
     case "local-newer":
@@ -64,7 +64,7 @@ export function compareRowLabel(state: CompareRowState): { text: string; tone: s
     case "remote-deleted":
       return { text: t("服务端已删除"), tone: "nx-badge-amber", hint: t("该条目已在服务端删除。") };
     case "remote-undecryptable":
-      return { text: t("无法解密"), tone: "nx-badge-amber", hint: t("服务端数据与当前数据密钥不匹配或已损坏；自动同步已跳过这项数据，修复需手动确认。") };
+      return { text: t("无法解密"), tone: "nx-badge-amber", hint: t("与当前数据密钥不匹配或已损坏；自动同步已跳过，需手动确认修复。") };
   }
 }
 

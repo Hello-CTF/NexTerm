@@ -74,8 +74,8 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
           badge: t("实验性"),
           icon: <IconMonitor size={12} />,
           title: bindings.reclaimTakeover
-            ? t("终端接管（实验性功能）：AI 直接接手当前终端，随时按 {reclaimKeyLabel} 收回控制权", { reclaimKeyLabel })
-            : t("终端接管（实验性功能）：AI 直接接手当前终端"),
+            ? t("终端接管（实验性）：AI 直接接手当前终端，按 {reclaimKeyLabel} 收回控制权", { reclaimKeyLabel })
+            : t("终端接管（实验性）：AI 直接接手当前终端"),
           disabled: busy,
           disabledReason: t("AI 运行中，结束后可用"),
           run: () => void runTakeover(),
@@ -305,12 +305,12 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
           placeholder={
             touch
               ? busy
-                ? t("运行中：可发送补充指令，AI 会在当前步骤完成后收到")
+                ? t("运行中：可发送补充指令，AI 在当前步骤完成后收到")
                 : sessionId || ctx.surface === "console"
                   ? t("向 NexTerm 提问，@ 引用，/ 命令与技能")
                   : t("未连接终端，仍可直接提问")
               : busy
-                ? t("运行中：Enter 发送补充指令，AI 会在当前步骤完成后收到")
+                ? t("运行中：Enter 发送补充指令，AI 在当前步骤完成后收到")
                 : sessionId || ctx.surface === "console"
                   ? DESKTOP
                     ? t("向 NexTerm 提问（Enter 发送，Shift+Enter 换行），@ 引用，/ 命令与技能")

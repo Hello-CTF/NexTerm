@@ -185,7 +185,7 @@ describe("Desktop credential protection disable paths", () => {
     mounted = withClient(createElement(SettingsView));
     await flushUntil(() =>
       (vaultCard()?.textContent ?? "").includes("已开启") &&
-      (mounted!.container.textContent ?? "").includes("密钥加密保存在当前实例"),
+      (mounted!.container.textContent ?? "").includes("密钥加密保存在本实例"),
     );
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("启用档案同步并解锁凭据库后");

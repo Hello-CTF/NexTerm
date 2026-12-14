@@ -166,7 +166,7 @@ describe("SyncBundleCard export", () => {
     )!;
     click(credsToggle.querySelector('input[type="checkbox"]')!);
     await flushUntil(() => text().includes("资产包将包含敏感凭据信息"));
-    expect(text()).toContain("任何获得该文件的人均可读取密码、内联私钥和 API Key");
+    expect(text()).toContain("任何获得该文件的人都能读取密码、内联私钥和 API Key");
     expect(text()).not.toContain("私钥文件也会内联到资产包中");
     click(exportableRow("web-01").querySelector('input[type="checkbox"]')!);
     clickButton(mounted!.container, "导出资产包（.nxbm）");
@@ -261,7 +261,7 @@ describe("SyncBundleCard import", () => {
     await flushUntil(() => text().includes("确认导入"));
 
     expect(text()).toContain("1 条资产引用的凭据不在包内");
-    expect(text()).toContain("若本机也没有同 ID 凭据，导入后引用将被清除");
+    expect(text()).toContain("本机也没有同 ID 凭据时，引用将被清除");
     expect(text()).not.toContain("导入后这些引用会被清除");
   });
 
@@ -354,13 +354,13 @@ describe("SyncBundleCard import", () => {
 describe("SyncBundleCard section references", () => {
   it("refers to the account sync section above rather than calling it asset sync", async () => {
     await mountCard();
-    expect(text()).toContain("与上方「账号与同步」的推送和拉取互不影响");
+    expect(text()).toContain("与上方「账号与同步」互不影响");
     expect(text()).not.toContain("「资产同步」");
   });
 
   it("shows only the description and export/import buttons by default, expanding each area on demand", async () => {
     mounted = withClient(createElement(SyncBundleCard));
-    expect(text()).toContain("与上方「账号与同步」的推送和拉取互不影响");
+    expect(text()).toContain("与上方「账号与同步」互不影响");
     expect(mounted!.container.querySelector("#bundle-password")).toBeNull();
     expect(
       [...mounted!.container.querySelectorAll("button")].some(

@@ -606,7 +606,7 @@ describe("AiSidebar conversation stream UX", () => {
 
   it("takeover streams narration and closes with a persistent outcome", async () => {
     click(view!.container.querySelector('button[aria-label="更多"]')!);
-    click(view!.container.querySelector('button[title^="终端接管（实验性功能）：AI"]')!);
+    click(view!.container.querySelector('button[title^="终端接管（实验性）：AI"]')!);
     await flush();
     await flush();
     expect(mocks.takeoverRun).toHaveBeenCalledOnce();
@@ -625,7 +625,7 @@ describe("AiSidebar conversation stream UX", () => {
   it("does not start takeover when the three-choice prompt is aborted", async () => {
     mocks.askChoice.mockResolvedValueOnce("abort");
     click(view!.container.querySelector('button[aria-label="更多"]')!);
-    click(view!.container.querySelector('button[title^="终端接管（实验性功能）：AI"]')!);
+    click(view!.container.querySelector('button[title^="终端接管（实验性）：AI"]')!);
     await flush();
     await flush();
     expect(mocks.askChoice).toHaveBeenCalledOnce();
@@ -639,7 +639,7 @@ describe("AiSidebar conversation stream UX", () => {
   it("starts takeover with allowWrite=false when read-only is selected", async () => {
     mocks.askChoice.mockResolvedValueOnce("readonly");
     click(view!.container.querySelector('button[aria-label="更多"]')!);
-    click(view!.container.querySelector('button[title^="终端接管（实验性功能）：AI"]')!);
+    click(view!.container.querySelector('button[title^="终端接管（实验性）：AI"]')!);
     await flush();
     await flush();
     expect(mocks.takeoverRun).toHaveBeenCalledWith(expect.objectContaining({ allowWrite: false }));
@@ -895,7 +895,7 @@ describe("AiSidebar conversation stream UX", () => {
     mocks.hitlSnapshot.mockResolvedValueOnce(hitlSnapshotOf("running", [], { attempt: 2, seq: 2 }));
     clickButton(view!.container, "允许一次");
     await flushReplay();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在其他地方处理"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在别处处理"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
     expect(textOf(view!)).not.toContain("需要你确认");
     expect(textOf(view!)).toContain("执行命令 · 已在其他地方处理");
@@ -973,7 +973,7 @@ describe("AiSidebar conversation stream UX", () => {
 
     click(view!.container.querySelector('button[aria-label="更多"]')!);
 
-    click(view!.container.querySelector('button[title^="终端接管（实验性功能）：AI"]')!);
+    click(view!.container.querySelector('button[title^="终端接管（实验性）：AI"]')!);
     await flush();
     await flush();
     const takeoverChannel = mocks.channels.at(-1);

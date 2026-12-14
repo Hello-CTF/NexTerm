@@ -311,7 +311,7 @@ describe("M165 opt-ins disabled by default", () => {
     expect(mocks.collectAIProfiles).not.toHaveBeenCalled();
     expect(optInCheckbox(0).checked).toBe(false);
     expect(optInCheckbox(1).checked).toBe(false);
-    expect(text()).toContain("当前待应用 0 项");
+    expect(text()).toContain("待应用 0 项，");
     expect(text()).not.toContain("10.0.0.9:22");
     expect(text()).not.toContain("生产 <档案> & more");
   });
@@ -347,7 +347,7 @@ describe("M165 known_host sync", () => {
     await runAutoSync();
     await flushUntil(() => text().includes("全部一致"));
     expect(text()).toContain("待推送 0 项");
-    expect(text()).toContain("当前待应用 0 项");
+    expect(text()).toContain("待应用 0 项，");
     expect(mocks.syncPush).toHaveBeenCalledTimes(1);
     expect(mocks.applyObjects).not.toHaveBeenCalled();
   });
@@ -419,7 +419,7 @@ describe("M165 AI profile sync", () => {
     await flushUntil(() => text().includes("生产 <档案> & more"));
     expect(text()).toContain("AI 模型档案");
     expect(text()).toContain("仅服务端");
-    expect(text()).toContain("当前待应用 1 项");
+    expect(text()).toContain("待应用 1 项，");
     await runAutoSync();
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
     const [objects] = mocks.applyObjects.mock.calls[0] as [{ id: string; kind: string; payload: Record<string, unknown> }[]];
@@ -601,7 +601,7 @@ describe("M165 R2 opt-in toggle races", () => {
     mocks.collectKnownHosts.mockResolvedValue({ knownHosts: [], hasMore: false });
 
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("当前待应用 1 项"));
+    await flushUntil(() => text().includes("待应用 1 项，"));
 
     const reloadGate = deferred<void>();
     mocks.collectTombstones.mockImplementationOnce(async () => {
@@ -613,7 +613,7 @@ describe("M165 R2 opt-in toggle races", () => {
     // reload has started but not finished: the old applySet is still (1), the button must stay disabled
     await flushUntil(() => mocks.collectTombstones.mock.calls.length === 2);
     reloadGate.resolve();
-    await flushUntil(() => text().includes("当前待应用 0 项"));
+    await flushUntil(() => text().includes("待应用 0 项，"));
     expect(mocks.applyObjects).not.toHaveBeenCalled();
   });
 });
@@ -637,7 +637,7 @@ describe("CompareConsole automatic sync", () => {
     mocks.applyObjects.mockReturnValue(applyGate.promise);
 
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("当前待应用 1 项"));
+    await flushUntil(() => text().includes("待应用 1 项，"));
     const syncPromise = runAutoSync(false);
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -655,7 +655,7 @@ describe("CompareConsole automatic sync", () => {
     mocks.collectKnownHosts.mockResolvedValue({ knownHosts: [], hasMore: false });
 
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("当前待应用 1 项"));
+    await flushUntil(() => text().includes("待应用 1 项，"));
     const refreshGate = deferred<void>();
     mocks.collectKnownHosts.mockImplementationOnce(async () => {
       await refreshGate.promise;

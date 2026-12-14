@@ -58,7 +58,7 @@ export function ShortcutsCard() {
   };
 
   const resetAll = async () => {
-    const ok = await ask(t("确定要恢复全部快捷键的默认设置吗？\n所有自定义快捷键将被重置。"), { title: t("全部恢复默认"), kind: "warning" });
+    const ok = await ask(t("确定要恢复全部默认快捷键吗？\n自定义快捷键将被重置。"), { title: t("全部恢复默认"), kind: "warning" });
     if (ok) resetAllKeybindings();
   };
 
@@ -181,20 +181,20 @@ export function ShortcutsCard() {
       </div>
       {conflicts.length > 0 && (
         <p className="mt-2 text-[11px] text-amber-300">
-          {t("检测到 {length} 组冲突：{join}。使用相同快捷键时，排在前面的操作生效。", { length: conflicts.length, join: conflicts
+          {t("{length} 组冲突：{join}。相同快捷键由排在前面的操作生效。", { length: conflicts.length, join: conflicts
             .map(
               (conflict) =>
                 t("{label}（{value}）与 {label2}（{value2}）重叠", { label: conflict.actions[0].label, value: formatBinding(conflict.bindings[0]), label2: conflict.actions[1].label, value2: formatBinding(conflict.bindings[1]) }),
             )
             .join("；") })}
-          {t("你自己设置的快捷键优先于内置默认快捷键。")}
+          {t("自定义快捷键优先于内置默认快捷键。")}
         </p>
       )}
       {terminalConflicts.length > 0 && (
         <div className="mt-4 border-t border-neutral-800/60 pt-3.5" data-testid="terminal-shortcut-conflicts">
           <div className="text-[12.5px] text-neutral-200">{t("与终端按键的冲突")}</div>
           <p className="nx-hint mt-0.5 mb-2">
-            {t("终端获得焦点时，下列组合键由应用处理，终端中运行的程序将无法接收；如需将按键保留给终端程序，请清除或修改对应的快捷键。")}
+            {t("终端聚焦时，下列组合键由应用处理，终端程序收不到；要留给终端程序，请清除或修改对应快捷键。")}
           </p>
           <div className="overflow-x-auto">
             <table className="nx-table text-[11.5px]" aria-label={t("与终端按键的冲突")}>

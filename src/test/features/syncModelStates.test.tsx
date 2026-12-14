@@ -174,7 +174,7 @@ describe("SyncCard desktop states", () => {
         password: "correct horse battery staple",
       }),
     );
-    expect(text()).toContain("登录后，数据将在本机与服务端之间自动同步");
+    expect(text()).toContain("登录后数据自动在本机与服务端同步");
     expect(text()).not.toContain("立即同步");
   });
 
@@ -197,7 +197,7 @@ describe("SyncCard desktop states", () => {
       (b) => b.textContent?.trim() === "登录",
     );
     expect(loginButtons.length).toBe(1);
-    expect(text()).not.toContain("当前未登录");
+    expect(text()).not.toContain("未登录。登录后数据自动在本机与服务端同步");
   });
 });
 

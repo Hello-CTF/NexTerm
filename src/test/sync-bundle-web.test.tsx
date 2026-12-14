@@ -111,7 +111,7 @@ function openImport() {
 describe("SyncBundleCard browser asset bundles", () => {
   it("exports an unencrypted .nxbm container in the browser without showing passphrase inputs", async () => {
     await mountCard();
-    expect(text()).toContain("浏览器导出为未加密的 .nxbm 容器");
+    expect(text()).toContain("浏览器只能导出未加密的 .nxbm");
     expect(mounted!.container.querySelector("#bundle-password")).toBeNull();
 
     const row = [...mounted!.container.querySelectorAll("label")].find((l) => l.textContent?.includes("web-01"))!;

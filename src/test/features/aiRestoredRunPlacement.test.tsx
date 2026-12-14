@@ -227,7 +227,7 @@ describe("AiSidebar restored run placement", () => {
       expect.objectContaining({ conversationId: "conv-a", message: "部署服务" }),
     );
     expect(toastTexts()).not.toContain("未找到原消息内容，请手动重新发送");
-    expect(toastTexts()).toContain("原消息的 1 张图片无法自动恢复，如需图片请重新添加后发送");
+    expect(toastTexts()).toContain("无法恢复原消息的 1 张图片，请重新添加");
   });
 
   it("keeps replayed runs next to their messages around a completed run", async () => {

@@ -89,7 +89,7 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
       <button
         ref={chipRef}
         className="nx-chip pointer-coarse:min-h-6 max-w-full min-w-0"
-        title={active?.model ? `${active.name} · ${active.model}\n${t("模型配置（可保存多份模型档案）")}` : t("模型配置（可保存多份模型档案）")}
+        title={active?.model ? `${active.name} · ${active.model}\n${t("模型配置")}` : t("模型配置")}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}

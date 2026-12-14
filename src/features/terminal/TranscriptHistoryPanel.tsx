@@ -444,7 +444,7 @@ export function TranscriptHistoryPanel({
       const estimated = result.timingEstimated ? t("。部分时间戳缺失，已按固定间隔估算") : "";
       pushToast(where ? "success" : "info", where ? t("已导出到 {where}{estimated}", { where, estimated }) : t("已取消保存"));
     } catch (error) {
-      pushToast("error", t("导出失败：{value}。请更换保存位置后重试", { value: describeError(error) }));
+      pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
     }
   };
 
@@ -465,7 +465,7 @@ export function TranscriptHistoryPanel({
         : "";
       pushToast("success", t("已导出到 {where}{omitted}", { where, omitted }));
     } catch (error) {
-      pushToast("error", t("导出失败：{value}。请更换保存位置后重试", { value: describeError(error) }));
+      pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
     }
   };
 

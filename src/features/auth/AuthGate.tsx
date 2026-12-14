@@ -678,7 +678,7 @@ function RecoveryKeyScreen({ issue, onDone }: { issue: RecoveryKeyIssue; onDone:
         <IconCheckCircle size={12} />
         {t("已保存，进入应用")}
       </button>
-      {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("请先复制或手动保存恢复密钥")}</p>}
+      {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("先复制或保存恢复密钥")}</p>}
     </div>
   );
 }

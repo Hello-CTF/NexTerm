@@ -399,13 +399,13 @@ function DesktopLinkCard() {
       </div>
 
       {!status?.loggedIn && (
-        <p className="nx-hint mb-3.5">{tr("登录后，数据将在本机与服务端之间自动同步；未登录时仍可在本机使用。")}</p>
+        <p className="nx-hint mb-3.5">{tr("登录后数据自动在本机与服务端同步；未登录仍可本机使用。")}</p>
       )}
 
       {loadError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("未能读取同步配置：{loadError}。请重试。", { loadError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("未能读取同步配置：{loadError}", { loadError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void load()}>
             <IconRefresh size={12} />
             {tr("重试")}
@@ -595,7 +595,7 @@ function DesktopLinkCard() {
                     />
                     <span className="text-[12px] text-neutral-300">
                       {tr("跳过证书校验")}
-                      <span className="nx-hint block">{tr("勾选后不再验证服务端身份，可能被中间人冒充；仅在自签名证书的内网或自建服务中使用。")}</span>
+                      <span className="nx-hint block">{tr("不再验证服务端身份，可能被中间人冒充；仅用于自签名证书的内网或自建服务。")}</span>
                     </span>
                   </label>
                 </div>
@@ -616,7 +616,7 @@ function DesktopLinkCard() {
       {step.kind === "mfa" && (
         <div className="flex flex-col gap-2">
           <p className="nx-hint">
-            {tr("此账号已开启 TOTP 两步验证。请输入认证器 App 中的 6 位动态码；无法使用认证器时，也可输入未使用的恢复码。")}
+            {tr("此账号已开启 TOTP 两步验证。输入认证器 App 的 6 位动态码，或未使用的恢复码。")}
           </p>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-mfa-code">
@@ -654,7 +654,7 @@ function DesktopLinkCard() {
       {step.kind === "reset" && (
         <div className="flex flex-col gap-2">
           <p className="nx-hint">
-            {tr("超级管理员已重置此账号，请先设置新密码。加密密钥、所有登录状态和两步验证绑定均已清除；设置后将生成新的加密密钥和一次性恢复密钥，加密数据需从仍保留数据的设备重新同步。")}
+            {tr("超级管理员已重置此账号，请先设置新密码。加密密钥、所有登录状态和两步验证绑定已清除；设置后将生成新的加密密钥和恢复密钥，加密数据需从仍保留数据的设备重新同步。")}
           </p>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-new-pass">
@@ -711,7 +711,7 @@ function DesktopLinkCard() {
             <span className="text-[13px] font-semibold text-neutral-100">{tr("恢复密钥（仅显示一次）")}</span>
           </div>
           <p className="nx-hint">
-            {tr("恢复密钥是自行找回账号的唯一依据，服务端仅保存其校验值，关闭后无法再次查看。请复制并妥善保存，例如存入密码管理器或离线介质。")}
+            {tr("恢复密钥是自行找回账号的唯一依据，服务端只存校验值，关闭后无法再查看。请复制并存入密码管理器或离线介质。")}
           </p>
           <div className="nx-alert nx-alert-danger flex flex-col gap-2">
             <code className="nx-code break-all font-mono text-[13px]">
@@ -741,7 +741,7 @@ function DesktopLinkCard() {
             <button className="nx-btn nx-btn-primary nx-btn-sm" disabled={!keyConfirmed} onClick={() => void finishLogin()}>
               {tr("已保存，继续")}
             </button>
-            {!keyConfirmed && <span className="nx-hint text-[11px]">{tr("请先复制或手动保存恢复密钥")}</span>}
+            {!keyConfirmed && <span className="nx-hint text-[11px]">{tr("先复制或保存恢复密钥")}</span>}
           </div>
         </div>
       )}
@@ -885,9 +885,9 @@ function DesktopSyncConsole() {
       const failed = fresh.lastError !== "" && !(Number.isFinite(attemptedAt) && attemptedAt < startedAt - 5000);
       let result: { ok: boolean; text: string };
       if (!finished) {
-        result = { ok: false, text: tr("同步耗时较长，仍在后台进行。请稍后查看结果，或再次选择「立即同步」。") };
+        result = { ok: false, text: tr("同步耗时较长，仍在后台进行，请稍后查看结果。") };
       } else if (failed) {
-        result = { ok: false, text: tr("同步失败：{lastError}。请选择「立即同步」重试。", { lastError: fresh.lastError }) };
+        result = { ok: false, text: tr("同步失败：{lastError}", { lastError: fresh.lastError }) };
       } else if (before && fresh.seq === before.seq && fresh.head === before.head) {
         result = { ok: true, text: tr("已是最新，没有需要同步的更改。") };
       } else {
@@ -898,7 +898,7 @@ function DesktopSyncConsole() {
     } catch (e) {
       roundWaitRef.current = null;
       if (aliveRef.current) {
-        setError(tr("同步失败：{value}。请选择「立即同步」重试。", { value: describeError(e) }));
+        setError(tr("同步失败：{value}", { value: describeError(e) }));
       }
     } finally {
       if (aliveRef.current) setSyncBusy(false);
@@ -929,10 +929,10 @@ function DesktopSyncConsole() {
     try {
       const { ask } = await import("../../ui/dialogs");
       const confirmed = action === "restore-local"
-        ? await ask(tr("确定要用本机「{name}」覆盖服务端上本机无法解密的数据吗？此操作将替换服务端的原有密文。", { name: row.name }), {
+        ? await ask(tr("用本机「{name}」覆盖服务端上无法解密的数据？这会替换服务端的原有密文。", { name: row.name }), {
           title: tr("用本机副本修复服务端数据"), kind: "warning",
         })
-        : await ask(tr("本次对比中没有可用的本机数据 {id}。确定要清除这条无法解密且类型未知的服务端副本吗？", { id }), {
+        : await ask(tr("对比中没有可用的本机数据 {id}。清除这条无法解密且类型未知的服务端副本？", { id }), {
           title: tr("清除无法解密的服务端副本"), kind: "warning",
         });
       if (!confirmed) return;
@@ -1017,7 +1017,7 @@ function DesktopSyncConsole() {
       {status?.lastError && !status.paused && !status.vaultLocked && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("上次同步失败：{lastError}，将在下个自动同步周期重试。", { lastError: status.lastError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("上次同步失败：{lastError}，下个周期自动重试。", { lastError: status.lastError })}</span>
         </div>
       )}
 
@@ -1066,7 +1066,7 @@ function DesktopSyncConsole() {
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {tr("终端录像默认不同步，可在「终端历史」中单独开启。关闭内容类型开关不会删除服务端已有副本；关闭单条终端录像的同步会删除其服务端副本，本机记录保留。冲突以最后修改时间为准，请保持各设备时钟准确。")}
+          {tr("终端录像默认不同步，可在「终端历史」中单独开启。关闭内容类型开关不会删除服务端已有副本；关闭单条录像的同步会删除其服务端副本，本机记录保留。冲突以最后修改时间为准，请保持各设备时钟准确。")}
         </div>
       </div>
     </section>
@@ -1747,7 +1747,7 @@ function snapshotFromParts(local: LocalCollection, remote: RemoteState): Snapsho
     warnings: [...local.warnings, ...remote.undecryptableIds.map((id) =>
       local.entities.some((entity) => entity.id === id)
         ? tr("服务端数据 {id} 解密失败，已跳过自动覆盖；可在对比详情中手动确认用本机同 ID 副本修复", { id })
-        : tr("服务端数据 {id} 解密失败，已跳过；本次对比没有可用的同 ID 本机副本，可在对比详情中重试读取或确认清除服务端副本；也可从持有正确数据密钥的设备重新同步", { id }))],
+        : tr("服务端数据 {id} 解密失败，已跳过。本机无同 ID 副本：可在对比详情中重试读取或清除服务端副本，或从持有正确数据密钥的设备重新同步", { id }))],
     head: remote.head,
     maxSeq: remote.maxSeq,
   };
@@ -2047,7 +2047,7 @@ function CompareConsole() {
       if (action === "restore-local") {
         if (!row.local) throw new Error(tr("本机已没有同 ID 副本，请重试读取"));
         const { ask } = await import("../../ui/dialogs");
-        if (!(await ask(tr("确定要用本机「{name}」覆盖服务端上本机无法解密的数据吗？此操作将替换服务端的原有密文。", { name: row.name }), {
+        if (!(await ask(tr("用本机「{name}」覆盖服务端上无法解密的数据？这会替换服务端的原有密文。", { name: row.name }), {
           title: tr("用本机副本修复服务端数据"), kind: "warning",
         }))) return;
         if (!stillCurrent()) return;
@@ -2072,7 +2072,7 @@ function CompareConsole() {
       }
       if (row.local) throw new Error(tr("本机有同 ID 副本，请先重试读取并选择本机修复"));
       const { ask } = await import("../../ui/dialogs");
-      if (!(await ask(tr("本次对比中没有可用的本机数据 {id}。确定要清除这条无法解密且类型未知的服务端副本吗？若其他设备仍保存旧的本地副本，之后同步时可能重新上传。", { id }), {
+      if (!(await ask(tr("对比中没有可用的本机数据 {id}。清除这条无法解密且类型未知的服务端副本？若其他设备仍保存旧的本地副本，之后同步时可能重新上传。", { id }), {
         title: tr("清除无法解密的服务端副本"), kind: "warning",
       }))) return;
       if (!stillCurrent()) return;
@@ -2167,7 +2167,7 @@ function CompareConsole() {
       <p className="nx-hint mb-3">
         {SYNC_MERGE_GUIDE}
         {lastSuccessAt !== null && tr("上次同步：{value}。", { value: formatTime(lastSuccessAt) })}
-        {refreshBusy ? tr("正在读取本机与服务端数据…") : tr("当前待应用 {length} 项，待推送 {pushCount} 项。", { length: applySet.length, pushCount })}
+        {refreshBusy ? tr("正在读取本机与服务端数据…") : tr("待应用 {length} 项，待推送 {pushCount} 项。", { length: applySet.length, pushCount })}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -2176,7 +2176,7 @@ function CompareConsole() {
       {error && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("同步失败：{error}，将在下个自动同步周期重试。", { error })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("同步失败：{error}，下个周期自动重试。", { error })}</span>
         </div>
       )}
 
@@ -2206,7 +2206,7 @@ function CompareConsole() {
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {tr("终端录像默认不同步，可在「终端历史」中单独开启。关闭内容类型开关不会删除服务端已有副本；关闭单条终端录像的同步会删除其服务端副本，本机记录保留。冲突以最后修改时间为准，请保持各设备时钟准确。")}
+          {tr("终端录像默认不同步，可在「终端历史」中单独开启。关闭内容类型开关不会删除服务端已有副本；关闭单条录像的同步会删除其服务端副本，本机记录保留。冲突以最后修改时间为准，请保持各设备时钟准确。")}
         </div>
       </div>
     </section>

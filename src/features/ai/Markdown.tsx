@@ -297,7 +297,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
           onClick={() => {
             void copyText(code).then(
               () => pushToast("success", tr("已复制到剪贴板")),
-              () => pushToast("error", tr("未能复制：剪贴板不可用，请手动选中代码复制")),
+              () => pushToast("error", tr("未能复制：剪贴板不可用")),
             );
           }}
         >

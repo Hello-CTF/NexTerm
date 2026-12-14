@@ -86,7 +86,7 @@ export function AiRunSettingsCard() {
         {DESKTOP && <SyncScopeBadge scope="local" />}
       </div>
       <p className="nx-hint mb-3.5">
-        {t("AI 助手每轮回答最多执行的步数（每次调用模型算一步）。达到上限时本轮暂停，可点击「继续」接着执行。")}
+        {t("每轮回答最多执行的步数（每次调用模型算一步）。达到上限后暂停，可点「继续」接着执行。")}
       </p>
       {loadError && (
         <div role="alert" className="nx-alert nx-alert-danger mb-2 flex flex-wrap items-center gap-2">
@@ -135,7 +135,7 @@ export function AiRunSettingsCard() {
             {t("记录运行证据")}
           </div>
           <p className="nx-hint mt-0.5">
-            {t("每轮运行把工具输出和最终回答封存为防篡改的证据记录。关闭后新的运行不再记录，已有记录不受影响。")}
+            {t("把每轮运行的工具输出和最终回答封存为防篡改的证据记录。关闭后新运行不再记录，已有记录不受影响。")}
           </p>
         </div>
         <input

@@ -172,7 +172,7 @@ describe("M134 AI copy", () => {
     const selector = mount(createElement(ModelSelector, { onManage: () => undefined }));
     await flush();
     const chip = selector.container.querySelector("button.nx-chip");
-    expect(chip?.getAttribute("title")).toContain("模型配置（可保存多份模型档案）");
+    expect(chip?.getAttribute("title")).toContain("模型配置");
     expect(selector.container.textContent).not.toContain("BYOK");
     selector.unmount();
   });
@@ -184,7 +184,7 @@ describe("M134 AI copy", () => {
     expect(label?.textContent).toBe("默认");
     const text = manager.container.textContent ?? "";
     expect(text).not.toContain("当前激活");
-    expect(text).toContain("API 密钥由当前 NexTerm 实例加密保存；模型请求仅发送到所填写的接口地址。");
+    expect(text).toContain("API 密钥加密保存在当前 NexTerm 实例；模型请求只发往所填接口地址。");
     expect(text).not.toContain("明文存进本机 sqlite");
     expect(text).not.toContain("同一约定");
     manager.unmount();

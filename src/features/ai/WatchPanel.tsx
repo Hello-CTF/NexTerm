@@ -28,7 +28,7 @@ const stateLabels: Record<string, string> = {
 
 // Settle reasons the backend records as codes; other reasons show as stored.
 const lastErrorLabels: Record<string, string> = {
-  repeat_fire_limit: tr("已达到重复触发次数上限，监视已结束"),
+  repeat_fire_limit: tr("已达重复触发上限，监视已结束"),
 };
 
 function lastErrorText(lastError: string): string {
@@ -200,7 +200,7 @@ function WatchPanelContent({
           {loading ? <IconLoader size={11} className="animate-spin" /> : <IconRefresh size={11} />}
         </button>
       </header>
-      <p className="nx-hint text-[11px]">{tr("监视：AI 持续观察指定终端，出现指定输出或进程结束时将收到通知。不再需要时可取消。")}</p>
+      <p className="nx-hint text-[11px]">{tr("AI 持续观察指定终端，出现指定输出或进程结束时会收到通知。")}</p>
       {error && (
         <div role="alert" className="nx-badge nx-badge-red">
           {error}

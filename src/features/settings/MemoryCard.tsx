@@ -220,7 +220,7 @@ export function MemoryCard() {
       if (conflict) {
         setFormError(
           tr("该记忆已在其他位置被修改（版本 {expected} → {actual}）。", { expected: conflict.expected, actual: conflict.actual }) +
-            tr("列表已刷新，请基于最新内容重新编辑，以免覆盖他人的修改。"),
+            tr("列表已刷新，请基于最新内容重新编辑。"),
         );
         await reload();
       } else {
@@ -233,7 +233,7 @@ export function MemoryCard() {
 
   const remove = async (entry: MemoryIndexEntry, topic: string) => {
     const ok = await ask(
-      tr("确定要删除这条记忆吗？\n主题：{topic}\n\n删除后，AI 将不再使用该记忆，且无法恢复。", { topic }),
+      tr("删除这条记忆？\n主题：{topic}\n\nAI 将不再使用它，且无法恢复。", { topic }),
       { title: tr("删除记忆"), kind: "warning" },
     );
     if (!ok) return;
@@ -365,7 +365,7 @@ export function MemoryCard() {
             </button>
           </div>
           <p className="nx-hint text-[11px]">
-            {tr("请勿写入密码、令牌、API 密钥等敏感信息：默认策略将拒绝保存整条记忆；替换策略将把敏感内容替换为 [REDACTED] 后保存，并标记为「已脱敏」。")}
+            {tr("请勿写入密码、令牌、API 密钥等敏感信息：默认策略拒绝保存整条记忆；替换策略将其替换为 [REDACTED] 后保存，并标记「已脱敏」。")}
           </p>
           {formError && (
             <div className="nx-alert nx-alert-danger flex items-start gap-2 text-[12px]" role="alert">
@@ -478,7 +478,7 @@ export function MemoryCard() {
       )}
 
       <p className="nx-hint mt-3 border-t border-neutral-800/60 pt-2 text-[11px]">
-        {tr("记忆保存在当前 NexTerm 实例；浏览器账号模式按账号隔离，桌面版和开放部署共用同一份记忆。")}
+        {tr("记忆保存在本 NexTerm 实例；浏览器账号模式按账号隔离，桌面版和开放部署共用一份。")}
       </p>
     </section>
   );

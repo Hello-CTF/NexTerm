@@ -79,7 +79,7 @@ describe("WatchPanel", () => {
     api.watches = [watch({ id: "w-1", name: "等待构建" })];
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("等待构建"));
-    expect(text()).toContain("监视：AI 持续观察指定终端");
+    expect(text()).toContain("AI 持续观察指定终端，出现指定输出或进程结束时会收到通知");
     expect(text()).toContain("终端 dev-1出现「ready」时通知 AI");
     expect(text()).toContain("等待中");
     expect(text()).not.toContain("Watch");
@@ -92,7 +92,7 @@ describe("WatchPanel", () => {
     api.watches = [watch({ id: "w-cap", name: "错误日志", status: "expired", repeat: true, lastError: "repeat_fire_limit" })];
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("已结束（1）"));
-    expect(text()).toContain("已达到重复触发次数上限，监视已结束");
+    expect(text()).toContain("已达重复触发上限，监视已结束");
     expect(text()).not.toContain("repeat_fire_limit");
   });
 

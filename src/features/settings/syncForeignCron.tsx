@@ -28,7 +28,7 @@ export function ForeignCronSection() {
   const remove = async (job: SyncForeignCronJob) => {
     const { ask } = await import("../../ui/dialogs");
     const label = job.name || job.prompt;
-    if (!(await ask(t("确定要删除定时任务「{label}」吗？该任务将从所有设备中删除，包括运行它的设备 {value}。", { label, value: job.deviceName || job.deviceId }), {
+    if (!(await ask(t("删除定时任务「{label}」？将从所有设备删除，包括运行它的设备 {value}。", { label, value: job.deviceName || job.deviceId }), {
       title: t("删除其他设备的定时任务"), kind: "warning",
     }))) return;
     setBusy(job.id);
@@ -45,7 +45,7 @@ export function ForeignCronSection() {
   const adopt = async (job: SyncForeignCronJob) => {
     const { ask } = await import("../../ui/dialogs");
     const label = job.name || job.prompt;
-    if (!(await ask(t("确定要改由本机运行定时任务「{label}」吗？同步后将不再在 {value} 上运行。", { label, value: job.deviceName || job.deviceId }), {
+    if (!(await ask(t("改由本机运行定时任务「{label}」？同步后不再在 {value} 上运行。", { label, value: job.deviceName || job.deviceId }), {
       title: t("改由本机运行定时任务"), kind: "warning",
     }))) return;
     setBusy(job.id);

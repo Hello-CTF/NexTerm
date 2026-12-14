@@ -169,7 +169,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       return;
     }
     if (images.length > 0) {
-      pushToast("info", t("回答过程中追加的指令不支持附带图片，请先移除图片"));
+      pushToast("info", t("补充指令不支持附带图片，请先移除"));
       return;
     }
     const target = run;
@@ -179,7 +179,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       return;
     }
     if (refs.length > 0) {
-      pushToast("info", t("回答过程中追加的指令不支持引用，请先移除引用，或在回答结束后发送"));
+      pushToast("info", t("补充指令不支持引用，请先移除，或在回答结束后发送"));
       return;
     }
     if (permOpen) setPermOpen(false);
@@ -216,7 +216,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
 
   const approvePlan = () => {
     if (latestPlanApproved(conv.items)) {
-      pushToast("info", t("该计划已执行，不会重复执行；需要调整时请让 AI 重新生成方案"));
+      pushToast("info", t("该计划已执行，不会重复；需调整请让 AI 重新生成方案"));
       return;
     }
     setPlanMode(false);
@@ -229,7 +229,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
   const retryRun = (item: ChatItem) => {
     if (item.role !== "outcome" || item.outcome !== "error" || !item.retryable) return;
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止当前回答再重试"));
+      pushToast("info", t("AI 正在回答，请先停止再重试"));
       return;
     }
     const jobId = item.attempt === null
@@ -253,7 +253,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       return;
     }
     if (source.text.trim() === PLAN_EXECUTE_MESSAGE) {
-      pushToast("info", t("该计划已执行，无法通过重试再次执行；需要调整时请让 AI 重新生成方案"));
+      pushToast("info", t("该计划已执行，无法重试；需调整请让 AI 重新生成方案"));
       return;
     }
     const snapshot = item.attempt === null ? undefined : requestSnapshotsRef.current.get(item.attempt);
@@ -265,11 +265,11 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     const { refs: droppedRefs, body } = splitUserRefs(source.text);
     const droppedImages = source.imageCount ?? 0;
     if (!body.trim()) {
-      pushToast("info", t("原消息的图片或引用无法自动恢复，请重新添加后发送"));
+      pushToast("info", t("无法恢复原消息的图片或引用，请重新添加"));
       return;
     }
-    if (droppedRefs.length > 0) pushToast("info", t("原消息的 {length} 个引用无法自动恢复，如需引用请重新 @ 添加后发送", { length: droppedRefs.length }));
-    if (droppedImages > 0) pushToast("info", t("原消息的 {count} 张图片无法自动恢复，如需图片请重新添加后发送", { count: droppedImages }));
+    if (droppedRefs.length > 0) pushToast("info", t("无法恢复原消息的 {length} 个引用，请重新 @ 添加", { length: droppedRefs.length }));
+    if (droppedImages > 0) pushToast("info", t("无法恢复原消息的 {count} 张图片，请重新添加", { count: droppedImages }));
     void send({ message: body, images: [], refs: [], planMode });
   };
   const retryRunRef = useRef(retryRun);
@@ -284,7 +284,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     setEditing({ itemId: item.id, messageId: item.messageId });
     const { refs: droppedRefs, body } = splitUserRefs(item.text);
     setInput(body);
-    if (droppedRefs.length > 0) pushToast("info", t("原消息的 {length} 个引用不会随编辑保留，如需引用请重新 @ 添加", { length: droppedRefs.length }));
+    if (droppedRefs.length > 0) pushToast("info", t("编辑不会保留原消息的 {length} 个引用，请重新 @ 添加", { length: droppedRefs.length }));
     setAtOpen(false);
     inputRef.current?.focus();
   };
@@ -336,7 +336,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
   // closed with a calm notice instead of an error.
   const settleStaleInteraction = useCallback(
     (generation: number, card: InteractionItem) => {
-      pushToast("info", t("此请求已在其他地方处理或已失效，无需再操作"));
+      pushToast("info", t("此请求已在别处处理或已失效"));
       if (isCurrentAiRun(activeRunRef.current, generation)) {
         stream.resolveInteraction(generation, card.id, card.nonce, INTERACTION_HANDLED_ELSEWHERE);
       }

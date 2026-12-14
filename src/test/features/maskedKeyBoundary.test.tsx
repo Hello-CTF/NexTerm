@@ -116,7 +116,7 @@ describe("ModelManager masked key boundary", () => {
     const keyInput = view!.container.querySelector('input[placeholder="sk-..."]') as HTMLInputElement;
     const eye = () => view!.container.querySelector('button[title*="密钥"]') as HTMLButtonElement;
     expect(eye().disabled).toBe(true);
-    expect(eye().title).toBe("已保存的密钥不可查看，只能替换为新密钥");
+    expect(eye().title).toBe("已保存的密钥不可查看，只能替换");
 
     setInputValue(keyInput, "sk-new-explicit");
     await flush();

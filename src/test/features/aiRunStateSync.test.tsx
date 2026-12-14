@@ -343,7 +343,7 @@ describe("AiSidebar run-state sync", () => {
     clickButton(view!.container, "继续");
     await flush();
 
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在其他地方处理"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在别处处理"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
     expect(text()).not.toContain("等待你回答后继续");
     expect(text()).toContain("提问 · 已在其他地方处理");

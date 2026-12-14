@@ -49,7 +49,7 @@ export function HostAiHistoryPanel({ visible, assetId }: { visible: boolean; ass
         <button
           type="button"
           className="nx-btn nx-btn-outline nx-btn-xs"
-          title={t("在工具工作区打开全局 AI 工作台，可筛选全部主机的对话")}
+          title={t("打开全局 AI 工作台，查看全部主机的对话")}
           onClick={openGlobal}
         >
           <IconGlobe size={12} />

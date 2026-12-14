@@ -368,7 +368,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     expect(text()).toContain("自动同步");
     expect(text()).toContain("每 60 秒");
     expect(text()).toContain("关闭内容类型开关不会删除服务端已有副本");
-    expect(text()).toContain("关闭单条终端录像的同步会删除其服务端副本，本机记录保留");
+    expect(text()).toContain("关闭单条录像的同步会删除其服务端副本，本机记录保留");
     expect(text()).not.toContain("同步台");
   });
 
@@ -460,7 +460,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     mounted = mountSyncCard();
     openDetails();
     await flushUntil(() => text().includes("服务端数据 cloud-only 解密失败"));
-    expect(text()).toContain("本次对比没有可用的同 ID 本机副本，可在对比详情中重试读取或确认清除服务端副本");
+    expect(text()).toContain("本机无同 ID 副本：可在对比详情中重试读取或清除服务端副本");
     expect(text()).toContain("无法解密");
     expect(text()).toContain("服务端共 1 项数据");
     await runAutoSync();
@@ -904,7 +904,7 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
     mounted = mountSyncCard();
     openDetails();
     await flushUntil(() => text().includes("全部一致"));
-    expect(text()).toContain("当前待应用 0 项");
+    expect(text()).toContain("待应用 0 项，");
     expect(text()).toContain("待推送 0 项");
     expect(mocks.applyObjects).not.toHaveBeenCalled();
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -939,7 +939,7 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
     ]);
     // After applying, the local side keeps an identical-content tombstone, consistent with the cloud: both sets drop to zero, no more writes are fired
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
-    await flushUntil(() => text().includes("当前待应用 0 项"));
+    await flushUntil(() => text().includes("待应用 0 项，"));
     expect(text()).toContain("全部一致");
     expect(text()).toContain("待推送 0 项");
 
@@ -978,7 +978,7 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
     expect(objects[0].payload.deletedAt).toBe(150);
     // After applying, the local soft-deleted asset is byte-identical to the remote: the second apply/push round is empty
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
-    await flushUntil(() => text().includes("当前待应用 0 项"));
+    await flushUntil(() => text().includes("待应用 0 项，"));
     expect(text()).toContain("全部一致");
     expect(text()).toContain("待推送 0 项");
     expect(mocks.applyObjects).toHaveBeenCalledTimes(1);
@@ -1021,7 +1021,7 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
       },
     ]);
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
-    await flushUntil(() => text().includes("当前待应用 0 项"));
+    await flushUntil(() => text().includes("待应用 0 项，"));
     expect(text()).toContain("全部一致");
     expect(text()).toContain("待推送 0 项");
     expect(mocks.applyObjects).toHaveBeenCalledTimes(1);
@@ -1055,7 +1055,7 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
     await flushUntil(() => text().includes("web-01 的会话记录"));
     // The local omitted version must not overwrite the cloud full version: it does not enter the push set, it enters the apply set
     expect(text()).toContain("待推送 0 项");
-    expect(text()).toContain("当前待应用 1 项");
+    expect(text()).toContain("待应用 1 项，");
     await runAutoSync();
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
     const [objects] = mocks.applyObjects.mock.calls[0] as [{ id: string; kind: string; payload: Record<string, unknown> }[]];
@@ -1083,7 +1083,7 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
     mounted = mountSyncCard();
     openDetails();
     await flushUntil(() => text().includes("web-01 的会话记录"));
-    expect(text()).toContain("当前待应用 0 项");
+    expect(text()).toContain("待应用 0 项，");
     expect(text()).toContain("待推送 1 项");
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
@@ -1115,7 +1115,7 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
     await flushUntil(() => text().includes("web-01 的会话记录"));
     // The local endedAt is larger -> local is newer, push; the remote does not enter the apply set
     expect(text()).toContain("本机较新");
-    expect(text()).toContain("当前待应用 0 项");
+    expect(text()).toContain("待应用 0 项，");
     expect(text()).toContain("待推送 1 项");
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
@@ -1132,7 +1132,7 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
     await runAutoSync();
     await flushUntil(() => text().includes("全部一致"));
     expect(text()).toContain("待推送 0 项");
-    expect(text()).toContain("当前待应用 0 项");
+    expect(text()).toContain("待应用 0 项，");
     expect(mocks.syncPush).toHaveBeenCalledTimes(1);
     expect(mocks.applyObjects).not.toHaveBeenCalled();
   });

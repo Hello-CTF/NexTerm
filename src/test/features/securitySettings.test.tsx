@@ -519,7 +519,7 @@ describe("SyncCard (web account sync)", () => {
     mounted = mountSyncCard();
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("当前未登录");
+    expect(text).toContain("未登录。");
     // The whole card has only one login button (the AuthCard account card); WebSyncConsole no longer renders a second login entry
     const loginButtons = [...mounted.container.querySelectorAll("button")].filter(
       (b) => b.textContent?.trim() === "登录",
@@ -899,7 +899,7 @@ describe("SyncCard (web account sync)", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("会话记录 1 — 全部一致"));
     // Already consistent, both the winner set and applySet are empty: no push, no repeated apply
     expect(mounted.container.textContent).toContain("待推送 0 项");
-    expect(mounted.container.textContent).toContain("当前待应用 0 项");
+    expect(mounted.container.textContent).toContain("待应用 0 项，");
   });
 
   it("surfaces transcript read failures instead of swallowing them as an empty array", async () => {
@@ -975,7 +975,7 @@ describe("SyncCard (web account sync)", () => {
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("当前待应用 2 项"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("待应用 2 项，"));
     await runAutoSync();
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
     expect(mocks.applyObjects).toHaveBeenCalledWith(
@@ -1010,7 +1010,7 @@ describe("SyncCard (web account sync)", () => {
     clickButton(mounted.container, "对比详情");
     // Wait for the remote objects to finish loading and the credential row to appear before the apply button becomes available
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("production password"));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("当前待应用 1 项"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("待应用 1 项，"));
     await runAutoSync();
     await flushUntil(() => mounted!.container.textContent?.includes("vault is locked"));
     expect(mounted.container.textContent).toContain("c1: vault is locked; unlock it first");

@@ -31,7 +31,7 @@ export function ServerSecurityLink() {
         await openExternalURL(url);
       } catch (e) {
         setFallbackURL(url);
-        setError(t("浏览器打开失败：{value}。请复制地址后手动打开。", { value: describeError(e) }));
+        setError(t("无法打开浏览器：{value}。请复制地址手动打开。", { value: describeError(e) }));
       }
     } catch (e) {
       setError(describeError(e));

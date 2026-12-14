@@ -77,7 +77,7 @@ function ShareUnsupported() {
         <span className="nx-badge nx-badge-amber">{t("登录服务端账号后可用")}</span>
       </div>
       <p className="nx-hint">
-        {t("主机分享需要服务端账号。在「设置 → 账号与同步」中登录服务端账号后，即可将已接入的受管设备分享给其他注册用户。")}
+        {t("主机分享需要服务端账号。在「设置 → 账号与同步」登录后，可将已接入的受管设备分享给其他注册用户。")}
       </p>
       <div className="mt-3">
         <button
@@ -114,7 +114,7 @@ function ShareAuthOff() {
         <span className="nx-badge nx-badge-amber">{t("账号功能已关闭")}</span>
       </div>
       <p className="nx-hint">
-        {t("此服务端已关闭账号功能（--auth=off），终端分享不可用；主机分享需要账号。")}
+        {t("服务端已关闭账号功能（--auth=off），终端分享不可用；主机分享需要账号。")}
       </p>
     </section>
   );
@@ -278,7 +278,7 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
     // The epoch must be captured before the confirmation opens: if the account switches while the dialog is open, the old account's row must not be revoked in the new session.
     const epoch = accountEpoch.current;
     const ok = await ask(
-      t("确定要撤销这条主机分享吗？\n\n「{recipient_username}」将无法再通过此分享在「{value}」上新建终端，进行中的连接也将尽快断开。", { recipient_username: share.recipient_username, value: deviceName(share.device_id) }),
+      t("撤销这条主机分享？\n\n「{recipient_username}」将无法再在「{value}」上新建终端，已有连接也将尽快断开。", { recipient_username: share.recipient_username, value: deviceName(share.device_id) }),
       { title: t("撤销主机分享"), kind: "warning" },
     );
     if (!ok) return;
@@ -316,7 +316,7 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
       </div>
 
       <p className="nx-hint mb-3">
-        {t("主机分享允许其他注册用户在有效期内通过设备代理在已接入的受管设备上新建终端。如需公开访问，请使用终端中的「预览链接」。")}
+        {t("其他注册用户可在有效期内通过设备代理，在已接入的受管设备上新建终端。公开访问请用终端中的「预览链接」。")}
       </p>
 
       {createOpen && (
@@ -439,7 +439,7 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {t("列表由服务端按账号过滤：普通用户仅可查看自己授予或接收的分享，超级管理员可查看全部。撤销立即生效；主机分享不会向访问者暴露主机密码或私钥。")}
+          {t("列表按账号过滤：普通用户只能看到自己授予或接收的分享，超级管理员可看全部。撤销立即生效；访问者看不到主机密码或私钥。")}
         </div>
       </div>
       {activeShare && (

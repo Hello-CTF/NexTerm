@@ -124,7 +124,7 @@ describe("MemoryCard", () => {
     expect(text).toContain("operations");
     expect(text).toContain("m-1");
     expect(text).toContain("1 条");
-    expect(text).toContain("记忆保存在当前 NexTerm 实例");
+    expect(text).toContain("记忆保存在本 NexTerm 实例");
     expect(mocks.settings).toHaveBeenCalledWith();
     expect(mocks.index).toHaveBeenCalledWith();
   });
@@ -450,7 +450,7 @@ describe("MemoryCard", () => {
     await flush();
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("浏览器账号模式按账号隔离");
-    expect(text).toContain("桌面版和开放部署共用同一份记忆");
+    expect(text).toContain("桌面版和开放部署共用一份");
     expect(text).not.toContain("旧全局记忆在升级时");
     expect(text).not.toContain("其他属主无法读取或修改");
     expect(text).not.toContain("开启了的运行");

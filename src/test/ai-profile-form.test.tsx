@@ -430,7 +430,7 @@ describe("ModelManager quick-fill presets and optional parameters", () => {
     await mountManager(demoProfile());
 
     const chips = [...view!.container.querySelectorAll("button")]
-      .filter((b) => b.title?.startsWith("使用 "))
+      .filter((b) => b.title?.startsWith("填入 "))
       .map((b) => b.textContent?.trim());
     expect(chips).toEqual(["Moonshot", "DeepSeek", "Zhipu", "Ollama", "Anthropic"]);
     expect(mocks.presets).not.toHaveBeenCalled();

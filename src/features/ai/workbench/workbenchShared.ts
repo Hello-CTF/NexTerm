@@ -150,14 +150,14 @@ export async function deleteConversationGuarded(
       pushToast(
         "info",
         inFlight === "running"
-          ? t("此对话中 AI 正在工作，请等待结束或先停止，再删除")
-          : t("此对话中有被中断的 AI 任务，请先打开对话处理，再删除"),
+          ? t("AI 正在此对话中工作，请先停止或等待结束再删除")
+          : t("此对话有被中断的 AI 任务，请先打开处理再删除"),
       );
       return false;
     }
   } catch (e) {
     // Deleting removes the run records too, so an unchecked conversation is kept.
-    pushToast("error", t("无法确认此对话中是否有 AI 任务正在运行，暂未删除，请稍后重试：{value}", { value: describeError(e) }));
+    pushToast("error", t("无法确认此对话是否有 AI 任务在运行，未删除：{value}", { value: describeError(e) }));
     return false;
   }
   const ok = await ask(t("确定要删除对话「{value}」吗？消息记录、运行记录和定时任务将一并清除，不可恢复。", { value: conversation.title || t("（未命名对话）") }), {
@@ -207,6 +207,6 @@ export async function exportConversationMarkdown(
     if (!where) pushToast("info", t("已取消保存"));
     else pushToast("success", t("已导出对话到 {where}", { where }));
   } catch (error) {
-    pushToast("error", t("导出失败：{value}。请更换保存位置后重试", { value: describeError(error) }));
+    pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
   }
 }

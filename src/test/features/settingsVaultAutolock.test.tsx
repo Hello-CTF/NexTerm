@@ -129,7 +129,7 @@ describe("SettingsView vault idle auto-lock", () => {
       });
       await flush();
       expect(mocks.setAutoLock).not.toHaveBeenCalled();
-      expect(mocks.toast).toHaveBeenCalledWith("error", "自动锁定时长须为 0 至 1440 的整数分钟，0 表示不自动锁定");
+      expect(mocks.toast).toHaveBeenCalledWith("error", "时长须为 0 至 1440 的整数分钟（0 为不自动锁定）");
       mocks.toast.mockClear();
     }
   });
@@ -143,7 +143,7 @@ describe("SettingsView vault idle auto-lock", () => {
       clickButton(mounted!.container.querySelector("#settings-vault")!, "保存");
     });
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "输入内容不正确，请检查后重试（原因：auto-lock minutes must be between 0 (disabled) and 1440）。凭据未改动，请检查后重试。");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "输入内容不正确，请检查后重试（原因：auto-lock minutes must be between 0 (disabled) and 1440）。凭据未改动。");
     expect(autoLockInput()!.value).toBe("1440");
   });
 

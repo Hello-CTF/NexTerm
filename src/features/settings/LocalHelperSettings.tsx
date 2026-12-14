@@ -65,7 +65,7 @@ export function LocalHelperSettings() {
     if (busy || !status.consentToken) return;
     const sessions = sessionCount(status.activeSessions, status.activityKnown);
     const ok = await ask(
-      t("重启本机持久终端组件将结束其中正在运行的 {sessions}，未保存的工作将丢失。\n重启后新建的本机终端将使用当前版本的组件。确定要重启吗？", { sessions }),
+      t("重启本机持久终端组件会结束其中正在运行的 {sessions}，未保存的工作将丢失。\n之后新建的本机终端使用当前版本的组件。确定要重启吗？", { sessions }),
       { title: t("重启本机持久终端组件"), kind: "warning" },
     );
     if (!ok) return;

@@ -334,7 +334,7 @@ export function SessionRulesCard() {
         </button>
       </div>
       <p className="nx-hint mb-3">
-        {t("屏幕底部或窗口标题与规则匹配时，会话将显示为需要处理、运行中、空闲或刚结束。规则按顺序匹配，第一条匹配的规则生效，主机规则优先于全局规则；规则由持久终端组件在各主机上执行。在标签页菜单中选择「状态不对」或「这需要处理」，可根据当前屏幕起草规则。")}
+        {t("屏幕底部或窗口标题匹配规则时，会话显示为需要处理、运行中、空闲或刚结束。按顺序匹配，第一条命中的生效，主机规则优先于全局规则；由持久终端组件在各主机上执行。在标签页菜单选择「状态不对」或「这需要处理」，可按当前屏幕起草规则。")}
       </p>
 
       {error && (
@@ -460,7 +460,7 @@ export function SessionRulesCard() {
       <div className="mt-4">
         <div className="nx-setting-label mb-1.5" data-setting="state-rules-status">{t("各主机的规则状态")}</div>
         {statuses.length === 0 ? (
-          <p className="nx-hint text-[12px]">{t("尚无主机使用持久终端，暂无规则状态。")}</p>
+          <p className="nx-hint text-[12px]">{t("尚无主机使用持久终端。")}</p>
         ) : (
           <ul className="flex flex-col gap-1" aria-label={t("各主机的规则状态")}>
             {statuses.map((status) => (

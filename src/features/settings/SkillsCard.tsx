@@ -150,7 +150,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
     if (draft.kind === "create") {
       const name = draft.name.trim();
       if (!isValidSkillName(name)) {
-        setFormError(t("名称仅支持小写字母、数字和连字符，最多 64 个字符，例如 nginx-check"));
+        setFormError(t("名称仅限小写字母、数字和连字符，最多 64 字符，如 nginx-check"));
         return;
       }
       if (!draft.description.trim() || !draft.body.trim()) {
@@ -230,8 +230,8 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
     const epoch = epochRef.current;
     const builtin = entry.source === "embedded";
     const ok = builtin
-      ? await ask(t("确定要恢复内置技能 {name} 的默认内容吗？\n\n对它的修改和停用设置将被丢弃，技能将恢复为内置版本并重新启用。内置技能本身不会被删除。", { name: entry.name }), { title: t("恢复默认"), kind: "warning" })
-      : await ask(t("确定要删除技能 {name} 吗？\n\n删除后，AI 将无法使用该技能，且无法恢复。", { name: entry.name }), { title: t("删除技能"), kind: "warning" });
+      ? await ask(t("确定要恢复内置技能 {name} 的默认内容吗？\n\n修改和停用设置将被丢弃，技能恢复为内置版本并重新启用。", { name: entry.name }), { title: t("恢复默认"), kind: "warning" })
+      : await ask(t("确定要删除技能 {name} 吗？\n\n删除后 AI 无法使用，且无法恢复。", { name: entry.name }), { title: t("删除技能"), kind: "warning" });
     if (!ok || epoch !== epochRef.current || apiRef.current !== api) return;
     setBusyName(entry.name);
     try {
@@ -306,7 +306,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
               value={draft.description}
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             />
-            <span className="nx-hint text-[11px]">{t("AI 据此判断是否使用该技能，请写明适用场景")}</span>
+            <span className="nx-hint text-[11px]">{t("AI 据此判断是否使用该技能")}</span>
           </label>
           <label className="flex flex-col gap-1 text-[11.5px] text-neutral-400">
             {t("内容")}
@@ -354,7 +354,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
           </div>
         )
       ) : visibleEntries.length === 0 ? (
-        draft === null && <div className="nx-hint py-2 text-[12px]">{t("暂无技能。可将常用的排查或运维步骤写成技能，AI 遇到类似任务时将按其执行。")}</div>
+        draft === null && <div className="nx-hint py-2 text-[12px]">{t("暂无技能。把常用的排查或运维步骤写成技能，AI 遇到类似任务时会照做。")}</div>
       ) : (
         <div className="flex flex-col gap-1.5">
           {visibleEntries.map((entry) => (

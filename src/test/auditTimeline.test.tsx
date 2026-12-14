@@ -166,7 +166,7 @@ describe("AuditTimelineView", () => {
 
   it("explains that AI-initiated terminal commands show as user", async () => {
     await openTimeline();
-    expect(text()).toContain("命令日志没有 AI 来源标记，AI 发起的终端命令显示为用户");
+    expect(text()).toContain("AI 发起的终端命令因无来源标记而显示为用户");
   });
 
   it("warns that exports may contain sensitive command text", async () => {

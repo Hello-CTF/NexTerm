@@ -213,7 +213,7 @@ export function ModelManager({
 
   const guardDiscard = async (what: string): Promise<boolean> => {
     if (!dirty) return true;
-    return ask(t("存在未保存的修改，{what}将丢弃这些修改。确定要继续吗？", { what }), {
+    return ask(t("有未保存的修改，{what}将丢弃。确定继续吗？", { what }), {
       title: t("放弃未保存的修改"),
       kind: "warning",
     });
@@ -273,7 +273,7 @@ export function ModelManager({
       pushToast("info", t("已保存模型档案「{name}」", { name: saved.name }));
       setTestResult(null);
     } catch (e) {
-      pushToast("error", t("未能保存：{value}。请检查填写内容后重试", { value: describeError(e) }));
+      pushToast("error", t("未能保存：{value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -308,7 +308,7 @@ export function ModelManager({
       setModelsOpen(false);
       setTestResult(null);
       useUi.getState().bumpModelProfilesRevision();
-      pushToast("info", t("已复制为「{name}」，修改后保存即可", { name: copied.name }));
+      pushToast("info", t("已复制为「{name}」", { name: copied.name }));
     } catch (e) {
       pushToast("error", t("未能复制档案：{value}", { value: describeError(e) }));
     } finally {
@@ -347,10 +347,10 @@ export function ModelManager({
       if (list.malformed > 0) {
         pushToast("info", t("模型列表中有 {malformed} 项无法识别，已忽略", { malformed: list.malformed }));
       } else if (list.models.length === 0) {
-        pushToast("info", t("该地址未返回任何模型。请检查接口地址和密钥，或手动填写模型名"));
+        pushToast("info", t("未返回任何模型，请检查地址和密钥，或手动填写模型名"));
       }
     } catch (e) {
-      pushToast("error", t("未能获取模型列表：{value}。请检查接口地址、密钥和网络", { value: describeError(e) }));
+      pushToast("error", t("未能获取模型列表：{value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -459,7 +459,7 @@ export function ModelManager({
                     </button>
                   ))
                 ) : (
-                  <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("暂无模型档案。选择上方「+」添加，或从预设开始。")}</div>
+                  <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("暂无模型档案。点「+」添加，或使用预设。")}</div>
                 )}
               </>
             )}
@@ -471,7 +471,7 @@ export function ModelManager({
                 <button
                   key={p.id}
                   className="nx-chip pointer-coarse:min-h-6"
-                  title={t("使用 {id} 的默认地址与模型填充表单", { id: p.id })}
+                  title={t("填入 {id} 的默认地址和模型", { id: p.id })}
                   onClick={() => void applyPreset(p.id)}
                 >
                   <IconSparkles size={10} />
@@ -545,7 +545,7 @@ export function ModelManager({
                     className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6 absolute top-1/2 right-1 -translate-y-1/2 disabled:opacity-40"
                     title={
                       profileKeyUnavailable(draft)
-                        ? t("已保存的密钥不可查看，只能替换为新密钥")
+                        ? t("已保存的密钥不可查看，只能替换")
                         : showKey
                           ? t("隐藏密钥")
                           : t("显示密钥")
@@ -680,7 +680,7 @@ export function ModelManager({
                               if (value === "" || /^\d+$/.test(value)) patch({ contextWindow: value === "" ? null : Number(value) });
                             }}
                           />
-                          <div className="nx-hint mt-1 text-[10.5px]">{t("用于估算上下文用量，也可输入自定义值。")}</div>
+                          <div className="nx-hint mt-1 text-[10.5px]">{t("用于估算上下文用量，可自定义。")}</div>
                         </Field>
                       </div>
                     </div>
@@ -698,7 +698,7 @@ export function ModelManager({
                       <div className="nx-hint mt-1 text-[10.5px]">
                         {anthropic
                           ? t("作为 Anthropic 的 effort 参数发送；minimal 按 low 处理。")
-                          : t("仅对支持的 OpenAI 兼容端点生效，可输入自定义值。")}
+                          : t("仅对支持的 OpenAI 兼容端点生效，可自定义。")}
                       </div>
                     </Field>
 
@@ -730,7 +730,7 @@ export function ModelManager({
                           />
                         )}
                         <div className="nx-hint mt-1 text-[10.5px]">
-                          {t("当前 Claude 模型只接受自适应思考，用思考强度控制深度；固定预算和关闭仅适用于仍支持它们的旧模型。")}
+                          {t("当前 Claude 模型只支持自适应思考，用思考强度控制深度；固定预算和关闭仅适用于旧模型。")}
                         </div>
                       </Field>
                     )}
@@ -748,7 +748,7 @@ export function ModelManager({
                         onChange={(value) => patch({ privacy: value as ModelPrivacyOverride })}
                       />
                       <div className="nx-hint mt-1 text-[10.5px]">
-                        {t("只对这个模型生效，覆盖设置中的 AI 信息脱敏开关。始终开启需要已选择本地隐私模型，否则请求会被阻止。")}
+                        {t("仅对此模型生效，覆盖设置中的 AI 信息脱敏。始终开启需已选本地隐私模型，否则请求会被阻止。")}
                       </div>
                     </Field>
 
@@ -834,7 +834,7 @@ export function ModelManager({
                         </Field>
                       </div>
                     </div>
-                    <div className="nx-hint mt-0.5 text-[10.5px]">{t("网络或服务端连续失败达到阈值后暂停请求，到时自动恢复。")}</div>
+                    <div className="nx-hint mt-0.5 text-[10.5px]">{t("连续失败达到阈值后暂停请求，到时自动恢复。")}</div>
                     {isNew ? (
                       <div className="nx-hint mt-0.5 text-[10.5px]">{t("保存后可查看暂停状态")}</div>
                     ) : (
@@ -849,7 +849,7 @@ export function ModelManager({
                         value={draft.proxy ?? ""}
                         onChange={(e) => patch({ proxy: e.target.value || null })}
                       />
-                      <div className="nx-hint mt-1 text-[10.5px]">{t("留空时使用 HTTPS_PROXY、HTTP_PROXY 或 ALL_PROXY 环境变量；macOS 上未设置时使用系统代理。")}</div>
+                      <div className="nx-hint mt-1 text-[10.5px]">{t("留空则用 HTTPS_PROXY、HTTP_PROXY 或 ALL_PROXY 环境变量；macOS 未设置时用系统代理。")}</div>
                     </Field>
 
                     <label className="flex cursor-pointer items-center gap-2 text-[12px] text-neutral-300">
@@ -866,14 +866,14 @@ export function ModelManager({
               </div>
 
               <div className="nx-hint mt-0.5">
-                {t("API 密钥由当前 NexTerm 实例加密保存；模型请求仅发送到所填写的接口地址。")}
+                {t("API 密钥加密保存在当前 NexTerm 实例；模型请求只发往所填接口地址。")}
               </div>
             </div>
           ) : (
             <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-center">
               <IconKey size={20} className="text-[var(--nx-fg-tertiary)]" />
               <div className="nx-hint max-w-[280px]">
-                {t("从左侧选择档案进行编辑，或新增档案；亦可使用预设快速填写。")}
+                {t("选择档案编辑，或新增档案、使用预设。")}
               </div>
               <button className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => void newProfile()}>
                 <IconPlus size={12} />
@@ -897,7 +897,7 @@ export function ModelManager({
           ) : (
             <div className="flex flex-col gap-0.5">
               {!testResult.modelsOk && <span>{t("未能获取模型列表：{value}", { value: testResult.modelsError || t("原因未知") })}</span>}
-              {!testResult.chatOk && <span>{t("未能发起对话：{value}。请检查接口地址、密钥和模型名后重试", { value: testResult.chatError || t("原因未知") })}</span>}
+              {!testResult.chatOk && <span>{t("未能发起对话：{value}", { value: testResult.chatError || t("原因未知") })}</span>}
             </div>
           )}
         </div>
@@ -931,7 +931,7 @@ export function ModelManager({
                 isNew
                   ? t("保存后才能测试连接")
                   : dirty
-                    ? t("存在未保存的修改，保存后才能测试此档案")
+                    ? t("有未保存的修改，保存后才能测试")
                     : t("使用已保存的档案测试连接")
               }
               disabled={busy || testing || isNew || dirty}
@@ -947,7 +947,7 @@ export function ModelManager({
                   ? t("保存后才能设为默认")
                   : isActive
                     ? t("已是默认档案")
-                    : t("设为默认档案：新对话和未单独选择模型的对话都会使用它")
+                    : t("设为默认：新对话和未指定模型的对话使用它")
               }
               disabled={busy || isNew || isActive}
               onClick={() => void activate()}
@@ -957,7 +957,7 @@ export function ModelManager({
             </button>
             <button
               className="nx-btn nx-btn-outline nx-btn-sm"
-              title={isNew ? t("保存后才能复制") : t("复制此档案，包括接口地址和 API 密钥，再单独修改副本")}
+              title={isNew ? t("保存后才能复制") : t("复制档案（含接口地址和 API 密钥）")}
               disabled={busy || isNew}
               onClick={() => void duplicate()}
             >
@@ -1149,7 +1149,7 @@ export function ModelPanel({ onClose }: { onClose: () => void }) {
   const requestClose = async () => {
     if (
       dirty &&
-      !(await ask(t("存在未保存的修改，关闭面板将丢弃这些修改。确定要继续吗？"), {
+      !(await ask(t("有未保存的修改，关闭面板将丢弃。确定继续吗？"), {
         title: t("放弃未保存的修改"),
         kind: "warning",
       }))
@@ -1183,7 +1183,7 @@ export function ModelPanel({ onClose }: { onClose: () => void }) {
         <div className="nx-modal-header">
           <IconKey size={14} className="text-neutral-400" />
           <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("模型配置")}</span>
-          <span className="nx-hint ml-1 text-[10.5px]">{t("多份档案 · 密钥由当前实例加密保存")}</span>
+          <span className="nx-hint ml-1 text-[10.5px]">{t("多档案 · 密钥加密保存")}</span>
           <div className="nx-spacer" />
           <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6" title={t("关闭模型配置")} aria-label={t("关闭模型配置")} onClick={() => void requestClose()}>
             <IconClose size={13} />

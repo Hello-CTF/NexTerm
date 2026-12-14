@@ -32,7 +32,7 @@ const CHANNEL_OPTIONS: ReadonlyArray<{ value: UpdateReleaseChannel; label: strin
 const RELEASES_PAGE = releasePageURL(null);
 
 const RC_RISK_NOTE =
-  t("RC 是正式发布前的候选版本，可能包含尚未发现的问题。此设置只对本机生效，不会同步到其他设备。切换回稳定版不会降级，会保持当前版本，直到有更新的稳定版发布。确定切换到 RC 通道吗？");
+  t("RC 是正式发布前的候选版本，可能有未发现的问题。此设置仅对本机生效，不会同步。切回稳定版不会降级，会保持当前版本，直到有更新的稳定版。确定切换到 RC 通道吗？");
 
 function verdictBadge(verdict: UpdateVerdict): { text: string; tone: string } {
   switch (verdict) {
@@ -55,8 +55,8 @@ function verdictBadge(verdict: UpdateVerdict): { text: string; tone: string } {
 
 // externalChannelNote says where updates come from on platforms that cannot install them inside the app.
 function externalChannelNote(channel: string | undefined): string {
-  if (channel === "app-store") return t("iOS / iPadOS 版本通过 TestFlight 或 App Store 更新，请在对应的应用中查看新版本。");
-  return t("此平台不支持应用内更新，请前往 Releases 页面下载新的安装包。");
+  if (channel === "app-store") return t("iOS / iPadOS 版本通过 TestFlight 或 App Store 更新。");
+  return t("此平台不支持应用内更新，请到 Releases 页面下载安装包。");
 }
 
 export function UpdateCard() {
@@ -128,12 +128,12 @@ export function UpdateCard() {
           </div>
           <p className="nx-hint">
             {channel === "rc"
-              ? t("RC 通道会收到正式发布前的候选版本，也会收到稳定版。仅对本机生效。")
-              : t("稳定版通道只接收正式发布的版本。仅对本机生效。")}
+              ? t("RC 通道接收候选版本和稳定版。仅对本机生效。")
+              : t("稳定版通道只接收正式版本。仅对本机生效。")}
           </p>
           {channel === "stable" && runningRC && (
             <p className="nx-hint mt-1 text-amber-300">
-              {t("当前运行的是 RC 版本。选择稳定版不会降级，将保持当前版本，直到有更新的稳定版发布。")}
+              {t("当前是 RC 版本。选择稳定版不会降级，会保持当前版本，直到有更新的稳定版。")}
             </p>
           )}
           {update.channelError && (
@@ -149,7 +149,7 @@ export function UpdateCard() {
       )}
       {hasUpdate && (
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-neutral-400">
-          <UpdateLink href={releasePage}>{t("在 GitHub 查看发布页")}</UpdateLink>
+          <UpdateLink href={releasePage}>{t("GitHub 发布页")}</UpdateLink>
           {skipped && (
             <span>
               {t("已跳过此版本，不再提醒")}{" "}
@@ -208,7 +208,7 @@ export function UpdateCard() {
             className="nx-btn nx-btn-outline nx-btn-sm"
             disabled={checking}
             aria-busy={checking}
-            title={checking ? t("正在检查更新，请稍候") : undefined}
+            title={checking ? t("正在检查更新") : undefined}
             onClick={() => void update.check()}
           >
             {checking ? (
@@ -239,7 +239,7 @@ export function UpdateCard() {
           </button>
         )}
       </div>
-      {showInstall && <p className="nx-hint mt-2">{t("下载并校验后不会自动重启：重启时才安装，可选择立即重启并安装或稍后。")}</p>}
+      {showInstall && <p className="nx-hint mt-2">{t("下载校验后不会自动重启，重启时才安装。可立即重启并安装，或稍后。")}</p>}
 
       {install.active && (
         <>
@@ -253,7 +253,7 @@ export function UpdateCard() {
         <div className="nx-alert nx-alert-danger mt-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
           <span className="min-w-0 flex-1 break-words">
-            {t("安装失败：{error}。可选择「重试」，仍失败，请前往 Releases 页面手动下载。", { error: install.error })}{" "}
+            {t("安装失败：{error}。可选择「重试」；仍失败请到 Releases 页面手动下载。", { error: install.error })}{" "}
             <UpdateLink href={releasePage}>{t("打开 Releases 页面")}</UpdateLink>
           </span>
           <button

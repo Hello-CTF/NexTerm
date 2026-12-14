@@ -111,7 +111,7 @@ export const SECTION_SEARCH: Record<SettingsSectionId, SettingsSearchMeta> = {
     keywords: ["terminal", "durable", "persistent", "osc52", "clipboard", "paste", "tray", "link", "port", t("持久"), t("剪贴板"), t("粘贴"), t("托盘"), t("后台"), t("链接"), t("端口")],
   },
   "settings-state-rules": {
-    description: t("按屏幕内容纠正会话状态（需要处理、运行中、空闲）的规则"),
+    description: t("按屏幕内容纠正会话状态（需要处理、运行中、空闲）"),
     keywords: ["state", "rule", "needs attention", "attention", "badge", "regex", "pattern", t("状态"), t("规则"), t("需要处理"), t("徽章"), t("误报"), t("正则"), t("标记"), "test", t("测试")],
   },
   "settings-keyword-highlight": {
@@ -123,7 +123,7 @@ export const SECTION_SEARCH: Record<SettingsSectionId, SettingsSearchMeta> = {
     keywords: ["notification", "notify", "bell", "inbox", t("通知"), t("系统通知"), t("响铃"), t("铃铛"), t("收件箱")],
   },
   "settings-layout-templates": {
-    description: t("保存工作区分屏布局，按模板打开主机终端并运行启动片段"),
+    description: t("保存分屏布局，按模板打开主机并运行启动片段"),
     keywords: ["layout", "template", "arrangement", "split", "pane", "workspace", t("布局"), t("模板"), t("分屏"), t("窗格"), t("工作区"), t("启动片段")],
   },
   "settings-quick-commands": {
@@ -256,7 +256,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "state-rules-status", section: "settings-state-rules", label: t("各主机的规则状态"), description: t("各主机的持久终端组件是否已应用当前规则"), keywords: ["push", "helper", "host", t("下发"), t("主机"), t("组件"), t("生效")] },
   { id: "keyword-highlight-presets", section: "settings-keyword-highlight", label: t("内置预设"), description: t("错误、警告、成功、IPv4 地址和 UUID 的高亮"), keywords: ["preset", "error", "warning", "ip", "uuid", t("预设")] },
   { id: "keyword-highlight-preview", section: "settings-keyword-highlight", label: t("高亮预览"), keywords: ["preview", "sample", t("预览"), t("示例")] },
-  { id: "layout-templates", section: "settings-layout-templates", label: t("布局模板"), description: t("保存工作区分屏布局，按模板打开主机终端并运行启动片段"), keywords: ["layout", "template", "arrangement", "split", t("布局"), t("模板"), t("分屏")] },
+  { id: "layout-templates", section: "settings-layout-templates", label: t("布局模板"), description: t("保存分屏布局，按模板打开主机并运行启动片段"), keywords: ["layout", "template", "arrangement", "split", t("布局"), t("模板"), t("分屏")] },
   { id: "quick-commands", section: "settings-quick-commands", label: t("快捷命令"), description: t("在终端按键条中发送的常用命令"), keywords: ["quick command", "snippet", "macro", t("命令"), t("常用命令"), t("片段"), t("按键条")] },
   { id: "ai-max-turns", section: "settings-ai-run", label: t("单轮最大步数"), description: t("AI 助手每轮回答最多执行的步数，1-999"), keywords: ["step", "steps", "limit", "max turns", t("步数"), t("最大步数"), t("上限")] },
   { id: "ai-record-evidence", section: "settings-ai-run", label: t("记录运行证据"), description: t("把每轮运行的工具输出和最终回答封存为证据记录"), keywords: ["evidence", "audit", "record", "capture", t("证据"), t("审计"), t("记录")] },

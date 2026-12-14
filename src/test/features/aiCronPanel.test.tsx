@@ -188,7 +188,7 @@ describe("CronPanel", () => {
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("所属主机：prod-host");
     expect(text).toContain("不会新建终端");
-    expect(text).toContain("明确要求 AI 直接运行命令");
+    expect(text).toContain("请让 AI 直接运行命令");
   });
 
   it("reloads jobs for the new conversation after switching conversations", async () => {
@@ -523,7 +523,7 @@ describe("CronPanel", () => {
     clickRowButton(mounted.container, "磁盘巡检", "编辑");
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("编辑定时任务");
-    expect(text).toContain("原来的执行记录不会保留");
+    expect(text).toContain("原执行记录不保留");
 
     expect(selectedLabel(mounted.container, "模型档案")).toContain("备用档案 · backup-model");
     chooseSelectOption(mounted.container, "模型档案", "生产档案 · example-model");
@@ -587,7 +587,7 @@ describe("CronPanel", () => {
     expect(mocks.setEnabled).not.toHaveBeenCalled();
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("无法删除原任务");
-    expect(text).toContain("原任务保持不变，请重试");
+    expect(text).toContain("原任务保持不变");
     expect(text).toContain("任务正在执行，不能删除");
     expect(mounted.container.querySelector('textarea[aria-label="任务提示词"]')).not.toBeNull();
     expect(mocks.toast).not.toHaveBeenCalledWith("success", "定时任务已更新");
@@ -606,7 +606,7 @@ describe("CronPanel", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("请手动删除其中一个");
+    expect(text).toContain("请手动删除其一");
     expect(text).toContain(`${CONV_ID}/j-1`);
     expect(text).toContain(`${CONV_ID}/j-10`);
     expect(text).toContain("存储故障");
@@ -622,7 +622,7 @@ describe("CronPanel", () => {
     mocks.list.mockResolvedValue([JOB_A]);
     click(mounted.container.querySelector('button[title="刷新"]')!);
     await flush();
-    expect(mounted.container.textContent).not.toContain("请手动删除其中一个");
+    expect(mounted.container.textContent).not.toContain("请手动删除其一");
   });
 
   it("does not treat a read failure as conflict resolution and keeps the warning", async () => {
@@ -636,24 +636,24 @@ describe("CronPanel", () => {
     clickRowButton(mounted.container, "磁盘巡检", "编辑");
     clickButton(mounted.container, "保存");
     await flush();
-    expect(mounted.container.textContent).toContain("请手动删除其中一个");
+    expect(mounted.container.textContent).toContain("请手动删除其一");
 
     mocks.list.mockRejectedValue(new Error("磁盘炸了"));
     click(mounted.container.querySelector('button[title="刷新"]')!);
     await flush();
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("磁盘炸了");
-    expect(text).toContain("请手动删除其中一个");
+    expect(text).toContain("请手动删除其一");
 
     mocks.list.mockResolvedValue(both);
     click(mounted.container.querySelector('button[title="刷新"]')!);
     await flush();
-    expect(mounted.container.textContent).toContain("请手动删除其中一个");
+    expect(mounted.container.textContent).toContain("请手动删除其一");
 
     mocks.list.mockResolvedValue([JOB_A]);
     click(mounted.container.querySelector('button[title="刷新"]')!);
     await flush();
-    expect(mounted.container.textContent).not.toContain("请手动删除其中一个");
+    expect(mounted.container.textContent).not.toContain("请手动删除其一");
   });
 
   it("blocks saving while the row enable/disable action is pending and submits the latest state after it completes", async () => {
@@ -793,7 +793,7 @@ describe("CronPanel", () => {
     expect(text).toContain("p-ghost");
 
     clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    expect(mounted.container.textContent).toContain("该任务所用的模型已被删除");
+    expect(mounted.container.textContent).toContain("任务所用的模型已删除");
     expect(selectedLabel(mounted.container, "模型档案")).toContain("p-ghost");
     const labels = optionLabels(mounted.container, "模型档案");
     expect(labels.some((l) => l.includes("未知档案（可能已删除）") && l.includes("p-ghost"))).toBe(
@@ -856,7 +856,7 @@ describe("CronPanel", () => {
     clickRowButton(mounted.container, "磁盘巡检", "编辑");
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("未能读取模型列表：档案服务不可用");
-    expect(text).toContain("无法确认该任务所用的模型");
+    expect(text).toContain("无法确认任务所用的模型");
     expect(text).not.toContain("可能已删除");
     expect(text).not.toContain("已不存在");
     expect(selectedLabel(mounted.container, "模型档案")).toContain("p-other");
@@ -989,7 +989,7 @@ describe("CronPanel", () => {
       `下次执行 ${new Date("2032-04-05T06:00:00Z").toLocaleString()}`,
     );
     expect(mounted.container.textContent).toContain("启用、停用和删除只影响所选任务");
-    expect(mounted.container.textContent).toContain("删除 AI 对话时，该对话的全部定时任务也会一并删除");
+    expect(mounted.container.textContent).toContain("删除对话时，其定时任务一并删除");
 
     const disabled = job({
       id: "j-disabled",

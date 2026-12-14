@@ -142,7 +142,7 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
         <span
           className="nx-cbar-icon nx-privacy-icon is-on"
           role="status"
-          title={t("脱敏已开启：文本中的敏感片段在发送前替换为占位符；图片不会脱敏")}
+          title={t("脱敏已开启：文本中的敏感内容发送前替换为占位符；图片不脱敏")}
           aria-label={t("脱敏已开启")}
         >
           <IconShieldCheck size={14} />
@@ -154,7 +154,7 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
         type="button"
         className="nx-cbar-icon nx-privacy-icon is-error"
         aria-label={t("脱敏不可用")}
-        title={t("脱敏不可用：本地脱敏模型不可用，AI 请求会被阻止。点击前往设置")}
+        title={t("脱敏不可用：本地模型不可用，AI 请求被阻止。点击前往设置")}
         onClick={openPrivacySettings}
       >
         <IconAlert size={14} />
@@ -170,7 +170,7 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
         className="nx-cbar-icon nx-privacy-icon is-error"
         aria-label={t("脱敏不可用")}
         aria-pressed={true}
-        title={`${t("脱敏不可用：本地脱敏模型不可用，AI 请求会被阻止。")}${source}\n${t("点击在本对话关闭脱敏；在设置中可修复本地模型")}`}
+        title={`${t("脱敏不可用：本地模型不可用，AI 请求被阻止。")}${source}\n${t("点击在本对话关闭脱敏；在设置中可修复本地模型")}`}
         onClick={chat.toggle}
       >
         <IconAlert size={14} />
@@ -184,7 +184,7 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
         className="nx-cbar-icon nx-privacy-icon is-on"
         aria-label={t("脱敏已开启")}
         aria-pressed={true}
-        title={`${t("脱敏已开启：文本中的敏感片段在发送前替换为占位符；图片不会脱敏")}${source}\n${t("点击在本对话关闭脱敏")}`}
+        title={`${t("脱敏已开启：文本中的敏感内容发送前替换为占位符；图片不脱敏")}${source}\n${t("点击在本对话关闭脱敏")}`}
         onClick={chat.toggle}
       >
         <IconShieldCheck size={14} />
@@ -200,7 +200,7 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
       title={
         chat.usable
           ? `${t("脱敏已关闭：消息原样发送给 AI 服务")}${source}\n${t("点击在本对话开启脱敏")}`
-          : t("脱敏未配置：点击前往设置下载本地脱敏模型")
+          : t("脱敏未配置：点击前往设置下载模型")
       }
       onClick={chat.toggle}
     >

@@ -197,7 +197,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
 
   const revokeDevice = async (device: AccountDevice) => {
     const actionAccount = accountKey;
-    const ok = await ask(t("确定要撤销设备「{name}」吗？\n\n撤销后，该设备将立即退出登录，且无法恢复。", { name: device.name }), {
+    const ok = await ask(t("撤销设备「{name}」？\n\n该设备将立即退出登录，且无法恢复。", { name: device.name }), {
       title: t("撤销设备"),
       kind: "warning",
     });
@@ -213,7 +213,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
         pushToast("success", t("已撤销「{name}」，该设备已退出登录", { name: device.name }));
         void loadDevices();
       } catch (e) {
-        if (accountKeyRef.current === actionAccount) pushToast("error", t("撤销失败：{value}。请重试。", { value: describeError(e) }));
+        if (accountKeyRef.current === actionAccount) pushToast("error", t("撤销失败：{value}", { value: describeError(e) }));
       }
     });
   };
@@ -221,7 +221,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
   const revokeSession = async (session: AccountLoginSession) => {
     const actionAccount = accountKey;
     const ok = await ask(
-      t("确定要退出登录会话「{name}」吗？{value}", { name: session.name, value: session.current ? t("\n\n当前浏览器将立即退出登录。") : t("\n\n该会话将立即失效。") }),
+      t("退出会话「{name}」？{value}", { name: session.name, value: session.current ? t("\n\n当前浏览器将立即退出登录。") : t("\n\n该会话将立即失效。") }),
       { title: t("退出登录会话"), kind: "warning" },
     );
     if (!ok || !actionAccount || accountKeyRef.current !== actionAccount) return;
@@ -239,7 +239,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
           pushToast("success", t("已退出「{name}」，对方需重新登录", { name: session.name }));
         }
       } catch (e) {
-        if (accountKeyRef.current === actionAccount) pushToast("error", t("退出失败：{value}。请重试。", { value: describeError(e) }));
+        if (accountKeyRef.current === actionAccount) pushToast("error", t("退出失败：{value}", { value: describeError(e) }));
       }
     });
   };
@@ -260,7 +260,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
             <span className="nx-card-title">{t("账号")}</span>
           </div>
           <p className="nx-hint mb-3">
-            {t("本实例由平台托管，经前置网关认证访问，账号随平台登录自动建立，无需填写初始化码或密码。若看到此提示，请改用平台访问地址重新打开。")}
+            {t("本实例由平台托管，经网关认证，账号随平台登录自动建立，无需初始化码或密码。看到此提示时，请从平台入口重新打开。")}
           </p>
         </section>
       );
@@ -274,7 +274,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
             <span className="nx-card-title">{t("账号")}</span>
           </div>
           <p className="nx-hint mb-3">
-            {t("此服务端已关闭账号功能（--auth=off），不提供登录、注册与账号同步；其他本地功能不受影响。")}
+            {t("服务端已关闭账号功能（--auth=off），无登录、注册和账号同步；本地功能不受影响。")}
           </p>
         </section>
       );
@@ -288,7 +288,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
             <span className="nx-card-title">{t("账号")}</span>
           </div>
           <p className="nx-hint mb-3">
-            {t("此服务端尚未创建任何账号{value}。初始化后将创建超级管理员，资产、分组、片段将加密同步到该账号，并可在其他设备上使用；也可以继续匿名使用本地功能。", { value: status.auth === "loopback" ? t("，当前允许匿名使用") : "" })}
+            {t("此服务端尚无账号{value}。初始化后创建超级管理员，资产、分组和片段将加密同步到该账号；也可继续匿名使用本地功能。", { value: status.auth === "loopback" ? t("，当前允许匿名使用") : "" })}
           </p>
           <button
             className="nx-btn nx-btn-primary nx-btn-sm"
@@ -307,7 +307,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
           <span className="nx-card-title">{t("账号")}</span>
         </div>
         <p className="nx-hint mb-3">
-          {t("当前未登录{value}。登录后，数据将在本机与服务端之间自动同步；未登录时仍可在本机使用。", { value: status?.auth === "loopback" ? t("（此服务端允许匿名使用）") : "" })}
+          {t("未登录{value}。登录后数据自动在本机与服务端同步；未登录仍可本机使用。", { value: status?.auth === "loopback" ? t("（此服务端允许匿名使用）") : "" })}
         </p>
         <button
           className="nx-btn nx-btn-primary nx-btn-sm"
@@ -361,7 +361,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
 
         {platformManaged && (
           <p className="nx-hint mt-2">
-            {t("本实例由平台托管，登录由前置网关负责，打开地址即使用当前账号，无需在此登录或退出。账号随平台登录自动建立，用于承载设备、分享等需要归属的功能。")}
+            {t("本实例由平台托管，由网关负责登录，无需在此登录或退出。账号随平台登录自动建立，用于设备、分享等需归属的功能。")}
           </p>
         )}
 
@@ -373,14 +373,14 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
               aria-busy={pending === "logout"}
               onClick={() =>
                 void (async () => {
-                  const ok = await ask(t("确定要退出当前账号吗？\n\n本机浏览器的会话将立即失效。"), { title: t("退出登录") });
+                  const ok = await ask(t("退出当前账号？\n\n本机浏览器的会话将立即失效。"), { title: t("退出登录") });
                   if (!ok) return;
                   await guarded("logout", async () => {
                     try {
                       await logout();
                       void qc.invalidateQueries();
                     } catch (e) {
-                      pushToast("error", t("退出失败：{value}。请重试。", { value: describeError(e) }));
+                      pushToast("error", t("退出失败：{value}", { value: describeError(e) }));
                     }
                   });
                 })()
@@ -402,7 +402,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
             <span className="nx-card-title">{t("修改密码")}</span>
           </div>
           <p className="nx-hint mb-3">
-            {t("修改密码后，数据将改用新密码保护，服务端已保存的内容不受影响。修改成功后将生成新的恢复密钥（旧密钥立即作废），并退出其他设备上的登录。")}
+            {t("数据将改用新密码保护，服务端已有内容不受影响。修改后生成新的恢复密钥（旧密钥作废），其他设备退出登录。")}
           </p>
           {pwdOpen ? (
             <PasswordChangeForm
@@ -479,7 +479,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
                 aria-busy={pending === "logout-all"}
                 onClick={() =>
                   void (async () => {
-                    const ok = await ask(t("确定要退出所有设备上的会话吗？\n\n包括当前浏览器，退出后需重新登录。"), {
+                    const ok = await ask(t("退出所有设备上的会话？\n\n包括当前浏览器，需重新登录。"), {
                       title: t("退出全部会话"),
                       kind: "warning",
                     });
@@ -489,7 +489,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
                         await logout({ all: true });
                         void qc.invalidateQueries();
                       } catch (e) {
-                        pushToast("error", t("退出失败：{value}。请重试。", { value: describeError(e) }));
+                        pushToast("error", t("退出失败：{value}", { value: describeError(e) }));
                       }
                     });
                   })()
@@ -503,7 +503,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
           {sessionsError && (
             <div className="nx-alert nx-alert-danger flex items-start gap-2">
               <IconXCircle size={13} className="mt-0.5 shrink-0" />
-              <span className="min-w-0 flex-1 break-words">{t("未能读取登录会话：{sessionsError}。请选择「重试」。", { sessionsError })}</span>
+              <span className="min-w-0 flex-1 break-words">{t("未能读取登录会话：{sessionsError}", { sessionsError })}</span>
               <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void loadSessions()}>
                 <IconRefresh size={12} />{t("重试")}
               </button>
@@ -523,7 +523,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
                     className="nx-btn nx-btn-ghost nx-btn-sm"
                     disabled={pending !== null}
                     aria-busy={pending === `session:${session.id}`}
-                    title={pending !== null && pending !== `session:${session.id}` ? t("正在处理另一项操作，请稍候") : undefined}
+                    title={pending !== null && pending !== `session:${session.id}` ? t("正在处理其他操作") : undefined}
                     onClick={() => void revokeSession(session)}
                   >
                     <IconTrash size={11} />{pending === `session:${session.id}` ? t("正在退出…") : t("退出会话")}
@@ -557,7 +557,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
         {devicesError && (
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconXCircle size={13} className="mt-0.5 shrink-0" />
-            <span className="min-w-0 flex-1 break-words">{t("未能读取设备列表：{devicesError}。请选择「重试」。", { devicesError })}</span>
+            <span className="min-w-0 flex-1 break-words">{t("未能读取设备列表：{devicesError}", { devicesError })}</span>
             <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void loadDevices()}>
               <IconRefresh size={12} />
               {t("重试")}
@@ -596,7 +596,7 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
                     className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
                     disabled={revoked || pending !== null}
                     aria-busy={pending === `device:${d.id}`}
-                    title={revoked ? t("已撤销") : pending !== null && pending !== `device:${d.id}` ? t("正在处理另一项操作，请稍候") : t("撤销后该设备立即退出登录")}
+                    title={revoked ? t("已撤销") : pending !== null && pending !== `device:${d.id}` ? t("正在处理其他操作") : t("撤销后该设备立即退出登录")}
                     onClick={() => void revokeDevice(d)}
                   >
                     <IconTrash size={11} />
@@ -713,7 +713,7 @@ function TotpCard() {
   const submitRebind = async (e: FormEvent) => {
     e.preventDefault();
     if (!reverify.trim()) {
-      setError(t("请输入当前动态码、恢复码或登录密码"));
+      setError(t("输入当前动态码、恢复码或登录密码"));
       return;
     }
     await startSetup(reverify.trim());
@@ -730,7 +730,7 @@ function TotpCard() {
       {loadError && (
         <div className="nx-alert nx-alert-danger flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能读取两步验证状态：{loadError}。请选择「重试」。", { loadError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("未能读取两步验证状态：{loadError}", { loadError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void load()}>
             <IconRefresh size={12} />
             {t("重试")}
@@ -742,7 +742,7 @@ function TotpCard() {
         <div className="nx-alert nx-alert-info mb-3 flex items-start gap-2">
           <IconInfo size={14} className="mt-0.5 shrink-0" />
           <div>
-            {t("超级管理员要求所有账号启用两步验证。完成绑定前，仅可使用绑定功能。")}
+            {t("超级管理员要求所有账号启用两步验证；绑定完成前无法使用其他功能。")}
           </div>
         </div>
       )}
@@ -752,7 +752,7 @@ function TotpCard() {
           <div className="flex items-start gap-2">
             <IconInfo size={14} className="mt-0.5 shrink-0" />
             <div>
-              {t("恢复码仅显示一次。无法使用认证器时，可用任一恢复码代替动态码登录，每个恢复码仅可使用一次。服务端仅保存校验值，不保存原文，此后无法再次查看。")}
+              {t("恢复码仅显示一次，之后无法再查看。无法使用认证器时，可用恢复码代替动态码登录，每个仅限一次。")}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 font-mono text-[12.5px]">
@@ -783,7 +783,7 @@ function TotpCard() {
               {copied ? t("我已保存") : t("已手动保存")}
             </button>
           </div>
-          {!confirmed && <p className="nx-hint text-[11px]">{t("请先复制或手动保存恢复码，再关闭此面板")}</p>}
+          {!confirmed && <p className="nx-hint text-[11px]">{t("请先复制或保存恢复码，再关闭")}</p>}
         </div>
       )}
 
@@ -841,11 +841,11 @@ function TotpCard() {
           {status.enabled ? (
             <div className="flex flex-col gap-2">
               <p className="nx-hint">
-                {t("登录时除密码外，还需输入认证器中的 6 位动态码。换设备登录仍使用同一认证器，无需重新绑定。")}
+                {t("登录时除密码外，还需认证器的 6 位动态码。换设备无需重新绑定。")}
               </p>
               <p className={`nx-hint ${status.recovery_codes_left <= 2 ? "text-amber-300" : ""}`}>
                 {status.recovery_codes_left <= 2
-                  ? t("剩余恢复码 {count} 个，用完后无法在没有认证器时登录；换绑认证器会生成新的恢复码。", { count: status.recovery_codes_left })
+                  ? t("剩余恢复码 {count} 个；用完后，没有认证器将无法登录。换绑认证器会生成新恢复码。", { count: status.recovery_codes_left })
                   : t("剩余恢复码 {count} 个。", { count: status.recovery_codes_left })}
               </p>
               {disableOpen ? (
@@ -905,7 +905,7 @@ function TotpCard() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       className="nx-btn nx-btn-outline nx-btn-sm"
-                      title={t("换绑需要当前动态码、恢复码或登录密码验证")}
+                      title={t("换绑需验证当前动态码、恢复码或登录密码")}
                       onClick={() => { setError(null); setRebindOpen(true); }}
                     >
                       {t("换绑认证器")}
@@ -930,7 +930,7 @@ function TotpCard() {
           ) : (
             <div>
               <p className="nx-hint mb-2">
-                {t("开启后，登录时除密码外还需输入认证器 App 中的 6 位动态码。即使密码泄露，账号仍受到额外保护。服务端加密保存认证密钥，恢复码只保存校验值。")}
+                {t("开启后，登录除密码外还需认证器 App 的 6 位动态码，密码泄露时账号仍受保护。服务端加密保存认证密钥，恢复码只存校验值。")}
               </p>
               <button className="nx-btn nx-btn-primary nx-btn-sm" disabled={busy} onClick={() => void startSetup()}>
                 {busy ? t("正在生成…") : status.pending ? t("继续绑定") : t("开启两步验证")}

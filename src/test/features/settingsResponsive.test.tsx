@@ -168,10 +168,10 @@ describe("SettingsView responsive structure", () => {
       (b) => b.textContent?.trim() === "连通性测试",
     )!;
     expect(connToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(aiModel.textContent).not.toContain("测试当前模型连通性");
+    expect(aiModel.textContent).not.toContain("测试连通性");
     click(connToggle);
     expect(connToggle.getAttribute("aria-expanded")).toBe("true");
-    expect(aiModel.textContent).toContain("测试当前模型连通性");
+    expect(aiModel.textContent).toContain("测试连通性");
   });
 
   it("wraps the AI model card header and connectivity test button", async () => {
@@ -183,7 +183,7 @@ describe("SettingsView responsive structure", () => {
     expect(title?.parentElement?.className).toContain("flex-wrap");
     clickButton(document.getElementById("settings-ai-model")!, "连通性测试");
     const button = [...mounted.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("测试当前模型连通性"),
+      b.textContent?.includes("测试连通性"),
     );
     expect(button?.className).toContain("whitespace-normal");
     expect(button?.className).toContain("h-auto");
@@ -194,7 +194,7 @@ describe("SettingsView responsive structure", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("密钥加密保存在当前实例");
+    expect(text).toContain("密钥加密保存在本实例");
     expect(text).toContain("启用档案同步并解锁凭据库后");
     expect(text).toContain("才会加密同步");
     expect(text).not.toContain("不会上传");
@@ -205,7 +205,7 @@ describe("SettingsView responsive structure", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     clickButton(mounted.container, "连通性测试");
-    clickButton(mounted.container, "测试当前模型连通性");
+    clickButton(mounted.container, "测试连通性");
     await flush();
     const okAlert = [...mounted.container.querySelectorAll(".nx-alert")].find((el) =>
       el.textContent?.includes("测试结果"),
@@ -219,7 +219,7 @@ describe("SettingsView responsive structure", () => {
       modelsError: "boom",
       chatError: "bang",
     });
-    clickButton(mounted.container, "测试当前模型连通性");
+    clickButton(mounted.container, "测试连通性");
     await flush();
     const failAlert = [...mounted.container.querySelectorAll(".nx-alert")].find((el) =>
       el.textContent?.includes("测试结果"),

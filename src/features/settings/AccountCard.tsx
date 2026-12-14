@@ -138,7 +138,7 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("确定要禁用用户「{username}」吗？\n\n禁用后，其所有会话将立即失效，且无法再登录（可随后重置）。", { username: target.username }),
+      t("禁用用户「{username}」？\n\n其所有会话立即失效，且无法登录（可随后重置）。", { username: target.username }),
       { title: t("禁用用户"), kind: "warning" },
     );
     if (!ok || !stillCurrent()) return;
@@ -161,7 +161,7 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("确定要重置用户「{username}」吗？\n\n对方的数据密钥、所有会话和两步验证绑定将被清除；\n对方下次登录须设置新密码，服务端密文需从仍持有数据的设备重新同步。", { username: target.username }),
+      t("重置用户「{username}」？\n\n将清除其数据密钥、所有会话和两步验证绑定；\n其下次登录须设置新密码，服务端密文需从仍持有数据的设备重新同步。", { username: target.username }),
       { title: t("重置用户"), kind: "warning" },
     );
     if (!ok || !stillCurrent()) return;
@@ -184,7 +184,7 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("确定要永久删除用户「{username}」吗？\n\n该账号及其在服务端的全部数据（资产、凭据、同步密文、终端记录、AI 会话与定时任务、已登记的设备和共享）将被立即删除，无法恢复。\n对方的所有会话和设备连接会立即断开。", { username: target.username }),
+      t("永久删除用户「{username}」？\n\n该账号及其服务端全部数据（资产、凭据、同步密文、终端记录、AI 会话与定时任务、已登记设备和共享）将立即删除，无法恢复。\n其所有会话和设备连接会立即断开。", { username: target.username }),
       { title: t("删除用户"), kind: "warning", confirmLabel: t("永久删除") },
     );
     if (!ok || !stillCurrent()) return;
@@ -253,8 +253,8 @@ export function AccountCard() {
 
       <p className="nx-hint mb-3">
         {DESKTOP
-          ? t("超级管理员创建的用户可使用初始密码登录。禁用会使用户的所有会话立即失效；重置会清除数据密钥、所有会话和两步验证绑定，用户下次登录须设置新密码，并重新同步服务端密文。超级管理员无法获取或解密用户数据。")
-          : t("超级管理员创建的用户可使用初始密码登录。禁用会使用户的所有会话立即失效；重置会清除数据密钥、所有会话和两步验证绑定，用户下次登录须设置新密码，并重新同步服务端密文；删除会永久移除该用户及其在服务端的全部数据，无法恢复。超级管理员无法获取或解密用户数据。")}
+          ? t("用户使用初始密码登录。禁用使其所有会话立即失效；重置清除数据密钥、所有会话和两步验证绑定，下次登录须设置新密码并重新同步服务端密文。超级管理员无法获取或解密用户数据。")
+          : t("用户使用初始密码登录。禁用使其所有会话立即失效；重置清除数据密钥、所有会话和两步验证绑定，下次登录须设置新密码并重新同步服务端密文；删除永久移除该用户及其服务端全部数据，无法恢复。超级管理员无法获取或解密用户数据。")}
       </p>
 
       {createOpen && (
@@ -303,7 +303,7 @@ export function AccountCard() {
       {listError && (
         <div className="nx-alert nx-alert-danger flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能读取用户列表：{listError}。请重试。", { listError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("未能读取用户列表：{listError}", { listError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void load()}>
             <IconRefresh size={12} />
             {t("重试")}
@@ -379,7 +379,7 @@ export function AccountCard() {
             {t("开放注册")}
             <span className="nx-hint block">
               {registrationDraft
-                ? t("任何知道服务端地址的人均可注册普通用户账号。建议仅在可信网络中临时开放。")
+                ? t("知道服务端地址的人都能注册普通账号。建议仅在可信网络中临时开放。")
                 : t("默认关闭。新用户只能由超级管理员添加。")}
             </span>
           </span>
@@ -395,7 +395,7 @@ export function AccountCard() {
             {t("要求两步验证")}
             <span className="nx-hint block">
               {mfaDraft
-                ? t("强制启用两步验证：未绑定 TOTP 的账号登录后只能进入绑定页，完成前无法使用其他功能（包括管理功能）；已绑定的账号登录时必须输入动态码。开启前请确认所有用户都能完成绑定。")
+                ? t("未绑定 TOTP 的账号登录后只能进入绑定页，完成前无法使用其他功能（包括管理）；已绑定的账号登录须输入动态码。开启前请确认所有用户都能完成绑定。")
                 : t("默认不强制。用户可在账号设置中开启 TOTP 两步验证。")}
             </span>
           </span>
@@ -413,7 +413,7 @@ export function AccountCard() {
       )}
 
       {DESKTOP && (
-        <p className="nx-hint mt-3 border-t border-neutral-800/60 pt-3">{t("开放注册与两步验证策略在服务端 Web 界面管理，入口在「服务端账号」中。")}</p>
+        <p className="nx-hint mt-3 border-t border-neutral-800/60 pt-3">{t("开放注册与两步验证策略在服务端 Web 界面的「服务端账号」中管理。")}</p>
       )}
     </section>
   );

@@ -153,7 +153,7 @@ export function ConversationArchiveDialog({
       else pushToast("success", conversationArchiveMessage(result, where));
       if (aliveRef.current) onClose();
     } catch (error) {
-      pushToast("error", t("导出失败：{value}。请更换保存位置后重试", { value: describeError(error) }));
+      pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
     } finally {
       if (aliveRef.current) setBusy(false);
     }
@@ -293,7 +293,7 @@ export function ConversationArchiveDialog({
                   : null}
           </div>
           <p className="nx-hint text-[11.5px]">
-            {t("每个对话导出为 Markdown：对话文字、工具调用摘要、文件变更差异和确认记录。压缩包内含 manifest.json，列出每个对话和跳过的原因。")}
+            {t("每个对话导出为 Markdown，含对话文字、工具调用摘要、文件变更差异和确认记录。manifest.json 列出每个对话及跳过原因。")}
           </p>
         </div>
         <div className="nx-modal-footer">

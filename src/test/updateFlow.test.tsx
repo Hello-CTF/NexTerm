@@ -488,7 +488,7 @@ describe("UpdateCard release details", () => {
     const details = mounted.container.querySelector<HTMLDetailsElement>('[data-testid="update-notes"]');
     expect(details?.open).toBe(false);
     expect(details?.textContent).toContain("faster");
-    const link = [...mounted.container.querySelectorAll("a")].find((a) => a.textContent === "在 GitHub 查看发布页");
+    const link = [...mounted.container.querySelectorAll("a")].find((a) => a.textContent === "GitHub 发布页");
     expect(link?.getAttribute("href")).toBe("https://github.com/Hello-CTF/NexTerm/releases/tag/v0.3.0");
 
     clickButton(mounted.container, "跳过此版本");

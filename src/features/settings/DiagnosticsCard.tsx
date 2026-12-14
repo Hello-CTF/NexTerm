@@ -70,7 +70,7 @@ export function DiagnosticsCard() {
     run(armed ? t("正在开启调试模式…") : t("正在取消调试模式…"), undefined, async () => {
       const next = await diagnosticsApi.arm(armed);
       if (mounted.current) setStatus(next);
-      return armed ? t("已开启。请重启应用，下次启动时开始记录（仅记录一次）。") : t("已取消，下次启动不会记录调试信息。");
+      return armed ? t("已开启。重启应用后开始记录（仅一次）。") : t("已取消，下次启动不会记录调试信息。");
     });
 
   const openFolder = async (path: string) => {
@@ -107,11 +107,11 @@ export function DiagnosticsCard() {
       if (mounted.current) setPacked((prev) => ({ ...prev, [capture.name]: result.path }));
       const next = await diagnosticsApi.status();
       if (mounted.current) setStatus(next);
-      return t("已打包 {name}，压缩包位置：{path}", { name: capture.name, path: result.path });
+      return t("已打包 {name}：{path}", { name: capture.name, path: result.path });
     });
 
   const remove = async (capture: DiagnosticsCapture) => {
-    if (!(await ask(t("确定要删除调试记录 {name} 吗？\n\n文件夹和已打包的压缩包将一并删除，且无法恢复。", { name: capture.name }), { kind: "warning" }))) return;
+    if (!(await ask(t("确定要删除调试记录 {name} 吗？\n\n文件夹和压缩包将一并删除，且无法恢复。", { name: capture.name }), { kind: "warning" }))) return;
     await run(t("正在删除…"), capture.name, async () => {
       const next = await diagnosticsApi.remove(capture.path);
       if (mounted.current) setStatus(next);
@@ -180,7 +180,7 @@ export function DiagnosticsCard() {
       )}
 
       <p className="nx-hint">
-        {t("仅在下次启动时生效，最长记录 30 分钟、约 200 MB，记录期间运行速度可能略有下降。将记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。")}
+        {t("下次启动时生效，最长记录 30 分钟、约 200 MB，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。")}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {status?.armed ? (
@@ -213,7 +213,7 @@ export function DiagnosticsCard() {
       </div>
       {error && (
         <div className="nx-alert nx-alert-danger mt-3" role="alert">
-          {t("未能完成：{error}。请稍后重试。", { error })}
+          {t("未能完成：{error}", { error })}
         </div>
       )}
 

@@ -357,7 +357,7 @@ describe("AiSidebar database workspace scope", () => {
     await mountSidebar({ sessionId: "session-1", tabId: "tab-1" });
     click(view!.container.querySelector('button[aria-label="更多"]')!);
     const takeoverButton = [...view!.container.querySelectorAll("button")].find((button) =>
-      button.title.startsWith("终端接管（实验性功能）"),
+      button.title.startsWith("终端接管（实验性）"),
     );
     if (!takeoverButton) throw new Error("takeover button not found");
     click(takeoverButton);

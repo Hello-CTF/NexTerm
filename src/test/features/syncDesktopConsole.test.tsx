@@ -261,7 +261,7 @@ describe("Desktop account sync console", () => {
     seedLoggedIn({ lastError: "connection refused", lastAttemptAt: new Date(Date.now() + 1000).toISOString() });
     fireRoundComplete();
     await flushUntil(() => !syncButton().disabled);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "同步失败：connection refused。请选择「立即同步」重试。");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "同步失败：connection refused");
   });
 
   it("surfaces the previous sync failure from status.lastError", async () => {
@@ -322,7 +322,7 @@ describe("Desktop account sync console", () => {
     await waitForConsole();
 
     expect(document.body.textContent).toContain(
-      "关闭内容类型开关不会删除服务端已有副本；关闭单条终端录像的同步会删除其服务端副本，本机记录保留。",
+      "关闭内容类型开关不会删除服务端已有副本；关闭单条录像的同步会删除其服务端副本，本机记录保留。",
     );
   });
 });

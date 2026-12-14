@@ -133,7 +133,7 @@ describe("SettingsView first-run credential protection guidance", () => {
     mocks.vaultStatus.mockResolvedValue(MASTER_VAULT);
     click(protectionToggle()!);
     await flushUntil(() => passwordInput() !== null);
-    expect(vaultCard()?.textContent).toContain("忘记密码后，已保存的凭据将无法恢复");
+    expect(vaultCard()?.textContent).toContain("忘记密码后，已保存的凭据无法恢复");
 
     setInputValue(passwordInput()!, "first-run-password");
     const enableButton = Array.from(vaultCard()!.querySelectorAll("button")).find(
@@ -203,11 +203,11 @@ describe("SettingsView first-run credential protection guidance", () => {
     await waitForVaultText("加密已启用 · 未设置密码");
 
     const text = vaultCard()?.textContent ?? "";
-    expect(text).toContain("凭据加密保存、无需密码即可使用，但任何获得数据目录的人均可解密");
+    expect(text).toContain("凭据加密保存，无需密码即可使用，但获得数据目录的人均可解密");
     expect(text).not.toContain("未开启");
     expect(text).not.toContain("尚未初始化");
     expect(text).not.toContain("闲置自动锁定");
-    expect(text).not.toContain("锁定与解锁请在「凭据」页中操作");
+    expect(text).not.toContain("锁定与解锁在「凭据」页操作");
     expect(protectionToggle()!.checked).toBe(false);
     const buttons = Array.from(vaultCard()!.querySelectorAll("button")).map((b) => b.textContent);
     expect(buttons).toContain("设置密码");

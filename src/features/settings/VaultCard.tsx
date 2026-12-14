@@ -48,7 +48,7 @@ export function VaultCard() {
       refreshVault();
       return true;
     } catch (e) {
-      pushToast("error", t("{value}。凭据未改动，请检查后重试。", { value: describeError(e) }));
+      pushToast("error", t("{value}。凭据未改动。", { value: describeError(e) }));
       return false;
     } finally {
       setBusy(false);
@@ -60,7 +60,7 @@ export function VaultCard() {
     const trimmed = autoLockDraft.trim();
     const minutes = Number(trimmed);
     if (trimmed === "" || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
-      pushToast("error", t("自动锁定时长须为 0 至 1440 的整数分钟，0 表示不自动锁定"));
+      pushToast("error", t("时长须为 0 至 1440 的整数分钟（0 为不自动锁定）"));
       return;
     }
     void run(
@@ -166,7 +166,7 @@ export function VaultCard() {
                   : vault?.mode === "not_init"
                     ? t("尚未初始化：启用保护后才能保存密码或私钥。")
                     : vaultPasswordless
-                      ? t("已启用：凭据加密保存、无需密码即可使用，但任何获得数据目录的人均可解密；设置密码后，每次启动需输入密码。")
+                      ? t("已启用：凭据加密保存，无需密码即可使用，但获得数据目录的人均可解密；设置密码后，每次启动需输入。")
                       : t("关闭：无需密码，凭据由系统级密钥保护，启动后直接使用。")}
               </p>
             </div>
@@ -194,7 +194,7 @@ export function VaultCard() {
                 type="password"
                 className="nx-input max-w-[240px]"
                 aria-label={t("保护密码")}
-                placeholder={t("设置保护密码（至少 8 位，留空表示不设置）")}
+                placeholder={t("保护密码（至少 8 位，留空不设置）")}
                 value={protPwd}
                 autoComplete="off"
                 disabled={busy}
@@ -220,7 +220,7 @@ export function VaultCard() {
                 {t("取消")}
               </button>
               <p className="nx-hint w-full text-[11px]">
-                {t("保护密码仅用于此处凭据库，不会随账号同步。留空则不设密码，任何获得数据目录的人均可解密；忘记密码后，已保存的凭据将无法恢复。")}
+                {t("保护密码仅用于本机凭据库，不随账号同步。留空则不设密码，获得数据目录的人均可解密；忘记密码后，已保存的凭据无法恢复。")}
               </p>
             </div>
           )}
@@ -241,7 +241,7 @@ export function VaultCard() {
 
           {vault?.mode === "master" && !vaultPasswordOpen && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {!vaultPasswordless && <span className="nx-hint">{t("锁定与解锁请在「凭据」页中操作")}</span>}
+              {!vaultPasswordless && <span className="nx-hint">{t("锁定与解锁在「凭据」页操作")}</span>}
               <button
                 type="button"
                 className={`nx-btn nx-btn-sm ${vaultPasswordless ? "nx-btn-primary" : "nx-btn-outline"}`}
@@ -296,7 +296,7 @@ export function VaultCard() {
                 </button>
               </div>
               <p className="nx-hint mt-1.5">
-                {t("闲置超过该时长后凭据库自动锁定，再次使用需输入保护密码。")}
+                {t("闲置超时后凭据库自动锁定，再次使用需输入保护密码。")}
               </p>
             </div>
           )}

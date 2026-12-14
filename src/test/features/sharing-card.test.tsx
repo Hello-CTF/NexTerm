@@ -279,7 +279,7 @@ describe("ShareCard auth=off/on/loopback", () => {
     await flushUntil(() => document.body.textContent?.includes("已关闭账号功能") ?? false);
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("此服务端已关闭账号功能（--auth=off），终端分享不可用");
+    expect(text).toContain("服务端已关闭账号功能（--auth=off），终端分享不可用");
     expect(text).not.toContain("登录后可将已接入的受管设备分享给其他注册用户");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/share") || c.url.startsWith("/fleet") || c.url.startsWith("/admin"))).toHaveLength(0);
@@ -344,7 +344,7 @@ describe("ShareCard lists and states", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("5 条主机分享");
     expect(text).not.toContain("旧版链接");
-    expect(text).toContain("如需公开访问，请使用终端中的「预览链接」");
+    expect(text).toContain("公开访问请用终端中的「预览链接」");
     expect(text).toContain("分享给 alice");
     expect(text).toContain("来自 alice");
     expect(text).toContain("alice 分享给 carol");
@@ -353,7 +353,7 @@ describe("ShareCard lists and states", () => {
     expect(text).toContain("有效");
     expect(text).toContain("已撤销");
     expect(text).toContain("已过期");
-    expect(text).toContain("通过设备代理在已接入的受管设备上新建终端");
+    expect(text).toContain("通过设备代理，在已接入的受管设备上新建终端");
     expect(text.match(/主机密码或私钥/g)).toHaveLength(1);
   });
 

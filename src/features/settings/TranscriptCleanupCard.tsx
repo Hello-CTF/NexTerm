@@ -149,7 +149,7 @@ export function TranscriptCleanupCard() {
         </button>
       </div>
       <p className="nx-hint mb-3.5">
-        {t("终端历史记录会话输出。加星标的会话不会被自动或手动清理，进行中的会话也不会。")}
+        {t("终端历史记录会话输出。加星标和进行中的会话不会被清理。")}
       </p>
       {error && <div className="nx-alert nx-alert-danger mb-3">{t("未能读取：{error}", { error })}</div>}
 

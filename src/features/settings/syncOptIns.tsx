@@ -124,7 +124,7 @@ export function SyncOptInSection({
         summary={<>{t("同步内容：{value}", { value: syncOptInSummary(value) })}</>}
         buttonLabel={t("管理同步项")}
         title={t("管理同步项")}
-        description={t("选择哪些内容参与账号同步。关闭某一项不会删除服务端已有的副本。")}
+        description={t("选择参与账号同步的内容。关闭某项不会删除服务端已有副本。")}
       >
         {SYNC_OPT_IN_GROUPS.map((group) => (
           <fieldset key={group.id} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">

@@ -299,16 +299,16 @@ export function SyncBundleCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconArchive size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("资产包（文件导入与导出）")}</span>
+        <span className="nx-card-title">{t("资产包")}</span>
       </div>
       <p className="nx-hint mb-3.5">
-        {t("将资产导出为 .nxbm 文件，或从文件导入本机；此功能与上方「账号与同步」的推送和拉取互不影响。")}
+        {t("导出资产为 .nxbm 文件，或从文件导入；与上方「账号与同步」互不影响。")}
       </p>
 
       {digestError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能读取本机资产摘要：{digestError}。请重试。", { digestError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("未能读取本机资产摘要：{digestError}", { digestError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void refreshDigest()}>
             <IconRefresh size={12} />
             {t("重试")}
@@ -410,7 +410,7 @@ export function SyncBundleCard() {
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconShield size={14} className="mt-0.5 shrink-0" />
             <div>
-              <b>{t("资产包将包含敏感凭据信息")}</b>{t("：未加密导出时，任何获得该文件的人均可读取密码、内联私钥和 API Key；加密导出时，口令泄露也会造成同样风险。请仅在可信设备之间传递，用后及时删除。")}
+              <b>{t("资产包将包含敏感凭据信息")}</b>{t("：未加密时，任何获得该文件的人都能读取密码、内联私钥和 API Key；加密时，口令泄露同样有此风险。仅在可信设备间传递，用后及时删除。")}
             </div>
           </div>
         )}
@@ -418,7 +418,7 @@ export function SyncBundleCard() {
         {canEncryptBundle && (
           <div className="flex flex-col gap-2">
             <p className="nx-hint text-[12px]">
-              {t("导出为")} <code>.nxbm</code> {t("容器。口令可选；留空时不加密，任何获得该文件的人均可读取。口令丢失后无法导入，请妥善保管。")}
+              {t("导出为")} <code>.nxbm</code> {t("容器。口令可选，留空则不加密，任何获得该文件的人都能读取。口令丢失后无法导入。")}
             </p>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="bundle-password">
@@ -454,7 +454,7 @@ export function SyncBundleCard() {
 
         {!canEncryptBundle && (
           <p className="nx-hint text-[12px]">
-            {t("浏览器导出为未加密的 .nxbm 容器，任何获得该文件的人均可直接读取；口令加密导出仅在桌面版 NexTerm 可用。")}
+            {t("浏览器只能导出未加密的 .nxbm，任何获得该文件的人都能读取；口令加密仅桌面版可用。")}
           </p>
         )}
 
@@ -462,7 +462,7 @@ export function SyncBundleCard() {
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconShield size={14} className="mt-0.5 shrink-0" />
             <div>
-              <b>{t("未设置口令")}</b>{t("：任何人均可直接读取导出的 .nxbm 文件，其中包括主机和账号；若同时导出凭据，还包含凭据内容。请仅在可信设备之间传递，用后及时删除。")}
+              <b>{t("未设置口令")}</b>{t("：任何人都能读取导出的 .nxbm 文件，包括主机和账号；若同时导出凭据，还包括凭据内容。仅在可信设备间传递，用后及时删除。")}
             </div>
           </div>
         )}
@@ -542,7 +542,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-danger flex items-start gap-2">
                 <IconLock size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  <b>{t("包含 {length} 条凭据", { length: preview.bundle.creds.length })}</b>{t("（{join}），导入后将写入本机凭据库，凭据库需处于解锁状态；本机同 ID 的凭据将被覆盖。", { join: preview.bundle.creds.map((c) => c.name).join("、") })}
+                  <b>{t("包含 {length} 条凭据", { length: preview.bundle.creds.length })}</b>{t("（{join}），将写入本机凭据库（须已解锁）；同 ID 的本机凭据会被覆盖。", { join: preview.bundle.creds.map((c) => c.name).join("、") })}
                 </div>
               </div>
             )}
@@ -551,7 +551,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-info flex items-start gap-2">
                 <IconInfo size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  {t("{danglingCredAssets} 条资产引用的凭据不在包内；若本机也没有同 ID 凭据，导入后引用将被清除，需重新关联凭据。", { danglingCredAssets: preview.danglingCredAssets })}
+                  {t("{danglingCredAssets} 条资产引用的凭据不在包内；本机也没有同 ID 凭据时，引用将被清除，需重新关联。", { danglingCredAssets: preview.danglingCredAssets })}
                 </div>
               </div>
             )}
@@ -575,7 +575,7 @@ export function SyncBundleCard() {
               <span className="text-[12px] text-neutral-300">
                 {t("强制覆盖较新的本机条目")}
                 <span className="nx-hint block">
-                  {t("未勾选时，本机较新的资产将被跳过，不会被包内的旧版本覆盖。")}
+                  {t("未勾选时跳过本机较新的资产，不被包内旧版本覆盖。")}
                 </span>
               </span>
             </label>

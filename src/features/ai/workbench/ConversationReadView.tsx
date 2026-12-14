@@ -148,7 +148,7 @@ export function ConversationReadView({ record, running }: { record: Conversation
         })}
         {running ? (
           <div role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-2.5 py-2 text-[11.5px] text-[var(--nx-fg-warning)]">
-            {t("AI 仍在运行，这里只显示已保存的进度。确认操作和停止请在侧边栏中进行。")}
+            {t("AI 仍在运行，仅显示已保存的进度；确认和停止请在侧边栏操作。")}
           </div>
         ) : null}
       </div>

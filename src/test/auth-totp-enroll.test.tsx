@@ -340,7 +340,7 @@ describe("TotpCard re-enrollment", () => {
     mocks.totpStatus.mockResolvedValue({ enabled: true, pending: false, mfa_required: false, recovery_codes_left: 8 });
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("已开启"));
-    expect(mounted.container.textContent).toContain("换设备登录仍使用同一认证器，无需重新绑定");
+    expect(mounted.container.textContent).toContain("换设备无需重新绑定");
     expect(mounted.container.textContent).toContain("剩余恢复码 8 个。");
   });
 
@@ -359,7 +359,7 @@ describe("TotpCard re-enrollment", () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("开启两步验证"));
     const text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("换设备登录仍使用同一认证器");
+    expect(text).not.toContain("换设备无需重新绑定");
     expect(text).not.toContain("换绑认证器");
     expect(text).not.toContain("剩余恢复码");
     mounted.unmount();
@@ -367,7 +367,7 @@ describe("TotpCard re-enrollment", () => {
     mocks.totpStatus.mockResolvedValue({ enabled: true, pending: false, mfa_required: false, recovery_codes_left: 1 });
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("已开启"));
-    expect(mounted.container.textContent).toContain("剩余恢复码 1 个，用完后无法在没有认证器时登录");
+    expect(mounted.container.textContent).toContain("剩余恢复码 1 个；用完后，没有认证器将无法登录");
   });
 });
 

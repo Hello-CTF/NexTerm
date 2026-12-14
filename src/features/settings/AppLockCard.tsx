@@ -37,7 +37,7 @@ export function AppLockCard() {
     const trimmed = draft.trim();
     const minutes = Number(trimmed);
     if (trimmed === "" || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_APP_LOCK_IDLE_MINUTES) {
-      pushToast("error", t("自动锁定时长须为 0 至 1440 的整数分钟，0 表示不自动锁定"));
+      pushToast("error", t("时长须为 0 至 1440 的整数分钟（0 为不自动锁定）"));
       return;
     }
     setAppLockIdleMinutes(minutes);
@@ -55,14 +55,14 @@ export function AppLockCard() {
       </div>
       <p className="nx-hint mt-1">
         {WEB
-          ? t("锁定后界面全部隐藏、不接收输入，终端与传输继续在后台运行；输入账号密码解锁。锁定期间的系统通知只显示“NexTerm 已锁定”和条数。")
-          : t("锁定后界面全部隐藏、不接收输入，终端与传输继续在后台运行；输入凭据库保护密码解锁（移动端可用生物识别）。锁定期间的系统通知只显示“NexTerm 已锁定”和条数。")}
+          ? t("锁定后界面隐藏、不接收输入，终端与传输继续运行；输入账号密码解锁。锁定期间的系统通知只显示“NexTerm 已锁定”和条数。")
+          : t("锁定后界面隐藏、不接收输入，终端与传输继续运行；输入凭据库保护密码解锁（移动端可用生物识别）。锁定期间的系统通知只显示“NexTerm 已锁定”和条数。")}
       </p>
       {!available && (
         <p className="nx-hint mt-1.5 text-amber-300" data-setting="app-lock-unavailable">
           {WEB
             ? t("需要登录服务端账号后才能锁定。")
-            : t("需要先在上方「凭据保护」中设置保护密码后才能锁定。")}
+            : t("需先在上方「凭据保护」设置保护密码。")}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">

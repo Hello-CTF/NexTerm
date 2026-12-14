@@ -91,7 +91,7 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
                   title={
                     hostOverride
                       ? t("关闭后这台主机改用全局模式")
-                      : t("开启后这台主机使用自己的模式，修改全局模式不会影响它")
+                      : t("开启后此主机使用独立模式，不受全局模式影响")
                   }
                   onClick={() => void toggleHostOverride()}
                 >
@@ -143,7 +143,7 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
                 </button>
               </div>
               <div className="mt-1.5 text-[10px] leading-relaxed text-neutral-500">
-                {t("禁止的操作始终拒绝，任何模式和授权都不会跳过。除「完全放行」外，高危和无法判断的操作不会自动执行；生产环境和跨主机操作在任何模式下都不会比「自动执行」更宽松，定时任务从不使用完全放行。")}
+                {t("禁止的操作始终拒绝，任何模式和授权都不会跳过。除「完全放行」外，高危和无法判断的操作不会自动执行；生产环境和跨主机操作最宽松按「自动执行」处理；定时任务不使用完全放行。")}
               </div>
             </>
           )}

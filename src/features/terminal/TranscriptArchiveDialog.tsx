@@ -213,7 +213,7 @@ export function TranscriptArchiveDialog({
       if (cancelledRef.current) {
         pushToast("info", t("已取消导出，未保存文件"));
       } else {
-        pushToast("error", t("导出失败：{value}。请更换保存位置后重试", { value: describeError(error) }));
+        pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
       }
     } finally {
       if (aliveRef.current) {

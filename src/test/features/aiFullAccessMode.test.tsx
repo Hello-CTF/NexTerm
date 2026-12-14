@@ -105,7 +105,7 @@ describe("AI permission panel", () => {
 
   it("does not ask for the other modes", async () => {
     const { switchMode } = renderPanels(stateOf("full_access"));
-    expect(document.body.textContent).toContain("命中拦截规则仍需确认");
+    expect(document.body.textContent).toContain("命中拦截规则、跨主机或多主机的修改仍需确认");
     click(modeButton("自动执行"));
     await flushUntil(() => switchMode.mock.calls.length > 0);
     expect(mocks.ask).not.toHaveBeenCalled();

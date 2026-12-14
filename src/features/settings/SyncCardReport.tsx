@@ -62,7 +62,7 @@ export function ImportReportView({
       )}
       {data.skippedNewer > 0 && (
         <p className="nx-hint mt-2 text-[11px]">
-          {t("冲突按最后修改时间判定，请保持各设备时钟准确，否则对「较新」的判断可能有误。如需覆盖较新的版本，请在导入时勾选「强制覆盖较新的本机条目」。")}
+          {t("冲突按最后修改时间判定，请保持各设备时钟准确。如需覆盖较新的版本，请在导入时勾选「强制覆盖较新的本机条目」。")}
         </p>
       )}
       {data.warnings.length > 0 && (

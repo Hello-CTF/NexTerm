@@ -352,7 +352,7 @@ describe("Unified login entry (Web logged out)", () => {
     );
     expect(loginButtons.length).toBe(1);
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("当前未登录");
+    expect(text).toContain("未登录。登录后数据自动在本机与服务端同步");
     expect(text).not.toContain("登录以启用同步");
     expect(text).not.toContain("去登录");
     // The share card keeps its description but has no buttons

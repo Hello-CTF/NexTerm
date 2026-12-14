@@ -310,7 +310,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
         <span className="nx-badge">{current}</span>
         <SyncScopeBadge scope="sync" />
       </div>
-      <p className="nx-hint mb-3.5">{t("终端与代码编辑器的主题和字号独立于界面设置。")}</p>
+      <p className="nx-hint mb-3.5">{t("终端和编辑器的主题、字号独立于界面设置。")}</p>
       <div className="mb-3.5">
         <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="ui-language">
           {t("界面语言")}

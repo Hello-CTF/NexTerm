@@ -256,7 +256,7 @@ describe("AiWorkbenchView", () => {
     mocks.overview.mockResolvedValue({ items: [{ ...WEB, status: "running" }], total: 1, hosts: [] });
     mounted = mount(createElement(AiWorkbenchView, { visible: true }));
     await selectConversation("Restart nginx");
-    expect(text()).toContain("确认操作和停止请在侧边栏中进行");
+    expect(text()).toContain("确认和停止请在侧边栏操作");
     expect(document.querySelector("textarea")).toBeNull();
   });
 

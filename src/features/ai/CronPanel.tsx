@@ -212,7 +212,7 @@ export function CronPanel({
 
   const guardDraft = async (action: string): Promise<boolean> => {
     if (!draftDirty) return true;
-    return ask(t("存在未保存的修改，{action}将丢弃这些修改。确定要继续吗？", { action }), {
+    return ask(t("有未保存的修改，{action}将丢弃。确定继续吗？", { action }), {
       title: t("放弃未保存的修改"),
       kind: "warning",
     });
@@ -357,7 +357,7 @@ export function CronPanel({
         try {
           await cronApi.unregister(created.sessionId, created.id);
           setRegisterError(
-            t("未能保存任务：无法删除原任务（{value}）。原任务保持不变，请重试", { value: describeError(e) }),
+            t("未能保存：无法删除原任务（{value}），原任务保持不变", { value: describeError(e) }),
           );
         } catch (rollbackError) {
           applyReplaceConflict({
@@ -378,7 +378,7 @@ export function CronPanel({
         try {
           await cronApi.setEnabled(created.sessionId, created.id, true);
         } catch (e) {
-          pushToast("error", t("任务已保存，但未能启用：{value}。任务目前为停用状态，请手动启用", { value: describeError(e) }));
+          pushToast("error", t("任务已保存，但未能启用：{value}，请手动启用", { value: describeError(e) }));
           setRegisterOpen(false);
           setDraft(null);
           setEditingJob(null);
@@ -423,7 +423,7 @@ export function CronPanel({
   const unregister = async (job: CronJob) => {
     const display = job.name?.trim() || clipText(job.prompt, 40);
     const ok = await ask(
-      t("确定要删除定时任务「{display}」吗？\n表达式：{schedule}（{timezone}）\n\n删除后将不再执行，且无法恢复。", { display, schedule: job.schedule, timezone: job.timezone }),
+      t("确定要删除定时任务「{display}」吗？\n表达式：{schedule}（{timezone}）\n\n删除后不再执行，无法恢复。", { display, schedule: job.schedule, timezone: job.timezone }),
       { title: t("删除定时任务"), kind: "warning" },
     );
     if (!ok) return;
@@ -468,7 +468,7 @@ export function CronPanel({
           {t("所属主机：{hostName}", { hostName })}
         </div>
       )}
-      <p className="nx-hint mb-2 text-[11px]">{t("到点后 AI 自动执行，需确认的操作会被拒绝；不会新建终端，需要时请明确要求 AI 直接运行命令。")}</p>
+      <p className="nx-hint mb-2 text-[11px]">{t("到点后 AI 自动执行；需确认的操作会被拒绝，不会新建终端，请让 AI 直接运行命令。")}</p>
 
       {registerOpen && draft ? (
         <div className="mb-2 flex flex-col gap-2 border-b border-neutral-800/60 pb-2">
@@ -523,8 +523,8 @@ export function CronPanel({
             profilesState !== "loading" && (
               <div className="nx-hint text-[11px] text-amber-300">
                 {profilesState === "error"
-                  ? t("无法确认该任务所用的模型，请刷新重试，或改选其他模型。")
-                  : t("该任务所用的模型已被删除，请选择其他模型，或改回「跟随会话」。")}
+                  ? t("无法确认任务所用的模型，请刷新或改选其他模型。")
+                  : t("任务所用的模型已删除，请改选其他模型或「跟随会话」。")}
               </div>
             )}
           <div className="flex flex-wrap items-center gap-2">
@@ -595,7 +595,7 @@ export function CronPanel({
             </button>
           </div>
           <p className="nx-hint text-[11px]">
-            {t("cron 为 5 段（分 时 日 月 周），默认 UTC、超时 60 秒；停用期间错过的任务不会补做。{value}", { value: editingJob ? t(" 保存会重新创建任务，原来的执行记录不会保留。") : "" })}
+            {t("cron 为 5 段（分 时 日 月 周），默认 UTC、超时 60 秒；停用期间错过的不补做。{value}", { value: editingJob ? t(" 保存会重建任务，原执行记录不保留。") : "" })}
           </p>
           {registerError && (
             <div className="nx-alert nx-alert-danger flex items-start gap-2 text-[12px]" role="alert">
@@ -621,7 +621,7 @@ export function CronPanel({
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="break-words">
-              {t("「{label}」未保存成功：原任务仍然保留，新建的副本（已停用）也未能自动删除（{error}）。两个任务不会同时运行，请手动删除其中一个。", { label: replaceConflict.label, error: replaceConflict.error })}
+              {t("「{label}」保存失败：原任务仍在，新建的副本（已停用）也未能删除（{error}）。两者不会同时运行，请手动删除其一。", { label: replaceConflict.label, error: replaceConflict.error })}
             </div>
             <div className="mt-1 break-words font-mono text-[11px]">
               {t("旧 {oldKey} · 新 {newKey}", { oldKey: replaceConflict.oldKey, newKey: replaceConflict.newKey })}
@@ -774,7 +774,7 @@ export function CronPanel({
       )}
 
       <p className="nx-hint mt-2 border-t border-neutral-800/60 pt-2 text-[11px]">
-        {t("启用、停用和删除只影响所选任务。删除 AI 对话时，该对话的全部定时任务也会一并删除。")}
+        {t("启用、停用和删除只影响所选任务；删除对话时，其定时任务一并删除。")}
       </p>
     </div>
   );

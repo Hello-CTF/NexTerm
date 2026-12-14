@@ -42,7 +42,7 @@ describe("desktop server security settings link", () => {
     mocks.openExternalURL.mockRejectedValue(new Error("browser unavailable"));
     mounted = mount(createElement(ServerSecurityLink));
     clickButton(mounted.container, "打开服务端安全设置");
-    await flushUntil(() => mounted!.container.textContent?.includes("浏览器打开失败") ?? false);
+    await flushUntil(() => mounted!.container.textContent?.includes("无法打开浏览器") ?? false);
     const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="服务端安全设置地址"]');
     expect(input?.value).toBe("https://example.invalid/nexterm#settings-account");
     clickButton(mounted.container, "复制地址");

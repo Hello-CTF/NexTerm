@@ -110,7 +110,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
 
   const openConversation = async (id: string, title?: string) => {
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止当前回答再切换对话"));
+      pushToast("info", t("AI 正在回答，请先停止再切换对话"));
       return;
     }
     const restoreGeneration = ++restoreGenerationRef.current;
@@ -149,7 +149,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
 
   const newConversation = () => {
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止当前回答再新建对话"));
+      pushToast("info", t("AI 正在回答，请先停止再新建对话"));
       return;
     }
     restoreGenerationRef.current += 1;
@@ -166,12 +166,12 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
     const blocksReset = (id: string) =>
       id === conversationIdRef.current && aiRunBlocksStart(activeRunRef.current);
     if (blocksReset(c.id)) {
-      pushToast("info", t("AI 正在回答，请先停止当前回答再删除当前对话"));
+      pushToast("info", t("AI 正在回答，请先停止再删除当前对话"));
       return;
     }
     const deleted = await deleteConversationGuarded(c, () => {
       if (!blocksReset(c.id)) return true;
-      pushToast("info", t("AI 正在回答，请先停止当前回答再删除当前对话"));
+      pushToast("info", t("AI 正在回答，请先停止再删除当前对话"));
       return false;
     });
     if (!deleted) return;
@@ -215,7 +215,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
     setCompacting(true);
     try {
       const result = await aiApi.compactConversation(id);
-      pushToast("success", t("已将 {messages} 条消息压缩为摘要，后续回答将基于该摘要", { messages: result.messages }));
+      pushToast("success", t("已将 {messages} 条消息压缩为摘要", { messages: result.messages }));
       await restoreConversation(id);
     } catch (e) {
       pushToast("error", t("未能压缩对话：{value}", { value: describeError(e) }));
@@ -386,7 +386,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
       !banner ||
       banner.jobId !== jobId
     ) {
-      throw new Error(t("接管任务已不在当前对话中，请重新打开对应终端后重试"));
+      throw new Error(t("接管任务已不在此对话中，请重新打开对应终端"));
     }
     const next = createTakeoverChannel(current, () => clearTakeoverForJob(jobId));
     try {
@@ -491,7 +491,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
     const allowWrite = choice === "allow";
 
     if (anyAiBusy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止当前回答再接管终端"));
+      pushToast("info", t("AI 正在回答，请先停止再接管终端"));
       return;
     }
     takeoverPausedRef.current = false;

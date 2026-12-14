@@ -109,6 +109,6 @@ describe("copying a model profile", () => {
     await flush();
     expect(mocks.duplicate).toHaveBeenCalledWith("a", "Work 副本");
     expect(view.container.textContent).toContain("Work 副本");
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已复制为「Work 副本」，修改后保存即可");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "已复制为「Work 副本」");
   });
 });

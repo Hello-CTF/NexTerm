@@ -58,7 +58,7 @@ export function ConversationPane({
         <button
           type="button"
           className="nx-btn nx-btn-primary nx-btn-xs"
-          title={t("在右侧 AI 侧边栏打开此对话并继续")}
+          title={t("在 AI 侧边栏中继续此对话")}
           onClick={() => openConversationInDock(summary.id, summary.title)}
         >
           <IconPanelRight size={12} />

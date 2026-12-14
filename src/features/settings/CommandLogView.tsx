@@ -416,7 +416,7 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
         <span>
-          {t("仅覆盖启用 OSC 133 shell 集成的会话（本地注入或远端支持）；命令文本取自执行时的屏幕行，可能包含提示符。纯输出和其他来源将不被记录。")}
+          {t("仅记录启用 OSC 133 shell 集成的会话（本地注入或远端支持）。命令文本取自屏幕行，可能含提示符；纯输出和其他来源不记录。")}
         </span>
       </div>
     </div>

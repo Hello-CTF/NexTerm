@@ -2026,7 +2026,7 @@ export function TerminalPane({
         where ? tr("已导出到 {where}", { where }) : tr("已取消保存"),
       );
     } catch (e) {
-      pushToast("error", tr("导出失败：{value}。请更换保存位置后重试", { value: describeError(e) }));
+      pushToast("error", tr("导出失败：{value}", { value: describeError(e) }));
     }
   };
 

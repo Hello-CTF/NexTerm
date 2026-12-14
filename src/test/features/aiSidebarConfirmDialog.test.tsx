@@ -612,7 +612,7 @@ describe("AiSidebar permission request dialogs", () => {
         confirmationNonce: "n-round",
       },
     ]);
-    expect(mounted!.container.textContent).toContain("本次对话内不再询问：terraform 命令");
+    expect(mounted!.container.textContent).toContain("本对话不再询问：terraform 命令");
     clickButton(mounted!.container, "本对话允许");
     await flush();
     expect(mocks.confirm.mock.calls[0][0].decision).toBe("allow_session");
@@ -712,12 +712,12 @@ describe("AiSidebar permission request dialogs", () => {
     click(mounted!.container.querySelector('button[title^="AI 权限"]')!);
     await flush();
     expect(mounted!.container.textContent).toContain("未能读取权限设置：权限服务不可用");
-    expect(mounted!.container.textContent).not.toContain("查看操作直接执行");
+    expect(mounted!.container.textContent).not.toContain("查看直接执行");
 
     mocks.permissionState.mockResolvedValue({ config: { mode: "read_write", dangerRules: [] }, globalMode: "read_write", hostResolved: false, source: "global" });
     clickButton(mounted!.container, "重试");
     await flush();
-    expect(mounted!.container.textContent).toContain("查看操作直接执行");
+    expect(mounted!.container.textContent).toContain("查看直接执行");
     expect(mounted!.container.textContent).not.toContain("格式化磁盘");
   });
 });

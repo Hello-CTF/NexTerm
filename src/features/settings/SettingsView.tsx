@@ -187,7 +187,7 @@ const CLOSE_ACTION_HINTS: Record<TerminalCloseAction, string> = {
   ask: t("关闭前询问转到后台还是结束进程。"),
   kill: t("直接结束进程。"),
   detach: t("进程转入后台，可在「后台会话」接管。"),
-  "detach-disconnect": t("进程转入后台，可在「后台会话」接管；关闭工作区时一并断开主机连接，重新连接前不更新这些终端的状态和提醒。"),
+  "detach-disconnect": t("进程转入后台，可在「后台会话」接管；关闭工作区时断开主机连接，重连前不更新这些终端的状态和提醒。"),
 };
 
 const GPU_ACCELERATION_HINTS: Record<TerminalGpuAcceleration, string> = {
@@ -197,7 +197,7 @@ const GPU_ACCELERATION_HINTS: Record<TerminalGpuAcceleration, string> = {
 };
 
 const OSC52_CONFIRM =
-  t("确定要允许远程主机直接写入剪贴板吗？\n开启后将不再逐次询问，恶意主机可能改写剪贴板内容。请仅在可信的主机与网络中开启。");
+  t("允许远程主机直接写入剪贴板吗？\n开启后不再逐次询问，恶意主机可能改写剪贴板内容。仅在可信主机和网络中开启。");
 
 function Subsection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -751,7 +751,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                   {t("允许远程主机写入剪贴板（OSC 52）")}
                   <SyncScopeBadge scope="local" />
                 </div>
-                <p className="nx-hint mt-0.5">{t("开启后不再逐次询问，请仅对可信主机开启。")}</p>
+                <p className="nx-hint mt-0.5">{t("开启后不再逐次询问，仅对可信主机开启。")}</p>
               </div>
               <input
                 type="checkbox"
@@ -892,7 +892,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                     </button>
                   ))}
                 </div>
-                <p className="nx-hint mt-1.5">{t("作为 Meta 的 Option 键在终端里发送 ESC 前缀（如 Option+S 发送 ESC s），供 tmux、Emacs 等使用；其余 Option 键照常输入特殊字符。")}</p>
+                <p className="nx-hint mt-1.5">{t("作为 Meta 的 Option 键发送 ESC 前缀（如 Option+S 发送 ESC s），供 tmux、Emacs 使用；其余 Option 键照常输入特殊字符。")}</p>
               </div>
             </Subsection>
           )}
@@ -904,7 +904,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                   {t("trzsz 文件传输")}
                   <SyncScopeBadge scope="local" />
                 </div>
-                <p className="nx-hint mt-0.5">{t("在远端运行 trz 上传、tsz 下载，可穿过 tmux 和跳板机。每次传输都需在本机确认，回放的历史输出不会触发。")}</p>
+                <p className="nx-hint mt-0.5">{t("远端运行 trz 上传、tsz 下载，可穿过 tmux 和跳板机。每次传输需本机确认，回放的历史输出不会触发。")}</p>
               </div>
               <input
                 type="checkbox"
@@ -1068,7 +1068,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
             <span className="nx-badge">{t("OpenAI 兼容协议 · 自带密钥")}</span>
           </div>
           <p className="nx-hint mb-3.5">
-            {t("配置 OpenAI 兼容端点，支持云端模型及本地 Ollama、LM Studio、vLLM。密钥加密保存在当前实例；启用档案同步并解锁凭据库后，才会加密同步。")}
+            {t("配置 OpenAI 兼容端点：云端模型或本地 Ollama、LM Studio、vLLM。密钥加密保存在本实例；启用档案同步并解锁凭据库后才会加密同步。")}
           </p>
 
           <ModelManager />
@@ -1101,10 +1101,10 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                     ) : (
                       <IconZap size={13} className="shrink-0" />
                     )}
-                    {testing ? t("正在测试…") : t("测试当前模型连通性")}
+                    {testing ? t("正在测试…") : t("测试连通性")}
                   </button>
                   <span className="nx-hint">
-                    {t("仅可测试已生效的当前模型；未保存的修改请通过上方的「刷新模型列表」验证。")}
+                    {t("只测试已生效的当前模型；未保存的修改请用上方「刷新模型列表」验证。")}
                   </span>
                 </div>
 

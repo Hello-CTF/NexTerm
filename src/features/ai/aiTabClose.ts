@@ -21,7 +21,7 @@ export function closeAiTabGuarded(boardKey: string, tab: AiDockTab): Promise<boo
       if (aiTabBusyIds.has(tab.id)) {
         const cancelAndConfirm = aiTabRunControls.get(tab.id);
         if (!cancelAndConfirm) {
-          useUi.getState().pushToast("error", tr("未能确认 AI 已停止，标签页已保留。请稍后重试"));
+          useUi.getState().pushToast("error", tr("未能确认 AI 已停止，标签页已保留"));
           return false;
         }
         if (!(await cancelAndConfirm())) return false;

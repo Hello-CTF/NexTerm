@@ -340,7 +340,7 @@ export function KeywordHighlightCard() {
         <SyncScopeBadge scope="sync" />
       </div>
       <p className="nx-hint mb-3">
-        {t("终端输出中匹配的文字按规则着色。规则按顺序匹配，重叠时靠前的规则优先，预设排在自定义规则之后；全屏程序（如 vim）和大量输出期间不高亮。")}
+        {t("按规则为终端输出中匹配的文字着色。重叠时靠前的规则优先，预设排在自定义规则之后；全屏程序（如 vim）和大量输出期间不高亮。")}
       </p>
 
       {error && (

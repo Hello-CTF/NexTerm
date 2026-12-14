@@ -198,17 +198,17 @@ describe("AiSidebar shortcut hints follow keybindings", () => {
   it("shows the reclaim hint on the takeover launch button and follows rebinds", () => {
     click(mounted!.container.querySelector('button[aria-label="更多"]')!);
     const launch = [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) =>
-      b.getAttribute("title")?.startsWith("终端接管（实验性功能）"),
+      b.getAttribute("title")?.startsWith("终端接管（实验性）"),
     );
     expect(launch?.getAttribute("title")).toBe(
-      "终端接管（实验性功能）：AI 直接接手当前终端，随时按 Ctrl+Shift+E 收回控制权",
+      "终端接管（实验性）：AI 直接接手当前终端，按 Ctrl+Shift+E 收回控制权",
     );
     act(() => setKeybinding("reclaimTakeover", "Ctrl+Shift+r"));
     const rebound = [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) =>
-      b.getAttribute("title")?.startsWith("终端接管（实验性功能）"),
+      b.getAttribute("title")?.startsWith("终端接管（实验性）"),
     );
     expect(rebound?.getAttribute("title")).toBe(
-      "终端接管（实验性功能）：AI 直接接手当前终端，随时按 Ctrl+Shift+R 收回控制权",
+      "终端接管（实验性）：AI 直接接手当前终端，按 Ctrl+Shift+R 收回控制权",
     );
   });
 });

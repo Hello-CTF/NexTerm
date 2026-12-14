@@ -303,7 +303,7 @@ export function AuditView() {
             </li>
           )}
           {entries.length === 0 && !loading && !error && (
-            <li className="nx-hint px-3 py-4 text-center">{t("暂无记录。连接主机、执行命令或运行 AI 操作后，记录将显示在此处。")}</li>
+            <li className="nx-hint px-3 py-4 text-center">{t("暂无记录。连接主机、执行命令或运行 AI 操作后将出现记录。")}</li>
           )}
         </ul>
         ) : (
@@ -374,7 +374,7 @@ export function AuditView() {
             ) : entries.length === 0 ? (
               <tr>
                 <td colSpan={6} className="nx-table-empty">
-                  {t("暂无记录。连接主机、执行命令或运行 AI 操作后，记录将显示在此处。")}
+                  {t("暂无记录。连接主机、执行命令或运行 AI 操作后将出现记录。")}
                 </td>
               </tr>
             ) : null}
@@ -417,7 +417,7 @@ export function AuditView() {
       )}
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
-        <span>{t("会话命令、AI 操作、文件写入和设备上线与离线均会记录并标注来源；退出码和耗时随记录显示。")}</span>
+        <span>{t("记录会话命令、AI 操作、文件写入和设备上下线，并标注来源，附退出码和耗时。")}</span>
       </div>
     </div>
   );

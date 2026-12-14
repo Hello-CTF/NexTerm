@@ -395,7 +395,7 @@ describe("SkillsCard", () => {
     setInputValue(inputByLabel(mounted!.container, "适用场景"), "x");
     setInputValue(textareaByLabel(mounted!.container, "技能内容"), "y");
     clickButton(mounted!.container, "保存");
-    await expectText(mounted!.container, "名称仅支持小写字母、数字和连字符");
+    await expectText(mounted!.container, "名称仅限小写字母、数字和连字符");
 
     setInputValue(inputByLabel(mounted!.container, "技能名称"), "good-name");
     setInputValue(inputByLabel(mounted!.container, "适用场景"), " ");
@@ -478,7 +478,7 @@ describe("SkillsCard", () => {
     click(await waitForButton(mounted.container, "恢复默认技能 alpha-skill"));
     await flushUntil(() => api.deleteOverride.mock.calls.length === 1);
     await expectText(mounted.container, "Alpha synthetic skill");
-    expect(mocks.ask).toHaveBeenLastCalledWith(expect.stringContaining("不会被删除"), expect.objectContaining({ title: "恢复默认" }));
+    expect(mocks.ask).toHaveBeenLastCalledWith(expect.stringContaining("技能恢复为内置版本并重新启用"), expect.objectContaining({ title: "恢复默认" }));
     expect(toast).toHaveBeenCalledWith("success", "已恢复技能 alpha-skill 的默认内容");
     expect(mounted.container.querySelector('[aria-label="恢复默认技能 alpha-skill"]')).toBeNull();
   });

@@ -271,7 +271,7 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
       {t("重试")}
     </button>
   );
-  const emptyText = t("暂无记录。连接主机、执行命令或运行 AI 操作后，记录将显示在此处。");
+  const emptyText = t("暂无记录。连接主机、执行命令或运行 AI 操作后将出现记录。");
 
   return (
     <div className="nx-pane">
@@ -461,7 +461,7 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
         <span className="min-w-0 break-words">
-          {t("时间线合并审计、命令和设备上下线记录，{scopeText}。命令日志没有 AI 来源标记，AI 发起的终端命令显示为用户。", { scopeText })}
+          {t("时间线合并审计、命令和设备上下线记录，{scopeText}。AI 发起的终端命令因无来源标记而显示为用户。", { scopeText })}
         </span>
       </div>
     </div>

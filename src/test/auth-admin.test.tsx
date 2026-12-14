@@ -231,7 +231,7 @@ describe("AccountCard user deletion", () => {
     const selfRow = [...mounted.container.querySelectorAll("div.border-b")].find((d) => d.textContent?.includes("（我）"));
     expect([...selfRow!.querySelectorAll("button")].some((b) => b.textContent?.trim() === "删除")).toBe(false);
     expect([...otherRow(mounted.container).querySelectorAll("button")].some((b) => b.textContent?.trim() === "删除")).toBe(true);
-    expect(mounted.container.textContent).toContain("删除会永久移除该用户及其在服务端的全部数据");
+    expect(mounted.container.textContent).toContain("删除永久移除该用户及其服务端全部数据");
   });
 
   it("warns that deletion is irreversible, names the user, then deletes and refreshes", async () => {
@@ -243,7 +243,7 @@ describe("AccountCard user deletion", () => {
     const [question, options] = mocks.ask.mock.calls[0] as [string, { kind?: string }];
     expect(question).toContain("alice");
     expect(question).toContain("无法恢复");
-    expect(question).toContain("服务端的全部数据");
+    expect(question).toContain("服务端全部数据");
     expect(options.kind).toBe("warning");
     await flushUntil(() => mocks.deleteUser.mock.calls.length > 0);
     expect(mocks.deleteUser).toHaveBeenCalledWith("u-alice");

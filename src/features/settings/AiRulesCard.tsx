@@ -69,7 +69,7 @@ export function AiRulesCard() {
         pushToast("success", done);
         return true;
       } catch (e) {
-        pushToast("error", t("保存拦截规则失败：{value}。规则未改动，请重试。", { value: describeError(e) }));
+        pushToast("error", t("保存拦截规则失败：{value}，规则未改动", { value: describeError(e) }));
         load();
         return false;
       }

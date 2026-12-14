@@ -290,7 +290,7 @@ export function GrantPanel({ currentAssetId }: { currentAssetId?: string }) {
   if (loadError) {
     return (
       <div className="flex items-center gap-1.5 text-[11px] text-red-400">
-        <span className="min-w-0 flex-1">{tr("未能读取授权：{loadError}。请检查网络后重试", { loadError })}</span>
+        <span className="min-w-0 flex-1">{tr("未能读取授权：{loadError}", { loadError })}</span>
         <button className="nx-btn nx-btn-outline nx-btn-xs" onClick={() => void reload()}>
           {tr("重试")}
         </button>
@@ -468,7 +468,7 @@ function HostGrantEditor({ target, state }: { target: GrantTarget; state: GrantS
               {isLegacyRule(rule) && (
                 <span
                   className="nx-count shrink-0 text-red-300"
-                  title={tr("旧版整机规则已不再自动放行，相关操作会重新询问；可撤销后在确认卡上按范围重新永久允许")}
+                  title={tr("旧版整机规则不再自动放行，操作会重新询问；可撤销后在确认卡上按范围重新永久允许")}
                 >
                   {tr("已停用")}
                 </span>
