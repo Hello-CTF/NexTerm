@@ -160,7 +160,7 @@ func ParseText(text string, limits Limits) (*Result, error) {
 		if len(host.IdentityFiles) == 0 {
 			continue
 		}
-		host.Warnings = append(host.Warnings, fmt.Sprintf("IdentityFile %s 未读取：粘贴的配置不读取密钥文件，该主机按 ssh-agent 导入；请在导入后为它绑定密钥", sanitizeValue(strings.Join(host.IdentityFiles, "、"))))
+		host.Warnings = append(host.Warnings, fmt.Sprintf("IdentityFile %s 未读取：粘贴的配置不读取密钥文件，导入后该主机使用密钥认证但未绑定凭据，请为它绑定密钥", sanitizeValue(strings.Join(host.IdentityFiles, "、"))))
 		host.IdentityFiles = nil
 		host.AuthMethod = "key"
 	}

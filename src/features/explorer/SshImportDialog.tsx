@@ -61,6 +61,7 @@ const ACTION_LABELS: Record<string, string> = {
 const DIAGNOSTIC_LABELS: Record<string, string> = {
   "host-pattern-skipped": t("通配 Host 不单独导入"),
   "match-skipped": t("Match 块已跳过"),
+  "include-not-read": t("Include 未读取"),
   "duplicate-alias": t("重复的 Host 已合并"),
   "invalid-port": t("端口无效"),
   "hostname-token-unsupported": t("HostName 变量未展开"),
