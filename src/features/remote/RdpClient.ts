@@ -280,14 +280,24 @@ export class RdpClient implements RemoteClient {
       const secret = this.secret;
       const prepared = this.options.prepared;
       this.redact = [secret?.password ?? "", prepared.ticket];
+      // The backend ignores the configuration's username, password and domain and asks this callback once, before
+      // the connection opens; the closure drops its copy as soon as the handshake has used it.
+      let credentials: { username: string; password: string; domain?: string } | null = {
+        username: secret?.username ?? prepared.username,
+        password: secret?.password ?? "",
+        domain: (secret?.domain ?? prepared.domain) || undefined,
+      };
       const builder = ui
         .configBuilder()
-        .withUsername(secret?.username ?? prepared.username)
-        .withPassword(secret?.password ?? "")
         .withDestination(`${prepared.host}:${prepared.port}`)
         .withProxyAddress(remoteProxyAddress())
         .withAuthToken(prepared.ticket)
-        .withServerDomain(secret?.domain ?? prepared.domain)
+        .withExtension(
+          rdp.credentialsCallback(() => {
+            if (!credentials) throw new Error(t("已取消"));
+            return credentials;
+          }),
+        )
         .withExtension(rdp.displayControl(true))
         // The package announces 16 bpp unless told otherwise, and servers such as xrdp refuse the EGFX
         // graphics pipeline below 32 bpp.
@@ -298,6 +308,7 @@ export class RdpClient implements RemoteClient {
         session = await ui.connect(builder.build());
       } finally {
         this.secret = null;
+        credentials = null;
         // The component's initClipboard() has run by the time the session is up (or has failed).
         this.releasePermissionPatch?.();
         this.releasePermissionPatch = null;

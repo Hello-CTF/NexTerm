@@ -125,6 +125,7 @@ vi.mock("@devolutions/iron-remote-desktop-rdp", () => ({
   },
   displayControl: vi.fn((enabled: boolean) => ({ displayControl: enabled })),
   colorDepth: vi.fn((bitsPerPixel: number) => ({ colorDepth: bitsPerPixel })),
+  credentialsCallback: vi.fn((callback: (requirement: string) => unknown) => ({ credentials: callback })),
 }));
 
 import { RdpClient } from "../../features/remote/RdpClient";
@@ -135,6 +136,8 @@ interface Scenario {
   canvas: HTMLCanvasElement;
   ready: boolean;
   builderCalls: Array<[string, unknown]>;
+  // What the credentials callback answered while the session connected, as the backend asks it.
+  credentials: unknown;
   ui: Record<string, ReturnType<typeof vi.fn>>;
   connect: () => Promise<{ run: () => Promise<{ reason: () => string }> }>;
 }
@@ -175,10 +178,15 @@ function newScenario(): Scenario {
     canvas,
     ready: true,
     builderCalls,
+    credentials: undefined,
     ui,
     connect: async () => ({ run: () => new Promise(() => undefined) }),
   };
-  ui.connect = vi.fn(async () => result.connect());
+  ui.connect = vi.fn(async () => {
+    const extension = builderCalls.find(([name, value]) => name === "withExtension" && typeof value === "object" && value !== null && "credentials" in value);
+    if (extension) result.credentials = await (extension[1] as { credentials: (requirement: string) => unknown }).credentials("username-and-password");
+    return result.connect();
+  });
   return result;
 }
 
@@ -298,13 +306,15 @@ const keyEvents = () => {
 describe("RdpClient connect", () => {
   it("builds the session from the secret, destination, relay and ticket, and starts at the requested size", async () => {
     const { cb } = await connected();
-    expect(calls("withUsername")).toEqual(["alice"]);
-    expect(calls("withPassword")).toEqual(["s3cret"]);
-    expect(calls("withServerDomain")).toEqual(["CORP"]);
+    // The backend ignores the configuration's login fields and takes the account from the credentials callback.
+    expect(scenario.credentials).toEqual({ username: "alice", password: "s3cret", domain: "CORP" });
+    expect(calls("withUsername")).toEqual([]);
+    expect(calls("withPassword")).toEqual([]);
+    expect(calls("withServerDomain")).toEqual([]);
     expect(calls("withDestination")).toEqual(["10.0.0.5:3389"]);
     expect(calls("withProxyAddress")).toEqual(["nxrd://remotedesktop"]);
     expect(calls("withAuthToken")).toEqual(["tick"]);
-    expect(calls("withExtension")).toEqual([{ displayControl: true }, { colorDepth: 32 }]);
+    expect(calls("withExtension")).toEqual([{ credentials: expect.any(Function) }, { displayControl: true }, { colorDepth: 32 }]);
     expect(calls("withDesktopSize")).toEqual([{ width: 1280, height: 720 }]);
     expect(scenario.ui.setEnableClipboard).toHaveBeenCalledWith(true);
     expect(scenario.ui.setEnableAutoClipboard).toHaveBeenCalledWith(false);
@@ -314,9 +324,7 @@ describe("RdpClient connect", () => {
 
   it("falls back to the stored login and an empty password when no secret was typed, and skips the size when none was given", async () => {
     await connected(options({ secret: null, initialSize: null }));
-    expect(calls("withUsername")).toEqual(["stored-user"]);
-    expect(calls("withPassword")).toEqual([""]);
-    expect(calls("withServerDomain")).toEqual(["STORED"]);
+    expect(scenario.credentials).toEqual({ username: "stored-user", password: "", domain: "STORED" });
     expect(calls("withDesktopSize")).toEqual([]);
   });
 
@@ -324,6 +332,9 @@ describe("RdpClient connect", () => {
     const { client } = await connected();
     expect(JSON.stringify(client)).not.toContain("s3cret");
     expect(client["secret" as keyof typeof client]).toBeNull();
+    // A later call of the credentials callback no longer finds the password.
+    const extension = calls("withExtension").find((value) => typeof value === "object" && value !== null && "credentials" in value) as { credentials: (requirement: string) => unknown };
+    expect(() => extension.credentials("username-and-password")).toThrow();
   });
 
   it("drops the password when the handshake fails, and reports the failure", async () => {

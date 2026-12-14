@@ -35,6 +35,7 @@ vi.mock("@devolutions/iron-remote-desktop-rdp", () => ({
   Backend: {},
   displayControl: vi.fn(() => ({})),
   colorDepth: vi.fn(() => ({})),
+  credentialsCallback: vi.fn(() => ({})),
 }));
 
 import { VncClient } from "../../features/remote/VncClient";

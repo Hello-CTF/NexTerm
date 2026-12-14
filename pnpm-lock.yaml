@@ -213,11 +213,11 @@ importers:
         specifier: ^6.44.2
         version: 6.44.2
       '@devolutions/iron-remote-desktop':
-        specifier: 0.11.0
-        version: 0.11.0
+        specifier: 0.12.1
+        version: 0.12.1
       '@devolutions/iron-remote-desktop-rdp':
-        specifier: https://github.com/huangzheng2016/IronRDP/releases/download/v0.7.0-egfx.6/devolutions-iron-remote-desktop-rdp-0.7.0.tgz
-        version: https://github.com/huangzheng2016/IronRDP/releases/download/v0.7.0-egfx.6/devolutions-iron-remote-desktop-rdp-0.7.0.tgz
+        specifier: 0.9.0
+        version: 0.9.0
       '@novnc/novnc':
         specifier: 1.7.0
         version: 1.7.0
@@ -440,12 +440,11 @@ packages:
   '@codemirror/view@6.44.2':
     resolution: {integrity: sha512-7yxTh7+iCbxIV9QCJAVlkYjWV/TCHD0zmLIaIR3NOb47YpCWwVUuFUnHwkRC3z+8cXNgeJzrCy4QtlR3fVt5kg==}
 
-  '@devolutions/iron-remote-desktop-rdp@https://github.com/huangzheng2016/IronRDP/releases/download/v0.7.0-egfx.6/devolutions-iron-remote-desktop-rdp-0.7.0.tgz':
-    resolution: {integrity: sha512-1V4EW1tTSwJYgPHq4UI9hNIfhAJ0l6C0iw+Wz4MoSVjFjJwlNQjjGZQMNdUqb5tZZU3mHWGzDIcV/jNvm3B6xw==, tarball: https://github.com/huangzheng2016/IronRDP/releases/download/v0.7.0-egfx.6/devolutions-iron-remote-desktop-rdp-0.7.0.tgz}
-    version: 0.7.0
+  '@devolutions/iron-remote-desktop-rdp@0.9.0':
+    resolution: {integrity: sha512-m2yf+acRpUgat8JIkHpH9BRfKhdoxJPhti4JsT1S87JOUJBl0dLTbPpOgDgCy5zY5eBDLE+gZwAUAOvfbZwLbQ==}
 
-  '@devolutions/iron-remote-desktop@0.11.0':
-    resolution: {integrity: sha512-ZH8xfabDA+6rAXkW2V3XgRdj0LHOsHoXAzars/H22DmKsHM39LdMfheKFUR3qLaFDM8mjf6DTFngzjgr+Byx0Q==}
+  '@devolutions/iron-remote-desktop@0.12.1':
+    resolution: {integrity: sha512-GH/OZDLjUiqC0PSCiv1j2iPQsa/vvkGwVMcyr1NI3KDydLS9j53Ssyvq85zc/FBxt69t3487UojOXR4fEurgPw==}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -2201,9 +2200,9 @@ snapshots:
       style-mod: 4.1.4
       w3c-keyname: 2.2.8
 
-  '@devolutions/iron-remote-desktop-rdp@https://github.com/huangzheng2016/IronRDP/releases/download/v0.7.0-egfx.6/devolutions-iron-remote-desktop-rdp-0.7.0.tgz': {}
+  '@devolutions/iron-remote-desktop-rdp@0.9.0': {}
 
-  '@devolutions/iron-remote-desktop@0.11.0': {}
+  '@devolutions/iron-remote-desktop@0.12.1': {}
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
