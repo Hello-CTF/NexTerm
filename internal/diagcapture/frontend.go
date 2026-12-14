@@ -10,7 +10,7 @@ import (
 const FrontendFile = "frontend-perf.jsonl"
 
 // maxFrontendBytes bounds the frontend file independently of the capture size cap.
-const maxFrontendBytes = 5 << 20
+const maxFrontendBytes = 64 << 20
 
 // ErrNoActiveCapture is returned when frontend data arrives while no capture is running.
 var ErrNoActiveCapture = errors.New("no debug capture is running")

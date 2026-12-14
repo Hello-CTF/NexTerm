@@ -33,6 +33,8 @@ type Options struct {
 	GoroutineFastFor time.Duration // length of the fast window
 	GoroutineSlow    time.Duration // goroutine snapshot interval afterwards
 	ProfileEvery     time.Duration // heap, allocs, mutex and block profiles
+	ThinAfter        time.Duration // after this, goroutine and profile snapshots are ThinFactor times sparser
+	ThinFactor       int           // keeps a long capture within MaxBytes; 0 or 1 never thins
 	StatsEvery       time.Duration // runtime-stats.jsonl cadence
 	MaxDuration      time.Duration // hard stop
 	MaxBytes         int64         // soft folder cap; writes beyond it are dropped
@@ -48,7 +50,8 @@ func DefaultOptions() Options {
 		TraceFor:      20 * time.Second,
 		GoroutineFast: 10 * time.Second, GoroutineFastFor: 2 * time.Minute, GoroutineSlow: time.Minute,
 		ProfileEvery: time.Minute, StatsEvery: 5 * time.Second,
-		MaxDuration: 30 * time.Minute, MaxBytes: 200 << 20,
+		ThinAfter: 30 * time.Minute, ThinFactor: 10,
+		MaxDuration: 24 * time.Hour, MaxBytes: 500 << 20,
 		MutexFraction: 5, BlockRate: time.Millisecond,
 	}
 }
@@ -221,8 +224,8 @@ func (s *Session) writeMeta(start time.Time, info Info) error {
 	fmt.Fprintf(&b, "trigger: %s\n", info.Source)
 	fmt.Fprintf(&b, "args: %s\n", string(scrubHome(homePattern(s.opts.HomeDir), []byte(strings.Join(sanitizeArgs(info.Args), " ")))))
 	o := s.opts
-	fmt.Fprintf(&b, "settings: cpu_first=%s cpu_later_at=%s cpu_later=%s trace=%s goroutine_fast=%s/%s goroutine_slow=%s profile_every=%s stats_every=%s max_duration=%s max_bytes=%d mutex_fraction=%d block_rate=%s\n",
-		o.CPUFirst, o.CPULaterAt, o.CPULater, o.TraceFor, o.GoroutineFast, o.GoroutineFastFor, o.GoroutineSlow, o.ProfileEvery, o.StatsEvery, o.MaxDuration, o.MaxBytes, o.MutexFraction, o.BlockRate)
+	fmt.Fprintf(&b, "settings: cpu_first=%s cpu_later_at=%s cpu_later=%s trace=%s goroutine_fast=%s/%s goroutine_slow=%s profile_every=%s thin_after=%s thin_factor=%d stats_every=%s max_duration=%s max_bytes=%d mutex_fraction=%d block_rate=%s\n",
+		o.CPUFirst, o.CPULaterAt, o.CPULater, o.TraceFor, o.GoroutineFast, o.GoroutineFastFor, o.GoroutineSlow, o.ProfileEvery, o.ThinAfter, o.ThinFactor, o.StatsEvery, o.MaxDuration, o.MaxBytes, o.MutexFraction, o.BlockRate)
 	b.WriteString(filesLegend)
 	return os.WriteFile(filepath.Join(s.dir, "meta.txt"), []byte(b.String()), 0o600)
 }
@@ -258,12 +261,13 @@ func sanitizeArgs(args []string) []string {
 
 // capWriter drops writes once the folder cap is reached instead of failing the writer's owner.
 type capWriter struct {
-	s *Session
-	w io.Writer
+	s     *Session
+	w     io.Writer
+	force bool // the final snapshots are written even past the cap
 }
 
 func (c *capWriter) Write(p []byte) (int, error) {
-	if c.s.opts.MaxBytes > 0 && c.s.bytes.Load() >= c.s.opts.MaxBytes {
+	if !c.force && c.s.opts.MaxBytes > 0 && c.s.bytes.Load() >= c.s.opts.MaxBytes {
 		c.s.capped.Store(true)
 		return len(p), nil
 	}
@@ -374,8 +378,9 @@ func (s *Session) runTrace(ctx context.Context) {
 	trace.Stop()
 }
 
-func (s *Session) writeProfile(sub, name, profile string, debug int) {
-	if s.overCap() {
+// writeProfile saves one snapshot; force writes it even past the size cap.
+func (s *Session) writeProfile(sub, name, profile string, debug int, force bool) {
+	if !force && s.overCap() {
 		return
 	}
 	p := pprof.Lookup(profile)
@@ -393,17 +398,25 @@ func (s *Session) writeProfile(sub, name, profile string, debug int) {
 		return
 	}
 	defer f.Close()
-	if err := p.WriteTo(&capWriter{s: s, w: f}, debug); err != nil {
+	if err := p.WriteTo(&capWriter{s: s, w: f, force: force}, debug); err != nil {
 		s.warn("write "+name, err)
 	}
 }
 
 func stamp(d time.Duration) string { return fmt.Sprintf("%06ds", int64(d.Seconds())) }
 
+// thinned stretches a snapshot interval once the capture has run past ThinAfter.
+func (o Options) thinned(interval, elapsed time.Duration) time.Duration {
+	if o.ThinFactor > 1 && o.ThinAfter > 0 && elapsed >= o.ThinAfter {
+		return interval * time.Duration(o.ThinFactor)
+	}
+	return interval
+}
+
 func (s *Session) runGoroutines(ctx context.Context) {
 	for n := 0; ; n++ {
-		s.writeProfile("goroutines", fmt.Sprintf("goroutine-%04d-%s.txt", n, stamp(s.elapsed())), "goroutine", 2)
-		interval := s.opts.GoroutineSlow
+		s.writeProfile("goroutines", fmt.Sprintf("goroutine-%04d-%s.txt", n, stamp(s.elapsed())), "goroutine", 2, false)
+		interval := s.opts.thinned(s.opts.GoroutineSlow, s.elapsed())
 		if s.elapsed() < s.opts.GoroutineFastFor {
 			interval = s.opts.GoroutineFast
 		}
@@ -417,15 +430,15 @@ func (s *Session) runProfiles(ctx context.Context) {
 	if s.opts.ProfileEvery <= 0 {
 		return
 	}
-	for n := 0; sleep(ctx, s.opts.ProfileEvery); n++ {
-		s.snapshotProfiles(n)
+	for n := 0; sleep(ctx, s.opts.thinned(s.opts.ProfileEvery, s.elapsed())); n++ {
+		s.snapshotProfiles(n, false)
 	}
 }
 
-func (s *Session) snapshotProfiles(n int) {
+func (s *Session) snapshotProfiles(n int, force bool) {
 	suffix := fmt.Sprintf("%04d-%s.pprof", n, stamp(s.elapsed()))
 	for _, name := range []string{"heap", "allocs", "mutex", "block"} {
-		s.writeProfile("profiles", name+"-"+suffix, name, 0)
+		s.writeProfile("profiles", name+"-"+suffix, name, 0, force)
 	}
 }
 
@@ -482,8 +495,8 @@ func (s *Session) finish(reason string) {
 			s.detachTee()
 		}
 		// A last snapshot shows the state at shutdown, which is what a hang report needs.
-		s.writeProfile("goroutines", "goroutine-final.txt", "goroutine", 2)
-		s.snapshotProfiles(9999)
+		s.writeProfile("goroutines", "goroutine-final.txt", "goroutine", 2, true)
+		s.snapshotProfiles(9999, true)
 		if s.prevMutex >= 0 {
 			runtime.SetMutexProfileFraction(s.prevMutex)
 		}
@@ -493,7 +506,7 @@ func (s *Session) finish(reason string) {
 		status := fmt.Sprintf("end_utc: %s\nreason: %s\nbytes_written: %d\nsize_cap_bytes: %d\nsize_cap_reached: %t\n",
 			time.Now().UTC().Format(time.RFC3339), reason, s.bytes.Load(), s.opts.MaxBytes, s.capped.Load())
 		if s.capped.Load() {
-			status += "note: size cap reached; later log lines and snapshots were not recorded\n"
+			status += "note: size cap reached; later log lines and snapshots were not recorded, except the final snapshots\n"
 		}
 		if err := os.WriteFile(filepath.Join(s.dir, "capture-status.txt"), []byte(status), 0o600); err != nil {
 			s.warn("write capture-status.txt", err)

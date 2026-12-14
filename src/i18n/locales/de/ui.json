@@ -911,7 +911,6 @@
   "下拉刷新": "Zum Aktualisieren ziehen",
   "下方向键": "Pfeil nach unten",
   "下方窗格": "Unterer Bereich",
-  "下次启动时生效，最长记录 30 分钟、约 200 MB，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Gilt ab dem nächsten Start; zeichnet bis zu 30 Minuten bzw. etwa 200 MB auf und kann die App leicht verlangsamen. Erfasst Leistungsdaten, Debug-Logs und Systeminfos, nie Terminal-Ein- oder -Ausgaben; Passwörter, Token und private Schlüssel werden geschwärzt. Hostnamen, Pfade u. Ä. vor dem Teilen selbst prüfen.",
   "下次执行 {nextRun}": "Nächste Ausführung {nextRun}",
   "下次重新连接 {value}": "Nächste erneute Verbindung {value}",
   "下移": "Nach unten",
@@ -7401,5 +7400,6 @@
   "；未能清理 {dir}，请手动删除": "; {dir} konnte nicht bereinigt werden, bitte manuell löschen",
   "；未能清理 {join}，请手动删除": "; {join} konnte nicht bereinigt werden, bitte manuell löschen",
   "；片段：新建 {snippetsCreated} / 更新 {snippetsUpdated}": "; Snippets: neu {snippetsCreated} / aktualisiert {snippetsUpdated}",
-  "；计划模式与子代理不可用记忆工具。": "; im Planmodus und für Sub-Agenten sind die Gedächtniswerkzeuge nicht verfügbar."
+  "；计划模式与子代理不可用记忆工具。": "; im Planmodus und für Sub-Agenten sind die Gedächtniswerkzeuge nicht verfügbar.",
+  "下次启动时生效，最长记录 24 小时、上限 500 MB，重启应用即可提前结束，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Gilt ab dem nächsten Start; zeichnet bis zu 24 Stunden bzw. 500 MB auf, ein Neustart der App beendet die Aufzeichnung vorzeitig. Kann die App leicht verlangsamen. Erfasst Leistungsdaten, Debug-Logs und Systeminfos, nie Terminal-Ein- oder -Ausgaben; Passwörter, Token und private Schlüssel werden geschwärzt. Hostnamen, Pfade u. Ä. vor dem Teilen selbst prüfen."
 }

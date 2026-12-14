@@ -920,7 +920,6 @@
   "下拉刷新": "Tirar para actualizar",
   "下方向键": "Flecha abajo",
   "下方窗格": "Panel inferior",
-  "下次启动时生效，最长记录 30 分钟、约 200 MB，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Surte efecto en el próximo inicio; graba hasta 30 minutos o unos 200 MB y puede ralentizar un poco la app. Captura datos de rendimiento, registros de depuración e información del sistema, nunca la entrada ni salida del terminal; contraseñas, tokens y claves privadas se ocultan. Revisa nombres de host, rutas y similares antes de enviarlo.",
   "下次执行 {nextRun}": "Próxima ejecución: {nextRun}",
   "下次重新连接 {value}": "Próxima reconexión: {value}",
   "下移": "Bajar",
@@ -7473,5 +7472,6 @@
   "；未能清理 {dir}，请手动删除": "; no se pudo limpiar {dir}; elimínelo manualmente",
   "；未能清理 {join}，请手动删除": "; no se pudo limpiar {join}; elimínelo manualmente",
   "；片段：新建 {snippetsCreated} / 更新 {snippetsUpdated}": "; fragmentos: nuevos {snippetsCreated} / actualizados {snippetsUpdated}",
-  "；计划模式与子代理不可用记忆工具。": "; el modo de planificación y los subagentes no pueden usar las herramientas de memoria."
+  "；计划模式与子代理不可用记忆工具。": "; el modo de planificación y los subagentes no pueden usar las herramientas de memoria.",
+  "下次启动时生效，最长记录 24 小时、上限 500 MB，重启应用即可提前结束，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Surte efecto en el próximo inicio; graba hasta 24 horas o 500 MB, y reiniciar la app la detiene antes. Puede ralentizar un poco la app. Captura datos de rendimiento, registros de depuración e información del sistema, nunca la entrada ni salida del terminal; contraseñas, tokens y claves privadas se ocultan. Revisa nombres de host, rutas y similares antes de enviarlo."
 }

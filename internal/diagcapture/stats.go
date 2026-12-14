@@ -20,7 +20,7 @@ const (
 	// EventStatsFile receives one JSON line per window with per-topic event counts and bytes.
 	EventStatsFile     = "event-stats.jsonl"
 	IPCSummaryFile     = "ipc-summary.json"
-	maxEventStatsBytes = 5 << 20
+	maxEventStatsBytes = 64 << 20
 	maxTopicsPerWindow = 64
 	maxTopicLen        = 96
 	maxIPCCommands     = 256

@@ -129,11 +129,14 @@ func TestAppendFrontendNeedsAnActiveCaptureAndHonoursTheCap(t *testing.T) {
 		t.Fatalf("mode = %v", info.Mode().Perm())
 	}
 	big := []byte(strings.Repeat("a", 1<<20))
-	var full error
-	for i := 0; i < 8 && full == nil; i++ {
-		full = AppendFrontend(big)
+	if err := AppendFrontend(big); err != nil {
+		t.Fatal(err)
 	}
-	if !errors.Is(full, ErrFrontendFull) {
+	// Start the file just under its cap instead of writing tens of megabytes.
+	s.feMu.Lock()
+	s.feSize = maxFrontendBytes - int64(len(big))/2
+	s.feMu.Unlock()
+	if full := AppendFrontend(big); !errors.Is(full, ErrFrontendFull) {
 		t.Fatalf("expected the cap to stop writes, got %v", full)
 	}
 }

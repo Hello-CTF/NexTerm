@@ -908,7 +908,6 @@
   "下拉刷新": "Pull to refresh",
   "下方向键": "Down arrow",
   "下方窗格": "Lower pane",
-  "下次启动时生效，最长记录 30 分钟、约 200 MB，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Takes effect at the next launch; records up to 30 minutes or about 200 MB, and may slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output; passwords, tokens and private keys are redacted. Check host names, paths and similar details before sharing.",
   "下次执行 {nextRun}": "Next run {nextRun}",
   "下次重新连接 {value}": "Next reconnect {value}",
   "下移": "Move down",
@@ -7452,5 +7451,6 @@
   "；未能清理 {dir}，请手动删除": "; could not clean up {dir}; delete it manually",
   "；未能清理 {join}，请手动删除": "; could not clean up {join}; delete them manually",
   "；片段：新建 {snippetsCreated} / 更新 {snippetsUpdated}": "; snippets: created {snippetsCreated} / updated {snippetsUpdated}",
-  "；计划模式与子代理不可用记忆工具。": "; plan mode and sub-agents cannot use memory tools."
+  "；计划模式与子代理不可用记忆工具。": "; plan mode and sub-agents cannot use memory tools.",
+  "下次启动时生效，最长记录 24 小时、上限 500 MB，重启应用即可提前结束，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Takes effect at the next launch; records up to 24 hours or 500 MB, and restarting the app ends it early. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output; passwords, tokens and private keys are redacted. Check host names, paths and similar details before sharing."
 }

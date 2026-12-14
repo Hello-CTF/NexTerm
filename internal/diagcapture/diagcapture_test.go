@@ -196,6 +196,44 @@ func TestSizeCapStopsWrites(t *testing.T) {
 	if info.Size() > 8192 {
 		t.Fatalf("debug log grew past cap: %d", info.Size())
 	}
+	// The state at shutdown is what a hang report needs, so the final snapshots ignore the cap.
+	if final, err := os.Stat(filepath.Join(s.Dir(), "goroutines", "goroutine-final.txt")); err != nil || final.Size() == 0 {
+		t.Fatalf("final goroutine dump missing past the cap: %v", err)
+	}
+	if heaps, _ := filepath.Glob(filepath.Join(s.Dir(), "profiles", "heap-9999-*.pprof")); len(heaps) != 1 {
+		t.Fatalf("final heap profile missing past the cap: %v", heaps)
+	}
+}
+
+// A day-long capture keeps the dense cadence for the first half hour, then thins out so snapshots stay
+// within a size a user can send.
+func TestDefaultScheduleThinsAfterHalfHour(t *testing.T) {
+	o := DefaultOptions()
+	if o.MaxDuration != 24*time.Hour {
+		t.Fatalf("max duration = %s, want 24h", o.MaxDuration)
+	}
+	if got := o.thinned(o.ProfileEvery, 29*time.Minute); got != time.Minute {
+		t.Fatalf("profile interval before thinning = %s", got)
+	}
+	if got := o.thinned(o.ProfileEvery, 30*time.Minute); got != 10*time.Minute {
+		t.Fatalf("profile interval after thinning = %s", got)
+	}
+	snapshots := 0
+	for elapsed := time.Duration(0); elapsed < o.MaxDuration; snapshots++ {
+		interval := o.thinned(o.GoroutineSlow, elapsed)
+		if elapsed < o.GoroutineFastFor {
+			interval = o.GoroutineFast
+		}
+		elapsed += interval
+	}
+	if snapshots > 200 {
+		t.Fatalf("%d goroutine dumps in a day, want at most 200", snapshots)
+	}
+	unthinned := o
+	unthinned.ThinFactor = 1
+	if got := unthinned.thinned(o.ProfileEvery, time.Hour); got != o.ProfileEvery {
+		t.Fatalf("factor 1 changed the interval: %s", got)
+	}
 }
 
 func TestMaxDurationStopsCapture(t *testing.T) {

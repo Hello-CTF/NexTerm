@@ -911,7 +911,6 @@
   "下拉刷新": "Tirer pour actualiser",
   "下方向键": "Flèche bas",
   "下方窗格": "Volet du bas",
-  "下次启动时生效，最长记录 30 分钟、约 200 MB，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Prend effet au prochain démarrage ; enregistre jusqu'à 30 minutes ou environ 200 Mo et peut ralentir légèrement l'application. Capture données de performance, journaux de débogage et infos système, jamais les entrées ou sorties du terminal ; mots de passe, jetons et clés privées sont masqués. Vérifiez noms d'hôte, chemins, etc. avant l'envoi.",
   "下次执行 {nextRun}": "Prochaine exécution {nextRun}",
   "下次重新连接 {value}": "Prochaine reconnexion {value}",
   "下移": "Descendre",
@@ -7452,5 +7451,6 @@
   "；未能清理 {dir}，请手动删除": " ; impossible de nettoyer {dir}, supprimez-le manuellement",
   "；未能清理 {join}，请手动删除": " ; impossible de nettoyer {join}, supprimez-le manuellement",
   "；片段：新建 {snippetsCreated} / 更新 {snippetsUpdated}": " ; extraits : {snippetsCreated} nouveaux / {snippetsUpdated} mis à jour",
-  "；计划模式与子代理不可用记忆工具。": " ; le mode plan et les sous-agents ne peuvent pas utiliser les outils de mémoire."
+  "；计划模式与子代理不可用记忆工具。": " ; le mode plan et les sous-agents ne peuvent pas utiliser les outils de mémoire.",
+  "下次启动时生效，最长记录 24 小时、上限 500 MB，重启应用即可提前结束，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。": "Prend effet au prochain démarrage ; enregistre jusqu'à 24 heures ou 500 Mo, et redémarrer l'application l'arrête plus tôt. Peut ralentir légèrement l'application. Capture données de performance, journaux de débogage et infos système, jamais les entrées ou sorties du terminal ; mots de passe, jetons et clés privées sont masqués. Vérifiez noms d'hôte, chemins, etc. avant l'envoi."
 }
