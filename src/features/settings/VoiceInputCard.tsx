@@ -142,7 +142,8 @@ export function VoiceInputCard() {
       .finally(() => setSaving(false));
   };
 
-  const openaiProfiles = profiles.filter((profile) => !profile.provider);
+  // DashScope's OpenAI-compatible mode has no /audio/transcriptions; its profiles are offered under DashScope instead.
+  const openaiProfiles = profiles.filter((profile) => !profile.provider && !isDashScope(profile.baseUrl));
   const dashscopeProfiles = profiles.filter((profile) => isDashScope(profile.baseUrl));
   const reusable = draft.provider === "openai" ? openaiProfiles : draft.provider === "dashscope" ? dashscopeProfiles : [];
   const providerOptions: SelectOption[] = [

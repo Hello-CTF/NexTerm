@@ -1,0 +1,205 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, createElement } from "react";
+import { flush, mount, setInputValue, type MountedView } from "../reactTestUtils";
+import type { VoiceSettings } from "../../../features/voice/voiceApi";
+
+const mocks = vi.hoisted(() => ({
+  settings: vi.fn(),
+  save: vi.fn(),
+  overview: vi.fn(),
+}));
+
+vi.mock("../../../features/voice/voiceApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../features/voice/voiceApi")>()),
+  voiceApi: { settings: mocks.settings, saveSettings: mocks.save },
+}));
+vi.mock("../../../ipc/commands", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../ipc/commands")>()),
+  modelApi: { overview: mocks.overview },
+}));
+// A native select stands in for the custom listbox so a test can choose an option directly.
+vi.mock("../../../ui/Select", () => ({
+  Select: ({ ariaLabel, value, options, onChange, disabled }: {
+    ariaLabel: string;
+    value: string;
+    options: { value: string; label: string }[];
+    onChange: (value: string) => void;
+    disabled?: boolean;
+  }) =>
+    createElement(
+      "select",
+      { "aria-label": ariaLabel, value, disabled, onChange: (event: { target: { value: string } }) => onChange(event.target.value) },
+      options.map((option) => createElement("option", { key: option.value, value: option.value }, option.label)),
+    ),
+}));
+
+import { VoiceInputCard, voiceAudioDestination } from "../../../features/settings/VoiceInputCard";
+import { onVoiceSettings, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
+import { useUi } from "../../../app/store";
+import type { ModelProfile } from "../../../ipc/commands";
+
+const STORED: VoiceSettings = {
+  provider: "dashscope",
+  profileId: "",
+  baseUrl: "",
+  apiKey: VOICE_MASKED_KEY,
+  appId: "",
+  model: "",
+  region: "",
+  resourceId: "",
+  language: "zh",
+  cleanup: "ask",
+  cleanupProfileId: "",
+  chatStyle: "prompt",
+  terminalStyle: "prompt",
+  terminalEnter: false,
+};
+const PROFILES = [
+  { id: "p-openai", name: "GPT", baseUrl: "https://api.openai.com/v1" },
+  { id: "p-qwen", name: "Qwen", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
+  { id: "p-claude", name: "Claude", baseUrl: "https://api.anthropic.com", provider: "anthropic" },
+] as unknown as ModelProfile[];
+
+let mounted: MountedView | undefined;
+const select = (label: string) => mounted!.container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+const input = (label: string) => mounted!.container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+const saveButton = () => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "保存")!;
+function choose(label: string, value: string) {
+  act(() => {
+    const element = select(label);
+    element.value = value;
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  mocks.settings.mockReset().mockResolvedValue({ ...STORED });
+  mocks.save.mockReset().mockImplementation(async (next: VoiceSettings) => ({ ...next, apiKey: next.apiKey ? VOICE_MASKED_KEY : "" }));
+  mocks.overview.mockReset().mockResolvedValue({ profiles: PROFILES, activeId: null });
+});
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+});
+
+async function open() {
+  mounted = mount(createElement(VoiceInputCard));
+  await flush();
+}
+
+describe("voice input settings card", () => {
+  it("shows the stored settings and where the audio goes", async () => {
+    await open();
+    expect(select("识别服务").value).toBe("dashscope");
+    expect(select("识别语言").value).toBe("zh");
+    expect(input("API Key")?.value).toBe(VOICE_MASKED_KEY);
+    expect(mounted!.container.textContent).toContain("dashscope.aliyuncs.com");
+    expect(mounted!.container.textContent).toContain("不会保存到磁盘或日志");
+    // Only DashScope profiles can lend their key to DashScope.
+    expect([...select("密钥来源").options].map((o) => o.value)).toEqual(["", "p-qwen"]);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("saves a change and tells open composers and terminals", async () => {
+    const published = vi.fn();
+    const off = onVoiceSettings(published);
+    await open();
+    choose("AI 整理", "auto");
+    act(() => input("插入终端后按回车")!.click());
+    expect(saveButton().disabled).toBe(false);
+    await act(async () => saveButton().click());
+    await flush();
+    off();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ cleanup: "auto", terminalEnter: true, apiKey: VOICE_MASKED_KEY }));
+    expect(published).toHaveBeenCalledWith(expect.objectContaining({ cleanup: "auto" }));
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("drops the stored key when switching to another service and restores it when switching back", async () => {
+    await open();
+    choose("识别服务", "volcengine");
+    expect(input("API Key")?.value).toBe("");
+    expect(mounted!.container.textContent).toContain("openspeech.bytedance.com");
+    expect(mounted!.container.textContent).not.toContain("清除已保存的密钥");
+    choose("识别服务", "dashscope");
+    expect(input("API Key")?.value).toBe(VOICE_MASKED_KEY);
+    choose("识别服务", "volcengine");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ provider: "volcengine", apiKey: "" }));
+  });
+
+  it("fills an OpenAI-compatible preset and hides the key when a profile lends its own", async () => {
+    await open();
+    choose("识别服务", "openai");
+    act(() => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "Groq")!.click());
+    expect(input("接口地址")?.value).toBe("https://api.groq.com/openai/v1");
+    expect(input("转写模型")?.value).toBe("whisper-large-v3-turbo");
+    expect(mounted!.container.textContent).toContain("api.groq.com");
+    expect([...select("密钥来源").options].map((o) => o.value)).toEqual(["", "p-openai"]);
+    choose("密钥来源", "p-openai");
+    expect(input("API Key")).toBeNull();
+    expect(input("接口地址")).toBeNull();
+    expect(mounted!.container.textContent).toContain("api.openai.com");
+  });
+
+  it("clears a stored key on request and keeps it when the field is left empty", async () => {
+    await open();
+    const key = input("API Key")!;
+    act(() => key.focus());
+    expect(input("API Key")!.value).toBe("");
+    act(() => key.blur());
+    expect(input("API Key")!.value).toBe(VOICE_MASKED_KEY);
+    act(() => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "清除已保存的密钥")!.click());
+    expect(input("API Key")!.value).toBe("");
+    setInputValue(input("API Key")!, "sk-new");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "sk-new" }));
+  });
+
+  it("explains the browser engine's privacy and disables model choice when cleanup is off", async () => {
+    mocks.settings.mockResolvedValue({ ...STORED, provider: "browser", apiKey: "", cleanup: "off" });
+    await open();
+    expect(input("API Key")).toBeNull();
+    expect(mounted!.container.textContent).toContain("Chrome 会发送到 Google");
+    expect(mounted!.container.textContent).not.toContain("AI 整理会把识别出的文字");
+    expect(select("整理使用的模型").disabled).toBe(true);
+  });
+
+  it("reports a failed load and retries", async () => {
+    mocks.settings.mockRejectedValueOnce(new Error("offline"));
+    await open();
+    expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("offline");
+    expect(select("识别服务").disabled).toBe(false);
+    expect(mounted!.container.querySelector("fieldset")!.disabled).toBe(true);
+    await act(async () => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "重试")!.click());
+    await flush();
+    expect(mounted!.container.querySelector('[role="alert"]')).toBeNull();
+    expect(mounted!.container.querySelector("fieldset")!.disabled).toBe(false);
+  });
+
+  it("reports a failed save", async () => {
+    const pushToast = vi.spyOn(useUi.getState(), "pushToast");
+    useUi.setState({ pushToast } as never);
+    mocks.save.mockRejectedValueOnce(new Error("vault locked"));
+    await open();
+    choose("识别语言", "en");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(pushToast).toHaveBeenCalledWith("error", expect.stringContaining("vault locked"));
+  });
+});
+
+describe("voiceAudioDestination", () => {
+  const base = { ...STORED, apiKey: "" };
+  it("names the host for each service", () => {
+    expect(voiceAudioDestination({ ...base, provider: "openai" }, [])).toBe("api.openai.com");
+    expect(voiceAudioDestination({ ...base, provider: "openai", baseUrl: "http://127.0.0.1:8000/v1" }, [])).toBe("127.0.0.1:8000");
+    expect(voiceAudioDestination({ ...base, provider: "openai", baseUrl: "not a url" }, [])).toBe("not a url");
+    expect(voiceAudioDestination({ ...base, provider: "dashscope", region: "intl" }, [])).toBe("dashscope-intl.aliyuncs.com");
+    expect(voiceAudioDestination({ ...base, provider: "dashscope", profileId: "p-qwen" }, PROFILES)).toBe("dashscope-intl.aliyuncs.com");
+    expect(voiceAudioDestination({ ...base, provider: "browser" }, [])).toBe("");
+  });
+});
