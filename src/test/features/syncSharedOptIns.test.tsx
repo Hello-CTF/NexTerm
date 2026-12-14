@@ -16,9 +16,9 @@ import {
   syncOptInSummary,
 } from "../../features/settings/syncOptIns";
 
-const ALL_ON = { knownHost: true, aiProfile: true, aiPermission: true, aiGrant: true, preferences: true, stateRules: true, runbookTemplates: true, skills: true, memory: true, cron: true };
-const MIXED = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant: false, preferences: false, stateRules: false, runbookTemplates: false, skills: false, memory: false, cron: false };
-const ALL_OFF = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, runbookTemplates: false, skills: false, memory: false, cron: false };
+const ALL_ON = { knownHost: true, aiProfile: true, aiPermission: true, aiGrant: true, preferences: true, stateRules: true, skills: true, memory: true, cron: true };
+const MIXED = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false };
+const ALL_OFF = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false };
 
 let mounted: MountedView | undefined;
 
@@ -66,9 +66,6 @@ describe("Shared SyncOptInSection toggles", () => {
       expect(rendered).toContain(item.label + item.hint);
     }
     // Safety notes must survive the move into the dialog
-    // Runbook templates are no longer a switch; they were folded into multi-step snippets.
-    expect(dialog()!.textContent).not.toMatch(/Runbook|执行流程/);
-    expect(SYNC_OPT_IN_ITEMS.flatMap((item) => item.keys)).not.toContain("runbookTemplates");
     expect(dialog()!.textContent).toContain("含 API 密钥的档案仅在凭据库解锁时同步");
     expect(dialog()!.textContent).toContain("离开本机前和写入前都会再次脱敏疑似密钥");
     expect([...dialog()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["基础", "AI", "自动化"]);

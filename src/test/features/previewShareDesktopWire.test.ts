@@ -32,7 +32,7 @@ describe("remotePreviewApi nested args wire shape", () => {
   });
 
   it("create adds write only when control is requested", async () => {
-    mocks.call.mockResolvedValue({ token: "tok-1", url: "u", sessionId: "shell-1", write: true, canWrite: true });
+    mocks.call.mockResolvedValue({ token: "tok-1", url: "u", sessionId: "shell-1", write: true, mode: "relay" });
 
     await remotePreviewApi.create("tab-1", 3_600_000, true);
 

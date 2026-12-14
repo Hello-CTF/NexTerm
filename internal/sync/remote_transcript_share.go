@@ -35,9 +35,9 @@ type RemoteTranscriptLinkCreate struct {
 	Token string `json:"token"`
 }
 
-// errTranscriptShareUnsupported explains a 404 from a server without the routes: one that predates them, runs
-// sync-only, or has no data directory.
-var errTranscriptShareUnsupported = ipc.NewError(ipc.CodeUnsupported, "所连接的服务器不支持终端历史分享，请升级服务器或确认它不是仅同步模式")
+// errTranscriptShareUnsupported explains a 404 from a server without the routes: one that runs sync-only or has no
+// data directory.
+var errTranscriptShareUnsupported = ipc.NewError(ipc.CodeUnsupported, "所连接的服务器不支持终端历史分享，请确认它不是仅同步模式")
 
 func transcriptShareError(status int, rpcErr *ipc.Error) error {
 	if rpcErr == nil && (status == http.StatusNotFound || status == http.StatusMethodNotAllowed) {

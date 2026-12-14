@@ -80,7 +80,7 @@ describe("callWeb fails immediately on 401", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { systemApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(systemApi.platform()).rejects.toMatchObject({ code: "forbidden" });
     expect(fetchMock).toHaveBeenCalledTimes(1);

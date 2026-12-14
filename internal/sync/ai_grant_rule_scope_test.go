@@ -41,7 +41,7 @@ func TestAIGrantRuleScopeSyncRoundTrip(t *testing.T) {
 		t.Fatalf("rules on B = %+v, %v", rules, err)
 	}
 	got := rules[0]
-	if got.ID != rule.ID || got.Legacy() || !got.Unattended || len(got.Kinds) != 2 || len(got.Programs) != 1 || got.Programs[0] != "git" {
+	if got.ID != rule.ID || !got.Unattended || len(got.Kinds) != 2 || len(got.Programs) != 1 || got.Programs[0] != "git" {
 		t.Fatalf("scope lost in sync: %+v", got)
 	}
 	if !got.Covers("exec_commands", "", guard.ConfirmProgram("git", "x")) || got.Covers("exec_commands", "", guard.ConfirmProgram("curl", "x")) {
@@ -68,7 +68,9 @@ func TestAIGrantRuleScopeSyncRoundTrip(t *testing.T) {
 	}
 }
 
-func TestApplyAIGrantRuleAcceptsLegacyAndRejectsBadScope(t *testing.T) {
+// Whole-device command rules from releases before 2.0.0 (no approval kinds) are rejected with a warning like any
+// other unsupported scope.
+func TestApplyAIGrantRuleRejectsWholeDeviceRuleAndBadScope(t *testing.T) {
 	server := newTestSyncServer(t)
 	server.createUser(t, "alice", "alice-pw-123")
 	device := newTestDevice(t)
@@ -83,7 +85,9 @@ func TestApplyAIGrantRuleAcceptsLegacyAndRejectsBadScope(t *testing.T) {
 			t.Fatal(err)
 		}
 		var report SyncReport
-		device.engine.applyAIGrantRule(ctx, plaintext, &report)
+		if applied, _ := device.engine.applyAIGrantRule(ctx, plaintext, &report); applied || len(report.Warnings) == 0 {
+			t.Fatalf("rule %s applied=%v warnings=%v, want a visible rejection", object.ID, applied, report.Warnings)
+		}
 	}
 	apply(aiGrantRuleObject{ID: "rule/legacy", DeviceID: "dev-1", Action: "exec_commands", CreatedAt: 1, UpdatedAt: 1})
 	apply(aiGrantRuleObject{ID: "rule/bad", DeviceID: "dev-1", Action: "exec_commands", Kinds: []string{"danger"}, CreatedAt: 1, UpdatedAt: 1})
@@ -94,11 +98,7 @@ func TestApplyAIGrantRuleAcceptsLegacyAndRejectsBadScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	rules, err := grants.Rules(ctx)
-	if err != nil || len(rules) != 1 || rules[0].ID != "legacy" || !rules[0].Legacy() {
+	if err != nil || len(rules) != 0 {
 		t.Fatalf("rules = %+v, %v", rules, err)
-	}
-	decision := grants.EvaluateResource(ctx, guard.Config{Mode: guard.ReadWrite}, guard.Confirm(guard.KindService, "x"), nil, "dev-1", "exec_commands", "r", guard.Resource{Action: "exec_commands"})
-	if decision.Action != guard.ActionAsk {
-		t.Fatalf("legacy rule authorized: %+v", decision)
 	}
 }

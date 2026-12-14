@@ -17,9 +17,8 @@ import (
 // Device preview links. A durable device terminal (a tab of a device session whose ID is the durable session ID on
 // the device) is not relayed: the account's server attaches to the same durable session itself and the link points
 // at the tab it holds, so the link keeps working after this desktop closes. preview_share_create tries that first
-// and falls back to the relay whenever the server cannot. An older server rejects the unknown device fields (bad_param
-// naming an unknown field) or ignores them; that is remembered per server address for previewDeviceUnsupportedTTL, so a
-// server upgraded meanwhile is asked again. Any other failure falls back for this create only.
+// and falls back to the relay for this create whenever the server cannot (it hosts no device terminals, cannot reach
+// the device or find the terminal).
 //
 // The token is only in the create response, so the desktop keeps the links it created in memory for reuse. Links
 // outlive the desktop: the account's link list is polled while a local durable device tab exists, and every local
@@ -46,8 +45,6 @@ const (
 	// revoke a grant (or kick) the owner never saw. Viewer IDs are never reused, so a late kick may wait longer.
 	previewOwnerTakeBackMaxAge = 5 * time.Second
 	previewOwnerKickMaxAge     = 30 * time.Second
-	// previewDeviceUnsupportedTTL is how long a server address is remembered as lacking device links.
-	previewDeviceUnsupportedTTL = 10 * time.Minute
 )
 
 // previewDeviceRemote is the server surface of device links; *syncservice.RemoteProxy implements it.
@@ -80,7 +77,7 @@ type previewDeviceLink struct {
 
 func (l *previewDeviceLink) result() *previewShareCreateResult {
 	return &previewShareCreateResult{
-		Token: l.token, URL: l.url, SessionID: l.tabID, Write: l.write, CanWrite: true, Mode: previewDeviceModeDevice,
+		Token: l.token, URL: l.url, SessionID: l.tabID, Write: l.write, Mode: previewDeviceModeDevice,
 	}
 }
 
@@ -136,13 +133,9 @@ func (m *previewRelayManager) createDevice(ctx context.Context, tabID string, ta
 	if err != nil {
 		return nil, false
 	}
-	unsupported := m.deviceUnsupportedAt(base)
 	m.mu.Lock()
 	existing := m.devices[tabID]
 	m.mu.Unlock()
-	if unsupported {
-		return nil, false
-	}
 	if existing != nil {
 		ended := existing.base != base || m.deviceLinkEnded(ctx, existing)
 		if !ended && existing.ttlMS == ttlMS && existing.write == write {
@@ -162,9 +155,6 @@ func (m *previewRelayManager) createDevice(ctx context.Context, tabID string, ta
 			code = appErr.Code
 		}
 		switch {
-		case code == ipc.CodeBadParam && rejectsDeviceFields(appErr):
-			m.markDeviceUnsupported(base)
-			m.logger.Info("preview device link: server rejected device fields, relaying", "tab", tabID, "error", err)
 		case code == ipc.CodeBadParam:
 			m.logger.Info("preview device link: server rejected the request, relaying", "tab", tabID, "error", err)
 		case code == ipc.CodeNotFound:
@@ -172,15 +162,6 @@ func (m *previewRelayManager) createDevice(ctx context.Context, tabID string, ta
 		default:
 			m.logger.Warn("preview device link: create failed, relaying", "tab", tabID, "error", err)
 		}
-		return nil, false
-	}
-	if link == nil || link.DeviceID != target.deviceID || link.Token == "" {
-		// The server ignored the device fields: whatever it created is not a device link.
-		m.markDeviceUnsupported(base)
-		if link != nil && link.ID != "" {
-			m.revokeDeviceLink(ctx, link.ID)
-		}
-		m.logger.Info("preview device link: server did not hold the device terminal, relaying", "tab", tabID)
 		return nil, false
 	}
 	record := &previewDeviceLink{
@@ -200,42 +181,13 @@ func (m *previewRelayManager) createDevice(ctx context.Context, tabID string, ta
 	return record.result(), true
 }
 
-// rejectsDeviceFields reports whether a bad_param answer is an older server's strict JSON decoder refusing the device
-// fields ("unknown field \"device_id\""), as opposed to a rejected value such as an out-of-range TTL.
-func rejectsDeviceFields(err *ipc.Error) bool {
-	return err != nil && strings.Contains(err.Message, "unknown field")
-}
-
-func (m *previewRelayManager) markDeviceUnsupported(base string) {
-	until := m.now().Add(previewDeviceUnsupportedTTL)
-	m.mu.Lock()
-	m.deviceUnsupported[base] = until
-	m.mu.Unlock()
-}
-
-// deviceUnsupportedAt reports whether server base is currently remembered as lacking device links.
-func (m *previewRelayManager) deviceUnsupportedAt(base string) bool {
-	now := m.now()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	until, ok := m.deviceUnsupported[base]
-	if ok && !now.Before(until) {
-		delete(m.deviceUnsupported, base)
+// deviceLinksAvailable reports whether the remote surface has device links and the account's server is linked.
+func (m *previewRelayManager) deviceLinksAvailable(ctx context.Context) bool {
+	if m.device == nil || m.remote == nil {
 		return false
 	}
-	return ok
-}
-
-// deviceUnsupportedFor reports whether the account's current server is known to lack device links.
-func (m *previewRelayManager) deviceUnsupportedFor(ctx context.Context) bool {
-	if m.device == nil || m.remote == nil {
-		return true
-	}
-	base, err := m.remote.ServerBaseURL(ctx)
-	if err != nil {
-		return true
-	}
-	return m.deviceUnsupportedAt(base)
+	_, err := m.remote.ServerBaseURL(ctx)
+	return err == nil
 }
 
 // hasDeviceLink reports whether a tab currently has a device link: one created here, or one the link list showed,

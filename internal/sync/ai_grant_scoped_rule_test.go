@@ -119,7 +119,7 @@ func TestOldFormatPushBackDoesNotOverwriteOrDeleteScopedRule(t *testing.T) {
 	// An old client decodes the object leniently, drops the new fields and pushes it back as rule/<id>.
 	env.apply(t, aiGrantRuleObject{ID: "rule/" + scoped.ID, DeviceID: "dev-1", Action: "exec_commands", CreatedAt: scoped.CreatedAt, UpdatedAt: scoped.UpdatedAt + 1000})
 	rules, err := env.fresh(t).Rules(env.ctx)
-	if err != nil || len(rules) != 1 || len(rules[0].Kinds) != 1 || rules[0].Legacy() || rules[0].UpdatedAt != scoped.UpdatedAt {
+	if err != nil || len(rules) != 1 || len(rules[0].Kinds) != 1 || rules[0].UpdatedAt != scoped.UpdatedAt {
 		t.Fatalf("rules after push-back = %+v, %v", rules, err)
 	}
 	if !env.authorizes(t) {
@@ -214,7 +214,7 @@ func TestMixedVersionClientsConvergeWithoutOverwrite(t *testing.T) {
 		t.Fatalf("rules = %+v, %v", rules, err)
 	}
 	for _, rule := range rules {
-		if rule.ID == scoped.ID && (len(rule.Kinds) != 1 || rule.Legacy() || rule.UpdatedAt != scoped.UpdatedAt) {
+		if rule.ID == scoped.ID && (len(rule.Kinds) != 1 || rule.UpdatedAt != scoped.UpdatedAt) {
 			t.Fatalf("scoped rule was rewritten: %+v", rule)
 		}
 	}

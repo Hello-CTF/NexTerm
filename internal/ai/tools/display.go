@@ -40,7 +40,7 @@ func DisplaySendKeys(call Call, buffered string, cursor int) string {
 
 func DisplayCall(call Call) string {
 	switch call.Name {
-	case FindFilesTool, GrepFilesTool, SearchFilesAlias:
+	case FindFilesTool, GrepFilesTool:
 		return DisplaySearchCall(call)
 	case ScheduleJobTool:
 		var args ScheduleJobArgs

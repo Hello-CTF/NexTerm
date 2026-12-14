@@ -31,7 +31,7 @@ async function load() {
   const commands = await import("../ipc/commands");
   const authApi = await import("../ipc/authApi");
   const epoch = await import("../ipc/authSessionEpoch");
-  authApi.setCsrfToken("csrf");
+  authApi.setCsrfToken("csrf", "tag");
   return { commands, epoch };
 }
 

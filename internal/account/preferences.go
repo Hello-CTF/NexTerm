@@ -57,8 +57,7 @@ func PreferenceKeyDeclared(key string) bool {
 type preferenceKind int
 
 const (
-	preferenceKindEnumFloat preferenceKind = iota
-	preferenceKindHalfRange
+	preferenceKindHalfRange preferenceKind = iota
 	preferenceKindIntRange
 	preferenceKindEnumString
 	preferenceKindBool
@@ -74,19 +73,15 @@ const (
 
 type preferenceSpec struct {
 	kind    preferenceKind
-	floats  []float64
 	min     int64
 	max     int64
 	strings []string
 }
 
 // preferenceSpecs is the whitelist of all readable/writable preference keys; DEK, password, credential, and arbitrary keys are never included.
-// keybinding.focusUpperPane, focusLowerPane and toggleSplit were replaced by the split tree actions; they stay declared so
-// clients can read values saved before and clear them after moving them to the new keys. keybinding.toggleSessionPanel
-// belongs to the removed session side panel; it stays declared so older clients and synced tombstones keep working.
+// Values stored under keys that are no longer declared are ignored on read and never synced.
 var preferenceSpecs = map[string]preferenceSpec{
 	"appearance.uiFontPreset":           {kind: preferenceKindHalfRange, min: 8, max: 32},
-	"appearance.uiFontScale":            {kind: preferenceKindEnumFloat, floats: []float64{1, 1.25, 1.5, 1.75, 2}},
 	"appearance.terminalFontSize":       {kind: preferenceKindIntRange, min: 8, max: 32},
 	"appearance.mobileTerminalFontSize": {kind: preferenceKindIntRange, min: 8, max: 32},
 	"appearance.terminalFontFamily":     {kind: preferenceKindEnumString, strings: []string{"cascadia", "system", "jetbrains-mono", "fira-code", "source-code-pro", "menlo", "consolas"}},
@@ -119,17 +114,13 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"keybinding.previousWorkspace":      {kind: preferenceKindBinding},
 	"keybinding.nextTab":                {kind: preferenceKindBinding},
 	"keybinding.previousTab":            {kind: preferenceKindBinding},
-	"keybinding.focusUpperPane":         {kind: preferenceKindBinding},
-	"keybinding.focusLowerPane":         {kind: preferenceKindBinding},
 	"keybinding.focusPaneLeft":          {kind: preferenceKindBinding},
 	"keybinding.focusPaneRight":         {kind: preferenceKindBinding},
 	"keybinding.focusPaneUp":            {kind: preferenceKindBinding},
 	"keybinding.focusPaneDown":          {kind: preferenceKindBinding},
 	"keybinding.toggleSidebar":          {kind: preferenceKindBinding},
 	"keybinding.toggleAiSidebar":        {kind: preferenceKindBinding},
-	"keybinding.toggleSessionPanel":     {kind: preferenceKindBinding},
 	"keybinding.closeTab":               {kind: preferenceKindBinding},
-	"keybinding.toggleSplit":            {kind: preferenceKindBinding},
 	"keybinding.splitRight":             {kind: preferenceKindBinding},
 	"keybinding.splitDown":              {kind: preferenceKindBinding},
 	"keybinding.closePane":              {kind: preferenceKindBinding},
@@ -246,16 +237,6 @@ func validatePreferenceValue(key string, raw json.RawMessage) (string, error) {
 		return "", invalidPreferenceValue(key)
 	}
 	switch spec.kind {
-	case preferenceKindEnumFloat:
-		var value float64
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return "", invalidPreferenceValue(key)
-		}
-		for _, allowed := range spec.floats {
-			if value == allowed {
-				return strconv.FormatFloat(value, 'f', -1, 64), nil
-			}
-		}
 	case preferenceKindHalfRange:
 		var value float64
 		if err := json.Unmarshal(raw, &value); err != nil || value < float64(spec.min) || value > float64(spec.max) || value*2 != float64(int64(value*2)) {
@@ -562,7 +543,8 @@ func NewPreferences(store PreferenceStore) *Preferences {
 	return &Preferences{store: store}
 }
 
-// preferenceList lists the key/value pairs set under a namespace; values are the stored JSON text.
+// preferenceList lists the declared key/value pairs set under a namespace; values are the stored JSON text. A value
+// stored under a key that is no longer declared is left in place and ignored.
 func (p *Preferences) preferenceList(ctx context.Context, prefix string) (map[string]json.RawMessage, error) {
 	stored, err := p.store.SettingListPrefix(ctx, prefix)
 	if err != nil {
@@ -570,7 +552,11 @@ func (p *Preferences) preferenceList(ctx context.Context, prefix string) (map[st
 	}
 	values := make(map[string]json.RawMessage, len(stored))
 	for key, value := range stored {
-		values[strings.TrimPrefix(key, prefix)] = json.RawMessage(value)
+		key = strings.TrimPrefix(key, prefix)
+		if _, declared := preferenceSpecs[key]; !declared {
+			continue
+		}
+		values[key] = json.RawMessage(value)
 	}
 	return values, nil
 }

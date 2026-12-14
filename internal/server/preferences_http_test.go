@@ -118,7 +118,7 @@ func TestPreferenceHTTPDefaultOverrideMerge(t *testing.T) {
 	call := fixture.call(t, http.MethodPut, "/admin/preferences", map[string]any{
 		"set": map[string]any{
 			"appearance.terminalTheme": "dark",
-			"appearance.uiFontScale":   1.25,
+			"appearance.uiFontPreset":  15.5,
 			"keybinding.closeTab":      "Mod+Shift+w",
 		},
 	}, admin, admin.csrf, nil)
@@ -126,7 +126,7 @@ func TestPreferenceHTTPDefaultOverrideMerge(t *testing.T) {
 		t.Fatalf("admin put status=%d body=%v", call.status, call.body)
 	}
 	defaults := preferenceMap(t, call, "defaults")
-	if defaults["appearance.terminalTheme"] != "dark" || defaults["appearance.uiFontScale"] != 1.25 {
+	if defaults["appearance.terminalTheme"] != "dark" || defaults["appearance.uiFontPreset"] != 15.5 {
 		t.Fatalf("defaults=%v", defaults)
 	}
 
@@ -138,7 +138,7 @@ func TestPreferenceHTTPDefaultOverrideMerge(t *testing.T) {
 		t.Fatalf("user overrides=%v", overrides)
 	}
 	effective := preferenceMap(t, call, "effective")
-	if effective["appearance.terminalTheme"] != "dark" || effective["appearance.uiFontScale"] != 1.25 || effective["keybinding.closeTab"] != "Mod+Shift+w" {
+	if effective["appearance.terminalTheme"] != "dark" || effective["appearance.uiFontPreset"] != 15.5 || effective["keybinding.closeTab"] != "Mod+Shift+w" {
 		t.Fatalf("inherited effective=%v", effective)
 	}
 
@@ -149,7 +149,7 @@ func TestPreferenceHTTPDefaultOverrideMerge(t *testing.T) {
 		t.Fatalf("override put status=%d body=%v", call.status, call.body)
 	}
 	effective = preferenceMap(t, call, "effective")
-	if effective["appearance.terminalTheme"] != "interface" || effective["appearance.uiFontScale"] != 1.25 {
+	if effective["appearance.terminalTheme"] != "interface" || effective["appearance.uiFontPreset"] != 15.5 {
 		t.Fatalf("merged effective=%v", effective)
 	}
 	if value, ok := effective["keybinding.closeTab"]; !ok || value != nil {
@@ -240,7 +240,7 @@ func TestPreferenceHTTPValidation(t *testing.T) {
 		{"set": map[string]any{"appearance.terminalFontSize": 33}},
 		{"set": map[string]any{"appearance.terminalFontFamily": "downloaded-font"}},
 		{"set": map[string]any{"appearance.terminalContrast": "extreme"}},
-		{"set": map[string]any{"appearance.uiFontScale": 1.1}},
+		{"set": map[string]any{"appearance.uiFontScale": 1.5}},
 		{"set": map[string]any{"input.selectionAutoCopy": "true"}},
 		{"set": map[string]any{"keybinding.closeTab": "p"}},
 		{"set": map[string]any{"keybinding.closeTab": map[string]any{"key": "Mod+p"}}},

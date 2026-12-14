@@ -135,21 +135,21 @@ func TestAIModelRefreshMaskedKeyVaultLockedFails(t *testing.T) {
 	}
 }
 
-func TestAIGetProviderMasksAPIKey(t *testing.T) {
+func TestAIModelProfilesDoNotExposeAPIKey(t *testing.T) {
 	dispatcher := setupMaskedKeyDispatcher(t)
 
 	response := dispatchStoreTest(dispatcher, "ai_model_save", `{"profile":{"name":"saved","baseUrl":"https://ai.example/v1","apiKey":"stored-secret","model":"m1","temperature":0.3,"contextWindow":1000,"stream":true}}`)
 	var saved profiles.Profile
 	requireStoreTestResponse(t, response, &saved)
 
-	response = dispatchStoreTest(dispatcher, "ai_get_provider", `null`)
-	var config map[string]any
-	requireStoreTestResponse(t, response, &config)
-	if config["apiKey"] != profiles.MaskedAPIKey {
-		t.Fatalf("apiKey = %v, want masked", config["apiKey"])
+	response = dispatchStoreTest(dispatcher, "ai_model_profiles", `null`)
+	var overview profiles.Overview
+	requireStoreTestResponse(t, response, &overview)
+	if strings.Contains(string(response.Data), "stored-secret") {
+		t.Fatalf("profile overview exposes the API key: %s", response.Data)
 	}
-	if config["baseUrl"] != "https://ai.example/v1" || config["model"] != "m1" {
-		t.Fatalf("config = %+v", config)
+	if len(overview.Profiles) != 1 || overview.Profiles[0].BaseURL != "https://ai.example/v1" || overview.Profiles[0].Model != "m1" {
+		t.Fatalf("overview = %+v", overview)
 	}
 }
 

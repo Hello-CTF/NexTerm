@@ -1323,7 +1323,6 @@ const OPT_IN_BY_KIND: Partial<Record<string, keyof SyncKindOptIn>> = {
   ai_grant: "aiGrant",
   preference: "preferences",
   state_rule: "stateRules",
-  runbook_template: "runbookTemplates",
   skill: "skills",
   memory: "memory",
   cron: "cron",
@@ -1331,7 +1330,6 @@ const OPT_IN_BY_KIND: Partial<Record<string, keyof SyncKindOptIn>> = {
 
 // GENERIC_COLLECT_KINDS are collected through sync_collect_kind_objects: the server returns each object's
 // canonical payload, which is sealed as is so hashes and revisions match the desktop engine.
-// runbook_template is receive-only: the server converts legacy objects into multi-step snippets and no longer collects any.
 const GENERIC_COLLECT_KINDS: SyncObjectKind[] = ["state_rule", "skill", "memory", "cron", "snippet_steps"];
 
 function allKindOptIn(): SyncKindOptIn {
@@ -1613,7 +1611,6 @@ async function sealAll(dek: Uint8Array, list: LocalEntity[]): Promise<{ id: stri
       case "ai_grant": return 7;
       case "preference": return 8;
       case "state_rule": return 9;
-      case "runbook_template": return 10;
       case "skill": return 11;
       case "memory": return 12;
       case "cron": return 13;

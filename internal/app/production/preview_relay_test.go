@@ -56,14 +56,11 @@ type relayTestRemote struct {
 	previewErr error
 	listErr    error
 	deleteSig  chan string
-	// input makes shell creates advertise relayed control, like a server with stage C1; zeroExpiry makes links report
-	// no expiry, leaving the relay's local deadline as the only bound.
-	input      bool
+	// zeroExpiry makes links report no expiry, leaving the relay's local deadline as the only bound.
 	zeroExpiry bool
-	// Device links: deviceErr fails device creates, deviceNoEcho answers without device_id; deviceCreates records the
-	// requests and revoked the links revoked through RevokePreviewLink.
+	// Device links: deviceErr fails device creates; deviceCreates records the requests and revoked the links revoked
+	// through RevokePreviewLink.
 	deviceErr     error
-	deviceNoEcho  bool
 	deviceCreates []relayTestDeviceCreate
 	revoked       []string
 }
@@ -89,7 +86,7 @@ func (r *relayTestRemote) RemoteSessionCreate(_ context.Context, _ string, _ str
 	r.shellSeq++
 	id := fmt.Sprintf("shell-%d", r.shellSeq)
 	r.shells[id] = true
-	return &syncservice.RemoteSession{SessionID: id, Cols: cols, Rows: rows, Input: r.input}, nil
+	return &syncservice.RemoteSession{SessionID: id, Cols: cols, Rows: rows}, nil
 }
 
 func (r *relayTestRemote) CreatePreviewLink(_ context.Context, sessionID string, ttlMS int64, write bool) (*syncservice.RemotePreviewLinkCreate, error) {
@@ -155,7 +152,7 @@ func (r *relayTestRemote) RemoteSessionDelete(_ context.Context, id string) (syn
 	return syncservice.RemoteOK{OK: true}, nil
 }
 
-func (r *relayTestRemote) RemoteSessionFeedDial(context.Context, string, bool) (*websocket.Conn, error) {
+func (r *relayTestRemote) RemoteSessionFeedDial(context.Context, string) (*websocket.Conn, error) {
 	return nil, errors.New("unit tests inject previewRelayManager.dialFeed")
 }
 
@@ -164,7 +161,7 @@ func (r *relayTestRemote) ServerBaseURL(context.Context) (string, error) {
 }
 
 // CreateDevicePreviewLink fakes a server holding the device terminal: it lists a device link on the durable ID, or
-// fails with deviceErr, or (deviceNoEcho) answers like a server that ignored the device fields.
+// fails with deviceErr.
 func (r *relayTestRemote) CreateDevicePreviewLink(_ context.Context, sessionID string, ttlMS int64, write bool, deviceID, deviceName string) (*syncservice.RemotePreviewLinkCreate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -180,9 +177,7 @@ func (r *relayTestRemote) CreateDevicePreviewLink(_ context.Context, sessionID s
 	link := syncservice.RemotePreviewLink{
 		ID: fmt.Sprintf("link-%d", len(r.links)+1), SessionID: sessionID, Permission: permission,
 		CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(time.Duration(ttlMS) * time.Millisecond).UnixMilli(),
-	}
-	if !r.deviceNoEcho {
-		link.DeviceID = deviceID
+		DeviceID: deviceID,
 	}
 	r.links = append(r.links, link)
 	return &syncservice.RemotePreviewLinkCreate{RemotePreviewLink: link, Token: "tok-" + link.ID}, nil
@@ -415,7 +410,7 @@ func openRelayTestTab(t *testing.T, sessions *session.Manager) session.TabInfo {
 func TestPreviewRelayLifecycle(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
 	feed := newRelayTestFeed(1 << 30)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return feed, nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 	tab := openRelayTestTab(t, sessions)
 
 	result, err := manager.Create(context.Background(), tab.ID, 3_600_000, false)
@@ -465,7 +460,7 @@ func TestPreviewRelayLifecycle(t *testing.T) {
 func TestPreviewRelayDuplicateCreate(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
 	feed := newRelayTestFeed(1 << 30)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return feed, nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 	tab := openRelayTestTab(t, sessions)
 
 	first, err := manager.Create(context.Background(), tab.ID, 3_600_000, false)
@@ -527,7 +522,7 @@ func assertRelayReplaced(t *testing.T, manager *previewRelayManager, remote *rel
 // instead of the dead cached one, and the old relay's shell is deleted.
 func TestPreviewRelayCreateReplacesRevokedLink(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
 	tab := openRelayTestTab(t, sessions)
 	first, err := manager.Create(context.Background(), tab.ID, 3_600_000, false)
 	if err != nil {
@@ -544,7 +539,7 @@ func TestPreviewRelayCreateReplacesRevokedLink(t *testing.T) {
 // TestPreviewRelayCreateReplacesExpiredLink pins that a create after the link's expiry returns a new link.
 func TestPreviewRelayCreateReplacesExpiredLink(t *testing.T) {
 	manager, sessions, remote, clock := newRelayTestRigWithClock(t)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
 	tab := openRelayTestTab(t, sessions)
 	first, err := manager.Create(context.Background(), tab.ID, 60_000, false)
 	if err != nil {
@@ -562,7 +557,7 @@ func TestPreviewRelayCreateReplacesExpiredLink(t *testing.T) {
 // rather than the cached link with the old expiry.
 func TestPreviewRelayCreateReplacesOnTTLChange(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
 	tab := openRelayTestTab(t, sessions)
 	first, err := manager.Create(context.Background(), tab.ID, 3_600_000, false)
 	if err != nil {
@@ -589,7 +584,7 @@ func TestPreviewRelayTearsDownOnDeadLink(t *testing.T) {
 			manager, sessions, remote, clock := newRelayTestRigWithClock(t)
 			manager.linkCheckInterval = 0
 			feed := newRelayTestFeed(1 << 30)
-			manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return feed, nil }
+			manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 			tab := openRelayTestTab(t, sessions)
 			if _, err := manager.Create(context.Background(), tab.ID, 60_000, false); err != nil {
 				t.Fatal(err)
@@ -609,7 +604,7 @@ func TestPreviewRelayTearsDownOnDeadLink(t *testing.T) {
 func TestPreviewRelayTabCloseDeletesShell(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
 	feed := newRelayTestFeed(1 << 30)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return feed, nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 	tab := openRelayTestTab(t, sessions)
 	if _, err := manager.Create(context.Background(), tab.ID, 3_600_000, false); err != nil {
 		t.Fatal(err)
@@ -639,7 +634,7 @@ func TestPreviewRelayReconnect(t *testing.T) {
 	first := newRelayTestFeed(1) // writes start failing after the first frame succeeds
 	second := newRelayTestFeed(1 << 30)
 	var dials atomic.Int64
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) {
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) {
 		if dials.Add(1) == 1 {
 			return first, nil
 		}
@@ -690,9 +685,9 @@ func TestPreviewRelayRedialBudgetExhausted(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
 	manager.redialBudget = 1200 * time.Millisecond
 	first := newRelayTestFeed(0) // writes fail immediately
-	manager.dialFeed = func() func(context.Context, string, bool) (previewRelayFeed, error) {
+	manager.dialFeed = func() func(context.Context, string) (previewRelayFeed, error) {
 		dialed := false
-		return func(context.Context, string, bool) (previewRelayFeed, error) {
+		return func(context.Context, string) (previewRelayFeed, error) {
 			if !dialed {
 				dialed = true
 				return first, nil
@@ -722,7 +717,7 @@ func TestPreviewRelayRedialBudgetExhausted(t *testing.T) {
 // must be deleted; dial failure -> the shell must be deleted.
 func TestPreviewRelayCreateFailureCleansUpShell(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return nil, errors.New("dial refused") }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return nil, errors.New("dial refused") }
 	tab := openRelayTestTab(t, sessions)
 	if _, err := manager.Create(context.Background(), tab.ID, 3_600_000, false); err == nil {
 		t.Fatal("dial failure must fail create")
@@ -737,7 +732,7 @@ func TestPreviewRelayCreateFailureCleansUpShell(t *testing.T) {
 	}
 
 	remote.previewErr = errors.New("preview refused")
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
 	if _, err := manager.Create(context.Background(), tab.ID, 3_600_000, false); err == nil {
 		t.Fatal("preview failure must fail create")
 	}
@@ -754,7 +749,7 @@ func TestPreviewRelayCreateFailureCleansUpShell(t *testing.T) {
 // TestPreviewRelayExitedTabRejected pins create rejection for an exited terminal (no shell is produced).
 func TestPreviewRelayExitedTabRejected(t *testing.T) {
 	manager, sessions, remote := newRelayTestRig(t)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
 	tab := openRelayTestTab(t, sessions)
 	if err := sessions.Write(context.Background(), tab.ID, "owner", []byte("exit\n")); err != nil {
 		t.Fatal(err)

@@ -131,7 +131,7 @@ function PrivacyCardBody() {
               </p>
             </div>
             <input type="checkbox" className="h-4 w-4 shrink-0" checked={config.enabled}
-              disabled={busy || (!config.enabled && (!selected || missingSelection || config.precision !== supportedPrivacyPrecision))}
+              disabled={busy || (!config.enabled && (!selected || missingSelection))}
               onChange={(event) => void run(() => configure({ ...config, enabled: event.target.checked }))} />
           </label>
           <div className="border-t border-neutral-800/60 pt-3">
@@ -163,8 +163,7 @@ function PrivacyCardBody() {
                         ...status.installed.map((item) => ({
                           value: keyOf(item),
                           label: `${modelDisplayName(item)} · ${item.precision.toUpperCase()} · ${item.version}`,
-                          description: item.precision === supportedPrivacyPrecision ? formatBytes(installationSize(item)) : t("此版本不再支持，可删除"),
-                          disabled: item.precision !== supportedPrivacyPrecision,
+                          description: formatBytes(installationSize(item)),
                         })),
                       ]}
                       onChange={(value) => {
@@ -196,7 +195,7 @@ function PrivacyCardBody() {
                     <div className="text-xs text-neutral-400">{t("已下载 · 共占用 {value}", { value: formatBytes(status.diskUsage) })}</div>
                     {status.installed.map((item) => (
                       <div key={keyOf(item)} className="flex items-center justify-between gap-2 text-[11.5px]">
-                        <span>{modelDisplayName(item)} · {item.precision.toUpperCase()} · {item.version} · {formatBytes(installationSize(item))}{keyOf(item) === selected ? t(" · 当前") : ""}{item.precision !== supportedPrivacyPrecision ? t(" · 此版本不再支持") : ""}</span>
+                        <span>{modelDisplayName(item)} · {item.precision.toUpperCase()} · {item.version} · {formatBytes(installationSize(item))}{keyOf(item) === selected ? t(" · 当前") : ""}</span>
                         {status.canManage && (
                           <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy || status.download.running || (config.enabled && keyOf(item) === selected)}
                             title={config.enabled && keyOf(item) === selected ? t("正在使用，请先关闭脱敏或切换到其他模型") : undefined}

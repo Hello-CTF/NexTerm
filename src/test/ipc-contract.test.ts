@@ -484,7 +484,7 @@ describe("asset, group and known-host facade IPC contracts", () => {
     await assetApi.probeBatch(["asset-1"]);
     await assetApi.groupCreate("Root");
     await assetApi.groupUpdate("group-1", undefined, null);
-    await assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc");
+    await assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc", "ZmFrZS1rZXk=");
 
     expect(calls).toHaveLength(7);
     expectManifestEnvelope(calls[0], "asset_search_meta", { q: "missing" });
@@ -493,7 +493,7 @@ describe("asset, group and known-host facade IPC contracts", () => {
     expectManifestEnvelope(calls[3], "asset_probe_batch", { assetIds: ["asset-1"] });
     expectManifestEnvelope(calls[4], "group_create", { name: "Root" });
     expectManifestEnvelope(calls[5], "group_update", { id: "group-1", parentId: null });
-    expectManifestEnvelope(calls[6], "known_host_accept", { host: "10.0.0.8", port: 22, keyType: "ssh-ed25519", fingerprint: "SHA256:abc" });
+    expectManifestEnvelope(calls[6], "known_host_accept", { host: "10.0.0.8", port: 22, keyType: "ssh-ed25519", fingerprint: "SHA256:abc", key: "ZmFrZS1rZXk=" });
     expect(window.dispatchEvent).toHaveBeenCalledTimes(4);
   });
 });

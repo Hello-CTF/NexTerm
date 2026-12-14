@@ -905,7 +905,7 @@ describe("DbPanel SQL execution history", () => {
       "../../ipc/commands",
     );
     const { setCsrfToken } = await import("../../ipc/authApi");
-    setCsrfToken("csrf-web-rpc");
+    setCsrfToken("csrf-web-rpc", "tag-web-rpc");
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))

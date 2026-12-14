@@ -13,9 +13,8 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Relayed preview control (stage C1). When the server advertises it (RemoteSession.Input), the relay dials the feed
-// with input declared, and the server forwards its viewers to it: joins, leaves, names, admitted input and sizing
-// requests (frames in internal/server/remote_relay.go). This desktop is the only arbitration authority: each remote
+// Relayed preview control (stage C1). The relay dials the feed with input declared, and the server forwards its
+// viewers to it: joins, leaves, names, admitted input and sizing requests (frames in internal/server/remote_relay.go). This desktop is the only arbitration authority: each remote
 // viewer is registered on the local tab as a relayed viewer (session.AttachRelayViewer) under the guest client
 // "preview-<linkID>-<viewerID>", so the local WriteGuest, FitGuest, take-back, kick and ControlEvent viewer list work
 // exactly as for a server-hosted tab, and the control and presence frames the local manager produces for a viewer
@@ -255,7 +254,7 @@ func (r *previewRelay) startReader(m *previewRelayManager, feed previewRelayFeed
 				r.outbox.poke()
 				return
 			}
-			if kind != websocket.MessageText || !r.input {
+			if kind != websocket.MessageText {
 				continue
 			}
 			m.handleRelayFrame(ctx, r, gen, data)

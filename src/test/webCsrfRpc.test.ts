@@ -63,7 +63,7 @@ describe("web /rpc CSRF transport", () => {
     useWebTransport();
     const calls = captureFetch(() => ({ status: 200, body: JSON.stringify({ ok: true, data: [] }) }));
     const { commands, authApi } = await importWeb();
-    authApi.setCsrfToken("csrf-1");
+    authApi.setCsrfToken("csrf-1", "tag-1");
 
     await expect(commands.assetApi.list()).resolves.toEqual([]);
 
@@ -77,10 +77,10 @@ describe("web /rpc CSRF transport", () => {
     useWebTransport();
     const calls = captureFetch(() => ({ status: 200, body: JSON.stringify({ ok: true, data: [] }) }));
     const { commands, authApi } = await importWeb();
-    authApi.setCsrfToken("csrf-before");
+    authApi.setCsrfToken("csrf-before", "tag-before");
 
     const pending = commands.assetApi.list();
-    authApi.setCsrfToken("csrf-after");
+    authApi.setCsrfToken("csrf-after", "tag-after");
 
     await expect(pending).rejects.toMatchObject({ code: "account_changed" });
     expect(calls.filter((call) => call.url === "/rpc")).toHaveLength(0);
@@ -151,7 +151,7 @@ describe("web /rpc CSRF transport", () => {
 
     resolveMe({
       status: 200,
-      body: JSON.stringify({ user: { id: "u-1", username: "alice" }, csrf_token: "csrf-new" }),
+      body: JSON.stringify({ user: { id: "u-1", username: "alice" }, csrf_token: "csrf-new", session_tag: "tag-new" }),
     });
     await pending;
 
@@ -197,32 +197,6 @@ describe("web /rpc CSRF transport", () => {
     // /auth/me fired 3 times in total: 1 shared prefetch + 1 refresh per request via the 403 retry path
     expect(calls.filter((call) => call.url.includes("/auth/me"))).toHaveLength(3);
     expect(calls.filter((call) => call.url === "/rpc")).toHaveLength(2);
-  });
-
-  it("does not replay an old RPC after /auth/me reveals a different login session", async () => {
-    useWebTransport();
-    let rpcAttempts = 0;
-    const calls = captureFetch((url) => {
-      if (url.includes("/auth/me")) {
-        return {
-          status: 200,
-          body: JSON.stringify({ user: { id: "u-1", username: "alice" }, csrf_token: "csrf-2" }),
-        };
-      }
-      rpcAttempts += 1;
-      if (rpcAttempts === 1) return { status: 403, body: RPC_CSRF_FAILURE };
-      return { status: 200, body: JSON.stringify({ ok: true, data: [{ id: "a-1" }] }) };
-    });
-    const { commands, authApi } = await importWeb();
-    authApi.setCsrfToken("csrf-1");
-
-    await expect(commands.assetApi.list()).rejects.toMatchObject({ code: "account_changed" });
-
-    const rpcCalls = calls.filter((call) => call.url === "/rpc");
-    expect(rpcCalls).toHaveLength(1);
-    expect(calls.filter((call) => call.url.includes("/auth/me"))).toHaveLength(1);
-    expect(rpcCalls[0].headers["X-NexTerm-CSRF"]).toBe("csrf-1");
-    expect(authApi.getCsrfToken()).toBe("csrf-2");
   });
 
   it("retries with a refreshed token when /auth/me reports the same login session", async () => {
@@ -276,13 +250,13 @@ describe("web /rpc CSRF transport", () => {
       if (url.includes("/auth/me")) {
         return {
           status: 200,
-          body: JSON.stringify({ user: { id: "u-1", username: "alice" }, csrf_token: "csrf-1" }),
+          body: JSON.stringify({ user: { id: "u-1", username: "alice" }, csrf_token: "csrf-1", session_tag: "tag-1" }),
         };
       }
       return { status: 403, body: RPC_CSRF_FAILURE };
     });
     const { commands, authApi } = await importWeb();
-    authApi.setCsrfToken("csrf-1");
+    authApi.setCsrfToken("csrf-1", "tag-1");
 
     await expect(commands.assetApi.list()).rejects.toEqual({
       code: "forbidden",
@@ -298,7 +272,7 @@ describe("web /rpc CSRF transport", () => {
     const error = { code: "forbidden", message: "Permission denied" };
     const calls = captureFetch(() => ({ status: 403, body: JSON.stringify({ ok: false, error }) }));
     const { commands, authApi } = await importWeb();
-    authApi.setCsrfToken("csrf-1");
+    authApi.setCsrfToken("csrf-1", "tag-1");
 
     await expect(commands.assetApi.groupCreate("g")).rejects.toEqual(error);
 

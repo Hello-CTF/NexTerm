@@ -565,7 +565,7 @@ export interface BroadcastConfirmationChallenge {
 }
 
 export type HelperCompatibility = "compatible" | "incompatible" | "unknown";
-export type HelperOperationAction = "status" | "cancel" | "retry" | "update" | "update_interrupt" | "replace_legacy";
+export type HelperOperationAction = "status" | "cancel" | "retry" | "update" | "update_interrupt";
 
 export interface HelperVersionInfo {
   known: boolean;
@@ -576,43 +576,11 @@ export interface HelperVersionInfo {
 }
 
 export interface HelperUpdateInfo {
-  status: "current" | "available" | "deferred" | "interrupted" | "updated" | "rolled_back" | "legacy" | "replaced" | "unknown";
+  status: "current" | "available" | "deferred" | "interrupted" | "updated" | "rolled_back" | "unknown";
   detail?: string;
   updated?: boolean;
   interrupted?: boolean;
   rolledBack?: boolean;
-  replacedLegacy?: boolean;
-  endedSessions?: number;
-  /** How exact endedSessions is: every session, at least these terminal sessions, or unknown. */
-  endedCount?: "exact" | "atLeast" | "unknown";
-  /** This action ended the older helper; absent when it had already exited or another replacement ended it. */
-  stopped?: boolean;
-  /** The older helper ignored the stop request and was killed. */
-  forced?: boolean;
-}
-
-/** Detail of a helper_replace_failed error: the stage that failed and what had happened to the older helper. */
-export interface HelperReplaceFailureInfo {
-  stage: string;
-  stopped: boolean;
-  forced: boolean;
-  rolledBack: boolean;
-  cause?: string;
-}
-
-/** An older-protocol helper that still owns the host's helper state, as inspected on that host. */
-export interface LegacyHelperInfo {
-  protocol: number;
-  pid?: number;
-  ptySessions: number;
-  execSessions: number;
-  /** False when the helper did not report its sessions; ptyListed then means only PTY sessions were counted. */
-  activityKnown: boolean;
-  ptyListed: boolean;
-  release?: string;
-  /** Names exactly this helper and count; empty when it could not be inspected. */
-  consentToken?: string;
-  stale?: boolean;
 }
 
 export interface HelperOfflineInfo {
@@ -633,7 +601,6 @@ export interface HelperOperationResult {
   compatibility: HelperCompatibility;
   update?: HelperUpdateInfo | null;
   offline?: HelperOfflineInfo | null;
-  legacy?: LegacyHelperInfo | null;
 }
 
 function normalizeHelperCompatibility(value: string): HelperCompatibility {
@@ -641,17 +608,12 @@ function normalizeHelperCompatibility(value: string): HelperCompatibility {
 }
 
 function normalizeHelperUpdateStatus(value: string): HelperUpdateInfo["status"] {
-  return value === "current" || value === "available" || value === "deferred" || value === "interrupted" || value === "updated" || value === "rolled_back" ||
-    value === "legacy" || value === "replaced"
+  return value === "current" || value === "available" || value === "deferred" || value === "interrupted" || value === "updated" || value === "rolled_back"
     ? value
     : "unknown";
 }
 
-type HelperUpdateInfoWire = Omit<HelperUpdateInfo, "status" | "endedCount"> & { status: string; endedCount?: string };
-
-function normalizeEndedCount(value: string | undefined): HelperUpdateInfo["endedCount"] {
-  return value === "exact" || value === "atLeast" || value === "unknown" ? value : undefined;
-}
+type HelperUpdateInfoWire = Omit<HelperUpdateInfo, "status"> & { status: string };
 type HelperOfflineInfoWire = Omit<HelperOfflineInfo, "compatibility"> & { compatibility: string };
 type HelperOperationResultWire = Omit<HelperOperationResult, "compatibility" | "update" | "offline"> & {
   compatibility: string;
@@ -664,7 +626,7 @@ function normalizeHelperOperationResult(result: HelperOperationResultWire): Help
     ...result,
     compatibility: normalizeHelperCompatibility(result.compatibility),
     update: result.update
-      ? { ...result.update, status: normalizeHelperUpdateStatus(result.update.status), endedCount: normalizeEndedCount(result.update.endedCount) }
+      ? { ...result.update, status: normalizeHelperUpdateStatus(result.update.status) }
       : result.update,
     offline: result.offline
       ? { ...result.offline, compatibility: normalizeHelperCompatibility(result.offline.compatibility) }
@@ -763,9 +725,6 @@ export const terminalApi = {
     call<number>("terminal_export_log", { tabId, path, maxBytes }),
   helperOperation: (sessionId: string, operationId: string, action: HelperOperationAction, interruptActive = false) =>
     call("terminal_helper_operation", { sessionId, operationId, action, interruptActive }).then(normalizeHelperOperationResult),
-  /** Ends the older helper the user approved (with its sessions) and starts this build's helper. */
-  helperReplaceLegacy: (sessionId: string, consentToken: string) =>
-    call("terminal_helper_operation", { sessionId, action: "replace_legacy", consentToken }).then(normalizeHelperOperationResult),
   helperUpdate: (sessionId: string, interruptActive = false) =>
     call("terminal_helper_operation", { sessionId, action: "update", interruptActive }).then(normalizeHelperOperationResult),
   helperOffline: (sessionId: string, path: string, sha256?: string, confirmed = false) =>
@@ -1037,7 +996,6 @@ export const assetApi = {
   inheritancePreview: (args: AssetInheritanceRequest) => call("asset_inheritance_preview", args) as Promise<AssetInheritance>,
   groupDelete: (id: string) => assetWrite(() => call("group_delete", { id }) as Promise<void>),
   snippetList: () => call("snippet_list") as Promise<import("./types").SnippetDto[]>,
-  snippetMigrationStatus: () => call("snippet_migration_status") as Promise<{ unmigratedRunbookTemplates: number }>,
   snippetCreate: (
     name: string,
     body: string,
@@ -1066,7 +1024,7 @@ export const assetApi = {
       args: { assetIds, timeoutMs, maxConcurrent },
     }) as Promise<import("./types").AssetProbeBatchDto>,
   knownHostList: () => call("known_host_list") as Promise<import("./types").KnownHostDto[]>,
-  knownHostAccept: (host: string, port: number, keyType: string, fingerprint: string, key?: string) =>
+  knownHostAccept: (host: string, port: number, keyType: string, fingerprint: string, key: string) =>
     call("known_host_accept", { host, port, keyType, fingerprint, key }) as Promise<void>,
   knownHostRemove: (id: string) => call("known_host_remove", { id }) as Promise<void>,
 };
@@ -1210,8 +1168,8 @@ export const fsApi = {
 export type LocalHelperStatus = import("./generated/types").LocalHelperStatusDTO;
 export type LocalTerminalMode = "durable" | "regular";
 
-// The local helper runs local terminals detached from the app so they survive it. restart replaces an
-// outdated helper and ends its sessions, so it takes the consent token the user confirmed.
+// The local helper runs local terminals detached from the app so they survive it. restart replaces a
+// helper of another build and ends its sessions, so it takes the consent token the user confirmed.
 export const localHelperApi = {
   status: () => call("local_helper_status") as Promise<LocalHelperStatus>,
   restart: (consentToken: string) => call("local_helper_restart", { consentToken }) as Promise<LocalHelperStatus>,
@@ -1543,17 +1501,6 @@ export const dbApi = {
     call("redis_set_ttl", { connId, key, seconds }) as Promise<void>,
 };
 
-export interface ProviderConfig {
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  temperature?: number;
-  reasoningEffort?: string;
-  contextWindow: number;
-  proxy: string | null;
-  stream: boolean;
-}
-
 export type AiPermissionMode = "read_only" | "read_write" | "silent" | "full_access";
 
 export interface AiPermissionConfig {
@@ -1666,9 +1613,6 @@ export const aiApi = {
     call<import("./types").AiRunEventDto[]>("ai_run_events", { jobId, afterSeq, limit }),
   models: () => call<string[]>("ai_models"),
   testProvider: () => call<import("./types").ProviderTestResult>("ai_test_provider"),
-  setProvider: (config: ProviderConfig) =>
-    call<void>("ai_set_provider", { config }),
-  getProvider: () => call<ProviderConfig>("ai_get_provider"),
   presets: () => call<string[]>("ai_presets"),
   takeoverEnter: (tabId: string) => call<{ token: string }>("ai_takeover_enter", { tabId }),
   takeoverExit: (tabId: string, token: string, reason?: string) =>

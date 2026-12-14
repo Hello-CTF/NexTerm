@@ -398,10 +398,11 @@ const groupCreated: Promise<AssetGroup> = assetApi.groupCreate("Production");
 const groupUpdated: Promise<AssetGroup> = assetApi.groupUpdate("group-1", undefined, null);
 const groupDeleted: Promise<void> = assetApi.groupDelete("group-1");
 const knownHosts: Promise<KnownHostDto[]> = assetApi.knownHostList();
-const accepted: Promise<void> = assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc");
-const acceptedWithKey: Promise<void> = assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc", "AAAAC3NzaC1lZDI1NTE5AAAAIFakeDemoKey");
+const accepted: Promise<void> = assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc", "AAAAC3NzaC1lZDI1NTE5AAAAIFakeDemoKey");
+// @ts-expect-error SSH acceptance carries the presented public key
+void assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc");
 const removed: Promise<void> = assetApi.knownHostRemove("known-1");
-void [listed, fetched, created, updated, futureUpdated, searched, searchMeta, probed, groups, groupCreated, groupUpdated, groupDeleted, knownHosts, accepted, acceptedWithKey, removed];
+void [listed, fetched, created, updated, futureUpdated, searched, searchMeta, probed, groups, groupCreated, groupUpdated, groupDeleted, knownHosts, accepted, removed];
 
 void call("asset_list");
 void call("asset_get", { id: "asset-1" });

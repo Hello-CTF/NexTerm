@@ -36,8 +36,8 @@ export interface AccountStatus {
 export interface AccountSession {
   user: AccountUser;
   csrf_token: string;
-  /** Stable tag of the login session; absent from servers that predate it. */
-  session_tag?: string;
+  /** Stable tag of the login session. */
+  session_tag: string;
   /** mfa_required policy: when enabled and user.mfa_enabled is false, the session is locked to completing TOTP enrollment only. */
   mfa_required: boolean;
 }
@@ -143,7 +143,7 @@ export interface SyncDeleteResponse {
   deleted: boolean;
 }
 
-export const SYNC_PROTOCOL_VERSION = 3;
+export const SYNC_PROTOCOL_VERSION = 4;
 export const SESSION_EXPIRED_EVENT = "nexterm:session-expired";
 export const SESSION_IDENTITY_CHANGED_EVENT = "nexterm:auth-session-changed";
 // Broadcast when the server rejects an unenrolled session under the mfa_required policy; the gate switches to the forced enrollment page (covers the policy being enabled mid-session).
@@ -154,12 +154,14 @@ let csrfSessionKey: string | null = null;
 let hasHeldCsrfToken = false;
 let sessionResponseSequence = 0;
 
+export function setCsrfToken(token: null): void;
+export function setCsrfToken(token: string, sessionTag: string): void;
 export function setCsrfToken(token: string | null, sessionTag?: string): void {
   // A changed login session advances the epoch even when its user ID is the same. The
-  // session tag identifies it; without one (older servers) the token stands in. A new
-  // token under the same tag is a refreshed token for the same session (the server's
-  // CSRF key changed), so requests started before it stay valid.
-  const sessionKey = token === null ? null : sessionTag ? `tag:${sessionTag}` : `token:${token}`;
+  // session tag identifies it. A new token under the same tag is a refreshed token for
+  // the same session (the server's CSRF key changed), so requests started before it
+  // stay valid.
+  const sessionKey = token === null ? null : `tag:${sessionTag}`;
   if (csrfSessionKey !== sessionKey && (csrfSessionKey !== null || hasHeldCsrfToken)) advanceAuthSessionEpoch();
   csrfToken = token;
   csrfSessionKey = sessionKey;

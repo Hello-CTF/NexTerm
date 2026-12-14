@@ -362,17 +362,6 @@ describe("GrantPanel rules", () => {
     expect(String(mocks.ask.mock.calls[0][0])).not.toContain("定时任务运行时也会自动放行");
   });
 
-  it("marks a legacy whole-host command rule as disabled and still revokes it", async () => {
-    mocks.ruleList.mockResolvedValue([{ id: "old1", deviceId: "asset-1", action: "exec_commands", path: "", expiresAt: 0, createdAt: 1 }]);
-    await mountPanel("asset-1");
-    expect(text()).toContain("已停用");
-    const badge = [...view!.container.querySelectorAll("[title]")].find((e) => e.textContent === "已停用");
-    expect(badge?.getAttribute("title")).toContain("不再自动放行");
-    click(view!.container.querySelector<HTMLButtonElement>('button[aria-label^="撤销规则"]')!);
-    await flush();
-    expect(mocks.ruleRevoke).toHaveBeenCalledWith("old1");
-  });
-
   it("shows Chinese labels for kinds and programs of a scoped command rule", async () => {
     mocks.ruleList.mockResolvedValue([
       { id: "k1", deviceId: "asset-1", action: "exec_commands", path: "", kinds: ["service", "program", "weird_kind"], programs: ["git", "make"], unattended: true, expiresAt: 0, createdAt: 1 },
@@ -382,7 +371,6 @@ describe("GrantPanel rules", () => {
     expect(text()).toContain("git、make 命令");
     expect(text()).toContain("weird_kind");
     expect(text()).toContain("定时任务可用");
-    expect(text()).not.toContain("已停用");
   });
 
   it("revokes a host's grant and every rule together", async () => {

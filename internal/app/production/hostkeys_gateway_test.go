@@ -45,7 +45,7 @@ func TestProductionHostKeyPlatformGatewayCookieSSH(t *testing.T) {
 	}
 	pending := requireHostKeyPending(t, response, false)
 	acceptArgs := map[string]any{
-		"host": pending.Host, "port": pending.Port, "keyType": pending.KeyType, "fingerprint": pending.Fingerprint,
+		"host": pending.Host, "port": pending.Port, "keyType": pending.KeyType, "fingerprint": pending.Fingerprint, "key": pending.Key,
 	}
 	status, response = fixture.rpcWithoutGateway(t, "session_connect", connectArgs)
 	if status != http.StatusUnauthorized || response.OK {

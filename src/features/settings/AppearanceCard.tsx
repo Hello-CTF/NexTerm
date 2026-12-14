@@ -233,7 +233,6 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
   const resolvedTermTheme = useResolvedTerminalTheme();
   const appearanceIsDefault =
     prefs.uiFontPreset === 13 &&
-    prefs.uiFontScale === 1 &&
     prefs.terminalFontSize === 13 &&
     prefs.terminalFontFamily === "cascadia" &&
     prefs.terminalTheme === "dark" &&
@@ -282,8 +281,8 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
     if (reveal?.panel === "appearance-advanced") setAdvancedOpen(true);
   }, [reveal]);
 
-  // A size saved by an older preset/scale pair that matches no preset shows as 自定义 with its effective value, and is
-  // only rewritten when the user enters a different size.
+  // A saved size that matches no preset shows as 自定义 with its value, and is only rewritten when the user enters a
+  // different size.
   const effectiveFontSize = formatFontSize(uiFontSize(prefs));
   const [customFontOpen, setCustomFontOpen] = useState(false);
   const [customFontDraft, setCustomFontDraft] = useState("");

@@ -156,7 +156,7 @@ func TestRemoteSessionTypedMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shell.SessionID != "shell-1" || shell.Cols != 100 || shell.Rows != 40 || !shell.Input {
+	if shell.SessionID != "shell-1" || shell.Cols != 100 || shell.Rows != 40 {
 		t.Fatalf("shell = %+v", shell)
 	}
 	if got := fixture.created["title"]; got != "web-01" {
@@ -176,9 +176,8 @@ func TestRemoteSessionTypedMethods(t *testing.T) {
 	if link.Token != "tok-abc" || link.ID != "plink-1" || link.SessionID != "shell-1" || link.ExpiresAt != 2 || link.Permission != "read" {
 		t.Fatalf("link = %+v", link)
 	}
-	// A read-only create omits write, so servers that predate it accept the request unchanged.
-	if _, present := fixture.previewCreate["write"]; present {
-		t.Fatalf("read-only preview create sent write: %v", fixture.previewCreate)
+	if got, present := fixture.previewCreate["write"]; !present || got != false {
+		t.Fatalf("read-only preview create write = %v (present %v), want false", got, present)
 	}
 	if got := fixture.previewCreate["session_id"]; got != "shell-1" {
 		t.Fatalf("preview session_id = %v", got)
@@ -212,8 +211,8 @@ func TestRemoteSessionTypedMethods(t *testing.T) {
 	}
 }
 
-// TestRemoteDevicePreviewLink pins the device link create payload (device fields next to the usual ones, write and
-// device_name only when set), the echoed device_id, and the owner channel dial with the durable ID in the query.
+// TestRemoteDevicePreviewLink pins the device link create payload (device fields next to the usual ones, device_name
+// only when set), the echoed device_id, and the owner channel dial with the durable ID in the query.
 func TestRemoteDevicePreviewLink(t *testing.T) {
 	fixture := newRemoteSessionFixture(t)
 	fixture.createUser(t, "alice", "alice-pw-123")
@@ -243,8 +242,8 @@ func TestRemoteDevicePreviewLink(t *testing.T) {
 	fixture.mu.Lock()
 	request = fixture.previewCreate
 	fixture.mu.Unlock()
-	if _, present := request["write"]; present {
-		t.Fatalf("read-only device create sent write: %v", request)
+	if got, present := request["write"]; !present || got != false {
+		t.Fatalf("read-only device create write = %v (present %v), want false: %v", got, present, request)
 	}
 	if _, present := request["device_name"]; present {
 		t.Fatalf("device create without a name sent device_name: %v", request)
@@ -283,7 +282,7 @@ func TestRemoteSessionFeedDialRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1", false)
+	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,17 +303,12 @@ func TestRemoteSessionFeedDialRoundTrip(t *testing.T) {
 	if got := fixture.logins.Load(); got != 1 {
 		t.Fatalf("logins = %d, want 1 (cached session reused)", got)
 	}
-	// An input feeder declares itself in the query; a plain dial carries none.
-	inputConn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = inputConn.CloseNow()
+	// The feeder declares relayed control in the query.
 	fixture.mu.Lock()
 	queries := append([]string(nil), fixture.feedQueries...)
 	fixture.mu.Unlock()
-	if len(queries) != 2 || queries[0] != "" || queries[1] != "input=1" {
-		t.Fatalf("feed queries = %q, want [\"\" \"input=1\"]", queries)
+	if len(queries) != 1 || queries[0] != "input=1" {
+		t.Fatalf("feed queries = %q, want [\"input=1\"]", queries)
 	}
 }
 
@@ -331,7 +325,7 @@ func TestRemoteSessionFeedDialReLoginAfterRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1", false)
+	conn, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "shell-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +354,7 @@ func TestRemoteSessionFeedDialEmptyID(t *testing.T) {
 	if _, err := instance.service.LinkSet(context.Background(), linkPatch(fixture.URL, "alice", "alice-pw-123")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), "", false); err == nil {
+	if _, err := instance.service.Remote().RemoteSessionFeedDial(context.Background(), ""); err == nil {
 		t.Fatal("empty session id must fail")
 	}
 }

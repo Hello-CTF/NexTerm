@@ -97,7 +97,7 @@ describe("tool call groups", () => {
       tool("read_file", "/etc/fstab"),
       other("reasoning", "之后的思考"),
       other("assistant", "中间回答"),
-      tool("search_files", "nginx"),
+      tool("grep_files", "nginx"),
       other("assistant", "单个调用不分组"),
       tool("edit_file", "a.conf"),
       diff("a.conf"),
@@ -109,10 +109,10 @@ describe("tool call groups", () => {
     expect(toolGroupSummary(groups[0])).toBe("执行了 1 次命令，读取了 2 个文件");
   });
 
-  it("counts file finds, content searches and the deprecated search_files as searches", () => {
-    const items = [tool("find_files", 'find_files "*.go"'), tool("grep_files", 'grep_files "TODO"'), tool("search_files", "search_files")];
+  it("counts file finds and content searches as searches", () => {
+    const items = [tool("find_files", 'find_files "*.go"'), tool("grep_files", 'grep_files "TODO"')];
     const [group] = groupToolRuns(items);
-    expect(toolGroupSummary(group)).toBe("搜索了 3 次");
+    expect(toolGroupSummary(group)).toBe("搜索了 2 次");
   });
 
   it("names every category and counts unknown tools and failures", () => {
@@ -123,7 +123,7 @@ describe("tool call groups", () => {
       tool("list_dir", "/"),
       tool("write_file", "b"),
       tool("edit_file", "c"),
-      tool("search_files", "x"),
+      tool("grep_files", "x"),
       tool("read_screen", "tab"),
       tool("send_keys", "q"),
       tool("wait_for", "ready"),

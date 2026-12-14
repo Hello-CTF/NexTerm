@@ -30,11 +30,11 @@ func TestProductionPrivacyCommandsAreOwnerScopedAndDefaultOff(t *testing.T) {
 	t.Cleanup(func() { _ = production.Shutdown(context.Background()) })
 	commands := map[string]string{
 		"ai_privacy_status":          "{}",
-		"ai_privacy_configure":       `{"enabled":false,"precision":"int8","revision":""}`,
+		"ai_privacy_configure":       `{"enabled":false,"precision":"fp32","revision":""}`,
 		"ai_privacy_check_updates":   "{}",
-		"ai_privacy_download":        `{"precision":"int8"}`,
+		"ai_privacy_download":        `{"precision":"fp32"}`,
 		"ai_privacy_cancel_download": "{}",
-		"ai_privacy_remove":          `{"revision":"` + strings.Repeat("a", 40) + `","precision":"int8"}`,
+		"ai_privacy_remove":          `{"revision":"` + strings.Repeat("a", 40) + `","precision":"fp32"}`,
 	}
 	for command, args := range commands {
 		response := dispatchWithOwner(production.Dispatcher, "", command, args)
@@ -48,22 +48,31 @@ func TestProductionPrivacyCommandsAreOwnerScopedAndDefaultOff(t *testing.T) {
 		t.Fatalf("initial status = %+v", status)
 	}
 	requireStoreTestResponse(t, dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_configure", commands["ai_privacy_configure"]), &status)
-	if status.Config.Precision != privacy.INT8 || status.Config.Enabled {
+	if status.Config.Precision != privacy.FP32 || status.Config.Enabled {
 		t.Fatalf("alice status = %+v", status)
 	}
+	// A selection only alice holds tells her preferences apart from bob's defaults.
+	aliceRevision := strings.Repeat("a", 40)
+	if err := production.Services.Store.SettingSet(t.Context(), "user.ai.privacy.alice", `{"enabled":false,"precision":"fp32","revision":"`+aliceRevision+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	requireStoreTestResponse(t, dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_status", "{}"), &status)
+	if status.Config.Revision != aliceRevision {
+		t.Fatalf("alice selection = %+v", status.Config)
+	}
 	requireStoreTestResponse(t, dispatchWithOwner(production.Dispatcher, "bob", "ai_privacy_status", "{}"), &status)
-	if status.Config.Precision != privacy.FP32 || status.Config.Enabled {
+	if status.Config.Precision != privacy.FP32 || status.Config.Enabled || status.Config.Revision != "" {
 		t.Fatalf("bob inherited alice preferences: %+v", status)
 	}
-	response := dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_configure", `{"enabled":true,"precision":"int8","revision":""}`)
+	response := dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_configure", `{"enabled":true,"precision":"fp32","revision":""}`)
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "请先下载") {
 		t.Fatalf("missing-model remediation hidden: %+v", response)
 	}
 	requireStoreTestResponse(t, dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_status", "{}"), &status)
-	if status.Config.Enabled || status.Config.Precision != privacy.INT8 {
+	if status.Config.Enabled || status.Config.Revision != aliceRevision {
 		t.Fatal("failed activation modified saved selection")
 	}
-	response = dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_configure", `{"enabled":false,"precision":"int8","revision":"../outside"}`)
+	response = dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_configure", `{"enabled":false,"precision":"fp32","revision":"../outside"}`)
 	if response.OK {
 		t.Fatal("accepted a path as a revision")
 	}

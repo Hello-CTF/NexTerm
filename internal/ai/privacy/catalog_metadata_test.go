@@ -19,10 +19,10 @@ func setFixtureFile(installation Installation, files map[string][]byte, name, co
 // A release whose own metadata this runtime cannot load must not be published as an
 // installation even when every file matches its manifest and Resolve was bypassed.
 func TestCatalogDownloadRejectsIncompatibleMetadata(t *testing.T) {
-	installation, files := fixtureInstallation(t, INT8)
+	installation, files := fixtureInstallation(t, FP32)
 	setFixtureFile(installation, files, "config.json", "incompatible config")
 	fixture := newCatalogFixture(t, installation, files)
-	manifest, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, INT8)
+	manifest, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, FP32)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCatalogDownloadRejectsIncompatibleMetadata(t *testing.T) {
 	if len(entries) != 0 {
 		t.Fatalf("rejected download left %d entries in the model root", len(entries))
 	}
-	if _, statErr := os.Stat(filepath.Join(root, installation.Revision+"-"+string(INT8))); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(root, installation.Revision+"-"+string(FP32))); !os.IsNotExist(statErr) {
 		t.Fatalf("incompatible installation was published: %v", statErr)
 	}
 }
@@ -46,7 +46,7 @@ func TestCatalogDownloadRejectsIncompatibleMetadata(t *testing.T) {
 // Metadata files are small by contract; a manifest that announces a huge one is
 // refused before anything is downloaded.
 func TestCatalogManifestBoundsMetadataSizes(t *testing.T) {
-	installation, files := fixtureInstallation(t, INT8)
+	installation, files := fixtureInstallation(t, FP32)
 	for _, name := range []string{"config.json", "tokenizer.json", "labels.json"} {
 		bad := installation
 		bad.Files = map[string]ModelFile{}
@@ -57,7 +57,7 @@ func TestCatalogManifestBoundsMetadataSizes(t *testing.T) {
 		entry.Size = maxMetadataFile(name) + 1
 		bad.Files[name] = entry
 		fixture := newCatalogFixture(t, bad, files)
-		if _, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, INT8); !errors.Is(err, errManifestEntry) {
+		if _, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, FP32); !errors.Is(err, errManifestEntry) {
 			t.Fatalf("%s: err=%v, want invalid manifest entry", name, err)
 		}
 	}

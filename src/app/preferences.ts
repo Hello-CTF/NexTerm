@@ -690,7 +690,6 @@ export type ResolvedTerminalTheme = "dark" | "light";
 
 export interface AppearancePrefs {
   uiFontPreset: UiFontPreset;
-  uiFontScale: number;
   terminalFontSize: number;
   terminalFontFamily: TerminalFontFamily;
   terminalTheme: TerminalThemePref;
@@ -702,7 +701,6 @@ export interface AppearancePrefs {
 }
 
 export const UI_FONT_PRESETS: readonly UiFontPreset[] = [12, 13, 14.5, 16, 18, 20];
-export const UI_FONT_SCALE_STEPS: readonly number[] = [1, 1.25, 1.5, 1.75, 2];
 export const UI_FONT_SIZE_MIN = 8;
 export const UI_FONT_SIZE_MAX = 32;
 export const TERMINAL_FONT_SIZE_MIN = 8;
@@ -719,7 +717,6 @@ export const TERMINAL_FONT_FAMILIES: readonly TerminalFontFamily[] = [
 const APPEARANCE_KEY = "nexterm.appearance.v1";
 const DEFAULT_APPEARANCE: AppearancePrefs = {
   uiFontPreset: 13,
-  uiFontScale: 1,
   terminalFontSize: 13,
   terminalFontFamily: "cascadia",
   terminalTheme: "dark",
@@ -745,7 +742,6 @@ function builtinAppearance(field: keyof AppearancePrefs): unknown {
 
 const APPEARANCE_PREF_KEYS: Record<keyof AppearancePrefs, string> = {
   uiFontPreset: "appearance.uiFontPreset",
-  uiFontScale: "appearance.uiFontScale",
   terminalFontSize: "appearance.terminalFontSize",
   terminalFontFamily: "appearance.terminalFontFamily",
   terminalTheme: "appearance.terminalTheme",
@@ -774,16 +770,6 @@ function parsePreset(value: unknown): UiFontPreset {
   }
   const clamped = Math.min(UI_FONT_SIZE_MAX, Math.max(UI_FONT_SIZE_MIN, value));
   return Math.round(clamped * 2) / 2;
-}
-
-function parseScale(value: unknown): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return DEFAULT_APPEARANCE.uiFontScale;
-  }
-  const clamped = Math.min(2, Math.max(1, value));
-  return UI_FONT_SCALE_STEPS.reduce((best, step) =>
-    Math.abs(step - clamped) < Math.abs(best - clamped) ? step : best,
-  );
 }
 
 function parseTerminalFontSize(value: unknown): number {
@@ -834,7 +820,6 @@ function loadAppearance(): AppearancePrefs {
   }
   return {
     uiFontPreset: parsePreset(merged.uiFontPreset),
-    uiFontScale: parseScale(merged.uiFontScale),
     terminalFontSize: parseTerminalFontSize(merged.terminalFontSize),
     terminalFontFamily: parseTerminalFontFamily(merged.terminalFontFamily),
     terminalTheme: parseTerminalTheme(merged.terminalTheme),
@@ -859,10 +844,8 @@ export function getResolvedTerminalTheme(): ResolvedTerminalTheme {
     : appearance.terminalTheme;
 }
 
-// The stored preset and scale only ever combine into one effective interface text size; new choices are saved as
-// that size with scale 1, while an older preset/scale pair keeps rendering as its product.
 export function uiFontSize(prefs: AppearancePrefs = appearance): number {
-  return prefs.uiFontScale * prefs.uiFontPreset;
+  return prefs.uiFontPreset;
 }
 
 export function uiTextFactor(prefs: AppearancePrefs = appearance): number {
@@ -1015,8 +998,8 @@ export function resetTerminalFontSize(): void {
 
 export function setUiFontSize(value: number): void {
   const next = parsePreset(value);
-  if (appearance.uiFontPreset === next && appearance.uiFontScale === 1) return;
-  commitAppearance({ ...appearance, uiFontPreset: next, uiFontScale: 1 });
+  if (appearance.uiFontPreset === next) return;
+  commitAppearance({ ...appearance, uiFontPreset: next });
 }
 
 export function setTerminalFontSize(value: number): void {

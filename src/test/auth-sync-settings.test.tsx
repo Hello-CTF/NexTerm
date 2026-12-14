@@ -145,7 +145,7 @@ const AI_PROFILE_DTO = {
 };
 
 let mounted: MountedView | undefined;
-let optInState: { knownHost: boolean; aiProfile: boolean; aiPermission?: boolean; aiGrant?: boolean; preferences?: boolean; stateRules?: boolean; runbookTemplates?: boolean; skills?: boolean; memory?: boolean; cron?: boolean };
+let optInState: { knownHost: boolean; aiProfile: boolean; aiPermission?: boolean; aiGrant?: boolean; preferences?: boolean; stateRules?: boolean; skills?: boolean; memory?: boolean; cron?: boolean };
 
 function mountSyncCard(): MountedView {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -167,7 +167,7 @@ async function runAutoSync(wrapInAct = true) {
   const { runWebSync, WEB_SYNC_RESULT_EVENT, WEB_SYNC_ERROR_EVENT } = await import("../features/settings/SyncCard");
   const execute = async () => {
     try {
-      const result = await runWebSync(DEK, { aiPermission: false, aiGrant: false, preferences: false, stateRules: false, runbookTemplates: false, skills: false, memory: false, cron: false, ...optInState });
+      const result = await runWebSync(DEK, { aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, ...optInState });
       if (result) {
         if (wrapInAct) window.dispatchEvent(new CustomEvent(WEB_SYNC_RESULT_EVENT, { detail: result }));
         else await act(() => window.dispatchEvent(new CustomEvent(WEB_SYNC_RESULT_EVENT, { detail: result })));
@@ -510,7 +510,7 @@ describe("M166 AI permission and preference sync", () => {
 
 describe("generic kind collection", () => {
   it("seals the server's canonical payload as is and skips kinds whose switch is off", async () => {
-    optInState = { knownHost: false, aiProfile: false, stateRules: true, runbookTemplates: false };
+    optInState = { knownHost: false, aiProfile: false, stateRules: true };
     const payload = '{"id":"01J00000000000000000000001","name":"confirm <y>","scope":"global","region":"bottom","lines":3,"pattern":"Continue\\\\?","state":"needs_me","enabled":true,"createdAt":100,"updatedAt":200}';
     mocks.collectKindObjects.mockImplementation(async (kind: string) => kind === "state_rule"
       ? { objects: [{ id: "01J00000000000000000000001", kind: "state_rule", name: "confirm <y>", updatedAt: 200, payload }], warnings: [] }
@@ -521,7 +521,6 @@ describe("generic kind collection", () => {
     await flushUntilOptInRendered();
     openDetails();
     await flushUntil(() => text().includes("confirm <y>"));
-    expect(mocks.collectKindObjects.mock.calls.map(([kind]) => kind)).not.toContain("runbook_template");
 
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);

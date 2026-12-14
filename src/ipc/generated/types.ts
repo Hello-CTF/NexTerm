@@ -1642,7 +1642,6 @@ export type HelperOperationDTO = {
   compatibility: string;
   update?: HelperUpdateDTO | null;
   offline?: HelperOfflineDTO | null;
-  legacy?: LegacyHelperDetail | null;
 };
 
 export type HelperOperationRequest = {
@@ -1650,7 +1649,6 @@ export type HelperOperationRequest = {
   operationId?: string;
   action: string;
   interruptActive?: boolean;
-  consentToken?: string;
 };
 
 export type HelperUpdateDTO = {
@@ -1659,11 +1657,6 @@ export type HelperUpdateDTO = {
   updated: boolean;
   interrupted: boolean;
   rolledBack: boolean;
-  replacedLegacy?: boolean;
-  stopped?: boolean;
-  endedSessions: number;
-  endedCount?: string;
-  forced?: boolean;
 };
 
 export type HelperVersionDTO = {
@@ -1960,7 +1953,6 @@ export type KindOptIn = {
   aiGrant: boolean;
   preferences: boolean;
   stateRules: boolean;
-  runbookTemplates: boolean;
   skills: boolean;
   memory: boolean;
   cron: boolean;
@@ -1973,7 +1965,6 @@ export type KindOptInPatch = {
   aiGrant?: boolean | null;
   preferences?: boolean | null;
   stateRules?: boolean | null;
-  runbookTemplates?: boolean | null;
   skills?: boolean | null;
   memory?: boolean | null;
   cron?: boolean | null;
@@ -2002,18 +1993,6 @@ export type LayoutSaveDTO = {
   saved: boolean;
   revision: number;
   conflict: boolean;
-};
-
-export type LegacyHelperDetail = {
-  protocol: number;
-  pid?: number;
-  ptySessions: number;
-  execSessions: number;
-  activityKnown: boolean;
-  ptyListed: boolean;
-  release?: string;
-  consentToken?: string;
-  stale?: boolean;
 };
 
 export type Link = {
@@ -2347,7 +2326,6 @@ export type PreviewShareActiveRequest = {
 
 export type PreviewShareActiveResult = {
   sessionId?: string;
-  canWrite: boolean;
   mode: string;
 };
 
@@ -2362,7 +2340,6 @@ export type PreviewShareCreateResult = {
   url: string;
   sessionId: string;
   write: boolean;
-  canWrite: boolean;
   mode: string;
 };
 
@@ -3175,10 +3152,6 @@ export type SnippetInputRequest = {
   sort?: number;
   description?: string;
   steps?: SnippetStep[];
-};
-
-export type SnippetMigrationStatusDTO = {
-  unmigratedRunbookTemplates: number;
 };
 
 export type SnippetPatchRequest = {

@@ -41,8 +41,8 @@ func (p *RemoteProxy) P2PGrant(ctx context.Context, deviceID string, clientPub e
 	})
 }
 
-// DeviceP2PKeyState reports the device's direct-connection key state from the device list; "" when the server
-// predates direct connections or the device has no agent.
+// DeviceP2PKeyState reports the device's direct-connection key state from the device list; "" when the device has
+// no agent or has registered no key.
 func (p *RemoteProxy) DeviceP2PKeyState(ctx context.Context, deviceID string) (string, error) {
 	devices, err := p.ListDevices(ctx)
 	if err != nil {

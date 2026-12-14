@@ -43,7 +43,7 @@ func TestPersistPermanentGrantCarriesRulingScope(t *testing.T) {
 		t.Fatalf("rules = %+v, %v", rules, err)
 	}
 	rule := rules[0]
-	if rule.Legacy() || rule.Unattended || len(rule.Kinds) != 1 || rule.Kinds[0] != guard.KindProgram || len(rule.Programs) != 1 || rule.Programs[0] != "git" {
+	if rule.Unattended || len(rule.Kinds) != 1 || rule.Kinds[0] != guard.KindProgram || len(rule.Programs) != 1 || rule.Programs[0] != "git" {
 		t.Fatalf("rule = %+v", rule)
 	}
 	if !rule.Covers("exec_commands", "", ruling) || rule.Covers("exec_commands", "", guard.Confirm(guard.KindService, "x")) {

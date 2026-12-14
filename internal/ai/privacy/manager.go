@@ -153,6 +153,11 @@ func (m *Manager) read(ctx context.Context, id string) (savedConfig, error) {
 	if err = json.Unmarshal([]byte(raw), &state); err != nil {
 		return state, userError("AI 隐私设置损坏，请重新配置")
 	}
+	if retiredPrecision(state.Precision) {
+		// An INT8 or FP16 selection from before 1.4.6 keeps its enabled switch,
+		// so requests stay blocked, but no model until an FP32 one is chosen.
+		state.Config = Config{Enabled: state.Enabled, Precision: FP32}
+	}
 	if !state.Precision.Valid() {
 		return state, userError("AI 隐私模型精度无效")
 	}
@@ -201,10 +206,6 @@ func safeMessage(err error, fallback string) string {
 	}
 }
 
-// errUnsupportedPrecision rejects selecting or downloading an INT8 or FP16
-// model, which only earlier releases could run.
-func errUnsupportedPrecision() error { return userError(inference.ErrUnsupportedPrecision.Error()) }
-
 // clearNoticeLocked drops a finished download's result once the owner acts again.
 func (m *Manager) clearNoticeLocked(id string) {
 	if state, ok := m.downloads[id]; ok && !state.Running {
@@ -239,12 +240,13 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		status.NewerIncompatible = &newer
 	}
 	m.mu.Unlock()
-	if state.Revision != "" {
+	if state.Enabled && state.Revision == "" {
+		// Only a retired INT8 or FP16 selection leaves redaction enabled without a model.
+		status.Selection = &SelectionStatus{Error: inference.ErrUnsupportedPrecision.Error()}
+	} else if state.Revision != "" {
 		directory := m.modelDir(state.Config)
 		selection := SelectionStatus{Available: true}
-		if !state.Precision.Supported() {
-			selection = SelectionStatus{Error: inference.ErrUnsupportedPrecision.Error()}
-		} else if _, err := checkInstallation(directory, state.Config); err != nil {
+		if _, err := checkInstallation(directory, state.Config); err != nil {
 			selection = SelectionStatus{Error: safeMessage(err, "本地隐私模型不可用")}
 		} else if failure := m.failure(directory); failure != "" {
 			selection = SelectionStatus{Error: failure}
@@ -334,8 +336,6 @@ func (m *Manager) Configure(ctx context.Context, enabled bool, precision Precisi
 	next := Config{Enabled: enabled, Precision: precision, Revision: revision}
 	if !enabled && revision == state.Revision && precision == state.Precision {
 		next.Version = state.Version
-	} else if revision != "" && !precision.Supported() {
-		return Status{}, errUnsupportedPrecision()
 	} else if revision != "" {
 		installation, err := checkInstallation(m.modelDir(next), next)
 		if err != nil {
@@ -346,9 +346,6 @@ func (m *Manager) Configure(ctx context.Context, enabled bool, precision Precisi
 	if enabled {
 		if revision == "" {
 			return Status{}, userError("请先下载并选择本地隐私模型")
-		}
-		if !precision.Supported() {
-			return Status{}, errUnsupportedPrecision()
 		}
 		if err := m.preverify(ctx, next); err != nil {
 			return Status{}, err
@@ -431,6 +428,11 @@ func (m *Manager) Exchange(ctx context.Context) (*Exchange, error) {
 		// A profile forces redaction on, but no local model was ever chosen: block rather than send unredacted.
 		m.mu.Unlock()
 		return nil, userError("当前模型配置强制开启了 AI 脱敏，但尚未选择本地隐私模型，请求未发送")
+	}
+	if state.Revision == "" {
+		// Redaction stays enabled from a retired INT8 or FP16 selection: block until an FP32 model is chosen.
+		m.mu.Unlock()
+		return nil, userError(inference.ErrUnsupportedPrecision.Error())
 	}
 	previous := state.Seed
 	seed, err := m.seed(ctx, &state)
@@ -704,9 +706,6 @@ func (m *Manager) loadEngine(ctx context.Context, directory string, config Confi
 	if installation.Revision != config.Revision || installation.Precision != config.Precision {
 		return nil, userError("隐私模型清单不匹配")
 	}
-	if !installation.Precision.Supported() {
-		return nil, errUnsupportedPrecision()
-	}
 	// The fingerprint is taken before hashing: a rewrite during verification
 	// changes it, so the next load verifies again.
 	fingerprint, fingerprintErr := installationFingerprint(directory, installation)
@@ -741,9 +740,6 @@ func (m *Manager) StartDownload(ctx context.Context, precision Precision) (Statu
 	}
 	if !precision.Valid() {
 		return Status{}, userError("无效的模型精度")
-	}
-	if !precision.Supported() {
-		return Status{}, errUnsupportedPrecision()
 	}
 	m.mu.Lock()
 	if m.closed {
@@ -929,7 +925,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		return nil
 	}
 	state, err := m.read(ctx, "")
-	if err != nil || !state.Enabled {
+	if err != nil || !state.Enabled || state.Revision == "" {
 		return nil
 	}
 	m.workers.Add(1)

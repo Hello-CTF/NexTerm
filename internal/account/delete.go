@@ -320,7 +320,7 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			_, err := store.QueryOn(a.db, tx, q.SharePreviewLink.WithContext(ctx)).Where(q.SharePreviewLink.OwnerID.Eq(userID)).Delete()
 			return err
 		},
-		// Batch execution and runbooks.
+		// Batch execution.
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.ExecBatchRow.WithContext(ctx)).Where(q.ExecBatchRow.OwnerID.Eq(userID)).Delete()
 			return err
@@ -335,10 +335,6 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.ExecTargetSetItemRow.WithContext(ctx)).Where(q.ExecTargetSetItemRow.OwnerID.Eq(userID)).Delete()
-			return err
-		},
-		func() error {
-			_, err := store.QueryOn(a.db, tx, q.RunbookTemplateRow.WithContext(ctx)).Where(q.RunbookTemplateRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// AI assistant: conversations, runs, scheduled jobs, memory, watches and agent state.

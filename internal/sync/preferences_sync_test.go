@@ -940,3 +940,57 @@ func TestEngineAIGrantOldFormatRecordIsNotPushed(t *testing.T) {
 		t.Fatalf("current grant on B = %+v %v", grant, ok)
 	}
 }
+
+// Preference objects and tombstones that releases before 2.0.0 pushed under keys 2.0.0 no longer declares are
+// ignored: they apply nothing, write no local row and raise no warning, round after round.
+func TestRetiredPreferenceKeysFromOlderDevicesAreIgnored(t *testing.T) {
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", "alice-pw-123")
+	device := newTestDevice(t)
+	userID := serverUserID(t, server, "alice", "alice-pw-123")
+	enableDeviceKindOptIn(t, device, userID)
+	retired := []string{"keybinding.toggleSplit", "keybinding.focusUpperPane", "appearance.uiFontScale"}
+	for _, key := range retired {
+		pushLegacyObject(t, device, server, KindPreference, preferenceObjectPrefix+key, preferenceObject{
+			ID: preferenceObjectPrefix + key, Key: key, Value: json.RawMessage(`"Mod+Shift+d"`), UpdatedAt: 100,
+		})
+	}
+	pushLegacyObject(t, device, server, KindTombstone, preferenceObjectPrefix+"keybinding.toggleSessionPanel", tombstoneObject{TargetKind: KindPreference, DeletedAt: 100})
+	pushLegacyObject(t, device, server, KindPreference, preferenceObjectPrefix+"keybinding.newTerminal", preferenceObject{
+		ID: preferenceObjectPrefix + "keybinding.newTerminal", Key: "keybinding.newTerminal", Value: json.RawMessage(`"Mod+Shift+t"`), UpdatedAt: 100,
+	})
+	// A row an upgraded 1.5.2 database still holds under a retired key.
+	localRetired := account.PreferenceUserKeyPrefix(userID) + "keybinding.focusLowerPane"
+	putPreferenceSetting(t, device, localRetired, `"Mod+Alt+ArrowDown"`, 100)
+
+	for round := 1; round <= 2; round++ {
+		report := syncDevice(t, device, server, "alice", "alice-pw-123")
+		if len(report.Warnings) != 0 || report.DecryptFailed != 0 {
+			t.Fatalf("round %d warnings=%v decryptFailed=%d", round, report.Warnings, report.DecryptFailed)
+		}
+	}
+	if value, _, found := readPreferenceSetting(t, device, account.PreferenceUserKeyPrefix(userID)+"keybinding.newTerminal"); !found || value != `"Mod+Shift+t"` {
+		t.Fatalf("declared preference next to retired ones = %q %v", value, found)
+	}
+	for _, key := range append(retired, "keybinding.toggleSessionPanel") {
+		if value, _, found := readPreferenceSetting(t, device, account.PreferenceUserKeyPrefix(userID)+key); found {
+			t.Fatalf("retired preference %s applied locally: %q", key, value)
+		}
+	}
+	if value, _, found := readPreferenceSetting(t, device, localRetired); !found || value != `"Mod+Alt+ArrowDown"` {
+		t.Fatalf("local retired row = %q %v, want left in place", value, found)
+	}
+	session, err := device.engine.ensureSession(context.Background(), device.config(server, "alice", "alice-pw-123"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := session.client.ids(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range head.Entries {
+		if entry.ID == preferenceObjectPrefix+"keybinding.focusLowerPane" {
+			t.Fatal("a locally stored retired preference was pushed")
+		}
+	}
+}

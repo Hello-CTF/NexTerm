@@ -89,11 +89,6 @@ export const ipcContractManifest = {
       channel: false,
       stream: "none",
     },
-    "ai_get_provider": {
-      nested: false,
-      channel: false,
-      stream: "none",
-    },
     "ai_grant_list": {
       scope: "ai-grant",
       nested: false,
@@ -285,11 +280,6 @@ export const ipcContractManifest = {
       output: { go: "github.com/Hello-CTF/NexTerm/internal/ai/agent.RunSettings", ts: "RunSettings" },
     },
     "ai_set_permission": {
-      nested: false,
-      channel: false,
-      stream: "none",
-    },
-    "ai_set_provider": {
       nested: false,
       channel: false,
       stream: "none",
@@ -2461,14 +2451,6 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "[]github.com/Hello-CTF/NexTerm/internal/app/production.snippetDTO", ts: "SnippetDTO[]" },
     },
-    "snippet_migration_status": {
-      scope: "snippet",
-      nested: false,
-      channel: false,
-      stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
-      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.snippetMigrationStatusDTO", ts: "SnippetMigrationStatusDTO" },
-    },
     "snippet_update": {
       scope: "snippet",
       nested: false,
@@ -3428,7 +3410,6 @@ export const ipcContractManifest = {
     "ai_conversation_retitle",
     "ai_edit_resend",
     "ai_get_permission",
-    "ai_get_provider",
     "ai_hitl_events",
     "ai_hitl_snapshot",
     "ai_messages",
@@ -3452,7 +3433,6 @@ export const ipcContractManifest = {
     "ai_run_get",
     "ai_run_list",
     "ai_set_permission",
-    "ai_set_provider",
     "ai_steer",
     "ai_takeover_cancel",
     "ai_takeover_confirm",
@@ -4747,10 +4727,6 @@ export interface IPCCommandTypeMap {
   "snippet_list": {
     input: Record<string, never>;
     output: contractTypes.SnippetDTO[];
-  };
-  "snippet_migration_status": {
-    input: Record<string, never>;
-    output: contractTypes.SnippetMigrationStatusDTO;
   };
   "snippet_update": {
     input: contractTypes.SnippetPatchRequest;

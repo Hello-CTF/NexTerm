@@ -58,17 +58,14 @@ func (e *HTTPStatusError) Error() string {
 
 type Precision string
 
-const (
-	INT8 Precision = "int8"
-	FP32 Precision = "fp32"
-	FP16 Precision = "fp16"
-)
+// FP32 is the only precision the local engine runs.
+const FP32 Precision = inference.Precision
 
-func (p Precision) Valid() bool { return p == INT8 || p == FP32 || p == FP16 }
+func (p Precision) Valid() bool { return p == FP32 }
 
-// Supported reports whether the local engine runs p. INT8 and FP16 remain
-// valid so installations from earlier releases can be listed and removed.
-func (p Precision) Supported() bool { return string(p) == inference.Precision }
+// retiredPrecision reports an INT8 or FP16 precision that releases before
+// 1.4.6 downloaded for ONNX Runtime; the local engine cannot run either.
+func retiredPrecision(p Precision) bool { return p == "int8" || p == "fp16" }
 
 type ModelRelease struct {
 	Version  string `json:"version"`
@@ -312,24 +309,14 @@ func (c *Catalog) validateMetadata(config, tokenizer []byte) error {
 }
 
 func modelFileName(p Precision) string {
-	switch p {
-	case INT8:
-		return "model_int8.onnx"
-	case FP32:
-		return "model.onnx"
-	case FP16:
-		return "model_fp16_static512.onnx"
-	default:
+	if p != FP32 {
 		return ""
 	}
+	return "model.onnx"
 }
 
 func requiredModelFiles(p Precision) []string {
-	files := []string{"config.json", "tokenizer.json", "labels.json", modelFileName(p)}
-	if p != FP16 {
-		files = append(files, modelFileName(p)+"_data")
-	}
-	return files
+	return []string{"config.json", "tokenizer.json", "labels.json", modelFileName(p), modelFileName(p) + "_data"}
 }
 
 func (c *Catalog) Manifest(ctx context.Context, release ModelRelease, p Precision) (Installation, error) {
@@ -550,7 +537,9 @@ func VerifyInstallation(ctx context.Context, directory string, installation Inst
 }
 
 // sweepStaleDirectories removes temporary directories that an interrupted
-// download or replacement left behind. Call it only while no download runs.
+// download or replacement left behind, and INT8 or FP16 installations from
+// releases before 1.4.6, which the local engine cannot run and 2.0.0 no
+// longer lists. Call it only while no download runs.
 func sweepStaleDirectories(root string) error {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
@@ -562,7 +551,9 @@ func sweepStaleDirectories(root string) error {
 	var failures []error
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, ".download-") || strings.HasPrefix(name, ".replaced-") {
+		revision, precision, _ := strings.Cut(name, "-")
+		retired := entry.IsDir() && revisionPattern.MatchString(revision) && retiredPrecision(Precision(precision))
+		if strings.HasPrefix(name, ".download-") || strings.HasPrefix(name, ".replaced-") || retired {
 			if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
 				failures = append(failures, err)
 			}

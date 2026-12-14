@@ -61,7 +61,7 @@ beforeEach(() => {
 		error: null,
 		cleanupError: null,
 	});
-	setCsrfToken("csrf-a");
+	setCsrfToken("csrf-a", "tag-a");
 	useUi.setState({ workspaces: [], sessions: [], activeWorkspaceId: null, toasts: [] });
 	mocks.logout.mockResolvedValue({ ok: true });
 	mocks.login.mockResolvedValue({ user: USER_B, csrf_token: "csrf-b", mfa_required: false });

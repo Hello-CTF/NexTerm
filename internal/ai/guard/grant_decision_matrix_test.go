@@ -93,12 +93,29 @@ func TestGrantDecisionMatrix(t *testing.T) {
 	}
 }
 
-func TestLegacyWholeDeviceRuleNeverAuthorizesUnknownCommand(t *testing.T) {
-	grants := matrixGrants(t, "legacy")
+// A stored whole-device command rule from a release before 2.0.0 (no approval kinds) is dropped on load and the
+// stored row is rewritten without it; path rules, which carry no kinds either, are kept.
+func TestWholeDeviceRuleWithoutKindsIsDroppedOnLoad(t *testing.T) {
 	ctx := context.Background()
+	_, settings := newTestGrants(t, nil)
+	legacy := GrantRule{ID: "legacy-1", DeviceID: "dev-a", Action: "exec_commands", CreatedAt: 1, UpdatedAt: 1}.Renewed()
+	path := GrantRule{ID: "path-1", DeviceID: "dev-a", Action: "write_file", Path: "/srv/**", CreatedAt: 1, UpdatedAt: 1}.Renewed()
+	encoded, err := GrantRuleSet{Current: []GrantRule{legacy, path}}.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.values[GrantRulesSettingKey] = encoded
+	grants, err := NewGrants(ctx, settings, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	rules, err := grants.Rules(ctx)
-	if err != nil || len(rules) != 1 || !rules[0].Legacy() {
-		t.Fatalf("legacy rule not kept: %+v %v", rules, err)
+	if err != nil || len(rules) != 1 || rules[0].ID != "path-1" {
+		t.Fatalf("rules = %+v %v, want only the path rule", rules, err)
+	}
+	stored, err := DecodeGrantRules(settings.values[GrantRulesSettingKey])
+	if err != nil || stored.Dropped || len(stored.Current) != 1 || stored.Current[0].ID != "path-1" {
+		t.Fatalf("stored rules = %+v %v, want the row rewritten without the whole-device rule", stored, err)
 	}
 	ruling := ClassifyCommand("bash /tmp/a.sh", nil)
 	resource := Resource{Action: "exec_commands"}

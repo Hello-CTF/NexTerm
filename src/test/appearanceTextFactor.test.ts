@@ -96,15 +96,15 @@ describe("unified text factor wiring", () => {
     expect(html.indexOf("nexterm.appearance.v1")).toBeLessThan(html.indexOf('src="/src/main.tsx"'));
   });
 
-  it("bootstraps the same factor as the preferences module for custom and legacy sizes", async () => {
+  it("bootstraps the same factor as the preferences module for preset, custom and out-of-range sizes", async () => {
     const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
     expect(script).toBeTruthy();
     const cases = [
-      { uiFontPreset: 13, uiFontScale: 1 },
-      { uiFontPreset: 15.5, uiFontScale: 1 },
+      { uiFontPreset: 13 },
+      { uiFontPreset: 15.5 },
+      { uiFontPreset: 15.26 },
+      { uiFontPreset: 99 },
       { uiFontPreset: 14.5, uiFontScale: 1.5 },
-      { uiFontPreset: 12, uiFontScale: 1.3 },
-      { uiFontPreset: 99, uiFontScale: 0.2 },
     ];
     const root = document.documentElement;
     try {

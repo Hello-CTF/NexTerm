@@ -165,20 +165,6 @@ func (s *Store) SetStateRuleSyncOptIn(ctx context.Context, userID string, enable
 	return s.SettingSet(ctx, "sync.optin.state_rule."+userID, syncOptInValue(enabled))
 }
 
-func (s *Store) RunbookTemplateSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, " Runbook 模板"); err != nil {
-		return false, err
-	}
-	return s.syncOptInGetOr(ctx, "sync.optin.runbook_template."+userID, true)
-}
-
-func (s *Store) SetRunbookTemplateSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, " Runbook 模板"); err != nil {
-		return err
-	}
-	return s.SettingSet(ctx, "sync.optin.runbook_template."+userID, syncOptInValue(enabled))
-}
-
 func (s *Store) SkillSyncOptIn(ctx context.Context, userID string) (bool, error) {
 	if err := syncOptInUser(userID, " AI 技能"); err != nil {
 		return false, err

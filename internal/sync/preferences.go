@@ -435,14 +435,10 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 	scope.Kinds = slices.Compact(scope.Kinds)
 	slices.Sort(scope.Programs)
 	scope.Programs = slices.Compact(scope.Programs)
-	// An old whole-device command rule is still accepted: it is stored as a
-	// legacy rule that never authorizes anything.
-	legacyCommand := !guard.RuleActionNeedsPath(payload.Action) && len(scope.Kinds) == 0 && len(scope.Programs) == 0 && payload.Path == ""
-	if !legacyCommand {
-		if err := guard.ValidateRuleScope(payload.Action, payload.Path, scope); err != nil {
-			report.warnf("AI 授权规则 %s 不受支持: %v", payload.ID, err)
-			return false, false
-		}
+	// A whole-device command rule from a release before 2.0.0 has no approval kinds and fails here.
+	if err := guard.ValidateRuleScope(payload.Action, payload.Path, scope); err != nil {
+		report.warnf("AI 授权规则 %s 不受支持: %v", payload.ID, err)
+		return false, false
 	}
 	if len(scope.Kinds) == 0 {
 		scope.Kinds = nil
@@ -590,12 +586,6 @@ func (e *Engine) applyAIGrantMode(ctx context.Context, plaintext []byte, report 
 	}
 	if err := e.putDeviceModeClocks(ctx, clocks, max(revision, payload.UpdatedAt)); err != nil {
 		report.warnf("AI 设备权限模式时钟记录失败: %v", err)
-		return false, false
-	}
-	// A synced device mode may be an explicit choice made on an upgraded device;
-	// the one-time cleanup of implicitly created modes must not remove it here.
-	if err := e.store.SettingSet(ctx, guard.DeviceModeExplicitSettingKeyForUser(ctx), "1"); err != nil {
-		report.warnf("AI 设备权限模式迁移标记写入失败: %v", err)
 		return false, false
 	}
 	if err := e.clearTombstone(ctx, payload.ID); err != nil {
@@ -773,6 +763,10 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 		report.warnf("偏好对象 ID 与键不匹配: %s", payload.ID)
 		return false, false
 	}
+	if !account.PreferenceKeyDeclared(payload.Key) {
+		// A key that releases before 2.0.0 synced and this build no longer declares is ignored, like its stored rows.
+		return false, false
+	}
 	normalized, err := account.NormalizePreferenceValue(payload.Key, payload.Value)
 	if err != nil {
 		report.warnf("偏好 %s 数据无效: %v", payload.Key, err)
@@ -859,8 +853,12 @@ func (e *Engine) applyPreferenceTombstone(ctx context.Context, objectID string, 
 		return false, false
 	}
 	preferenceKey := strings.TrimPrefix(objectID, preferenceObjectPrefix)
-	if objectID != preferenceObjectPrefix+preferenceKey || !account.PreferenceKeyDeclared(preferenceKey) {
+	if objectID != preferenceObjectPrefix+preferenceKey {
 		report.warnf("偏好删除标记 ID %s 不受支持", objectID)
+		return false, false
+	}
+	if !account.PreferenceKeyDeclared(preferenceKey) {
+		// Deleting a key this build no longer declares has nothing to delete.
 		return false, false
 	}
 	key := account.PreferenceUserKeyPrefix(userID) + preferenceKey

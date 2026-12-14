@@ -48,7 +48,7 @@ async function mountMenu(): Promise<MountedView> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  setCsrfToken("csrf-1");
+  setCsrfToken("csrf-1", "tag-1");
   vi.stubGlobal("fetch", mocks.fetch);
 });
 

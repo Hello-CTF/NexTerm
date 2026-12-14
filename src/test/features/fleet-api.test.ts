@@ -61,7 +61,7 @@ describe("fleetApi live contract", () => {
   it("issues enroll codes with POST /device/enroll-codes, snake_case ttl_ms, and CSRF", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await fleetApi.issueEnrollCode(900_000);
     await fleetApi.issueEnrollCode(300_000, "u-2");
@@ -74,7 +74,7 @@ describe("fleetApi live contract", () => {
   it("revokes devices and sets autostart with POST /fleet/devices/{id}/..., encoded paths, and CSRF", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await fleetApi.revoke("d/1");
     await fleetApi.setAutostart("d 2", true);
@@ -91,7 +91,7 @@ describe("fleetApi live contract", () => {
   it("sets terminal access with POST /fleet/devices/{id}/terminal-access, an enabled flag, and CSRF", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await fleetApi.setTerminalAccess("d 2", false);
 
@@ -113,7 +113,7 @@ describe("fleetApi live contract", () => {
   it("uses GET/PUT /fleet/base-urls for base URLs, with a snake_case array and CSRF on PUT", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await fleetApi.baseUrls();
     await fleetApi.putBaseUrls([{ url: "https://a.example.com" }, { url: "http://10.0.0.8", insecure: true }]);

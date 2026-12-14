@@ -289,12 +289,11 @@ func TestPreviewRelayEndToEndInput(t *testing.T) {
 
 	response = dispatchHostKeyTest(t, production, "preview_share_create", `{"args":{"tabId":"`+tab.ID+`","ttlMs":3600000,"write":true}}`)
 	var created struct {
-		Token    string `json:"token"`
-		Write    bool   `json:"write"`
-		CanWrite bool   `json:"canWrite"`
+		Token string `json:"token"`
+		Write bool   `json:"write"`
 	}
 	requireStoreTestResponse(t, response, &created)
-	if !created.Write || !created.CanWrite {
+	if !created.Write {
 		t.Fatalf("created = %+v, want a writable link", created)
 	}
 

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -159,4 +160,26 @@ const SyncTombstoneKindSnippetSteps = "snippet_steps"
 // companion, so every device computes the same ID from the snippet ID alone.
 func SnippetStepsObjectID(snippetID string) string {
 	return deriveObjectID("nexterm:snippet-steps:" + snippetID)
+}
+
+const crockfordAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// deriveObjectID maps a seed to a valid object ID: the first 16 bytes of its
+// sha256, Crockford-encoded the way ids.New encodes its 128 bits.
+func deriveObjectID(seed string) string {
+	sum := sha256.Sum256([]byte(seed))
+	raw := sum[:16]
+	var encoded [26]byte
+	for i := range encoded {
+		var value byte
+		for bit := 0; bit < 5; bit++ {
+			value <<= 1
+			sourceBit := i*5 + bit - 2
+			if sourceBit >= 0 {
+				value |= (raw[sourceBit/8] >> (7 - sourceBit%8)) & 1
+			}
+		}
+		encoded[i] = crockfordAlphabet[value]
+	}
+	return string(encoded[:])
 }

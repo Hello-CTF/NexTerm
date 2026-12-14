@@ -100,7 +100,9 @@ func (s DeviceGrantSet) Clone() DeviceGrantSet {
 }
 
 // DecodeGrantRules decodes the persisted grant rule list with the same
-// drop-quietly behavior as DecodeDeviceGrants.
+// drop-quietly behavior as DecodeDeviceGrants. A command rule without
+// approval kinds (the whole-device rules of releases before 2.0.0) is
+// dropped too: it never authorized anything.
 func DecodeGrantRules(raw string) (GrantRuleSet, error) {
 	set := GrantRuleSet{}
 	if raw == "" {
@@ -112,7 +114,8 @@ func DecodeGrantRules(raw string) (GrantRuleSet, error) {
 	}
 	for _, item := range records {
 		var record grantRuleRecord
-		if err := json.Unmarshal(item, &record); err != nil || record.Generation == "" || record.ID == "" {
+		if err := json.Unmarshal(item, &record); err != nil || record.Generation == "" || record.ID == "" ||
+			(!RuleActionNeedsPath(record.Action) && len(record.Kinds) == 0) {
 			set.Dropped = true
 			continue
 		}

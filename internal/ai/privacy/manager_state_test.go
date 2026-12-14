@@ -16,47 +16,66 @@ import (
 	"time"
 )
 
-// An INT8 or FP16 model installed by an earlier release stays listed and
-// removable, but cannot be selected, enabled or downloaded, and an enabled
-// selection reports why it no longer works without loading or hashing it.
-func TestManagerRejectsPrecisionsTheEngineCannotRun(t *testing.T) {
-	manager, settings, _, loads := managedFixture(t)
-	legacy, files := fixtureInstallation(t, INT8)
-	writeFixtureInstallation(t, manager.root, legacy, files)
-	ctx := privacyAdmin(t, "alice")
-	if _, err := manager.Configure(ctx, true, INT8, legacy.Revision); err == nil || !strings.Contains(err.Error(), "FP32") {
-		t.Fatalf("enabled an INT8 model: %v", err)
-	}
-	if _, err := manager.Configure(ctx, false, FP16, legacy.Revision); err == nil {
-		t.Fatal("selected an FP16 model")
-	}
-	if _, err := manager.StartDownload(ctx, INT8); err == nil || !strings.Contains(err.Error(), "FP32") {
-		t.Fatalf("started an INT8 download: %v", err)
-	}
-	if err := settings.SettingSet(ctx, configKey("alice"), `{"enabled":true,"precision":"int8","revision":"`+legacy.Revision+`"}`); err != nil {
+// An INT8 or FP16 selection saved before 1.4.6 still loads: redaction stays
+// enabled and keeps blocking requests with a reason until an FP32 model is
+// chosen, and Start removes the retired installation directories.
+func TestManagerRetiredPrecisionSelectionBlocksUntilRecovered(t *testing.T) {
+	manager, settings, installation, loads := managedFixture(t)
+	retired := strings.Repeat("b", 40)
+	retiredDirectory := filepath.Join(manager.root, retired+"-int8")
+	if err := os.MkdirAll(retiredDirectory, 0700); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(retiredDirectory, "model_int8.onnx"), []byte("int8"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := privacyAdmin(t, "alice")
+	if err := settings.SettingSet(ctx, configKey("alice"), `{"enabled":true,"precision":"int8","revision":"`+retired+`","version":"v0.1.0"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Configure(ctx, true, Precision("int8"), retired); err == nil {
+		t.Fatal("selected an INT8 model")
+	}
+	if _, err := manager.StartDownload(ctx, Precision("fp16")); err == nil {
+		t.Fatal("started an FP16 download")
 	}
 	status, err := manager.Status(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !status.Config.Enabled || status.Config.Precision != FP32 || status.Config.Revision != "" || status.Config.Version != "" {
+		t.Fatalf("config = %+v", status.Config)
+	}
 	if status.Selection == nil || status.Selection.Available || !strings.Contains(status.Selection.Error, "FP32") {
 		t.Fatalf("selection = %+v", status.Selection)
 	}
-	if !slices.ContainsFunc(status.Installed, func(i Installation) bool { return i.Precision == INT8 }) {
-		t.Fatalf("installed INT8 model not listed: %+v", status.Installed)
+	if slices.ContainsFunc(status.Installed, func(i Installation) bool { return i.Precision != FP32 }) {
+		t.Fatalf("retired model listed: %+v", status.Installed)
 	}
 	if err := protectOnce(t, manager, ctx, "secret"); err == nil || !strings.Contains(err.Error(), "FP32") {
-		t.Fatalf("protected with an INT8 selection: %v", err)
+		t.Fatalf("protected with a retired selection: %v", err)
 	}
 	if loads.Load() != 0 {
-		t.Fatal("an INT8 model reached the engine loader")
+		t.Fatal("a retired selection reached the engine loader")
 	}
-	if _, err := manager.Configure(ctx, false, INT8, legacy.Revision); err != nil {
-		t.Fatalf("could not disable the INT8 selection: %v", err)
+	if err := manager.Start(ctx); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := manager.Remove(ctx, legacy.Revision, INT8); err != nil {
-		t.Fatalf("could not remove the INT8 model: %v", err)
+	if _, err := os.Stat(retiredDirectory); !os.IsNotExist(err) {
+		t.Fatalf("retired installation kept: %v", err)
+	}
+	if _, err := os.Stat(manager.modelDir(Config{Precision: FP32, Revision: installation.Revision})); err != nil {
+		t.Fatalf("FP32 installation removed: %v", err)
+	}
+	status, err = manager.Configure(ctx, true, FP32, installation.Revision)
+	if err != nil {
+		t.Fatalf("could not recover with an FP32 model: %v", err)
+	}
+	if status.Selection == nil || !status.Selection.Available {
+		t.Fatalf("recovered selection = %+v", status.Selection)
+	}
+	if err := protectOnce(t, manager, ctx, "secret"); err != nil {
+		t.Fatalf("protect after recovery: %v", err)
 	}
 }
 
@@ -361,3 +380,35 @@ type netError struct{}
 func (*netError) Error() string   { return "dial tcp: connection refused" }
 func (*netError) Timeout() bool   { return false }
 func (*netError) Temporary() bool { return false }
+
+// The desktop's shared selection from before 1.4.6 neither loads nor gets rewritten at startup, and keeps blocking.
+func TestSharedRetiredPrecisionSelectionStaysBlockedAfterStart(t *testing.T) {
+	settings := newPrivacySettings()
+	root := t.TempDir()
+	loads := &atomic.Int64{}
+	manager := NewManager(settings, root, true, func(context.Context, string, Installation) (Engine, error) {
+		loads.Add(1)
+		return &fixtureEngine{}, nil
+	})
+	t.Cleanup(func() { _ = manager.Shutdown(context.Background()) })
+	stored := `{"enabled":true,"precision":"fp16","revision":"` + strings.Repeat("c", 40) + `"}`
+	ctx := WithConversation(t.Context(), "conversation")
+	if err := settings.SettingSet(ctx, configKey(""), stored); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := protectOnce(t, manager, ctx, "secret"); err == nil || !strings.Contains(err.Error(), "FP32") {
+		t.Fatalf("protected with a retired shared selection: %v", err)
+	}
+	if err := manager.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if loads.Load() != 0 {
+		t.Fatal("a retired shared selection reached the engine loader")
+	}
+	if raw, _, err := settings.SettingGet(ctx, configKey("")); err != nil || raw != stored {
+		t.Fatalf("stored selection rewritten: %q %v", raw, err)
+	}
+}

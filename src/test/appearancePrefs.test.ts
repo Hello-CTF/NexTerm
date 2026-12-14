@@ -30,7 +30,6 @@ describe("appearance prefs defaults", () => {
     const { prefs } = await loadPrefs();
     expect(prefs.getAppearancePrefs()).toEqual({
       uiFontPreset: 13,
-      uiFontScale: 1,
       terminalFontSize: 13,
       terminalFontFamily: "cascadia",
       terminalTheme: "dark",
@@ -58,7 +57,6 @@ describe("appearance prefs defaults", () => {
       KEY,
       JSON.stringify({
         uiFontPreset: "big",
-        uiFontScale: 99,
         terminalFontSize: 99,
         terminalFontFamily: "downloaded-font",
         terminalTheme: "blue",
@@ -68,7 +66,6 @@ describe("appearance prefs defaults", () => {
     const { prefs } = await loadPrefs();
     expect(prefs.getAppearancePrefs()).toEqual({
       uiFontPreset: 13,
-      uiFontScale: 2,
       terminalFontSize: 32,
       terminalFontFamily: "cascadia",
       terminalTheme: "dark",
@@ -81,17 +78,18 @@ describe("appearance prefs defaults", () => {
 
     localStorage.setItem(
       KEY,
-      JSON.stringify({ uiFontScale: 0.1, terminalFontSize: 5 }),
+      JSON.stringify({ terminalFontSize: 5 }),
     );
     const reloaded = await loadPrefs();
-    expect(reloaded.prefs.getAppearancePrefs().uiFontScale).toBe(1);
     expect(reloaded.prefs.getAppearancePrefs().terminalFontSize).toBe(8);
   });
 
-  it("snaps a stored multiplier to the nearest supported step", async () => {
-    localStorage.setItem(KEY, JSON.stringify({ uiFontScale: 1.3 }));
+  it("ignores a uiFontScale stored by a release before 2.0.0", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ uiFontPreset: 14.5, uiFontScale: 1.5 }));
     const { prefs } = await loadPrefs();
-    expect(prefs.getAppearancePrefs().uiFontScale).toBe(1.25);
+    expect(prefs.getAppearancePrefs()).not.toHaveProperty("uiFontScale");
+    expect(prefs.uiFontSize()).toBe(14.5);
+    expect(textFactor()).toBeCloseTo(14.5 / 13, 10);
   });
 });
 
@@ -142,7 +140,6 @@ describe("appearance prefs persistence", () => {
     prefs.setTerminalContrast("high");
     expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({
       uiFontPreset: 14.5,
-      uiFontScale: 1,
       terminalFontSize: 16,
       terminalFontFamily: "jetbrains-mono",
       terminalTheme: "light",
@@ -158,7 +155,6 @@ describe("appearance prefs persistence", () => {
     const reloaded = await loadPrefs();
     expect(reloaded.prefs.getAppearancePrefs()).toEqual({
       uiFontPreset: 14.5,
-      uiFontScale: 1,
       terminalFontSize: 16,
       terminalFontFamily: "jetbrains-mono",
       terminalTheme: "light",
@@ -193,18 +189,6 @@ describe("appearance prefs persistence", () => {
     expect(prefs.getAppearancePrefs().uiFontPreset).toBe(15.5);
   });
 
-  it("loads a legacy preset and scale pair as its product and folds it into the size on the next choice", async () => {
-    localStorage.setItem(KEY, JSON.stringify({ uiFontPreset: 14.5, uiFontScale: 1.5 }));
-    const { prefs } = await loadPrefs();
-    expect(prefs.getAppearancePrefs()).toMatchObject({ uiFontPreset: 14.5, uiFontScale: 1.5 });
-    expect(prefs.uiFontSize()).toBeCloseTo(21.75, 10);
-    expect(textFactor()).toBeCloseTo((1.5 * 14.5) / 13, 10);
-
-    prefs.setUiFontSize(16);
-    expect(prefs.getAppearancePrefs()).toMatchObject({ uiFontPreset: 16, uiFontScale: 1 });
-    expect(textFactor()).toBeCloseTo(16 / 13, 10);
-  });
-
   it("notifies subscribers on change and stays silent on no-op sets", async () => {
     const { prefs } = await loadPrefs();
     const seen: unknown[] = [];
@@ -216,7 +200,6 @@ describe("appearance prefs persistence", () => {
     prefs.setTerminalContrast("standard");
     expect(seen).toEqual([{
       uiFontPreset: 26,
-      uiFontScale: 1,
       terminalFontSize: 13,
       terminalFontFamily: "cascadia",
       terminalTheme: "dark",
@@ -245,7 +228,6 @@ describe("appearance prefs persistence", () => {
 
     expect(prefs.getAppearancePrefs()).toEqual({
       uiFontPreset: 13,
-      uiFontScale: 1,
       terminalFontSize: 13,
       terminalFontFamily: "cascadia",
       terminalTheme: "dark",
@@ -271,7 +253,7 @@ describe("text factor composition", () => {
     expect(prefs.uiTextFactor()).toBeCloseTo(14.5 / 13, 10);
     expect(textFactor()).toBeCloseTo(14.5 / 13, 10);
 
-    expect(prefs.uiTextFactor({ ...prefs.getAppearancePrefs(), uiFontPreset: 12, uiFontScale: 2 })).toBeCloseTo((2 * 12) / 13, 10);
+    expect(prefs.uiTextFactor({ ...prefs.getAppearancePrefs(), uiFontPreset: 24 })).toBeCloseTo(24 / 13, 10);
   });
 
   it("tracks the factor through reset", async () => {

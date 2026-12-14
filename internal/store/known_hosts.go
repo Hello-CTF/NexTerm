@@ -218,8 +218,9 @@ func (s *Store) KnownHostList(ctx context.Context) ([]KnownHostRow, error) {
 	return result, nil
 }
 
-// KnownHostListForMigration is restricted to startup migration, which must map legacy file entries to every explicitly owning ledger row.
-func (s *Store) KnownHostListForMigration(ctx context.Context) ([]KnownHostRow, error) {
+// KnownHostListAllOwners lists the rows of every owner. It is restricted to instance-wide maintenance, such as
+// reconciling each owner's mirror file at startup, and must never answer a request.
+func (s *Store) KnownHostListAllOwners(ctx context.Context) ([]KnownHostRow, error) {
 	knownHost := s.q.KnownHostRow
 	result := []KnownHostRow{}
 	err := knownHost.WithContext(ctx).

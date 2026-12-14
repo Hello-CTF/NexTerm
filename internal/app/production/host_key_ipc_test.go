@@ -134,7 +134,7 @@ func TestProductionSessionConnectHostKeyConfirmationFlow(t *testing.T) {
 		t.Fatalf("changed detail lost the previous fingerprint: %+v", changed)
 	}
 
-	acceptHostKeyTest(t, production, hostKeyDetailDTO{Host: changed.Host, Port: changed.Port, KeyType: changed.KeyType, Fingerprint: detail.Fingerprint})
+	acceptHostKeyTest(t, production, hostKeyDetailDTO{Host: changed.Host, Port: changed.Port, KeyType: changed.KeyType, Fingerprint: detail.Fingerprint, Key: detail.Key})
 	response = dispatchHostKeyTest(t, production, "session_connect", `{"args":{"assetId":"`+assetID+`"}}`)
 	requireHostKeyPending(t, response, true)
 
@@ -175,7 +175,7 @@ func TestProductionSessionConnectHostKeyRotationBetweenConfirmAndReconnect(t *te
 
 	rotated := server.rotateHostKey(t)
 	response = dispatchHostKeyTest(t, production, "session_connect", `{"args":{"assetId":"`+assetID+`"}}`)
-	repending := requireHostKeyPending(t, response, false)
+	repending := requireHostKeyPending(t, response, true)
 	if repending.Fingerprint != gossh.FingerprintSHA256(rotated) {
 		t.Fatalf("rotated key was not surfaced for confirmation: %+v", repending)
 	}
@@ -201,6 +201,7 @@ type hostKeyDetailDTO struct {
 	Port        int                     `json:"port"`
 	KeyType     string                  `json:"keyType"`
 	Fingerprint string                  `json:"fingerprint"`
+	Key         string                  `json:"key"`
 	Changed     bool                    `json:"changed"`
 	Known       []hostKeyKnownDetailDTO `json:"known"`
 }
@@ -262,7 +263,7 @@ func requireHostKeyPending(t *testing.T, response ipc.Response, changed bool) ho
 	if detail.Changed != changed {
 		t.Fatalf("detail changed = %v, want %v: %+v", detail.Changed, changed, detail)
 	}
-	if detail.Host == "" || detail.Port == 0 || detail.KeyType == "" || detail.Fingerprint == "" {
+	if detail.Host == "" || detail.Port == 0 || detail.KeyType == "" || detail.Fingerprint == "" || detail.Key == "" {
 		t.Fatalf("host key detail is incomplete: %+v", detail)
 	}
 	return detail
@@ -270,7 +271,7 @@ func requireHostKeyPending(t *testing.T, response ipc.Response, changed bool) ho
 
 func acceptHostKeyTest(t *testing.T, production *Production, detail hostKeyDetailDTO) {
 	t.Helper()
-	payload, err := json.Marshal(map[string]any{"host": detail.Host, "port": detail.Port, "keyType": detail.KeyType, "fingerprint": detail.Fingerprint})
+	payload, err := json.Marshal(map[string]any{"host": detail.Host, "port": detail.Port, "keyType": detail.KeyType, "fingerprint": detail.Fingerprint, "key": detail.Key})
 	if err != nil {
 		t.Fatal(err)
 	}

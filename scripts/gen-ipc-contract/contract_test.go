@@ -1564,7 +1564,6 @@ func TestOperationsVerticalContracts(t *testing.T) {
 		output string
 	}{
 		{name: "snippet_list", scope: "snippet", input: "Record<string, never>", output: "SnippetDTO[]"},
-		{name: "snippet_migration_status", scope: "snippet", input: "Record<string, never>", output: "SnippetMigrationStatusDTO"},
 		{name: "snippet_create", scope: "snippet", input: "SnippetInputRequest", output: "Record<string, string>"},
 		{name: "snippet_update", scope: "snippet", input: "SnippetPatchRequest", output: "unknown"},
 		{name: "snippet_delete", scope: "snippet", input: structType("id: string;"), output: "unknown"},
@@ -1610,8 +1609,8 @@ func TestOperationsVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 15 {
-		t.Fatalf("selected operations command count = %d, want 15", len(selected))
+	if len(selected) != 14 {
+		t.Fatalf("selected operations command count = %d, want 14", len(selected))
 	}
 	for name, command := range commands {
 		switch command.Scope {
@@ -1764,7 +1763,6 @@ func TestRemainingLegacyCommandsAreExplicitlyDeferred(t *testing.T) {
 		"ai_conversation_retitle",
 		"ai_edit_resend",
 		"ai_get_permission",
-		"ai_get_provider",
 		"ai_hitl_events",
 		"ai_hitl_snapshot",
 		"ai_messages",
@@ -1788,7 +1786,6 @@ func TestRemainingLegacyCommandsAreExplicitlyDeferred(t *testing.T) {
 		"ai_run_get",
 		"ai_run_list",
 		"ai_set_permission",
-		"ai_set_provider",
 		"ai_steer",
 		"ai_takeover_cancel",
 		"ai_takeover_confirm",
@@ -1857,8 +1854,8 @@ func TestRemainingLegacyCommandsAreExplicitlyDeferred(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("remaining legacy commands = %v, want %v", got, want)
 	}
-	if len(got) != 81 || aiMemory != 58 || sessionTerminal != 22 || appInfo != 1 {
-		t.Fatalf("legacy categories = total:%d AI/memory:%d session/terminal:%d app_info:%d, want 81/58/22/1", len(got), aiMemory, sessionTerminal, appInfo)
+	if len(got) != 79 || aiMemory != 56 || sessionTerminal != 22 || appInfo != 1 {
+		t.Fatalf("legacy categories = total:%d AI/memory:%d session/terminal:%d app_info:%d, want 79/56/22/1", len(got), aiMemory, sessionTerminal, appInfo)
 	}
 	if scopes := deferredScopes(); !reflect.DeepEqual(scopes, []string{"memory-owner", "ai-owner"}) {
 		t.Fatalf("deferred scopes = %v, want only memory-owner and ai-owner", scopes)

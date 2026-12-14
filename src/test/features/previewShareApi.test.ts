@@ -52,7 +52,7 @@ describe("previewApi live contract", () => {
   it("creates preview links via POST /share/previews with snake_case fields and CSRF, defaulting write to false", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await createPreviewLink({ sessionId: "tab-1", ttlMs: 3_600_000 });
 
@@ -67,7 +67,7 @@ describe("previewApi live contract", () => {
   it("includes write:true in the body when creating a writable preview link", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await createPreviewLink({ sessionId: "tab-1", ttlMs: 3_600_000, write: true });
 
@@ -87,7 +87,7 @@ describe("previewApi live contract", () => {
   it("revokes preview links via POST /share/previews/{id}/revoke with an encoded path and CSRF, without a request body", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await revokePreviewLink("id/with space");
 
