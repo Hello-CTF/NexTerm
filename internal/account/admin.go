@@ -48,6 +48,9 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 		if err != nil {
 			return dbError(err)
 		}
+		if current.DeletingAt != nil {
+			return errUserDeleting
+		}
 		next := target
 		if !disabled && current.MustChangePassword {
 			next = StateResetRequired

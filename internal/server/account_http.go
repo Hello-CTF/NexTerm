@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	core "github.com/Hello-CTF/NexTerm/internal/app"
@@ -27,13 +28,15 @@ type accountUserView struct {
 	CreatedAt          int64         `json:"created_at"`
 	UpdatedAt          int64         `json:"updated_at"`
 	LastLoginAt        int64         `json:"last_login_at"`
+	// Deleting marks an account whose deletion has not finished; its state stays disabled for older clients.
+	Deleting bool `json:"deleting,omitempty"`
 }
 
 func newAccountUserView(user *account.User) accountUserView {
 	return accountUserView{
 		ID: user.ID, Username: user.Username, DisplayName: user.DisplayName,
 		Role: user.Role, State: user.State, MustChangePassword: user.MustChangePassword,
-		CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, LastLoginAt: user.LastLoginAt,
+		CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, LastLoginAt: user.LastLoginAt, Deleting: user.Deleting,
 	}
 }
 
@@ -1004,7 +1007,8 @@ type accountAdminDeleteView struct {
 // end. Outside the lock, so a slow host or upload cannot stall every login, its remaining terminals and
 // forwards stop; the purge transaction then runs under the lock again, is repeated once for rows a late
 // writer added, and finally the account's staged and persisted blobs go. A failure after the disable leaves
-// the account disabled and is audited, so the administrator sees it and can retry.
+// the account disabled and pending deletion and is audited; the list shows it as being deleted, the
+// administrator can retry, and the next server start resumes it.
 func (s *Server) serveAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	identity := accountIdentityFrom(r.Context())
 	target := r.PathValue("id")
@@ -1021,7 +1025,7 @@ func (s *Server) serveAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 			rollback()
 			return err
 		}
-		if _, err := s.accounts.BeginDeleteUser(ctx, target); err != nil {
+		if _, err := s.accounts.BeginDeleteUser(ctx, target, identity.UserID); err != nil {
 			rollback()
 			return err
 		}
@@ -1036,6 +1040,24 @@ func (s *Server) serveAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	if s.mfaLock != nil {
 		s.mfaLock.clear(target)
 	}
+	warnings, err := s.finishAccountDeletion(ctx, target)
+	if err != nil {
+		s.auditAuth(r, identity.UserID, "admin_delete_user_incomplete", map[string]any{
+			"actor_id": identity.UserID, "route": "delete_user", "target_user_id": target, "fields": []string{"state", "sessions"},
+		})
+		writeAccountFailure(w, err)
+		return
+	}
+	noteAdminAudit(r, target, "account", "data")
+	writeAccountJSON(w, http.StatusOK, accountAdminDeleteView{OK: true, Warnings: warnings})
+}
+
+// finishAccountDeletion runs every step after BeginDeleteUser: it stops the account's live state, purges
+// its rows except the account row, removes its blobs and finally removes the account row. The row and its
+// pending-deletion mark go last, so a crash at any earlier step leaves the deletion for the next start to
+// resume, files included. The returned warnings name cleanup steps that did not finish; an error means a
+// purge transaction failed and the account stays pending deletion for a retry or the next start.
+func (s *Server) finishAccountDeletion(ctx context.Context, target string) ([]string, error) {
 	warnings := []string{}
 	if s.accountPurge != nil {
 		if err := s.accountPurge(ctx, target); err != nil {
@@ -1043,30 +1065,88 @@ func (s *Server) serveAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 			warnings = append(warnings, "部分终端会话或端口转发未能正常停止")
 		}
 	}
-	if err := func() error {
+	purge := func(step func(context.Context, string) error) error {
 		s.accountRevocationMu.Lock()
 		defer s.accountRevocationMu.Unlock()
-		if err := s.accounts.PurgeUser(ctx, target); err != nil {
-			return err
-		}
-		// Writers admitted before the disable may land rows after the first purge commits; the purge is
-		// idempotent, so a second sweep removes those. It is best effort: owner columns carry no foreign
-		// key to the account, so a writer later still can leave orphan rows no account can reach.
-		return s.accounts.PurgeUser(ctx, target)
-	}(); err != nil {
+		return step(ctx, target)
+	}
+	if err := purge(s.accounts.PurgeUserData); err != nil {
 		s.logger.Error("purge deleted account", "user", target, "error", err)
-		s.auditAuth(r, identity.UserID, "admin_delete_user_incomplete", map[string]any{
-			"actor_id": identity.UserID, "route": "delete_user", "target_user_id": target, "fields": []string{"state", "sessions"},
-		})
-		writeAccountFailure(w, err)
+		return nil, err
+	}
+	if s.blobStore != nil {
+		if removed, err := s.blobStore.PurgeOwner(target); err != nil {
+			s.logger.Warn("remove files of deleted account", "user", target, "removed", removed, "error", err)
+			warnings = append(warnings, "部分服务端暂存或持久化文件未能删除，请检查数据目录")
+		}
+	}
+	// Writers admitted before the disable may land rows after the first purge commits; the purge is
+	// idempotent, so this final sweep removes those along with the account row. It is best effort: owner
+	// columns carry no foreign key to the account, so a writer later still can leave orphan rows.
+	if err := purge(s.accounts.PurgeUser); err != nil {
+		s.logger.Error("purge deleted account", "user", target, "error", err)
+		return nil, err
+	}
+	return warnings, nil
+}
+
+// ResumeAccountDeletions finishes the deletions a crash or failed purge left pending, so an account an
+// administrator deleted never lingers as a disabled account, and records each as the administrator's
+// admin_delete_user, marked resumed. Call it once at startup before serving.
+func (s *Server) ResumeAccountDeletions(ctx context.Context) error {
+	if s.accounts == nil {
+		return nil
+	}
+	pending, err := s.accounts.PendingDeletions(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range pending {
+		target := entry.UserID
+		// The same live-state cleanup the delete handler runs around its disable: anything the account
+		// started since this process came up (batches, runbooks, device sessions) stops before the purge.
+		s.accountRevocationMu.Lock()
+		commit, rollback, err := s.prepareAccountCleanup(ctx, target, "delete:"+target)
+		if err != nil {
+			rollback()
+		} else {
+			commit()
+		}
+		s.accountRevocationMu.Unlock()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("prepare cleanup of deleted account %s: %w", target, err))
+			continue
+		}
+		warnings, err := s.finishAccountDeletion(ctx, target)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("resume deletion of account %s: %w", target, err))
+			continue
+		}
+		s.logger.Info("resumed account deletion", "user", target)
+		s.auditResumedDeletion(ctx, entry, warnings)
+	}
+	return errors.Join(errs...)
+}
+
+// auditResumedDeletion writes the admin_delete_user record the interrupted request could not, owned by
+// the administrator who started the deletion. There is no request, so it carries no client address.
+func (s *Server) auditResumedDeletion(ctx context.Context, entry account.PendingDeletion, warnings []string) {
+	if s.audit == nil {
 		return
 	}
-	if removed, err := s.blobStore.PurgeOwner(target); err != nil {
-		s.logger.Warn("remove files of deleted account", "user", target, "removed", removed, "error", err)
-		warnings = append(warnings, "部分服务端暂存或持久化文件未能删除，请检查数据目录")
+	payload := map[string]any{
+		"actor_id": entry.ActorID, "route": "delete_user", "target_user_id": entry.UserID,
+		"fields": []string{"account", "data"}, "resumed": true,
 	}
-	noteAdminAudit(r, target, "account", "data")
-	writeAccountJSON(w, http.StatusOK, accountAdminDeleteView{OK: true, Warnings: warnings})
+	if len(warnings) > 0 {
+		payload["warnings"] = warnings
+	}
+	auditCtx, cancel := context.WithTimeout(ipc.WithUserID(context.WithoutCancel(ctx), entry.ActorID), 5*time.Second)
+	defer cancel()
+	if err := s.audit(auditCtx, authAuditSource, "admin_delete_user", payload); err != nil {
+		s.logger.Warn("write account audit record", "kind", "admin_delete_user", "error", err)
+	}
 }
 
 type accountAdminSettingsView struct {

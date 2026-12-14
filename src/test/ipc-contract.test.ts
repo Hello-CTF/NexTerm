@@ -174,7 +174,7 @@ describe("session and terminal facade IPC contracts", () => {
 });
 
 describe("remote desktop facade IPC contracts", () => {
-  it("preserves the exact envelopes for all 27 surveyed commands", async () => {
+  it("preserves the exact envelopes for all 28 surveyed commands", async () => {
     const calls = captureRpc();
     const {
       remoteAccountApi,
@@ -187,6 +187,7 @@ describe("remote desktop facade IPC contracts", () => {
     } = await import("../ipc/remoteApi");
     const cases: Array<{ command: IPCCommandName; payload: unknown; invoke: () => Promise<unknown> }> = [
       { command: "remote_account_admin_create_user", payload: { username: "alice", password: "password-1", displayName: "Alice" }, invoke: () => remoteAccountApi.adminCreateUser("alice", "password-1", "Alice") },
+      { command: "remote_account_admin_delete_user", payload: { userId: "u-1" }, invoke: () => remoteAccountApi.adminDeleteUser("u-1") },
       { command: "remote_account_admin_set_user_state", payload: { userId: "u-1", state: "disabled" }, invoke: () => remoteAccountApi.adminSetUserState("u-1", "disabled") },
       { command: "remote_account_admin_users", payload: null, invoke: () => remoteAccountApi.adminUsers() },
       { command: "remote_account_change_password", payload: { oldPassword: "old-password", newPassword: "new-password" }, invoke: () => remoteAccountApi.changePassword("old-password", "new-password") },
@@ -219,12 +220,12 @@ describe("remote desktop facade IPC contracts", () => {
       },
     ];
 
-    expect(cases).toHaveLength(27);
+    expect(cases).toHaveLength(28);
     for (const [index, test] of cases.entries()) {
       await test.invoke();
       expectManifestEnvelope(calls[index], test.command, test.payload);
     }
-    expect(calls).toHaveLength(27);
+    expect(calls).toHaveLength(28);
   });
 
   it("preserves explicitly provided optional fields and clear-cloud omissions", async () => {

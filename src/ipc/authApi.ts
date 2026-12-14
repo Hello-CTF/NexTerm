@@ -23,6 +23,8 @@ export interface AccountUser {
   created_at: number;
   updated_at: number;
   last_login_at: number;
+  // deleting marks an account whose deletion has not finished on the server; its state stays "disabled".
+  deleting?: boolean;
 }
 
 export interface AccountStatus {

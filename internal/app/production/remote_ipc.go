@@ -61,6 +61,10 @@ type remoteAdminSetStateRequest struct {
 	State  string `json:"state"`
 }
 
+type remoteAdminDeleteUserRequest struct {
+	UserID string `json:"userId"`
+}
+
 type remoteAdminCreateUserRequest struct {
 	Username    string `json:"username"`
 	Password    string `json:"password"`
@@ -249,6 +253,14 @@ func registerRemoteCommands(dispatcher *ipc.Dispatcher, syncService *syncservice
 					return syncservice.RemoteOK{}, badEmpty("userId/state")
 				}
 				return remote.AdminSetUserState(ctx, input.UserID, input.State)
+			})
+		},
+		func() error {
+			return ipc.RegisterNested(dispatcher, "remote_account_admin_delete_user", func(ctx context.Context, _ *ipc.Call, input remoteAdminDeleteUserRequest) (*syncservice.RemoteAccountDeleteResult, error) {
+				if input.UserID == "" {
+					return nil, badEmpty("userId")
+				}
+				return remote.AdminDeleteUser(ctx, input.UserID)
 			})
 		},
 		func() error {

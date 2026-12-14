@@ -185,6 +185,8 @@ type RemoteAccountUser struct {
 	CreatedAt          int64  `json:"created_at"`
 	UpdatedAt          int64  `json:"updated_at"`
 	LastLoginAt        int64  `json:"last_login_at"`
+	// Deleting marks an account whose server-side deletion has not finished.
+	Deleting bool `json:"deleting,omitempty"`
 }
 
 type RemoteAccountUsers struct {
@@ -414,6 +416,24 @@ func (c *remoteClient) AdminSetUserState(ctx context.Context, userID, state stri
 		return ipc.NewError(ipc.CodeBadParam, "不支持的目标账号状态（仅支持 disabled / reset_required）")
 	}
 	return c.api(ctx, http.MethodPost, "/admin/users/"+url.PathEscape(userID)+"/"+action, nil, nil)
+}
+
+// RemoteAccountDeleteResult reports a completed account deletion; Warnings lists cleanup steps that did not finish.
+type RemoteAccountDeleteResult struct {
+	OK       bool     `json:"ok"`
+	Warnings []string `json:"warnings"`
+}
+
+// AdminDeleteUser irreversibly deletes the account and all of its server-side data.
+func (c *remoteClient) AdminDeleteUser(ctx context.Context, userID string) (*RemoteAccountDeleteResult, error) {
+	view := RemoteAccountDeleteResult{Warnings: []string{}}
+	if err := c.api(ctx, http.MethodDelete, "/admin/users/"+url.PathEscape(userID), nil, &view); err != nil {
+		return nil, err
+	}
+	if view.Warnings == nil {
+		view.Warnings = []string{}
+	}
+	return &view, nil
 }
 
 // changeMyPassword submits the password change with the new DEK envelope; the caller generates the envelope by re-wrapping with the old and new passwords.

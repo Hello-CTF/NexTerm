@@ -98,6 +98,7 @@ func userFromModel(row *store.AppUser) *User {
 	user := &User{
 		ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Role: Role(row.Role), State: State(row.State),
 		MustChangePassword: row.MustChangePassword, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, passwordHash: row.PasswordHash,
+		Deleting: row.DeletingAt != nil,
 	}
 	if row.LastLoginAt != nil {
 		user.LastLoginAt = *row.LastLoginAt

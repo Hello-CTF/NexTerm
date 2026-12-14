@@ -525,6 +525,10 @@ func run(args []string) int {
 		logger.Error("vault bootstrap failed", "error", err, "hint", vaultMasterKeyHint)
 		fmt.Fprintln(os.Stderr, "nexterm-server:", vaultMasterKeyHint)
 	}
+	// An account deletion a crash or failed purge interrupted finishes before the server admits requests.
+	if err := transport.ResumeAccountDeletions(ctx); err != nil {
+		logger.Error("resume account deletions", "error", err)
+	}
 	if err := application.Serve(ctx, core.ServeConfig{
 		Listen:         invocation.Listen,
 		WebRoot:        invocation.WebRoot,

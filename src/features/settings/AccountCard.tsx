@@ -1,6 +1,6 @@
 // Superadmin card: user management (create / disable / reset / delete) and the open-registration switch. Visible to superadmins only.
 // The desktop identity comes from the "account sync" link session (../auth/desktopAccount.ts); user management goes through the
-// remoteAccountApi proxy; the registration switch, MFA policy and user deletion are not covered by the proxy, so they are honestly hidden with a browser-management note.
+// remoteAccountApi proxy; the registration switch and MFA policy are not covered by the proxy, so they are honestly hidden with a browser-management note.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { adminApi, authApi, type AccountUser, type AdminSettings } from "../../ipc/authApi";
@@ -10,17 +10,22 @@ import { useAuth } from "../auth/store";
 import { useDesktopAccount, useDesktopAccountScope } from "../auth/desktopAccount";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
+import { ContextMenu, type ContextMenuState, type MenuItem } from "../../ui/ContextMenu";
 import { describeError } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
 import {
+  IconMore,
   IconPlus,
   IconRefresh,
   IconShield,
+  IconTrash,
   IconXCircle,
 } from "../../ui/icons";
 import { t, translateMessage } from "../../i18n";
 
-function stateBadge(user: AccountUser): { text: string; tone: string } {
+function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone: string } {
+  // A deletion in flight, or one the server has not finished, is not an ordinary disabled account.
+  if (deleting || user.deleting) return { text: t("正在删除…"), tone: "nx-badge-amber" };
   if (user.state === "disabled") return { text: t("已禁用"), tone: "nx-badge-red" };
   if (user.state === "reset_required") return { text: t("待重置密码"), tone: "nx-badge-amber" };
   return { text: t("正常"), tone: "nx-badge-green" };
@@ -43,6 +48,8 @@ export function AccountCard() {
   const [contentIdentity, setContentIdentity] = useState<string | null>(null);
 
   const [users, setUsers] = useState<AccountUser[] | null>(null);
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [registrationDraft, setRegistrationDraft] = useState(false);
@@ -85,6 +92,8 @@ export function AccountCard() {
     identityEpoch.current++;
     loadGeneration.current++;
     setUsers(null);
+    setDeletingIds(new Set());
+    setMenu(null);
     setListError(null);
     setSettings(null);
     setRegistrationDraft(false);
@@ -188,9 +197,18 @@ export function AccountCard() {
       { title: t("删除用户"), kind: "warning", confirmLabel: t("永久删除") },
     );
     if (!ok || !stillCurrent()) return;
+    const settle = () => setDeletingIds((ids) => {
+      const next = new Set(ids);
+      next.delete(target.id);
+      return next;
+    });
+    setDeletingIds((ids) => new Set(ids).add(target.id));
     try {
-      const result = await adminApi.deleteUser(target.id);
+      const result = DESKTOP ? await remoteAccountApi.adminDeleteUser(target.id) : await adminApi.deleteUser(target.id);
       if (!stillCurrent()) return;
+      // The account is gone; drop its row now instead of waiting for the refresh.
+      setUsers((list) => list?.filter((u) => u.id !== target.id) ?? list);
+      settle();
       const warnings = (result.warnings ?? []).map(translateMessage);
       if (warnings.length > 0) {
         pushToast("error", t("已删除「{username}」，但部分清理未完成：{warnings}", { username: target.username, warnings: warnings.join("；") }));
@@ -200,10 +218,26 @@ export function AccountCard() {
       await load();
     } catch (e) {
       if (!stillCurrent()) return;
+      settle();
       pushToast("error", describeError(e));
-      // A delete that failed after its first step leaves the user disabled; show that state.
+      // A delete that failed after its first step leaves the account pending deletion; show that state.
       await load();
     }
+  };
+
+  const userActions = (target: AccountUser): MenuItem[] => {
+    // A pending deletion can only be deleted again; disabling or resetting it would be refused.
+    if (target.deleting) {
+      return [{ kind: "item", label: t("删除"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) }];
+    }
+    const items: MenuItem[] = [];
+    if (target.state === "active") items.push({ kind: "item", label: t("禁用"), onSelect: () => void disableUser(target) });
+    items.push(
+      { kind: "item", label: t("重置"), hint: t("清除数据密钥、所有会话和两步验证绑定，对方下次登录须设置新密码"), onSelect: () => void resetUser(target) },
+      { kind: "separator" },
+      { kind: "item", label: t("删除"), hint: t("永久删除该用户及其在服务端的全部数据"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) },
+    );
+    return items;
   };
 
   const saveSettings = async () => {
@@ -252,9 +286,7 @@ export function AccountCard() {
       </div>
 
       <p className="nx-hint mb-3">
-        {DESKTOP
-          ? t("用户使用初始密码登录。禁用使其所有会话立即失效；重置清除数据密钥、所有会话和两步验证绑定，下次登录须设置新密码并重新同步服务端密文。超级管理员无法获取或解密用户数据。")
-          : t("用户使用初始密码登录。禁用使其所有会话立即失效；重置清除数据密钥、所有会话和两步验证绑定，下次登录须设置新密码并重新同步服务端密文；删除永久移除该用户及其服务端全部数据，无法恢复。超级管理员无法获取或解密用户数据。")}
+        {t("用户使用初始密码登录。禁用使其所有会话立即失效；重置清除数据密钥、所有会话和两步验证绑定，下次登录须设置新密码并重新同步服务端密文；删除永久移除该用户及其服务端全部数据，无法恢复。超级管理员无法获取或解密用户数据。")}
       </p>
 
       {createOpen && (
@@ -314,50 +346,43 @@ export function AccountCard() {
       {users && users.length > 0 && (
         <div className="max-h-[280px] overflow-y-auto rounded border border-neutral-800/60">
           {users.map((u) => {
-            const st = stateBadge(u);
+            const deleting = deletingIds.has(u.id);
+            const st = stateBadge(u, deleting);
             const isSelf = u.id === user.id;
             return (
               <div
                 key={u.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800/40 px-2.5 py-1.5 last:border-b-0"
+                className="flex items-center gap-2 border-b border-neutral-800/40 px-2.5 py-1.5 last:border-b-0"
               >
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-neutral-200" title={u.username}>
-                  {u.username}
-                  {isSelf && <span className="nx-hint ml-1.5">{t("（我）")}</span>}
-                </span>
-                {u.role === "superadmin" && <span className="nx-badge shrink-0 nx-badge-blue">{t("超级管理员")}</span>}
-                <span className={`nx-badge shrink-0 ${st.tone}`}>{st.text}</span>
-                {u.mfa_enabled ? (
-                  <span className="nx-badge shrink-0 nx-badge-green">{t("两步验证已开启")}</span>
-                ) : settings?.mfa_required ? (
-                  // Only a missing binding the policy demands needs attention.
-                  <span className="nx-badge shrink-0 nx-badge-amber">{t("两步验证未绑定")}</span>
-                ) : null}
-                <span className="nx-hint shrink-0 text-[11px]">{t("最近登录 {value}", { value: formatTime(u.last_login_at) })}</span>
-                {!isSelf && u.state === "active" && (
-                  <button
-                    className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
-                    onClick={() => void disableUser(u)}
-                  >
-                    {t("禁用")}
-                  </button>
-                )}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 max-w-full flex-1 basis-24 truncate text-[12.5px] text-neutral-200" title={u.username}>
+                    {u.username}
+                    {isSelf && <span className="nx-hint ml-1.5">{t("（我）")}</span>}
+                  </span>
+                  {u.role === "superadmin" && <span className="nx-badge shrink-0 nx-badge-blue">{t("超级管理员")}</span>}
+                  <span className={`nx-badge shrink-0 ${st.tone}`}>{st.text}</span>
+                  {u.mfa_enabled ? (
+                    <span className="nx-badge shrink-0 nx-badge-green">{t("两步验证已开启")}</span>
+                  ) : settings?.mfa_required ? (
+                    // Only a missing binding the policy demands needs attention.
+                    <span className="nx-badge shrink-0 nx-badge-amber">{t("两步验证未绑定")}</span>
+                  ) : null}
+                  <span className="nx-hint shrink-0 text-[11px]">{t("最近登录 {value}", { value: formatTime(u.last_login_at) })}</span>
+                </div>
                 {!isSelf && (
                   <button
-                    className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
-                    title={t("清除数据密钥、所有会话和两步验证绑定，对方下次登录须设置新密码")}
-                    onClick={() => void resetUser(u)}
+                    type="button"
+                    className="nx-btn nx-btn-ghost nx-btn-sm shrink-0 pointer-coarse:h-8"
+                    aria-label={t("更多操作")}
+                    aria-haspopup="menu"
+                    title={t("更多操作")}
+                    disabled={deleting}
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setMenu({ x: rect.right, y: rect.bottom, title: u.username, items: userActions(u) });
+                    }}
                   >
-                    {t("重置")}
-                  </button>
-                )}
-                {!isSelf && !DESKTOP && (
-                  <button
-                    className="nx-btn nx-btn-danger nx-btn-sm shrink-0"
-                    title={t("永久删除该用户及其在服务端的全部数据")}
-                    onClick={() => void deleteUser(u)}
-                  >
-                    {t("删除")}
+                    <IconMore size={13} />
                   </button>
                 )}
               </div>
@@ -365,6 +390,7 @@ export function AccountCard() {
           })}
         </div>
       )}
+      <ContextMenu state={menu} onClose={() => setMenu(null)} />
 
       {!DESKTOP && (
       <div className="mt-3 flex flex-col gap-2.5 border-t border-neutral-800/60 pt-3">

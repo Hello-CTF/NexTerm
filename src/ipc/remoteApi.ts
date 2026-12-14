@@ -182,6 +182,10 @@ export const remoteAccountApi = {
   adminSetUserState: (userId: string, state: "disabled" | "reset_required") =>
     call("remote_account_admin_set_user_state", { args: { userId, state } }) as Promise<{ ok: boolean }>,
 
+  // Irreversibly deletes the account and all of its server-side data; warnings lists cleanup steps that did not finish.
+  adminDeleteUser: (userId: string) =>
+    call("remote_account_admin_delete_user", { args: { userId } }) as Promise<{ ok: boolean; warnings?: string[] | null }>,
+
   // changePassword returns a one-time recovery key (issued only in this response); the view layer must show it immediately.
   changePassword: (oldPassword: string, newPassword: string) =>
     call("remote_account_change_password", { args: { oldPassword, newPassword } }) as Promise<{ ok: boolean; recoveryKey?: string }>,

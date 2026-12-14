@@ -37,6 +37,8 @@ func newAppUser(db *gorm.DB, opts ...gen.DOOption) appUser {
 	_appUser.CreatedAt = field.NewInt64(tableName, "created_at")
 	_appUser.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_appUser.LastLoginAt = field.NewInt64(tableName, "last_login_at")
+	_appUser.DeletingAt = field.NewInt64(tableName, "deleting_at")
+	_appUser.DeletingBy = field.NewString(tableName, "deleting_by")
 
 	_appUser.fillFieldMap()
 
@@ -57,6 +59,8 @@ type appUser struct {
 	CreatedAt          field.Int64
 	UpdatedAt          field.Int64
 	LastLoginAt        field.Int64
+	DeletingAt         field.Int64
+	DeletingBy         field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -83,6 +87,8 @@ func (a *appUser) updateTableName(table string) *appUser {
 	a.CreatedAt = field.NewInt64(table, "created_at")
 	a.UpdatedAt = field.NewInt64(table, "updated_at")
 	a.LastLoginAt = field.NewInt64(table, "last_login_at")
+	a.DeletingAt = field.NewInt64(table, "deleting_at")
+	a.DeletingBy = field.NewString(table, "deleting_by")
 
 	a.fillFieldMap()
 
@@ -107,7 +113,7 @@ func (a *appUser) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (a *appUser) fillFieldMap() {
-	a.fieldMap = make(map[string]field.Expr, 10)
+	a.fieldMap = make(map[string]field.Expr, 12)
 	a.fieldMap["id"] = a.ID
 	a.fieldMap["username"] = a.Username
 	a.fieldMap["display_name"] = a.DisplayName
@@ -118,6 +124,8 @@ func (a *appUser) fillFieldMap() {
 	a.fieldMap["created_at"] = a.CreatedAt
 	a.fieldMap["updated_at"] = a.UpdatedAt
 	a.fieldMap["last_login_at"] = a.LastLoginAt
+	a.fieldMap["deleting_at"] = a.DeletingAt
+	a.fieldMap["deleting_by"] = a.DeletingBy
 }
 
 func (a appUser) clone(db *gorm.DB) appUser {

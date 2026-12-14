@@ -259,6 +259,7 @@ func TestRemoteDesktopVerticalContracts(t *testing.T) {
 		nested bool
 	}{
 		{name: "remote_account_admin_create_user", scope: "remote", nested: true},
+		{name: "remote_account_admin_delete_user", scope: "remote", nested: true},
 		{name: "remote_account_admin_set_user_state", scope: "remote", nested: true},
 		{name: "remote_account_admin_users", scope: "remote"},
 		{name: "remote_account_change_password", scope: "remote", nested: true},
@@ -313,8 +314,8 @@ func TestRemoteDesktopVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 35 {
-		t.Fatalf("selected remote desktop command count = %d, want 35", len(selected))
+	if len(selected) != len(tests) {
+		t.Fatalf("selected remote desktop command count = %d, want %d", len(selected), len(tests))
 	}
 	for name, command := range commands {
 		if (command.Scope == "remote" || command.Scope == "preview-share") && !selected[name] {
