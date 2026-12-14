@@ -228,6 +228,7 @@ describe("terminal toolbar overflow", () => {
     expect(menuLabels()).toEqual([
       "搜索终端内容",
       "快速选择",
+      "语音输入",
       "会话侧栏",
       "上一条命令",
       "下一条命令",
