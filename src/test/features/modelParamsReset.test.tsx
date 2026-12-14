@@ -7,7 +7,7 @@ import {
   modelParamsAtDefaults,
   resetModelParams,
 } from "../../features/ai/modelLifecycle";
-import { clickButton, flush, mount, type MountedView } from "./reactTestUtils";
+import { click, clickButton, flush, mount, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
@@ -264,7 +264,7 @@ describe("ModelManager advanced parameters collapsed", () => {
     await flush();
     expect(inputFor("温度").value).toBe("1.2");
 
-    clickButton(view!.container, "Default profile");
+    click(view!.container.querySelector('[data-profile-option="p2"]')!);
     await flush();
 
     const toggle = [...view!.container.querySelectorAll("button")].find(

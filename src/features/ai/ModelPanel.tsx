@@ -283,12 +283,16 @@ export function ModelManager({
     if (!draft || !savedProfile) return;
     if (!(await guardDiscard(t("设为默认")))) return;
     const target = savedProfile;
+    const previousActiveId = view?.activeId ?? null;
+    // The list marks the new default at once; a failed switch puts the previous mark back.
+    setView((prev) => (prev ? { ...prev, activeId: target.id } : prev));
     setBusy(true);
     try {
       await modelApi.activate(target.id);
       useUi.getState().bumpModelProfilesRevision();
       pushToast("info", t("默认模型已改为「{name}」", { name: target.name }));
     } catch (e) {
+      setView((prev) => (prev && prev.activeId === target.id ? { ...prev, activeId: previousActiveId } : prev));
       pushToast("error", t("未能切换模型：{value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
@@ -323,15 +327,32 @@ export function ModelManager({
       kind: "warning",
     });
     if (!ok) return;
+    const removed = draft;
+    // The deleted profile leaves the list at once and the editor moves to the next one; a failed delete reloads
+    // the saved list and reopens the profile.
+    if (view) {
+      const next = {
+        ...view,
+        profiles: view.profiles.filter((p) => p.id !== removed.id),
+        activeId: view.activeId === removed.id ? null : view.activeId,
+      };
+      const nextId = selectModelProfileId(next);
+      const found = next.profiles.find((p) => p.id === nextId);
+      setView(next);
+      setDraft(found ? { ...found } : null);
+    }
+    setModels([]);
+    setModelsOpen(false);
+    setTestResult(null);
     setBusy(true);
     try {
-      await modelApi.remove(draft.id);
+      await modelApi.remove(removed.id);
       useUi.getState().bumpModelProfilesRevision();
-      pushToast("info", t("已删除档案「{value}」", { value: draft.name || draft.model }));
-      setModels([]);
-      setModelsOpen(false);
+      pushToast("info", t("已删除档案「{value}」", { value: removed.name || removed.model }));
     } catch (e) {
       pushToast("error", t("未能删除：{value}", { value: describeError(e) }));
+      setDraft((current) => (current && current.id !== removed.id ? { ...removed } : current));
+      void reload(removed.id);
     } finally {
       setBusy(false);
     }
@@ -407,7 +428,7 @@ export function ModelManager({
               <IconPlus size={13} />
             </button>
           </div>
-          <div className="max-h-56 min-h-0 overflow-y-auto rounded-md border border-neutral-800/70 bg-neutral-950/40 p-1 min-[560px]:min-h-[220px] min-[560px]:max-h-[420px]">
+          <div className="max-h-56 min-h-0 overflow-y-auto overscroll-contain rounded-md border border-neutral-800/70 bg-neutral-950/40 p-1 min-[560px]:min-h-[220px] min-[560px]:max-h-[420px]">
             {!view ? (
               loadError ? (
                 <div className="px-2 py-3 text-center">
@@ -441,21 +462,37 @@ export function ModelManager({
                   view.profiles.map((p) => (
                     <button
                       key={p.id}
-                      className={`nx-menu-item w-full ${draft?.id === p.id ? "bg-blue-500/15" : ""}`}
-                      title={p.model || p.baseUrl}
+                      className={`nx-menu-item w-full items-start ${draft?.id === p.id ? "bg-blue-500/15" : ""}`}
+                      title={p.model ? `${p.name} · ${p.model}` : p.baseUrl}
+                      aria-current={draft?.id === p.id ? "true" : undefined}
+                      data-profile-option={p.id}
                       onClick={() => void selectProfile(p.id)}
                     >
-                      <span className="nx-menu-icon">
+                      <span className="nx-menu-icon mt-0.5">
                         {view.activeId === p.id ? (
                           <IconCheck size={12} className="text-green-300" />
                         ) : (
                           <span className="nx-dot" />
                         )}
                       </span>
-                      <span className="nx-menu-label">{p.name}</span>
-                      {view.activeId === p.id && (
-                        <span className="nx-menu-hint text-green-400/80">{t("默认")}</span>
-                      )}
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex min-w-0 items-baseline gap-1.5">
+                          <span data-profile-option-name className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                            {p.name || p.model}
+                          </span>
+                          {view.activeId === p.id && (
+                            <span className="nx-menu-hint shrink-0 text-green-400/80">{t("默认")}</span>
+                          )}
+                        </span>
+                        {p.model && (
+                          <span
+                            data-profile-option-model
+                            className="font-mono text-[10.5px] leading-snug text-[var(--nx-fg-tertiary)] [overflow-wrap:anywhere]"
+                          >
+                            {p.model}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   ))
                 ) : (

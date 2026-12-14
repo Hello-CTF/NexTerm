@@ -378,7 +378,7 @@ describe("ModelManager circuit runtime status", () => {
 
     expect(view!.container.textContent).toContain("已暂停：连续失败 5 次，300 秒后自动恢复");
 
-    click(view!.container.querySelector('button[title="glm-4-plus"]')!);
+    click(view!.container.querySelector('[data-profile-option="m-glm"]')!);
     await flush();
     clickButton(view!.container, "高级参数");
     await flush();

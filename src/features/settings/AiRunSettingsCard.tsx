@@ -66,6 +66,9 @@ export function AiRunSettingsCard() {
 
   const saveRecordEvidence = (next: boolean) => {
     if (saved === null || saving) return;
+    const previous = recordEvidence;
+    // The switch follows the tap at once; a failed save puts it back.
+    setRecordEvidence(next);
     setSaving(true);
     aiRunSettingsApi
       .set({ maxTurns: saved, recordEvidence: next })
@@ -73,7 +76,10 @@ export function AiRunSettingsCard() {
         setRecordEvidence(settings.recordEvidence);
         pushToast("success", settings.recordEvidence ? t("已开启运行证据记录") : t("已关闭运行证据记录"));
       })
-      .catch((e: unknown) => pushToast("error", t("保存运行证据记录设置失败：{value}", { value: describeError(e) })))
+      .catch((e: unknown) => {
+        setRecordEvidence(previous);
+        pushToast("error", t("保存运行证据记录设置失败：{value}", { value: describeError(e) }));
+      })
       .finally(() => setSaving(false));
   };
 

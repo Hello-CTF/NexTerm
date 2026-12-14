@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { click, flush, mount, setInputValue, type MountedView } from "./reactTestUtils";
+import { click, deferred, flush, mount, setInputValue, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -64,6 +64,22 @@ describe("AI run evidence setting", () => {
     expect(mocks.set).toHaveBeenCalledWith({ maxTurns: 999, recordEvidence: false });
     expect(evidenceSwitch().checked).toBe(false);
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.any(String));
+  });
+
+  it("moves the switch with the tap and puts it back when the save fails", async () => {
+    view = mount(createElement(AiRunSettingsCard));
+    await flush();
+    const pending = deferred<{ maxTurns: number; recordEvidence: boolean }>();
+    mocks.set.mockReturnValue(pending.promise);
+
+    click(evidenceSwitch());
+    await flush();
+    expect(evidenceSwitch().checked).toBe(false);
+
+    pending.reject(new Error("offline"));
+    await flush();
+    expect(evidenceSwitch().checked).toBe(true);
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("offline"));
   });
 
   it("keeps the switch off when loaded off and leaves it out of a step limit save", async () => {
