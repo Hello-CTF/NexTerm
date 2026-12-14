@@ -52,13 +52,21 @@ type desktopStream struct {
 	topic   string
 
 	// mu only serializes dispatches on this channel; Close never takes it.
-	mu             sync.Mutex
-	closed         atomic.Bool
-	closeEventSent atomic.Bool
+	mu               sync.Mutex
+	dispatchQueue    chan *application.CustomEvent
+	dispatchDone     chan error
+	dispatchStop     chan struct{}
+	dispatchExited   chan struct{}
+	dispatchStopOnce sync.Once
+	closed           atomic.Bool
+	closeEventSent   atomic.Bool
 }
 
 func newDesktopStreamFactory() *desktopStreamFactory {
-	return &desktopStreamFactory{channels: make(map[string]*desktopStream), closing: make(chan struct{})}
+	return &desktopStreamFactory{
+		channels: make(map[string]*desktopStream),
+		closing:  make(chan struct{}),
+	}
 }
 
 func (f *desktopStreamFactory) SetWindow(window desktopStreamWindow) {
@@ -93,8 +101,16 @@ func (f *desktopStreamFactory) open(ctx context.Context, channel ipc.ChannelRef)
 	if _, exists := f.channels[channel.ID]; exists {
 		return nil, fmt.Errorf("desktop channel %s already has an active producer", channel.ID)
 	}
-	stream := &desktopStream{factory: f, topic: "channel://" + channel.ID}
+	stream := &desktopStream{
+		factory:        f,
+		topic:          "channel://" + channel.ID,
+		dispatchQueue:  make(chan *application.CustomEvent),
+		dispatchDone:   make(chan error, 1),
+		dispatchStop:   make(chan struct{}),
+		dispatchExited: make(chan struct{}),
+	}
 	f.channels[channel.ID] = stream
+	go stream.runDispatcher()
 	return stream, nil
 }
 
@@ -133,19 +149,40 @@ func (f *desktopStreamFactory) dispatch(event *application.CustomEvent) error {
 	if window == nil {
 		return ipc.ErrStreamsUnavailable
 	}
-	// The window call runs in its own goroutine so that Close can release a sender
-	// that was already blocked inside it; an abandoned call lives until the window closes.
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		window.DispatchWailsEvent(event)
-	}()
+	window.DispatchWailsEvent(event)
+	return nil
+}
+
+func (s *desktopStream) runDispatcher() {
+	defer close(s.dispatchExited)
+	for {
+		select {
+		case event := <-s.dispatchQueue:
+			s.dispatchDone <- s.factory.dispatch(event)
+		case <-s.dispatchStop:
+			return
+		case <-s.factory.closing:
+			return
+		}
+	}
+}
+
+func (s *desktopStream) queueDispatch(event *application.CustomEvent) error {
 	select {
-	case <-done:
-		return nil
-	case <-f.closing:
+	case s.dispatchQueue <- event:
+	case <-s.factory.closing:
 		return errDesktopStreamClosed
 	}
+	select {
+	case err := <-s.dispatchDone:
+		return err
+	case <-s.factory.closing:
+		return errDesktopStreamClosed
+	}
+}
+
+func (s *desktopStream) stopDispatcher() {
+	s.dispatchStopOnce.Do(func() { close(s.dispatchStop) })
 }
 
 func (s *desktopStream) SendBinary(ctx context.Context, data []byte) error {
@@ -199,25 +236,29 @@ func (s *desktopStream) dispatchLocked(ctx context.Context, payload any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.factory.dispatch(&application.CustomEvent{Name: s.topic, Data: payload})
+	return s.queueDispatch(&application.CustomEvent{Name: s.topic, Data: payload})
 }
 
 // flushClosedEvent emits the closed event once, after any in-flight data
 // event. If another sender holds mu, that sender flushes after it unlocks.
 func (s *desktopStream) flushClosedEvent() {
-	if !s.closed.Load() || s.factory.closed.Load() {
+	if !s.closed.Load() {
+		return
+	}
+	if s.factory.closed.Load() {
+		s.stopDispatcher()
 		return
 	}
 	if !s.mu.TryLock() {
 		return
 	}
 	defer s.mu.Unlock()
-	if !s.closeEventSent.CompareAndSwap(false, true) {
-		return
+	if s.closeEventSent.CompareAndSwap(false, true) {
+		_ = s.queueDispatch(&application.CustomEvent{
+			Name: s.topic, Data: desktopStreamClosedEvent{Type: desktopStreamClosedEventType},
+		})
 	}
-	_ = s.factory.dispatch(&application.CustomEvent{
-		Name: s.topic, Data: desktopStreamClosedEvent{Type: desktopStreamClosedEventType},
-	})
+	s.stopDispatcher()
 }
 
 func (s *desktopStream) Close() error {

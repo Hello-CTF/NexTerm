@@ -374,6 +374,18 @@ type reconnectCompletion struct {
 	err  error
 }
 
+type durableListingKey struct {
+	generation uint64
+	transport  *transportHandle
+}
+
+type durableListingCall struct {
+	done        chan struct{}
+	descriptors []base.DurableDescriptor
+	err         error
+	waiters     int
+}
+
 type Session struct {
 	ID        string
 	CreatedAt time.Time
@@ -418,6 +430,8 @@ type Session struct {
 	livenessGen uint64
 
 	durableMu            sync.Mutex
+	durableListMu        sync.Mutex
+	durableLists         map[durableListingKey]*durableListingCall
 	helperCandidateMu    sync.Mutex
 	durableProvider      base.DurableProvider
 	durableGen           uint64

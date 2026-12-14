@@ -26,8 +26,16 @@ import {
 } from "./model";
 import { rejectPendingFileLocator, resolveWorkspaceId } from "./tabActions";
 import { fallbackPaneAfterClose, syncWorkspaceTree } from "../paneLayout";
-import type { UiGet, UiSet, UiState } from "./types";
+import type { AppTab, UiGet, UiSet, UiState } from "./types";
 import { t as tr } from "../../i18n";
+
+function tabPatchChanges(tab: AppTab, patch: Partial<AppTab>): boolean {
+  const restorePending = patch.tabId ? undefined : (patch.restorePending ?? tab.restorePending);
+  if (!Object.is(restorePending, tab.restorePending)) return true;
+  return (Object.keys(patch) as (keyof AppTab)[]).some(
+    (key) => key !== "restorePending" && !Object.is(tab[key], patch[key]),
+  );
+}
 
 export function createTabSlice(set: UiSet, get: UiGet) {
   return {
@@ -293,20 +301,20 @@ export function createTabSlice(set: UiSet, get: UiGet) {
 
     updateTab: (id, patch) =>
       set((st) => {
-        let found = false;
+        let target: AppTab | undefined;
         let from: string | undefined;
         let workspaceId: string | undefined;
         for (const w of st.workspaces) {
           for (const p of w.panes) {
             const t = p.tabs.find((x) => x.id === id);
             if (t) {
-              found = true;
+              target = t;
               from = t.sessionId;
               workspaceId = w.id;
             }
           }
         }
-        if (!found) return st;
+        if (!target || !tabPatchChanges(target, patch)) return st;
         const to =
           typeof patch.sessionId === "string" && from !== undefined && patch.sessionId !== from
             ? patch.sessionId

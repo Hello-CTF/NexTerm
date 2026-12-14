@@ -1,6 +1,8 @@
 package terminal
 
 import (
+	"unicode/utf8"
+
 	"golang.org/x/text/transform"
 )
 
@@ -51,33 +53,38 @@ func (t *Transcoder) Flush() []byte {
 }
 
 func (t *Transcoder) decode(p []byte, atEOF bool) []byte {
-	out := make([]byte, 0, len(p)+8)
 	if len(p) == 0 {
-		return out
+		return nil
+	}
+	if t.enc == UTF8 && utf8.Valid(p) {
+		return p
 	}
 	dst := make([]byte, 3*len(p)+16)
+	written := 0
 	for len(p) > 0 {
-		nDst, nSrc, err := t.dec.Transform(dst, p, atEOF)
-		out = append(out, dst[:nDst]...)
+		nDst, nSrc, err := t.dec.Transform(dst[written:], p, atEOF)
+		written += nDst
 		p = p[nSrc:]
 		switch err {
 		case nil:
 			if nSrc == 0 && nDst == 0 {
-				return out
+				return dst[:written]
 			}
 		case transform.ErrShortDst:
+			next := make([]byte, len(dst)*2)
+			copy(next, dst[:written])
+			dst = next
 		case transform.ErrShortSrc:
 			if !atEOF {
 				t.pending = append(t.pending[:0], p...)
-				return out
+				return dst[:written]
 			}
-			out = append(out, "�"...)
-			return out
+			return append(dst[:written], "�"...)
 		default:
-			return out
+			return dst[:written]
 		}
 	}
-	return out
+	return dst[:written]
 }
 
 func decodeAll(enc Encoding, p []byte) []byte {

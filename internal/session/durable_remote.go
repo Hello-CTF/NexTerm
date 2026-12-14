@@ -649,14 +649,52 @@ func (m *Manager) ListRemoteDurable(ctx context.Context, sessionID string) ([]ba
 	if err != nil {
 		return nil, err
 	}
-	descriptors, err := provider.ListDurableDescriptors(ctx)
-	if err != nil {
-		return nil, err
+	return session.listDurableDescriptors(ctx, provider, transport, generation)
+}
+
+// listDurableDescriptors coalesces concurrent polls for one session generation without caching a completed result.
+func (s *Session) listDurableDescriptors(
+	ctx context.Context,
+	provider base.DurableProvider,
+	transport *transportHandle,
+	generation uint64,
+) ([]base.DurableDescriptor, error) {
+	key := durableListingKey{generation: generation, transport: transport}
+	s.durableListMu.Lock()
+	if call := s.durableLists[key]; call != nil {
+		call.waiters++
+		s.durableListMu.Unlock()
+		select {
+		case <-call.done:
+			s.durableListMu.Lock()
+			call.waiters--
+			descriptors, err := call.descriptors, call.err
+			s.durableListMu.Unlock()
+			return descriptors, err
+		case <-ctx.Done():
+			s.durableListMu.Lock()
+			call.waiters--
+			s.durableListMu.Unlock()
+			return nil, context.Cause(ctx)
+		}
 	}
-	if descriptors == nil {
+	call := &durableListingCall{done: make(chan struct{})}
+	if s.durableLists == nil {
+		s.durableLists = make(map[durableListingKey]*durableListingCall)
+	}
+	s.durableLists[key] = call
+	s.durableListMu.Unlock()
+
+	descriptors, err := provider.ListDurableDescriptors(ctx)
+	if err == nil && descriptors == nil {
 		descriptors = []base.DurableDescriptor{}
 	}
-	return descriptors, nil
+	s.durableListMu.Lock()
+	call.descriptors, call.err = descriptors, err
+	delete(s.durableLists, key)
+	close(call.done)
+	s.durableListMu.Unlock()
+	return descriptors, err
 }
 
 // RecoverRemoteDurable searches connected SSH and device sessions for a tab ID.

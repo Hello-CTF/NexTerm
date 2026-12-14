@@ -8,7 +8,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
-	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -123,7 +122,7 @@ func (s *Store) SettingDelete(ctx context.Context, key string) error {
 }
 
 func (s *Store) SettingListPrefix(ctx context.Context, prefix string) (map[string]string, error) {
-	rows, err := SettingRowsWithPrefix(ctx, s.db, prefix)
+	rows, err := s.SettingRowsWithPrefix(ctx, prefix)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -134,8 +133,8 @@ func (s *Store) SettingListPrefix(ctx context.Context, prefix string) (map[strin
 	return values, nil
 }
 
-func SettingRowsWithPrefix(ctx context.Context, db *gorm.DB, prefix string) ([]Setting, error) {
-	setting := query.Use(db).Setting
+func (s *Store) SettingRowsWithPrefix(ctx context.Context, prefix string) ([]Setting, error) {
+	setting := s.q.Setting
 	rows := []Setting{}
 	if err := setting.WithContext(ctx).
 		Where(settingLike("key", EscapeLikePrefix(prefix)+"%")).

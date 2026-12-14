@@ -127,6 +127,25 @@ func TestDesktopStreamCloseReopenAndIsolation(t *testing.T) {
 	}
 }
 
+func TestDesktopStreamCloseStopsDispatcher(t *testing.T) {
+	factory := newDesktopStreamFactory()
+	factory.SetWindow(&recordingStreamWindow{})
+	t.Cleanup(func() { _ = factory.Close() })
+	opened, err := factory.OpenBinary(t.Context(), ipc.ChannelRef{ID: "dispatcher"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := opened.(*desktopStream)
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-stream.dispatchExited:
+	case <-time.After(time.Second):
+		t.Fatal("channel dispatcher did not stop after Close")
+	}
+}
+
 func TestDesktopStreamRejectsUnavailableInvalidAndCanceledCalls(t *testing.T) {
 	factory := newDesktopStreamFactory()
 	if _, err := factory.OpenBinary(context.Background(), ipc.ChannelRef{ID: "pty"}); !errors.Is(err, ipc.ErrStreamsUnavailable) {

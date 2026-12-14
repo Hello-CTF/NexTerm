@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/applog"
 	"github.com/Hello-CTF/NexTerm/internal/durable"
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -2485,8 +2486,14 @@ func (m *Manager) startPump(tab *Tab, channel *channelHandle, generation uint64)
 // pumpThroughputEvery is the cadence of the capture-only output throughput line.
 var pumpThroughputEvery = 10 * time.Second
 
-// logPumpThroughput logs byte and chunk deltas for one tab (counts only, never content) until the pump ends.
-func logPumpThroughput(ctx context.Context, logger *slog.Logger, sessionID, tabID string, bytes, chunks *atomic.Int64) {
+// logPumpThroughput logs byte and chunk deltas for one tab (counts only, never content) while debug logging stays enabled.
+func logPumpThroughput(
+	ctx context.Context,
+	logger *slog.Logger,
+	debugDone <-chan struct{},
+	sessionID, tabID string,
+	bytes, chunks *atomic.Int64,
+) {
 	ticker := time.NewTicker(pumpThroughputEvery)
 	defer ticker.Stop()
 	var lastBytes, lastChunks int64
@@ -2494,9 +2501,11 @@ func logPumpThroughput(ctx context.Context, logger *slog.Logger, sessionID, tabI
 		select {
 		case <-ctx.Done():
 			return
+		case <-debugDone:
+			return
 		case <-ticker.C:
 			if !logger.Enabled(ctx, slog.LevelDebug) {
-				continue
+				return
 			}
 			b, c := bytes.Load(), chunks.Load()
 			logger.Debug("tab output throughput", "session", sessionID, "tab", tabID,
@@ -2514,6 +2523,7 @@ func (m *Manager) runPump(ctx context.Context, tab *Tab, channel *channelHandle,
 	pumpStart := time.Now()
 	var pumpBytes, pumpChunks atomic.Int64
 	firstOutputLogged := false
+	debugDone, debugWorkerDone, _ := applog.RegisterDebugWorker(m.logger)
 	if m.logger.Enabled(ctx, slog.LevelDebug) {
 		m.logger.Debug("tab output pump started", "session", tab.SessionID, "tab", tab.ID)
 		for _, after := range []time.Duration{time.Second, 5 * time.Second} {
@@ -2523,7 +2533,12 @@ func (m *Manager) runPump(ctx context.Context, tab *Tab, channel *channelHandle,
 			})
 			defer timer.Stop()
 		}
-		go logPumpThroughput(ctx, m.logger, tab.SessionID, tab.ID, &pumpBytes, &pumpChunks)
+		go func() {
+			defer debugWorkerDone()
+			logPumpThroughput(ctx, m.logger, debugDone, tab.SessionID, tab.ID, &pumpBytes, &pumpChunks)
+		}()
+	} else {
+		debugWorkerDone()
 	}
 	replay, _ := channel.Channel.(base.DurableReplayReporter)
 	m.startDurableReplay(ctx, tab, generation)
