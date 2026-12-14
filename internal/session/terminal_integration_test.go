@@ -482,7 +482,7 @@ func TestRequestTerminalOperationsEnforceOwner(t *testing.T) {
 				if operation.prepare != nil {
 					operation.prepare(t, fixture)
 				}
-				beforeInfo := fixture.tab.Info()
+				beforeInfo := stableTabInfo(fixture.tab.Info())
 				beforeTabs := len(fixture.manager.ListTabs())
 				hasPTY := fixture.connector.transport(0).channelCount() > 0
 				var beforeInput []byte
@@ -494,7 +494,7 @@ func TestRequestTerminalOperationsEnforceOwner(t *testing.T) {
 				if actor.allowed {
 					return
 				}
-				if after := fixture.tab.Info(); after != beforeInfo {
+				if after := stableTabInfo(fixture.tab.Info()); after != beforeInfo {
 					t.Fatalf("denied operation changed tab: before=%+v after=%+v", beforeInfo, after)
 				}
 				if after := len(fixture.manager.ListTabs()); after != beforeTabs {
@@ -508,4 +508,11 @@ func TestRequestTerminalOperationsEnforceOwner(t *testing.T) {
 			})
 		}
 	}
+}
+
+// stableTabInfo drops the output clock: the fixture's shell can print at any moment, which no request causes.
+func stableTabInfo(info TabInfo) TabInfo {
+	info.LastOutputAt = 0
+	info.LastOutputMSAgo = 0
+	return info
 }
