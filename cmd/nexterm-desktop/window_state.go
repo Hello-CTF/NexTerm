@@ -86,41 +86,104 @@ func screenBounds(app *application.App) []application.Rect {
 	return rects
 }
 
-// trackWindowState saves geometry shortly after the last move, resize or maximise
-// change, and once more when the application shuts down.
-func trackWindowState(window *application.WebviewWindow, dataDir string, initial windowState, report func(error)) {
-	var mu sync.Mutex
-	state := initial
-	var timer *time.Timer
-	capture := func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if window.IsMinimised() || window.IsFullscreen() {
+// windowGeometry is the part of a Wails window the tracker reads.
+type windowGeometry interface {
+	IsMinimised() bool
+	IsFullscreen() bool
+	IsMaximised() bool
+	Bounds() application.Rect
+}
+
+// windowStateTracker persists the window geometry shortly after the last move,
+// resize or maximise change, and at once when the window closes or the
+// application shuts down.
+type windowStateTracker struct {
+	window  windowGeometry
+	dataDir string
+	delay   time.Duration
+	report  func(error)
+
+	mu     sync.Mutex
+	state  windowState
+	timer  *time.Timer
+	closed bool
+}
+
+func newWindowStateTracker(window windowGeometry, dataDir string, initial windowState, delay time.Duration, report func(error)) *windowStateTracker {
+	return &windowStateTracker{window: window, dataDir: dataDir, delay: delay, report: report, state: initial}
+}
+
+// schedule restarts the debounce timer.
+func (t *windowStateTracker) schedule() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return
+	}
+	if t.timer != nil {
+		t.timer.Stop()
+	}
+	t.timer = time.AfterFunc(t.delay, t.capture)
+}
+
+// capture reads the window without holding the lock: the getters run on the
+// UI thread, which may itself be waiting for the lock in flush during shutdown.
+func (t *windowStateTracker) capture() {
+	if t.window.IsMinimised() || t.window.IsFullscreen() {
+		return
+	}
+	maximised := t.window.IsMaximised()
+	var bounds application.Rect
+	if !maximised {
+		// A destroyed window reports zero bounds; never let that replace a real size.
+		if bounds = t.window.Bounds(); bounds.Width <= 0 || bounds.Height <= 0 {
 			return
 		}
-		state.Maximised = window.IsMaximised()
-		if !state.Maximised {
-			b := window.Bounds()
-			if b.Width <= 0 || b.Height <= 0 {
-				return
-			}
-			state.X, state.Y, state.Width, state.Height = b.X, b.Y, b.Width, b.Height
-		}
-		if state.Width <= 0 || state.Height <= 0 {
-			return
-		}
-		if err := saveWindowState(dataDir, state); err != nil && report != nil {
-			report(err)
-		}
 	}
-	schedule := func(_ *application.WindowEvent) {
-		mu.Lock()
-		defer mu.Unlock()
-		if timer != nil {
-			timer.Stop()
-		}
-		timer = time.AfterFunc(windowStateDebounce, capture)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return
 	}
+	state := t.state
+	state.Maximised = maximised
+	if !maximised {
+		state.X, state.Y, state.Width, state.Height = bounds.X, bounds.Y, bounds.Width, bounds.Height
+	}
+	if state.Width <= 0 || state.Height <= 0 {
+		return
+	}
+	t.state = state
+	if err := saveWindowState(t.dataDir, state); err != nil && t.report != nil {
+		t.report(err)
+	}
+}
+
+// flush cancels a pending debounced save and saves the current geometry now.
+// A quit can end the process before the debounce fires, and Wails drops the
+// window's closing event during application shutdown.
+func (t *windowStateTracker) flush() {
+	t.mu.Lock()
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+	}
+	t.mu.Unlock()
+	t.capture()
+}
+
+// shutdown flushes once and ignores later window events.
+func (t *windowStateTracker) shutdown() {
+	t.flush()
+	t.mu.Lock()
+	t.closed = true
+	t.mu.Unlock()
+}
+
+// trackWindowState wires the tracker to the window's events, its closing hook
+// and the application's shutdown tasks.
+func trackWindowState(app *application.App, window *application.WebviewWindow, dataDir string, initial windowState, report func(error)) {
+	tracker := newWindowStateTracker(window, dataDir, initial, windowStateDebounce, report)
 	for _, event := range []wailsevents.WindowEventType{
 		wailsevents.Common.WindowDidMove,
 		wailsevents.Common.WindowDidResize,
@@ -128,7 +191,8 @@ func trackWindowState(window *application.WebviewWindow, dataDir string, initial
 		wailsevents.Common.WindowUnMaximise,
 		wailsevents.Common.WindowRestore,
 	} {
-		window.OnWindowEvent(event, schedule)
+		window.OnWindowEvent(event, func(*application.WindowEvent) { tracker.schedule() })
 	}
-	window.RegisterHook(wailsevents.Common.WindowClosing, func(_ *application.WindowEvent) { capture() })
+	window.RegisterHook(wailsevents.Common.WindowClosing, func(*application.WindowEvent) { tracker.flush() })
+	app.OnShutdown(tracker.shutdown)
 }

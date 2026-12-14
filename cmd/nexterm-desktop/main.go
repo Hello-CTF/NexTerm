@@ -228,7 +228,7 @@ func run(args []string) int {
 		windowOptions = applyWindowState(windowOptions, savedWindow, screenBounds(wailsApp))
 	}
 	window = wailsApp.Window.NewWithOptions(windowOptions)
-	trackWindowState(window, paths.DataDir, savedWindow, func(err error) {
+	trackWindowState(wailsApp, window, paths.DataDir, savedWindow, func(err error) {
 		logger.Warn("window state not saved", "error", err)
 	})
 	setWindowIconWhenReady(window, brandIcon, logger.Logger)
