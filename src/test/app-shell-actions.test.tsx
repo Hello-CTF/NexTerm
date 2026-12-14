@@ -380,14 +380,6 @@ describe("App workspace actions", () => {
     expect(tree("file-tree")).toBeNull();
   });
 
-  it("a legacy saved files mode shows the asset tree outside a host workspace", async () => {
-    useUi.setState({ workspaces: [nonHostWorkspace("tools")], activeWorkspaceId: "ws-tools", leftOpen: true, leftMode: "files" as never });
-    mounted = mountApp();
-    await flush();
-    expect(tree("file-tree")).toBeNull();
-    expect(tree("asset-tree")).not.toBeNull();
-  });
-
   describe("temporary sidebar override in a host workspace", () => {
     async function mountHost() {
       useUi.setState({

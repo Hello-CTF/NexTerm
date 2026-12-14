@@ -33,7 +33,7 @@ export type PaneKind =
   | "browser";
 
 // LeftMode is the user's explicit left dock choice, used in the tools area. A host workspace shows its file tree by
-// default (see leftView.ts); a stored legacy "files" mode reads as "assets".
+// default (see leftView.ts).
 export type LeftMode = "assets" | "credentials";
 
 export type DbKind = "mysql" | "postgres" | "redis";

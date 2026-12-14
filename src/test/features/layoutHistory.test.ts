@@ -396,10 +396,6 @@ describe("history tab in the layout pane contract", () => {
       "credentials",
     ]);
     expect(tools?.[0].panes[0].activeTabId).toBe("history");
-    expect(tools?.[0].panes[0].tabs.find((t) => t.kind === "history")).toMatchObject({
-      sessionId: "s1",
-      assetId: "asset-1",
-    });
     expect(parsed?.workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs)).filter((t) => t.kind === "settings")).toHaveLength(1);
     expect(parsed?.activeWorkspaceId).toBe("tools");
   });
@@ -586,7 +582,7 @@ describe("history tab in the layout pane contract", () => {
     expect(restored?.activePaneId).toBe("host-b-pane");
   });
 
-  it("drops an unscoped legacy background on boot and asks the user to reopen it from a host", async () => {
+  it("drops an unscoped background on boot without touching the active workspace", async () => {
     server.data = JSON.stringify(
       persistedLayout([
         workspace([background("missing")]),
@@ -598,7 +594,43 @@ describe("history tab in the layout pane contract", () => {
     const state = store.getState();
     expect(state.workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs)).some((t) => t.kind === "background")).toBe(false);
     expect(state.activeWorkspaceId).toBe("ws");
-    expect(state.toasts.some((t) => t.text === "请从目标主机重新打开后台会话")).toBe(true);
+  });
+
+  // Two devices that opened the same host merge into the local workspace id, and the session field merges
+  // independently, so another device's background tab arrives under its own workspace id and possibly its own
+  // session. The next save keeps it only when the merged host still holds that session.
+  it.each([
+    { localSession: "s-2", keeps: true },
+    { localSession: "s-0", keeps: false },
+  ])("rescopes a background merged in from another device (local $localSession)", async ({ localSession, keeps }) => {
+    const { layout } = await openTab();
+    const local = layout.sanitizeLayout({
+      ...persistedLayout([hostWorkspace("host-local", localSession, "asset-1", [terminal("terminal-local", localSession)])]),
+      v: 5,
+    });
+    const remote = layout.sanitizeLayout({
+      ...persistedLayout([
+        hostWorkspace("host-remote", "s-1", "asset-1", [
+          terminal("terminal-remote", "s-1"),
+          background("background-host-remote", { sessionId: "s-1", assetId: "asset-1" }),
+        ]),
+      ]),
+      v: 5,
+    });
+    if (!local || !remote) throw new Error("expected sanitized layouts");
+    const { mergeLayout } = await import("../../app/layoutMerge");
+
+    const merged = mergeLayout(null, local, remote, {});
+    const host = merged.workspaces.find((w) => w.id === "host-local");
+    expect(host?.panes.flatMap((p) => p.tabs).find((t) => t.kind === "background")?.id).toBe("background-host-remote");
+
+    const saved = layout.sanitizeLayout(JSON.parse(JSON.stringify(merged)));
+    const backgrounds = saved?.workspaces.flatMap((w) =>
+      w.panes.flatMap((p) => p.tabs.filter((t) => t.kind === "background")),
+    );
+    expect(backgrounds).toEqual(
+      keeps ? [expect.objectContaining({ id: "background-host-local", sessionId: "s-1", assetId: "asset-1" })] : [],
+    );
   });
 
   it("keeps AI boards with their original workspaces when history moves to Tools", async () => {
@@ -684,59 +716,6 @@ describe("history tab in the layout pane contract", () => {
     const serialized = layout.serializeLayout(store.getState());
     expect(serialized?.workspaces.some((w) => w.id === "tools-board")).toBe(true);
     expect(serialized?.aiBoards["tools-board"]).toEqual(raw.aiBoards["tools-board"]);
-  });
-
-  it("notifies once per invalid background scope until a clean layout resets the notice", async () => {
-    const invalidLayout = (withNewScope: boolean): PersistedLayout =>
-      persistedLayout([
-        workspace(
-          withNewScope
-            ? [background("missing"), background("missing", { sessionId: "deleted" })]
-            : [background("missing")],
-        ),
-        hostWorkspace("host-a", "s1", "asset-1", [terminal("terminal-a", "s1")]),
-      ]);
-    server.data = JSON.stringify(invalidLayout(false));
-    const { layout, store } = await openTab();
-    const noticeId = () =>
-      store.getState().toasts.find((toast) => toast.text === "请从目标主机重新打开后台会话")?.id;
-
-    const first = noticeId();
-    expect(first).toBeDefined();
-    let before = server.getCalls;
-    layout.onRemoteChange(null);
-    await waitForPull(before);
-    expect(noticeId()).toBe(first);
-
-    server.revision = 1;
-    before = server.getCalls;
-    layout.onRemoteChange({ revision: 1 });
-    await waitForPull(before);
-    expect(noticeId()).toBe(first);
-
-    server.revision = 2;
-    server.data = JSON.stringify(invalidLayout(true));
-    before = server.getCalls;
-    layout.onRemoteChange({ revision: 2 });
-    await waitForPull(before);
-    const withNewScope = noticeId();
-    expect(withNewScope).not.toBe(first);
-
-    server.revision = 3;
-    server.data = JSON.stringify(
-      persistedLayout([workspace([panelTab("settings", "settings", "Settings")])]),
-    );
-    before = server.getCalls;
-    layout.onRemoteChange({ revision: 3 });
-    await waitForPull(before);
-    expect(noticeId()).toBe(withNewScope);
-
-    server.revision = 4;
-    server.data = JSON.stringify(invalidLayout(false));
-    before = server.getCalls;
-    layout.onRemoteChange({ revision: 4 });
-    await waitForPull(before);
-    expect(noticeId()).not.toBe(withNewScope);
   });
 
   it("preserves only current AI drafts for matching remote tab identities", async () => {

@@ -63,7 +63,7 @@ export {
   isGlobalToolTab,
   isToolTabKind,
   makePane,
-  migrateToolTabs,
+  consolidateToolsWorkspace,
   nextTabId,
   hostHistoryTab,
   hostAiHistoryTab,

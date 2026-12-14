@@ -377,6 +377,15 @@ describe("device layout focus", () => {
     expect(restoreDeviceLayout(remote, null).activeWorkspaceId).toBe("ws-b");
   });
 
+  it("ignores a stored device layout whose left mode is not a current dock mode", () => {
+    const state = captureDeviceLayout(layout([]));
+    saveDeviceLayout("device-mode", state);
+    expect(loadDeviceLayout("device-mode")).toEqual(state);
+    window.localStorage.setItem("device-mode", JSON.stringify({ ...state, leftMode: "files" }));
+    expect(loadDeviceLayout("device-mode")).toBeNull();
+    window.localStorage.removeItem("device-mode");
+  });
+
   it("fails closed when localStorage is unavailable and namespaces accounts", () => {
     const state = captureDeviceLayout(layout([]));
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {

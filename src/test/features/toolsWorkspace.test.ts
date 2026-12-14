@@ -13,8 +13,7 @@ vi.mock("../../ipc/events", () => ({ listenEvent: vi.fn() }));
 vi.mock("../../ui/dialogs", () => ({ ask: vi.fn(async () => true) }));
 
 import {
-  migrateToolTabs,
-  openCredentialsTab,
+  consolidateToolsWorkspace,
   openFileTab,
   openFileTabInSplit,
   openLogTab,
@@ -183,53 +182,6 @@ describe("tool tab routing", () => {
     expect(tools?.panes[0].activeTabId).toBe("audit");
     expect(allTabs().filter((t) => t.kind === "audit")).toHaveLength(1);
     expect(state.activeWorkspaceId).toBe(tools?.id);
-  });
-
-  it("migrates and deduplicates legacy tool tabs across session workspaces", () => {
-    const first = hostWorkspace("ws-host", "s1");
-    const second = hostWorkspace("ws-host2", "s2");
-    first.panes[0].tabs.push({ id: "settings-a", kind: "settings", title: "Settings", closable: true });
-    second.panes[0].tabs.push({ id: "settings-b", kind: "settings", title: "Settings", closable: true });
-    first.panes[0].activeTabId = "settings-a";
-    second.panes[0].activeTabId = "settings-b";
-    useUi.setState({ workspaces: [first, second], activeWorkspaceId: second.id });
-
-    useUi.getState().addTab({ id: "settings", kind: "settings", title: "Settings", closable: true });
-
-    const state = useUi.getState();
-    const tools = state.workspaces.find((w) => w.kind === "tools");
-    expect(allTabs().filter((t) => t.kind === "settings")).toHaveLength(1);
-    expect(tools?.panes[0].tabs.map((t) => t.id)).toEqual(["settings-a"]);
-    expect(tools?.panes[0].activeTabId).toBe("settings-a");
-    expect(state.activeWorkspaceId).toBe(tools?.id);
-    for (const id of ["ws-host", "ws-host2"]) {
-      const host = state.workspaces.find((w) => w.id === id);
-      expect(host?.panes[0].tabs.map((t) => t.kind)).toEqual(["terminal"]);
-      expect(host?.panes[0].activeTabId).toBe(`${id}-t1`);
-    }
-  });
-
-  it("routes the credentials shortcut through migration without losing its selection", () => {
-    const host = hostWorkspace("ws-host", "s1");
-    host.panes[0].tabs.push({
-      id: "tab-credentials",
-      kind: "credentials",
-      title: "Credentials",
-      credId: "cred-old",
-      closable: true,
-    });
-    host.panes[0].activeTabId = "tab-credentials";
-    useUi.setState({ workspaces: [host], activeWorkspaceId: host.id });
-
-    openCredentialsTab();
-    let tools = useUi.getState().workspaces.find((w) => w.kind === "tools");
-    expect(tools?.panes[0].tabs[0]).toMatchObject({ id: "tab-credentials", credId: "cred-old" });
-    expect(useUi.getState().activeWorkspaceId).toBe(tools?.id);
-
-    openCredentialsTab("cred-new");
-    tools = useUi.getState().workspaces.find((w) => w.kind === "tools");
-    expect(allTabs().filter((t) => t.kind === "credentials")).toHaveLength(1);
-    expect(tools?.panes[0].tabs[0].credId).toBe("cred-new");
   });
 
   it("keeps one background tab per owning workspace across two hosts and repeated opens", () => {
@@ -474,7 +426,7 @@ describe("tool tab routing", () => {
       closable: true,
     };
     const workspaces = [tools];
-    expect(migrateToolTabs(workspaces)).toBe(workspaces);
+    expect(consolidateToolsWorkspace(workspaces)).toBe(workspaces);
 
     useUi.setState({ workspaces, activeWorkspaceId: "tools" });
     useUi.getState().addTab({ id: "audit", kind: "audit", title: "Audit", closable: true });

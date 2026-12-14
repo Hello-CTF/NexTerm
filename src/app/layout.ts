@@ -11,10 +11,10 @@ import {
   GLOBAL_AI_BOARD_KEY,
   LEFT_WIDTH_RANGE,
   RIGHT_WIDTH_RANGE,
+  consolidateToolsWorkspace,
   dbKindOf,
   isGlobalToolTab,
   isToolTabKind,
-  migrateToolTabs,
   nextTabId,
   pruneBroadcastToWorkspaces,
   useUi,
@@ -310,26 +310,23 @@ function normalizeChangedWorkspace(w: Workspace): Workspace {
   });
 }
 
-function backgroundNoticeKey(tab: AppTab): string {
-  return JSON.stringify([tab.id, tab.sessionId ?? null, tab.assetId ?? null]);
-}
-
+// normalizeBackgroundTabs keeps one background tab per host workspace, inside that workspace and scoped to its
+// session. A merge of two devices' layouts can carry the other device's tab into a host workspace under the other
+// workspace's id, or with a session this host workspace no longer holds; such a tab is renamed or dropped here.
 function normalizeBackgroundTabs(workspaces: Workspace[]): {
   workspaces: Workspace[];
   targets: Map<AppTab, Workspace>;
-  dropped: string[];
 } {
   const candidates: BackgroundCandidate[] = [];
   const targets = new Map<AppTab, Workspace>();
-  const dropped: string[] = [];
+  let unresolved = false;
   for (const w of workspaces) {
     for (const pane of w.panes) {
       for (const tab of pane.tabs) {
         if (tab.kind !== "background") continue;
         const target = resolveBackgroundTarget(tab, workspaces);
         if (!target) {
-          const key = backgroundNoticeKey(tab);
-          if (!dropped.includes(key)) dropped.push(key);
+          unresolved = true;
           continue;
         }
         candidates.push({ tab, target, sourceWorkspaceId: w.id });
@@ -337,7 +334,7 @@ function normalizeBackgroundTabs(workspaces: Workspace[]): {
       }
     }
   }
-  if (candidates.length === 0 && dropped.length === 0) return { workspaces, targets, dropped };
+  if (candidates.length === 0 && !unresolved) return { workspaces, targets };
 
   const selected = new Map<string, BackgroundCandidate>();
   for (const candidate of candidates) {
@@ -402,7 +399,7 @@ function normalizeBackgroundTabs(workspaces: Workspace[]): {
     );
     next[index] = normalizeChangedWorkspace({ ...w, panes });
   }
-  return { workspaces: next, targets, dropped };
+  return { workspaces: next, targets };
 }
 
 interface TabLocation {
@@ -440,13 +437,6 @@ function activateLayoutTab(workspaces: Workspace[], location: TabLocation): Work
   );
 }
 
-interface LayoutMigrationNotice {
-  droppedBackgrounds: string[];
-}
-
-const layoutMigrationNotices = new WeakMap<PersistedLayout, LayoutMigrationNotice>();
-const notifiedInvalidBackgrounds = new Set<string>();
-
 /** The `v` of a stored layout document when it is newer than this client can read, else null. */
 export function newerLayoutVersion(raw: unknown): number | null {
   if (!isObj(raw) || typeof raw.v !== "number" || !Number.isFinite(raw.v)) return null;
@@ -470,7 +460,7 @@ export function sanitizeLayout(raw: unknown): PersistedLayout | null {
   const activeTabs = activePane?.tabs.filter((tab) => tab.id === activePane.activeTabId) ?? [];
   const activeTab = activeTabs.length === 1 ? activeTabs[0] : undefined;
   const backgrounds = normalizeBackgroundTabs(sanitized);
-  let workspaces = migrateToolTabs(backgrounds.workspaces, raw.aiBoards);
+  let workspaces = consolidateToolsWorkspace(backgrounds.workspaces, raw.aiBoards);
 
   let activeWorkspaceId: string | null = null;
   if (activeTab?.kind === "background") {
@@ -510,7 +500,7 @@ export function sanitizeLayout(raw: unknown): PersistedLayout | null {
       : fallbackWorkspaceId;
   }
 
-  const result: PersistedLayout = {
+  return {
     v: LAYOUT_VERSION,
     leftOpen: boolOr(raw.leftOpen, true),
     leftMode: normalizeLeftMode(raw.leftMode),
@@ -526,8 +516,6 @@ export function sanitizeLayout(raw: unknown): PersistedLayout | null {
     activeWorkspaceId,
     aiBoards: sanitizeAiBoards(raw.aiBoards, workspaces),
   };
-  layoutMigrationNotices.set(result, { droppedBackgrounds: backgrounds.dropped });
-  return result;
 }
 
 interface LayoutSource {
@@ -1166,10 +1154,7 @@ function mergeRemoteLayout(remote: PersistedLayout): PersistedLayout {
       ),
     preserveLocalWorkspace: (workspace) => Boolean(state.workspaceRuntime[workspace.id]?.sqlDraft?.text.trim()),
   });
-  const restored = restoreDeviceLayout(merged, device);
-  const notices = layoutMigrationNotices.get(remote);
-  if (notices) layoutMigrationNotices.set(restored, notices);
-  return restored;
+  return restoreDeviceLayout(merged, device);
 }
 
 // A remote desktop never connects because a layout arrived: after a reload, or on a device that did not open it, its
@@ -1218,13 +1203,6 @@ function applyToStore(l: PersistedLayout) {
     });
     retainUnreadTabs(withTabRuntime.preservedTabIds);
     persistCurrentDeviceLayout();
-    const droppedBackgrounds = layoutMigrationNotices.get(l)?.droppedBackgrounds ?? [];
-    const newDrops = droppedBackgrounds.filter((key) => !notifiedInvalidBackgrounds.has(key));
-    if (newDrops.length > 0) {
-      for (const key of newDrops) notifiedInvalidBackgrounds.add(key);
-      useUi.getState().pushToast("info", tr("请从目标主机重新打开后台会话"));
-    }
-    if (droppedBackgrounds.length === 0) notifiedInvalidBackgrounds.clear();
   } finally {
     applyingRemote = false;
     if (recoveredAttachment && !restorePaused) {
@@ -1469,7 +1447,6 @@ export function resetLayoutSyncForTest(): void {
   restoreDismissed = false;
   restoreCommitInFlight = false;
   restoreCommitToken += 1;
-  notifiedInvalidBackgrounds.clear();
   clearSaveTimer();
   clearRetryTimer();
 }

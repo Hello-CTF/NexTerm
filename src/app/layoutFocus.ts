@@ -61,7 +61,7 @@ export interface DeviceLayoutSource {
   workspaceDocks?: Record<string, WorkspaceDocks>;
 }
 
-// normalizeLeftMode reads a stored left dock mode; the legacy "files" value and anything unknown fall back to the asset tree.
+// normalizeLeftMode reads a stored left dock mode; anything unknown falls back to the asset tree.
 export function normalizeLeftMode(raw: unknown): LeftMode {
   return raw === "credentials" ? raw : "assets";
 }
@@ -137,12 +137,11 @@ function isNullableReference(value: unknown): value is FocusReference | null {
 
 function validDeviceLayout(value: unknown): value is DeviceLayoutState {
   if (typeof value !== "object" || value === null) return false;
-  // A device layout saved by an older build may hold the retired "files" mode; normalizeLeftMode maps it.
-  const candidate = value as Omit<Partial<DeviceLayoutState>, "leftMode"> & { leftMode?: string };
+  const candidate = value as Partial<DeviceLayoutState>;
   return (
     candidate.v === 1 &&
     typeof candidate.leftOpen === "boolean" &&
-    (candidate.leftMode === "assets" || candidate.leftMode === "files" || candidate.leftMode === "credentials") &&
+    (candidate.leftMode === "assets" || candidate.leftMode === "credentials") &&
     typeof candidate.rightOpen === "boolean" &&
     typeof candidate.leftWidth === "number" && Number.isFinite(candidate.leftWidth) &&
     typeof candidate.rightWidth === "number" && Number.isFinite(candidate.rightWidth) &&
@@ -190,7 +189,7 @@ export function loadDeviceLayout(key: string): DeviceLayoutState | null {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return validDeviceLayout(parsed) ? { ...parsed, leftMode: normalizeLeftMode(parsed.leftMode) } : null;
+    return validDeviceLayout(parsed) ? parsed : null;
   } catch {
     return null;
   }
