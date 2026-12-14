@@ -1,0 +1,57 @@
+import { call } from "../../ipc/commands";
+import type {
+  VoiceAppendDTO,
+  VoiceCleanupDTO,
+  VoiceSettingsDTO,
+  VoiceStartDTO,
+  VoiceStopDTO,
+} from "../../ipc/generated/types";
+
+export type VoiceSettings = VoiceSettingsDTO;
+export type VoiceProvider = "browser" | "openai" | "dashscope" | "volcengine";
+export type VoiceCleanupMode = "off" | "auto" | "ask";
+export type VoiceStyle = "prompt" | "plain" | "command";
+export type VoiceTarget = "chat" | "terminal";
+
+/** The backend shows a stored key as this mask; sending it back keeps the key. */
+export const VOICE_MASKED_KEY = "••••••••••••";
+
+export interface VoiceApi {
+  settings: () => Promise<VoiceSettings>;
+  saveSettings: (settings: VoiceSettings) => Promise<VoiceSettings>;
+  start: (language?: string) => Promise<VoiceStartDTO>;
+  append: (sessionId: string, seq: number, audio: string) => Promise<VoiceAppendDTO>;
+  stop: (sessionId: string) => Promise<VoiceStopDTO>;
+  cancel: (sessionId: string) => Promise<unknown>;
+  cleanup: (text: string, target: VoiceTarget, style?: VoiceStyle) => Promise<VoiceCleanupDTO>;
+}
+
+export const voiceApi: VoiceApi = {
+  settings: () => call("voice_settings_get", {}),
+  saveSettings: (settings) => call("voice_settings_set", { ...settings }),
+  start: (language) => call("voice_start", language ? { language } : {}),
+  append: (sessionId, seq, audio) => call("voice_append", { sessionId, seq, audio }),
+  stop: (sessionId) => call("voice_stop", { sessionId }),
+  cancel: (sessionId) => call("voice_cancel", { sessionId }),
+  cleanup: (text, target, style) => call("voice_cleanup", style ? { text, target, style } : { text, target }),
+};
+
+export function isRemoteProvider(provider: string): boolean {
+  return provider === "openai" || provider === "dashscope" || provider === "volcengine";
+}
+
+// Settings are read at the start of every recording, so an edit in the settings card applies to the next one. The
+// card publishes its saved value here so open composers and terminals pick it up without a reload.
+type SettingsListener = (settings: VoiceSettings) => void;
+const settingsListeners = new Set<SettingsListener>();
+
+export function publishVoiceSettings(settings: VoiceSettings): void {
+  for (const listener of settingsListeners) listener(settings);
+}
+
+export function onVoiceSettings(listener: SettingsListener): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}

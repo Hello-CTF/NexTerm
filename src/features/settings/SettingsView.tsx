@@ -52,6 +52,7 @@ import { ModelManager } from "../ai/ModelPanel";
 import { PrivacyCard } from "./PrivacyCard";
 import { AiRulesCard } from "./AiRulesCard";
 import { AiRunSettingsCard } from "./AiRunSettingsCard";
+import { VoiceInputCard } from "./VoiceInputCard";
 import { VaultCard } from "./VaultCard";
 import { AppLockCard } from "./AppLockCard";
 import { AppearanceCard } from "./AppearanceCard";
@@ -1138,6 +1139,10 @@ export function SettingsView({ active = true }: { active?: boolean }) {
 
         <div className="nx-settings-half">
           <AiRunSettingsCard />
+        </div>
+
+        <div className="nx-settings-half">
+          <VoiceInputCard />
         </div>
 
         <div id="settings-ai-skills" className="nx-settings-half scroll-mt-12">

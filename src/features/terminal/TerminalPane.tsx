@@ -145,6 +145,9 @@ import {
   IconZap,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { useTerminalVoice } from "../voice/TerminalVoice";
+import { IconMic } from "../voice/voiceIcon";
+import { voiceShortcutLabel } from "../voice/voiceShortcut";
 
 export interface TerminalPaneProps {
   sessionId: string;
@@ -757,6 +760,20 @@ export function TerminalPane({
     if (visible === false) return null;
     return readBroadcastContext(useUi.getState(), storeTabId);
   }, [storeTabId, visible]);
+
+  // Voice input types into this terminal through its paste path; see features/voice/TerminalVoice.
+  const terminalVoice = useTerminalVoice({
+    paneRef,
+    handleRef,
+    kernelTabId: kernelTabId ?? "",
+    storeTabId,
+    broadcastActive: () => broadcastContext() !== null,
+    // The same conditions under which sendData drops input, plus a terminal whose program has ended.
+    inputClosed: () =>
+      attachDead ||
+      !!control?.exited ||
+      (!!containerId && (execInterrupted || useUi.getState().sessions.find((x) => x.id === sessionId)?.status !== "connected")),
+  });
 
   useEffect(() => {
     broadcastQueue.sync(broadcastRevision);
@@ -2345,6 +2362,15 @@ export function TerminalPane({
     },
     {
       kind: "item",
+      label: tr("语音输入"),
+      icon: <IconMic size={13} />,
+      accel: voiceShortcutLabel(),
+      disabled: !kernelTabId,
+      // After the menu closes, so the recording overlay appears over a focused terminal.
+      onSelect: () => window.setTimeout(() => terminalVoice.start(), 0),
+    },
+    {
+      kind: "item",
       label: tr("会话侧栏"),
       icon: <IconPanelRight size={13} />,
       hint: sidebarShown ? tr("已打开") : undefined,
@@ -3301,6 +3327,7 @@ export function TerminalPane({
               }}
             />
           )}
+          {terminalVoice.overlay}
           {aiCommandOpen && (
             <AiCommandPrompt
               context={aiCommandContext}
@@ -3575,6 +3602,7 @@ export function TerminalPane({
         }}
         composerRef={composerRef}
         broadcastCount={memberBroadcastCount}
+        voiceButton={terminalVoice.button}
       />
       <ContextMenu state={menu} onClose={() => setMenu(null)} />
       {assetDraft && (

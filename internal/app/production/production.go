@@ -447,6 +447,14 @@ func productionModules(services ProductionServices) []Module {
 		aiCommands.model = aiCommandModelFactory(aiModelFactory(services.Profiles))
 	}
 	modules = append(modules, Module{Name: "ai-command", RegisterCommands: aiCommands.registerCommands})
+	if services.Store != nil {
+		voiceInput := newVoiceRuntime(services.Store, services.Profiles, services.desktop)
+		modules = append(modules, Module{
+			Name:             "voice",
+			RegisterCommands: voiceInput.register,
+			Component:        ComponentFuncs{ShutdownFunc: voiceInput.Shutdown},
+		})
+	}
 	if services.Sessions != nil {
 		localHelper := services.LocalHelper
 		exposureController := services.LocalHelperExposure

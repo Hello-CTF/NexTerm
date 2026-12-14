@@ -51,6 +51,8 @@ export interface TerminalKeysBarProps {
   /** Receives the buffered input field so a tap on the terminal can focus it. */
   composerRef?: MutableRefObject<HTMLInputElement | null>;
   broadcastCount?: number;
+  /** The voice input button, shown with the keyboard controls. */
+  voiceButton?: ReactNode;
 }
 
 type ConfigFocusRequest = { id: string; control: "toggle" | "up" | "down" };
@@ -137,7 +139,7 @@ function BarDialog({
   );
 }
 
-export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broadcastCount }: TerminalKeysBarProps) {
+export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broadcastCount, voiceButton }: TerminalKeysBarProps) {
   // Ctrl/Alt latch for the next key: a key on this bar or a character typed on the system keyboard.
   const { ctrl: ctrlActive, alt: altActive } = useStickyModifiers();
   const { ctrl: ctrlLocked, alt: altLocked } = useLockedStickyModifiers();
@@ -599,6 +601,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
           <IconSettings size={13} />
         </button>
         <div className="sticky right-0 ml-auto flex shrink-0 items-center gap-1 bg-[var(--nx-bg-canvas)] pl-1">
+          {voiceButton}
           <button
             type="button"
             className={`nx-terminal-key nx-terminal-keyboard ${buffered ? "is-active" : ""}`}

@@ -1,0 +1,193 @@
+package voice
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+)
+
+// CleanupMode decides when a transcript is tidied by an AI model.
+type CleanupMode string
+
+const (
+	CleanupOff  CleanupMode = "off"
+	CleanupAuto CleanupMode = "auto"
+	CleanupAsk  CleanupMode = "ask"
+)
+
+// MaskedKey stands in for a stored key in what the frontend reads; sending it back keeps the key.
+const MaskedKey = "••••••••••••"
+
+// Settings is the voice input configuration of one owner. It is kept in the settings table, per account in browser
+// mode, and does not sync. APIKey holds a vault envelope at rest.
+type Settings struct {
+	Provider Provider `json:"provider"`
+	// ProfileID reuses an AI model profile's endpoint, key and proxy instead of a key of its own.
+	ProfileID  string `json:"profileId,omitempty"`
+	BaseURL    string `json:"baseUrl,omitempty"`
+	APIKey     string `json:"apiKey,omitempty"`
+	AppID      string `json:"appId,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Region     string `json:"region,omitempty"`
+	ResourceID string `json:"resourceId,omitempty"`
+	Language   string `json:"language,omitempty"`
+
+	Cleanup          CleanupMode `json:"cleanup"`
+	CleanupProfileID string      `json:"cleanupProfileId,omitempty"`
+	ChatStyle        Style       `json:"chatStyle"`
+	TerminalStyle    Style       `json:"terminalStyle"`
+	// TerminalEnter presses Enter after a transcript is inserted into a terminal. Off by default: nothing spoken
+	// runs until the user presses Enter.
+	TerminalEnter bool `json:"terminalEnter"`
+}
+
+// DefaultSettings is the configuration before the user chooses anything: the browser's own recognition where it
+// exists, cleanup on request.
+func DefaultSettings() Settings {
+	return Settings{Provider: ProviderBrowser, Cleanup: CleanupAsk, ChatStyle: StylePrompt, TerminalStyle: StylePrompt}
+}
+
+// Normalized fixes unknown values to their defaults.
+func (s Settings) Normalized() Settings {
+	defaults := DefaultSettings()
+	if !s.Provider.Valid() {
+		s.Provider = defaults.Provider
+	}
+	s.ProfileID = strings.TrimSpace(s.ProfileID)
+	s.BaseURL = strings.TrimSpace(s.BaseURL)
+	s.AppID = strings.TrimSpace(s.AppID)
+	s.Model = strings.TrimSpace(s.Model)
+	s.ResourceID = strings.TrimSpace(s.ResourceID)
+	if s.Region != DashScopeRegionIntl {
+		s.Region = ""
+	}
+	if s.Language = strings.TrimSpace(s.Language); s.Language != "" && normalizeLanguage(s.Language) == "" {
+		s.Language = ""
+	}
+	switch s.Cleanup {
+	case CleanupOff, CleanupAuto, CleanupAsk:
+	default:
+		s.Cleanup = defaults.Cleanup
+	}
+	s.CleanupProfileID = strings.TrimSpace(s.CleanupProfileID)
+	// The chat composer has no use for a shell command.
+	if s.ChatStyle != StylePlain {
+		s.ChatStyle = StylePrompt
+	}
+	if !s.TerminalStyle.Valid() {
+		s.TerminalStyle = StylePrompt
+	}
+	return s
+}
+
+// SettingKeyForUser is the settings row of an owner; the shared desktop owner is "".
+func SettingKeyForUser(owner string) string {
+	if owner == "" {
+		return "voice.settings"
+	}
+	return "user.voice." + owner
+}
+
+// SettingsStore reads and writes Settings.
+type SettingsStore struct {
+	settings  KV
+	protector func() store.SecretProtector
+}
+
+// KV is the settings table.
+type KV interface {
+	SettingGet(ctx context.Context, key string) (string, bool, error)
+	SettingSet(ctx context.Context, key, value string) error
+}
+
+// NewSettingsStore keeps keys encrypted with the vault protector, read on every use because the vault can be set up
+// after start. Without a protector no key is stored.
+func NewSettingsStore(settings KV, protector func() store.SecretProtector) *SettingsStore {
+	return &SettingsStore{settings: settings, protector: protector}
+}
+
+// Load returns the owner's settings with the key still encrypted.
+func (s *SettingsStore) Load(ctx context.Context, owner string) (Settings, error) {
+	raw, found, err := s.settings.SettingGet(ctx, SettingKeyForUser(owner))
+	if err != nil {
+		return Settings{}, err
+	}
+	if !found || strings.TrimSpace(raw) == "" {
+		return DefaultSettings(), nil
+	}
+	var value Settings
+	if err := json.Unmarshal([]byte(raw), &value); err != nil {
+		return Settings{}, fmt.Errorf("语音输入设置已损坏：%w", err)
+	}
+	return value.Normalized(), nil
+}
+
+// Save stores next. A masked key keeps the stored one, an empty key clears it, anything else is encrypted.
+func (s *SettingsStore) Save(ctx context.Context, owner string, next Settings) (Settings, error) {
+	current, err := s.Load(ctx, owner)
+	if err != nil {
+		return Settings{}, err
+	}
+	next = next.Normalized()
+	switch key := strings.TrimSpace(next.APIKey); {
+	case key == MaskedKey && next.Provider == current.Provider:
+		next.APIKey = current.APIKey
+	case key == MaskedKey:
+		// A key belongs to the service it was entered for; another service must not receive it.
+		next.APIKey = ""
+	case key == "":
+		next.APIKey = ""
+	case strings.ContainsAny(key, "\r\n"):
+		return Settings{}, ipc.BadParam(errors.New("API Key 不能包含换行"))
+	default:
+		protector := s.currentProtector()
+		if protector == nil {
+			return Settings{}, ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法保存语音识别密钥")
+		}
+		envelope, err := protector.EncryptSecret(ctx, key)
+		if err != nil {
+			return Settings{}, err
+		}
+		next.APIKey = envelope
+	}
+	encoded, err := json.Marshal(next)
+	if err != nil {
+		return Settings{}, err
+	}
+	if err := s.settings.SettingSet(ctx, SettingKeyForUser(owner), string(encoded)); err != nil {
+		return Settings{}, err
+	}
+	return next, nil
+}
+
+// Key decrypts the stored key.
+func (s *SettingsStore) Key(ctx context.Context, settings Settings) (string, error) {
+	if settings.APIKey == "" {
+		return "", nil
+	}
+	protector := s.currentProtector()
+	if protector == nil || !strings.HasPrefix(settings.APIKey, store.SecretEnvelopePrefix) {
+		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法读取语音识别密钥")
+	}
+	return protector.DecryptSecret(ctx, settings.APIKey)
+}
+
+func (s *SettingsStore) currentProtector() store.SecretProtector {
+	if s.protector == nil {
+		return nil
+	}
+	return s.protector()
+}
+
+// Masked returns settings safe to show: the key is replaced by MaskedKey.
+func (s Settings) Masked() Settings {
+	if s.APIKey != "" {
+		s.APIKey = MaskedKey
+	}
+	return s
+}

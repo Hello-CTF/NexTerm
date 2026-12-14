@@ -17,6 +17,7 @@ import { PLAN_MODE_HINT, statusText, MODE_LABEL, appliedPermissionMode, permissi
 import type { AiChatCtx } from "./aiChatCtx";
 import { t } from "../../../i18n";
 import { refSourceHint, revealRefSource } from "../refSource";
+import { useComposerVoice } from "../../voice/ComposerVoice";
 
 export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
   const chatPrivacy = useChatPrivacy(ctx.tabKey);
@@ -42,6 +43,8 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
   const sendDisabled = (!input.trim() && images.length === 0) || editSubmitting;
   // Soft keyboards have no Shift+Enter, so on touch screens Enter starts a new line and the send button sends.
   const touch = useCoarsePointer() || isMobileShell();
+  // Voice input fills the message field; see features/voice/ComposerVoice.
+  const voice = useComposerVoice({ inputRef, setInput, touch, mobile: isMobileShell() });
   // The indicator names the mode tool calls here are decided with, and why it applies.
   const applied = perm ? appliedPermissionMode(perm.mode, aiScopeProduction?.production === true) : null;
   const permReason = applied?.capped
@@ -299,6 +302,8 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
           </div>
         )}
 
+        {voice.panel}
+
         <textarea
           ref={inputRef}
           className="nx-textarea pointer-coarse:text-[16px] max-h-40 min-h-[64px] w-full [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:min-h-0"
@@ -389,6 +394,7 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             >
               <IconImage size={14} />
             </button>
+            {voice.button}
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <button

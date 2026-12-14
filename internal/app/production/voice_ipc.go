@@ -1,0 +1,407 @@
+package production
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
+	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/voice"
+	"github.com/cloudwego/eino/schema"
+)
+
+const voiceCleanupTimeout = 45 * time.Second
+
+// voiceSettingsDTO is the voice input configuration as the settings card edits it. apiKey is masked when a key is
+// stored; sending the mask back keeps it and an empty value clears it.
+type voiceSettingsDTO struct {
+	Provider         string `json:"provider"`
+	ProfileID        string `json:"profileId"`
+	BaseURL          string `json:"baseUrl"`
+	APIKey           string `json:"apiKey"`
+	AppID            string `json:"appId"`
+	Model            string `json:"model"`
+	Region           string `json:"region"`
+	ResourceID       string `json:"resourceId"`
+	Language         string `json:"language"`
+	Cleanup          string `json:"cleanup"`
+	CleanupProfileID string `json:"cleanupProfileId"`
+	ChatStyle        string `json:"chatStyle"`
+	TerminalStyle    string `json:"terminalStyle"`
+	TerminalEnter    bool   `json:"terminalEnter"`
+}
+
+type voiceStartRequest struct {
+	// Language overrides the configured recognition language for this session; empty keeps it.
+	Language string `json:"language,omitempty"`
+}
+
+type voiceStartDTO struct {
+	SessionID string `json:"sessionId"`
+	Provider  string `json:"provider"`
+	// Streaming is set when partial text arrives while recording.
+	Streaming bool `json:"streaming"`
+}
+
+type voiceAppendRequest struct {
+	SessionID string `json:"sessionId"`
+	Seq       int64  `json:"seq"`
+	// Audio is base64 of 16 kHz mono 16-bit little-endian PCM.
+	Audio string `json:"audio"`
+}
+
+type voiceAppendDTO struct {
+	Partial string `json:"partial"`
+	// Limit is set when the recording reached its maximum length; the client should stop.
+	Limit bool `json:"limit"`
+}
+
+type voiceSessionRequest struct {
+	SessionID string `json:"sessionId"`
+}
+
+type voiceStopDTO struct {
+	Text string `json:"text"`
+}
+
+type voiceCancelDTO struct {
+	Canceled bool `json:"canceled"`
+}
+
+type voiceCleanupRequest struct {
+	Text string `json:"text"`
+	// Target is "chat" or "terminal"; it picks the configured style unless Style is set.
+	Target string `json:"target"`
+	Style  string `json:"style,omitempty"`
+}
+
+type voiceCleanupDTO struct {
+	Text    string `json:"text"`
+	Applied bool   `json:"applied"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// voiceProfiles is the part of the AI profile manager voice input uses.
+type voiceProfiles interface {
+	ResolvedProfile(ctx context.Context, id string) (profiles.Profile, error)
+	ClientFor(ctx context.Context, id string, options ...provider.Option) (*provider.Client, error)
+}
+
+type voiceRuntime struct {
+	service  *voice.Service
+	settings *voice.SettingsStore
+	profiles voiceProfiles
+	shared   bool
+	// open starts a provider stream; tests replace it.
+	open func(ctx context.Context, credentials voice.Credentials, options voice.StreamOptions) (voice.Stream, error)
+	// generate runs a cleanup model call; nil uses the profile manager.
+	generate func(ctx context.Context, profileID string) (voice.Generator, error)
+}
+
+func newVoiceRuntime(database *store.Store, manager *profiles.Manager, shared bool) *voiceRuntime {
+	runtime := &voiceRuntime{
+		service:  voice.NewService(),
+		settings: voice.NewSettingsStore(database, database.SecretProtector),
+		shared:   shared,
+		open:     voice.Open,
+	}
+	if manager != nil {
+		runtime.profiles = manager
+	}
+	return runtime
+}
+
+func (r *voiceRuntime) owner(ctx context.Context) (string, error) {
+	return owner.ID(ctx, r.shared)
+}
+
+func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
+	registrations := []func() error{
+		func() error {
+			return ipc.Register(dispatcher, "voice_settings_get", func(ctx context.Context, _ *ipc.Call, _ struct{}) (voiceSettingsDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceSettingsDTO{}, err
+				}
+				settings, err := r.settings.Load(ctx, ownerID)
+				if err != nil {
+					return voiceSettingsDTO{}, err
+				}
+				return voiceSettingsToDTO(settings.Masked()), nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_settings_set", func(ctx context.Context, _ *ipc.Call, input voiceSettingsDTO) (voiceSettingsDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceSettingsDTO{}, err
+				}
+				saved, err := r.settings.Save(ctx, ownerID, voiceSettingsFromDTO(input))
+				if err != nil {
+					return voiceSettingsDTO{}, err
+				}
+				return voiceSettingsToDTO(saved.Masked()), nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_start", func(ctx context.Context, _ *ipc.Call, input voiceStartRequest) (voiceStartDTO, error) {
+				return r.start(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_append", func(ctx context.Context, _ *ipc.Call, input voiceAppendRequest) (voiceAppendDTO, error) {
+				return r.append(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_stop", func(ctx context.Context, _ *ipc.Call, input voiceSessionRequest) (voiceStopDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceStopDTO{}, err
+				}
+				text, err := r.service.Stop(ctx, ownerID, input.SessionID)
+				if err != nil {
+					return voiceStopDTO{}, voiceIPCError(err)
+				}
+				return voiceStopDTO{Text: text}, nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_cancel", func(ctx context.Context, _ *ipc.Call, input voiceSessionRequest) (voiceCancelDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceCancelDTO{}, err
+				}
+				if err := r.service.Cancel(ownerID, input.SessionID); err != nil {
+					return voiceCancelDTO{}, voiceIPCError(err)
+				}
+				return voiceCancelDTO{Canceled: true}, nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_cleanup", func(ctx context.Context, _ *ipc.Call, input voiceCleanupRequest) (voiceCleanupDTO, error) {
+				return r.cleanup(ctx, input)
+			})
+		},
+	}
+	for _, register := range registrations {
+		if err := register(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *voiceRuntime) Shutdown(ctx context.Context) error {
+	return r.service.Shutdown(ctx)
+}
+
+// credentials resolves what the configured provider needs, reading the key from the reused AI profile or from the
+// voice settings.
+func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings) (voice.Credentials, error) {
+	credentials := voice.Credentials{
+		Provider: settings.Provider, BaseURL: settings.BaseURL, AppID: settings.AppID, Model: settings.Model,
+		Region: settings.Region, ResourceID: settings.ResourceID,
+	}
+	if !settings.Provider.Remote() {
+		return voice.Credentials{}, ipc.WrapError(ipc.CodeUnsupported, voice.ErrNotConfigured.Error(), voice.ErrNotConfigured)
+	}
+	if settings.ProfileID != "" && settings.Provider != voice.ProviderVolcengine {
+		if r.profiles == nil {
+			return voice.Credentials{}, ipc.NewError(ipc.CodeUnsupported, "AI 模型档案不可用，无法复用其密钥")
+		}
+		profile, err := r.profiles.ResolvedProfile(ctx, settings.ProfileID)
+		if err != nil {
+			return voice.Credentials{}, aiIPCError(err)
+		}
+		credentials.APIKey = profile.APIKey
+		credentials.Proxy = profile.Proxy
+		switch settings.Provider {
+		case voice.ProviderOpenAI:
+			if profile.Kind != provider.KindOpenAI {
+				return voice.Credentials{}, ipc.NewError(ipc.CodeBadParam, "所选 AI 模型档案不是 OpenAI 兼容接口，不能用于语音转写")
+			}
+			credentials.BaseURL = profile.BaseURL
+		case voice.ProviderDashScope:
+			if !voice.IsDashScopeURL(profile.BaseURL) {
+				return voice.Credentials{}, ipc.NewError(ipc.CodeBadParam, "所选 AI 模型档案不是阿里云百炼（DashScope）接口，不能复用其密钥")
+			}
+			credentials.Region = voice.DashScopeRegion(profile.BaseURL)
+		}
+		return credentials, nil
+	}
+	key, err := r.settings.Key(ctx, settings)
+	if err != nil {
+		return voice.Credentials{}, err
+	}
+	credentials.APIKey = key
+	if key == "" && settings.Provider != voice.ProviderOpenAI {
+		return voice.Credentials{}, ipc.WrapError(ipc.CodeUnsupported, voice.ErrNotConfigured.Error(), voice.ErrNotConfigured)
+	}
+	return credentials, nil
+}
+
+func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voiceStartDTO, error) {
+	ownerID, err := r.owner(ctx)
+	if err != nil {
+		return voiceStartDTO{}, err
+	}
+	settings, err := r.settings.Load(ctx, ownerID)
+	if err != nil {
+		return voiceStartDTO{}, err
+	}
+	credentials, err := r.credentials(ctx, settings)
+	if err != nil {
+		return voiceStartDTO{}, err
+	}
+	options := voice.StreamOptions{Language: settings.Language}
+	if language := strings.TrimSpace(input.Language); language != "" {
+		options.Language = language
+	}
+	id, err := r.service.Start(ctx, ownerID, func(sessionCtx context.Context) (voice.Stream, error) {
+		return r.open(sessionCtx, credentials, options)
+	})
+	if err != nil {
+		return voiceStartDTO{}, voiceIPCError(err)
+	}
+	return voiceStartDTO{SessionID: id, Provider: string(settings.Provider), Streaming: settings.Provider.Streaming()}, nil
+}
+
+func (r *voiceRuntime) append(ctx context.Context, input voiceAppendRequest) (voiceAppendDTO, error) {
+	ownerID, err := r.owner(ctx)
+	if err != nil {
+		return voiceAppendDTO{}, err
+	}
+	if base64.StdEncoding.DecodedLen(len(input.Audio)) > voice.MaxAppendBytes+3 {
+		return voiceAppendDTO{}, voiceIPCError(voice.ErrBadAudio)
+	}
+	pcm, err := base64.StdEncoding.DecodeString(input.Audio)
+	if err != nil {
+		return voiceAppendDTO{}, voiceIPCError(voice.ErrBadAudio)
+	}
+	partial, err := r.service.Append(ctx, ownerID, input.SessionID, input.Seq, pcm)
+	if errors.Is(err, voice.ErrTooLong) {
+		return voiceAppendDTO{Partial: voice.CleanTranscript(partial, true), Limit: true}, nil
+	}
+	if err != nil {
+		return voiceAppendDTO{}, voiceIPCError(err)
+	}
+	return voiceAppendDTO{Partial: voice.CleanTranscript(partial, true)}, nil
+}
+
+func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (voiceCleanupDTO, error) {
+	ownerID, err := r.owner(ctx)
+	if err != nil {
+		return voiceCleanupDTO{}, err
+	}
+	settings, err := r.settings.Load(ctx, ownerID)
+	if err != nil {
+		return voiceCleanupDTO{}, err
+	}
+	style := settings.ChatStyle
+	if input.Target == "terminal" {
+		style = settings.TerminalStyle
+	}
+	if requested := voice.Style(input.Style); requested != "" {
+		if !requested.Valid() || (requested == voice.StyleCommand && input.Target != "terminal") {
+			return voiceCleanupDTO{}, ipc.BadParam(fmt.Errorf("不支持的整理方式：%s", input.Style))
+		}
+		style = requested
+	}
+	if strings.TrimSpace(input.Text) == "" {
+		return voiceCleanupDTO{}, ipc.BadParam(errors.New("没有可整理的文字"))
+	}
+	ctx, cancel := context.WithTimeout(ctx, voiceCleanupTimeout)
+	defer cancel()
+	generate, err := r.generator(ctx, settings.CleanupProfileID)
+	if err != nil {
+		return voiceCleanupDTO{}, err
+	}
+	result, err := voice.Cleanup(ctx, generate, style, settings.Language, input.Text)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeTimeout, "AI 整理超时", err)
+		}
+		var appErr *ipc.Error
+		if errors.As(err, &appErr) {
+			return voiceCleanupDTO{}, appErr
+		}
+		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, "AI 整理失败："+err.Error(), err)
+	}
+	return voiceCleanupDTO{Text: result.Text, Applied: result.Applied, Reason: result.Reason}, nil
+}
+
+// generator returns the cleanup model of profileID, or of the active profile when it is empty. The call goes through
+// the profile's client, so the AI privacy guard applies to the transcript like to any other prompt.
+func (r *voiceRuntime) generator(ctx context.Context, profileID string) (voice.Generator, error) {
+	if r.generate != nil {
+		return r.generate(ctx, profileID)
+	}
+	if r.profiles == nil {
+		return nil, ipc.NewError(ipc.CodeUnsupported, "AI 模型不可用，无法整理文字")
+	}
+	client, err := r.profiles.ClientFor(ctx, profileID)
+	if err != nil {
+		return nil, ipc.WrapError(ipc.CodeUnsupported, "AI 模型不可用："+err.Error(), err)
+	}
+	chatModel, _, err := client.BaseChatModel(ctx)
+	if err != nil {
+		return nil, ipc.WrapError(ipc.CodeUnsupported, "AI 模型不可用："+err.Error(), err)
+	}
+	return func(ctx context.Context, system, user string) (string, error) {
+		response, err := chatModel.Generate(ctx, []*schema.Message{schema.SystemMessage(system), schema.UserMessage(user)})
+		if err != nil {
+			return "", err
+		}
+		if response == nil {
+			return "", errors.New("AI 返回空响应")
+		}
+		return response.Content, nil
+	}, nil
+}
+
+func voiceIPCError(err error) error {
+	var appErr *ipc.Error
+	switch {
+	case errors.As(err, &appErr):
+		return appErr
+	case errors.Is(err, voice.ErrSessionNotFound):
+		return ipc.WrapError(ipc.CodeNotFound, err.Error(), err)
+	case errors.Is(err, voice.ErrBadAudio), errors.Is(err, voice.ErrSequence):
+		return ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+	case errors.Is(err, voice.ErrTooManySessions):
+		return ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+	case errors.Is(err, voice.ErrNotConfigured):
+		return ipc.WrapError(ipc.CodeUnsupported, err.Error(), err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return ipc.WrapError(ipc.CodeTimeout, "语音识别超时", err)
+	}
+	return ipc.WrapError(ipc.CodeIO, err.Error(), err)
+}
+
+func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
+	return voiceSettingsDTO{
+		Provider: string(settings.Provider), ProfileID: settings.ProfileID, BaseURL: settings.BaseURL,
+		APIKey: settings.APIKey, AppID: settings.AppID, Model: settings.Model, Region: settings.Region,
+		ResourceID: settings.ResourceID, Language: settings.Language, Cleanup: string(settings.Cleanup),
+		CleanupProfileID: settings.CleanupProfileID, ChatStyle: string(settings.ChatStyle),
+		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
+	}
+}
+
+func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
+	return voice.Settings{
+		Provider: voice.Provider(input.Provider), ProfileID: input.ProfileID, BaseURL: input.BaseURL,
+		APIKey: input.APIKey, AppID: input.AppID, Model: input.Model, Region: input.Region,
+		ResourceID: input.ResourceID, Language: input.Language, Cleanup: voice.CleanupMode(input.Cleanup),
+		CleanupProfileID: input.CleanupProfileID, ChatStyle: voice.Style(input.ChatStyle),
+		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
+	}
+}
