@@ -159,6 +159,16 @@ function watchDeviceOnlyView(): void {
   });
 }
 
+// accountViewRequestSeq numbers the newest account view read started; appliedAccountViewSeq the one shown. A view whose
+// number is at most the request number taken when a write settled may predate that write.
+export function accountViewRequestSeq(): number {
+  return viewRequestSeq;
+}
+
+export function appliedAccountViewSeq(): number {
+  return appliedViewSeq;
+}
+
 // waitAccountPreferences waits briefly for an in-flight account preference load so
 // decisions such as the default terminal mode do not read empty account layers.
 export function waitAccountPreferences(timeoutMs = 3000): Promise<void> | null {

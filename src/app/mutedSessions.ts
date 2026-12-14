@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { createSyncedPreference } from "./syncedPreference";
 
 // A muted session's needs_me and just_finished states are hidden everywhere: no notification, no inbox entry, no
-// badge. The list follows the account, so muting on one device mutes on all of them; a durable terminal keeps its
+// badge; its output does not light the unread dot on its tab either. The list follows the account, so muting on one device mutes on all of them; a durable terminal keeps its
 // tab id on every device that takes it over.
 export const MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessions";
 const STORAGE_KEY = "nexterm.mutedSessions.v1";

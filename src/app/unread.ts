@@ -2,6 +2,7 @@ import { terminalApi } from "../ipc/commands";
 import { useUi } from "./store";
 import { shownPanes } from "./sessionAwareness";
 import { resetUnreadTabs, updateUnreadTabs, useUnreadStore } from "./unreadStore";
+import { isSessionMuted, subscribeMutedSessions } from "./mutedSessions";
 
 // Unread dots are a hint, not a live feed: 5 s keeps idle chatter low. The loop sleeps while the page is hidden.
 const POLL_MS = 5000;
@@ -54,6 +55,8 @@ async function doPollUnreadTabsOnce(): Promise<void> {
     if (!storeId || typeof info.lastOutputAt !== "number") continue;
     const prev = lastOutputAt.get(info.tabId);
     lastOutputAt.set(info.tabId, info.lastOutputAt);
+    // A muted session's output is not news: the baseline still moves, so unmuting does not light old output.
+    if (isSessionMuted(info.tabId)) continue;
     if (prev !== undefined && info.lastOutputAt > prev && backgroundIds.has(storeId)) mark.add(storeId);
   }
   // Stale marks on activated tabs are cleared too, covering activation paths that bypass setActiveTab such as addTab focus/close succession.
@@ -68,6 +71,17 @@ async function doPollUnreadTabsOnce(): Promise<void> {
   );
   updateUnreadTabs({ mark, clear: stale, openTabIds });
 }
+
+// Muting a session (here or on another device) takes away the dot its tab already shows.
+subscribeMutedSessions(() => {
+  const muted: string[] = [];
+  for (const workspace of useUi.getState().workspaces) {
+    for (const pane of workspace.panes) {
+      for (const tab of pane.tabs) if (tab.kind === "terminal" && isSessionMuted(tab.tabId)) muted.push(tab.id);
+    }
+  }
+  if (muted.length > 0) updateUnreadTabs({ clear: muted });
+});
 
 // Single-flight: overlapping callers share one listLive request instead of stacking polls.
 export function pollUnreadTabsOnce(): Promise<void> {

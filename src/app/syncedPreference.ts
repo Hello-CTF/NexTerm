@@ -1,5 +1,7 @@
 import {
   accountPreferencesReady,
+  accountViewRequestSeq,
+  appliedAccountViewSeq,
   getAccountDefaults,
   getAccountOverrides,
   getAccountPreferenceStore,
@@ -63,6 +65,16 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
   let confirmedSeq = 0;
   let confirmed: { value: unknown } | null = null;
   let latestFailed = false;
+  // The newest write. A sync round may register a fresh store and load a view requested before the write landed; the
+  // value is laid over such a view again, until a view requested after the write settled arrives. refreshedBase keeps
+  // what a refreshed view held, shown again when the write fails.
+  let written: {
+    seq: number;
+    value: T;
+    // Set once the account stored the value: views with a higher request number were read after it.
+    settledAt?: number;
+    refreshedBase?: { value: unknown } | null;
+  } | null = null;
 
   const readLocal = (): T | null => {
     try {
@@ -223,6 +235,7 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     }
     pendingWrites += 1;
     latestFailed = false;
+    written = { seq, value };
     patchAccountOverrideCache({ [key]: value }, []);
     notify();
     const showConfirmed = () => {
@@ -234,13 +247,21 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
       await store.putOverrides({ [key]: value });
     } catch (error) {
       pendingWrites -= 1;
+      const failed = written?.seq === seq ? written : null;
+      if (failed) written = null;
       if (seq === writeSeq && getAccountPreferenceStore() === store) {
         latestFailed = true;
         showConfirmed();
+      } else if (failed?.refreshedBase !== undefined && getAccountPreferenceStore()) {
+        // A refreshed view of the same account was showing this value: it shows what the account holds again.
+        if (failed.refreshedBase) patchAccountOverrideCache({ [key]: failed.refreshedBase.value }, []);
+        else patchAccountOverrideCache({}, [key]);
+        notify();
       }
       throw error;
     }
     pendingWrites -= 1;
+    if (written?.seq === seq) written.settledAt = accountViewRequestSeq();
     if (getAccountPreferenceStore() !== store) return;
     if (seq > confirmedSeq) {
       confirmedSeq = seq;
@@ -295,7 +316,27 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     };
   };
 
+  // A new account view arrived: after a sign-out the write no longer concerns the cache; a refreshed view of the same
+  // account that was requested before the write settled gets the value laid over it again.
+  const keepWritten = () => {
+    if (!written) return;
+    if (!getAccountPreferenceStore()) {
+      written = null;
+      return;
+    }
+    if (!accountPreferencesReady()) return;
+    if (written.settledAt !== undefined && appliedAccountViewSeq() > written.settledAt) {
+      written = null;
+      return;
+    }
+    const overrides = getAccountOverrides();
+    if (key in overrides && JSON.stringify(overrides[key]) === JSON.stringify(written.value)) return;
+    written.refreshedBase = key in overrides ? { value: overrides[key] } : null;
+    patchAccountOverrideCache({ [key]: written.value }, []);
+  };
+
   subscribeAccountOverrides(() => {
+    keepWritten();
     notify();
     maybeImport();
     syncMirror();
