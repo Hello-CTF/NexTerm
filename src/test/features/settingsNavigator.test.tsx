@@ -247,6 +247,59 @@ describe("Settings section navigation", () => {
     const current = tocButtons().find((c) => c.getAttribute("aria-current") === "true");
     expect(current?.textContent?.trim()).toBe("AI 拦截规则");
   });
+
+  it("keeps the jumped-to section highlighted when it shares a row with another section", async () => {
+    localStorage.setItem("nexterm.settingsGroup.v1", "ai");
+    mounted = withClient(createElement(SettingsView));
+    await flush();
+    const scrollContainer = mounted.container.querySelector<HTMLElement>("div.overflow-y-auto");
+    expect(scrollContainer).not.toBeNull();
+    // Wide layout: privacy and interception rules sit side by side at the same top.
+    const offsets: Record<string, number> = { "settings-ai-model": -400, "settings-ai-privacy": 10, "settings-ai-rules": 10 };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const top = this === scrollContainer ? 0 : this.id in offsets ? offsets[this.id] : 1000;
+      return { top, bottom: top + 100, left: 0, right: 100, width: 100, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    // The frame runs after the handler stored its id, so every scroll gets its own update.
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      queueMicrotask(() => cb(0));
+      return 1;
+    });
+    const scroll = () =>
+      act(async () => {
+        scrollContainer!.dispatchEvent(new Event("scroll"));
+      });
+    const current = () => tocButtons().find((c) => c.getAttribute("aria-current") === "true")?.textContent?.trim();
+
+    await scroll();
+    expect(current()).toBe("AI 信息脱敏");
+
+    click(tocButtons().find((b) => b.textContent?.trim() === "AI 拦截规则")!);
+    await flush();
+    await scroll();
+    expect(current()).toBe("AI 拦截规则");
+
+    // A section the jump cannot bring to the top stays highlighted until the user scrolls by hand.
+    click(tocButtons().find((b) => b.textContent?.trim() === "记忆")!);
+    await flush();
+    await scroll();
+    expect(current()).toBe("记忆");
+    act(() => {
+      scrollContainer!.dispatchEvent(new Event("wheel"));
+    });
+    await scroll();
+    expect(current()).toBe("AI 信息脱敏");
+
+    // A search result in the same group takes over the highlight from an earlier TOC jump.
+    click(tocButtons().find((b) => b.textContent?.trim() === "记忆")!);
+    await flush();
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索设置"]')!, "单轮最大步数");
+    await flush();
+    click([...mounted.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith("单轮最大步数"))!);
+    await flush();
+    await scroll();
+    expect(current()).toBe("AI 运行");
+  });
 });
 
 describe("AI interception rule copy", () => {

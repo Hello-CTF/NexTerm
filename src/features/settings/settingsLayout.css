@@ -1,0 +1,49 @@
+/*
+ * Wide-screen layout of the settings content. The rules key on the width of the
+ * content scroller (container "settings"), not the viewport, so the app sidebar
+ * and the collapsible settings nav are accounted for. Below 60rem the single
+ * 720px column is unchanged. These rules stay unlayered on purpose: they must
+ * override the Tailwind flex utilities on the same elements.
+ */
+@container settings (min-width: 60rem) {
+  .nx-settings-column {
+    max-width: 880px;
+  }
+}
+
+@container settings (min-width: 72rem) {
+  .nx-settings-column {
+    max-width: 1440px;
+  }
+
+  /* Every card spans both columns unless it opts into half width. */
+  .nx-settings-group:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nx-settings-group > * {
+    grid-column: 1 / -1;
+  }
+  .nx-settings-group > .nx-settings-half {
+    grid-column: auto;
+  }
+  .nx-settings-half > .nx-card {
+    height: 100%;
+  }
+
+  /* Subsections of a tall card sit side by side instead of the card pairing with another one. */
+  .nx-settings-subsections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+
+  /* Full-width cards keep paragraphs at a readable line length and dropdowns at a usable width. */
+  .nx-settings-view p.nx-hint {
+    max-width: 96ch;
+  }
+  .nx-settings-view .nx-select-root,
+  .nx-settings-view select.nx-select {
+    max-width: 40rem;
+  }
+}

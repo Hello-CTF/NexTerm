@@ -42,6 +42,7 @@ import {
   type SettingsPanelId,
   type SettingsSearchResult,
 } from "./settingsIndex";
+import "./settingsLayout.css";
 import "./settingsSearch.css";
 import { isEditableTarget } from "../../ui/DialogHost";
 import { isMac, isWindows } from "../../app/platform";
@@ -319,7 +320,12 @@ export function SettingsView({ active = true }: { active?: boolean }) {
   );
   const groupSections = SETTINGS_SECTIONS.filter((section) => section.group === group);
   const [activeSection, setActiveSection] = useState<string>(groupSections[0]?.id ?? SETTINGS_SECTIONS[0].id);
+  // A section picked in the TOC, a search result or a link stays highlighted until the user scrolls
+  // by hand: the scroll it starts may not bring it to the top (a short last section, or a neighbour
+  // in the same row).
+  const jumpedSectionRef = useRef<string | null>(null);
   const openGroup = (next: SettingsGroupId) => {
+    jumpedSectionRef.current = null;
     setGroupState(next);
     saveGroup(next);
     setActiveSection(SETTINGS_SECTIONS.find((section) => section.group === next)?.id ?? SETTINGS_SECTIONS[0].id);
@@ -335,6 +341,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
     } else {
       jumpToSection(id);
     }
+    jumpedSectionRef.current = id;
     setActiveSection(id);
   };
 
@@ -356,6 +363,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
       setGroupState(target);
       saveGroup(target);
     }
+    jumpedSectionRef.current = result.sectionId;
     setActiveSection(result.sectionId);
     const n = Date.now() + Math.random();
     if (result.kind === "item" && result.panel) setReveal({ panel: result.panel, n });
@@ -431,6 +439,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
     if (DESKTOP || window.location.hash !== "#settings-account") return;
     // The initial group is already "account" for this link; only scroll.
     const frame = requestAnimationFrame(() => {
+      jumpedSectionRef.current = "settings-account";
       setActiveSection("settings-account");
       jumpToSection("settings-account");
     });
@@ -448,25 +457,45 @@ export function SettingsView({ active = true }: { active?: boolean }) {
       frame = null;
       const top = el.getBoundingClientRect().top;
       const visible = SETTINGS_SECTIONS.filter((section) => section.group === group);
-      let current: string = visible[0]?.id ?? SETTINGS_SECTIONS[0].id;
+      const rows: { top: number; ids: string[] }[] = [];
       for (const s of visible) {
         const node = el.querySelector<HTMLElement>(`#${s.id}`);
-        if (node && node.getBoundingClientRect().top - top <= 64) current = s.id;
+        if (!node) continue;
+        const nodeTop = node.getBoundingClientRect().top - top;
+        const row = rows[rows.length - 1];
+        // Sections laid out side by side on wide screens share a row.
+        if (row && Math.abs(row.top - nodeTop) <= 1) row.ids.push(s.id);
+        else rows.push({ top: nodeTop, ids: [s.id] });
       }
-      // Short last sections can never reach the top; at the bottom, the last one is current.
+      let currentRow = rows.filter((row) => row.top <= 64).at(-1)?.ids;
+      // Short last sections can never reach the top; at the bottom, the last row is current.
       if (el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
-        current = visible[visible.length - 1]?.id ?? current;
+        currentRow = rows.at(-1)?.ids ?? currentRow;
       }
-      setActiveSection((prev) => (prev === current ? prev : current));
+      const fallback: string = visible[0]?.id ?? SETTINGS_SECTIONS[0].id;
+      const jumped = jumpedSectionRef.current;
+      // Within a row keep the section already highlighted, else take its first.
+      setActiveSection((prev) => {
+        if (jumped !== null && visible.some((s) => s.id === jumped)) return jumped;
+        if (!currentRow) return fallback;
+        if (currentRow.includes(prev)) return prev;
+        return currentRow[0];
+      });
     };
     const onScroll = () => {
       if (frame !== null) return;
       frame = requestAnimationFrame(update);
     };
+    const releaseJump = () => {
+      jumpedSectionRef.current = null;
+    };
+    const manualScrollEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     update();
     el.addEventListener("scroll", onScroll, { passive: true });
+    for (const type of manualScrollEvents) el.addEventListener(type, releaseJump, { passive: true });
     return () => {
       el.removeEventListener("scroll", onScroll);
+      for (const type of manualScrollEvents) el.removeEventListener(type, releaseJump);
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [group]);
@@ -615,21 +644,22 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           </div>
         </nav>
 
-        <div className="min-w-0 flex-1 overflow-y-auto" ref={contentRef}>
-          <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3 p-3 sm:gap-4 sm:p-5">
-        <div className="flex flex-col gap-4" hidden={group !== "appearance"} data-settings-group="appearance">
+        <div className="@container/settings min-w-0 flex-1 overflow-y-auto" ref={contentRef}>
+          <div className="nx-settings-column mx-auto flex w-full max-w-[720px] flex-col gap-3 p-3 sm:gap-4 sm:p-5">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "appearance"} data-settings-group="appearance">
         <div id="settings-appearance" className="scroll-mt-12">
           <AppearanceCard reveal={reveal} />
         </div>
         </div>
 
-        <div className="flex flex-col gap-4" hidden={group !== "terminal"} data-settings-group="terminal">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "terminal"} data-settings-group="terminal">
         <section id="settings-terminal" className="nx-card scroll-mt-12">
           <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <IconTerminal size={15} className="text-neutral-400" />
             <span className="nx-card-title">{t("终端")}</span>
           </div>
 
+          <div className="nx-settings-subsections">
           <Subsection title={t("新建终端")}>
             <div>
               <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="default-terminal-mode">
@@ -889,6 +919,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           <Subsection title={t("端口转发")}>
             <PortDiscoverySetting />
           </Subsection>
+          </div>
 
           <div className="mt-4 border-t border-neutral-800/60 pt-3.5">
             <button
@@ -972,11 +1003,13 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           </div>
         </section>
 
-        <div id="settings-state-rules" className="scroll-mt-12">
+        <div id="settings-state-rules" className="nx-settings-half scroll-mt-12">
           <SessionRulesCard />
         </div>
 
-        <KeywordHighlightCard />
+        <div className="nx-settings-half">
+          <KeywordHighlightCard />
+        </div>
 
         <section id="settings-layout-templates" className="nx-card scroll-mt-12">
           <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -989,7 +1022,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         </section>
         </div>
 
-        <div className="flex flex-col gap-4" hidden={group !== "notifications"} data-settings-group="notifications">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "notifications"} data-settings-group="notifications">
         <section id="settings-notifications" className="nx-card scroll-mt-12">
           <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <IconBell size={15} className="text-neutral-400" />
@@ -1000,7 +1033,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         </section>
         </div>
 
-        <div className="flex flex-col gap-4" hidden={group !== "shortcuts"} data-settings-group="shortcuts">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "shortcuts"} data-settings-group="shortcuts">
         <div id="settings-shortcuts" className="scroll-mt-12">
           <ShortcutsCard />
         </div>
@@ -1016,18 +1049,18 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         </section>
         </div>
 
-        <div className="flex flex-col gap-4" hidden={group !== "app"} data-settings-group="app">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "app"} data-settings-group="app">
         {DESKTOP && (
-          <div id="settings-update" className="scroll-mt-12">
+          <div id="settings-update" className="nx-settings-half scroll-mt-12">
             <UpdateCard />
           </div>
         )}
 
-        <div id="settings-diagnostics" className="scroll-mt-12">
+        <div id="settings-diagnostics" className={`${DESKTOP ? "nx-settings-half " : ""}scroll-mt-12`}>
           <DiagnosticsCard />
         </div>
         </div>
-        <div className="flex flex-col gap-4" hidden={group !== "ai"} data-settings-group="ai">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "ai"} data-settings-group="ai">
         <section id="settings-ai-model" className="nx-card scroll-mt-12">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <IconSparkles size={15} className="text-blue-300" />
@@ -1095,13 +1128,19 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           </div>
         </section>
 
-        <PrivacyCard />
+        <div className="nx-settings-half">
+          <PrivacyCard />
+        </div>
 
-        <AiRulesCard />
+        <div className="nx-settings-half">
+          <AiRulesCard />
+        </div>
 
-        <AiRunSettingsCard />
+        <div className="nx-settings-half">
+          <AiRunSettingsCard />
+        </div>
 
-        <div id="settings-ai-skills" className="scroll-mt-12">
+        <div id="settings-ai-skills" className="nx-settings-half scroll-mt-12">
           <SkillsCard api={productionSkillsApi} />
         </div>
 
@@ -1109,10 +1148,14 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           <MemoryCard />
         </div>
         </div>
-        <div className="flex flex-col gap-4" hidden={group !== "security"} data-settings-group="security">
-        <VaultCard />
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "security"} data-settings-group="security">
+        <div className="nx-settings-half">
+          <VaultCard />
+        </div>
 
-        <AppLockCard />
+        <div className="nx-settings-half">
+          <AppLockCard />
+        </div>
 
         <div id="settings-known-hosts" className="scroll-mt-12">
           <KnownHostsCard />
@@ -1120,17 +1163,17 @@ export function SettingsView({ active = true }: { active?: boolean }) {
 
         <ProductionSettingsPanel />
         </div>
-        <div className="flex flex-col gap-4" hidden={group !== "account"} data-settings-group="account">
+        <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "account"} data-settings-group="account">
         <div id="settings-account" className="flex scroll-mt-12 flex-col gap-4">
           <SyncCard />
           <LocalHelperExposureSettings />
         </div>
 
-        <div id="settings-history" className="scroll-mt-12">
+        <div id="settings-history" className="nx-settings-half scroll-mt-12">
           <TranscriptCleanupCard />
         </div>
 
-        <div id="settings-bundle" className="scroll-mt-12">
+        <div id="settings-bundle" className="nx-settings-half scroll-mt-12">
           <SyncBundleCard />
         </div>
 
