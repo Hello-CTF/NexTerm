@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/coder/websocket"
@@ -256,5 +257,35 @@ func TestAccessChecksPortForward(t *testing.T) {
 	}
 	if access.PortForward || !access.Exec {
 		t.Fatalf("access = %+v", access)
+	}
+}
+
+// Closing the stream locally while a read waits on a silent pod is a normal end, not a stream failure, so a client
+// that leaves does not fail the forward.
+func TestPortForwardLocalCloseEndsAPendingReadCleanly(t *testing.T) {
+	fake, _ := newPortForwardCluster(t)
+	service := NewService(newResolver(fake.asset()))
+	conn, err := service.DialPortForward(context.Background(), "cluster-1", "default", PortForwardEndpoint{Pod: "web-1", Port: 80})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := make(chan error, 1)
+	go func() {
+		_, err := conn.Read(make([]byte, 16))
+		read <- err
+	}()
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-read:
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("pending read after close = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pending read outlived the close")
+	}
+	if streamErr := conn.(interface{ StreamError() error }).StreamError(); streamErr != nil {
+		t.Fatalf("a local close reports %v", streamErr)
 	}
 }

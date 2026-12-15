@@ -3072,9 +3072,9 @@
   "Last sync: {value}.": "Последняя синхронизация: {value}.",
   "Last used {time}": "Последнее использование: {time}",
   "Last {count} lines": {
-    "one": "Последняя {count} строка",
     "few": "Последние {count} строки",
     "many": "Последние {count} строк",
+    "one": "Последняя {count} строка",
     "other": "Последние {count} строки"
   },
   "Later": "Позже",

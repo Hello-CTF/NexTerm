@@ -3037,8 +3037,8 @@
   "Last sync: {value}.": "Última sincronización: {value}.",
   "Last used {time}": "Último uso: {time}",
   "Last {count} lines": {
-    "one": "Última {count} línea",
     "many": "Últimas {count} líneas",
+    "one": "Última {count} línea",
     "other": "Últimas {count} líneas"
   },
   "Later": "Más tarde",
