@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/db"
+	"github.com/Hello-CTF/NexTerm/internal/forward"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -151,4 +152,27 @@ func newKubeProductionGuard(database *store.Store) kube.MutationGuard {
 		}
 		return nil
 	}
+}
+
+// kubePortForwarder lets the forward service open Kubernetes port forwards through the cluster service, so they
+// share the cluster's credentials, jump host and owner checks.
+type kubePortForwarder struct {
+	service *kube.Service
+}
+
+func kubeTarget(target forward.KubeTarget) kube.PortForwardTarget {
+	return kube.PortForwardTarget{Namespace: target.Namespace, Kind: target.Kind, Name: target.Name, Port: target.Port}
+}
+
+func (k kubePortForwarder) ResolveKubeForward(ctx context.Context, target forward.KubeTarget) (forward.KubeEndpoint, error) {
+	endpoint, err := k.service.ResolvePortForward(ctx, target.AssetID, kubeTarget(target))
+	return forward.KubeEndpoint{Pod: endpoint.Pod, Port: endpoint.Port}, err
+}
+
+func (k kubePortForwarder) DialKubeForward(ctx context.Context, target forward.KubeTarget, endpoint forward.KubeEndpoint) (net.Conn, error) {
+	return k.service.DialPortForward(ctx, target.AssetID, target.Namespace, kube.PortForwardEndpoint{Pod: endpoint.Pod, Port: endpoint.Port})
+}
+
+func (k kubePortForwarder) AuditKubeForward(ctx context.Context, target forward.KubeTarget, endpoint forward.KubeEndpoint, listen string) {
+	k.service.AuditPortForward(ctx, target.AssetID, kubeTarget(target), kube.PortForwardEndpoint{Pod: endpoint.Pod, Port: endpoint.Port}, listen)
 }

@@ -24,6 +24,7 @@ type Service struct {
 	sessionHost      func(context.Context, string) (string, error)
 	rules            RuleStore
 	isProduction     func(context.Context, string) (bool, error)
+	kube             KubeForwarder
 	env              Environment
 	reconnect        ReconnectPolicy
 	dialTimeout      time.Duration
@@ -71,6 +72,7 @@ func NewService(config Config) *Service {
 		sessionHost:      config.SessionHost,
 		rules:            config.Rules,
 		isProduction:     config.IsProduction,
+		kube:             config.Kube,
 		env:              config.Policy.Environment(),
 		reconnect:        reconnect,
 		dialTimeout:      config.DialTimeout,
@@ -390,7 +392,7 @@ func (s *Service) InUse(sessionID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, f := range s.forwards {
-		if f.sessionID == sessionID && (f.spec.Status == StatusActive || f.spec.Status == StatusReconnecting) {
+		if f.kind != KindKube && f.sessionID == sessionID && (f.spec.Status == StatusActive || f.spec.Status == StatusReconnecting) {
 			return true
 		}
 	}
@@ -449,6 +451,10 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	if oldSpec.Temporary {
 		s.mu.Unlock()
 		return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Temporary forwards do not support retry; create it again"))
+	}
+	if previous.kind == KindKube {
+		s.mu.Unlock()
+		return s.retryKube(ctx, previous)
 	}
 	if requestedSessionID == "" {
 		requestedSessionID = oldSpec.SessionID
@@ -588,7 +594,7 @@ func (s *Service) FailSession(sessionID, reason string) {
 	s.mu.Lock()
 	forwards := make([]*forwarder, 0)
 	for id, f := range s.forwards {
-		if f.sessionID == sessionID {
+		if f.kind != KindKube && f.sessionID == sessionID {
 			if f.spec.Temporary {
 				delete(s.forwards, id)
 				forwards = append(forwards, f)
@@ -629,7 +635,7 @@ func (s *Service) CloseSession(sessionID string) {
 	s.mu.Lock()
 	forwards := make([]*forwarder, 0, len(s.forwards))
 	for id, f := range s.forwards {
-		if f.sessionID == sessionID {
+		if f.kind != KindKube && f.sessionID == sessionID {
 			forwards = append(forwards, f)
 			delete(s.forwards, id)
 		}
@@ -717,17 +723,20 @@ func retryableUpstreamError(err error) bool {
 }
 
 type forwarder struct {
-	id        string
-	ruleID    string
-	sessionID string
-	owner     string
-	kind      string
-	target    string
-	service   *Service
-	spec      Spec
-	listener  net.Listener
-	ctx       context.Context
-	cancel    context.CancelFunc
+	id     string
+	ruleID string
+	// kube is the route of a kube forward and loginSession the account session that started it.
+	kube         *kubeRoute
+	loginSession string
+	sessionID    string
+	owner        string
+	kind         string
+	target       string
+	service      *Service
+	spec         Spec
+	listener     net.Listener
+	ctx          context.Context
+	cancel       context.CancelFunc
 
 	stopOnce sync.Once
 	retrying bool
@@ -787,6 +796,8 @@ func (f *forwarder) handle(client net.Conn) {
 		}
 	case KindSOCKS:
 		err = f.service.serveSOCKS(f, client)
+	case KindKube:
+		err = f.handleKube(client)
 	case KindRemote:
 		var upstream net.Conn
 		upstream, err = f.dialLocal()

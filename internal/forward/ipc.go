@@ -32,6 +32,11 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 	}); err != nil {
 		return err
 	}
+	if err := ipc.Register(dispatcher, "forward_create_kube", func(ctx context.Context, _ *ipc.Call, input CreateKubeArgs) (Spec, error) {
+		return s.CreateKube(forwardRequestContext(ctx), input)
+	}); err != nil {
+		return err
+	}
 	if err := ipc.Register(dispatcher, "forward_list", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]Spec, error) {
 		return s.ListFor(forwardRequestContext(ctx)), nil
 	}); err != nil {

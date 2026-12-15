@@ -120,12 +120,14 @@ type KubeEvent struct {
 
 // Access reports what the current credentials may do with a resource kind in a namespace.
 type KubeAccess struct {
-	Delete  bool `json:"delete"`
-	Patch   bool `json:"patch"`
-	Scale   bool `json:"scale"`
-	Exec    bool `json:"exec"`
-	Logs    bool `json:"logs"`
-	Checked bool `json:"checked"`
+	Delete bool `json:"delete"`
+	Patch  bool `json:"patch"`
+	Scale  bool `json:"scale"`
+	Exec   bool `json:"exec"`
+	Logs   bool `json:"logs"`
+	// PortForward is checked for pods and services: a service forwards to one of its pods.
+	PortForward bool `json:"portForward"`
+	Checked     bool `json:"checked"`
 }
 
 // KubeClusterInfo is what the tab shows when it opens.

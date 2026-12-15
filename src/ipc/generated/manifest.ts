@@ -1140,6 +1140,11 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/forward.CreateLocalArgs", ts: "CreateLocalArgs" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/forward.Spec", ts: "Spec" },
     },
+    "forward_create_kube": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
     "forward_create_remote": {
       scope: "forward",
       nested: false,
@@ -3688,6 +3693,7 @@ export const ipcContractManifest = {
     "ai_test_provider",
     "ai_usage_summary",
     "app_info",
+    "forward_create_kube",
     "memory_create",
     "memory_delete",
     "memory_edit",

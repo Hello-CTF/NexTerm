@@ -1984,6 +1984,7 @@ export type KubeAccess = {
   scale: boolean;
   exec: boolean;
   logs: boolean;
+  portForward: boolean;
   checked: boolean;
 };
 
@@ -2050,6 +2051,11 @@ export type KubeCreateResult = {
   failed: boolean;
 };
 
+export type KubeEndpoint = {
+  pod: string;
+  port: number;
+};
+
 export type KubeEvent = {
   type: string;
   reason: string;
@@ -2096,6 +2102,11 @@ export type KubeExecResizeRequest = {
   streamId: string;
   cols: number;
   rows: number;
+};
+
+export type KubeForward = {
+  target: KubeTarget;
+  endpoint: KubeEndpoint;
 };
 
 export type KubeKubeconfigParseRequest = {
@@ -2184,6 +2195,14 @@ export type KubeTable = {
   rows: KubeRow[];
   resourceVersion: string;
   truncated: boolean;
+};
+
+export type KubeTarget = {
+  assetId: string;
+  namespace: string;
+  kind: string;
+  name: string;
+  port: number;
 };
 
 export type KubeWatchRequest = {
@@ -3521,6 +3540,7 @@ export type Spec = {
   kind: string;
   createdAt: number;
   temporary?: boolean;
+  kube?: KubeForward | null;
 };
 
 export type SshImportApplyDTO = {

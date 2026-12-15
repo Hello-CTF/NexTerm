@@ -30,6 +30,10 @@ type Operation struct {
 	Manifest string   `json:"manifest,omitempty"`
 	Force    bool     `json:"force,omitempty"`
 	Objects  []string `json:"objects,omitempty"`
+	// Port, Pod and Listen describe a port forward: the target port, the pod port it reached and the local address.
+	Port   uint16 `json:"port,omitempty"`
+	Pod    string `json:"pod,omitempty"`
+	Listen string `json:"listen,omitempty"`
 }
 
 // Operation kinds, also the audit log kinds.
