@@ -271,6 +271,10 @@
     "one": "Includes {tombstones} deleted record; the matching asset on this machine will be marked as deleted after import.",
     "other": "Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import."
   },
+  "Last {count} lines": {
+    "one": "Last {count} line",
+    "other": "Last {count} lines"
+  },
   "Layout with {count} panes": {
     "one": "Layout with {count} pane",
     "other": "Layout with {count} panes"

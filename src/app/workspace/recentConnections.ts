@@ -37,6 +37,7 @@ export function assetKindName(kind: string): string {
     case "docker-context":
       return "Docker";
     case "kubernetes":
+    case "k8s":
       return "Kubernetes";
     case "mysql":
       return "MySQL";

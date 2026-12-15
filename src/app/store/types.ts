@@ -30,6 +30,7 @@ export type PaneKind =
   | "execBatch"
   | "host"
   | "remote"
+  | "kube"
   | "browser";
 
 // LeftMode is the user's explicit left dock choice, used in the tools area. A host workspace shows its file tree by

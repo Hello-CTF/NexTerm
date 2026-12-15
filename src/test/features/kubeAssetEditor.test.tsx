@@ -1,0 +1,155 @@
+/** @vitest-environment jsdom */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { chooseSelectOption, clickButton, flush, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
+
+const mocks = vi.hoisted(() => {
+  (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
+  return {
+    create: vi.fn(),
+    update: vi.fn(),
+    groupList: vi.fn(),
+    listAssets: vi.fn(),
+    listCredentials: vi.fn(),
+    setCredential: vi.fn(),
+    parseKubeconfig: vi.fn(),
+    toast: vi.fn(),
+  };
+});
+vi.mock("../../ipc/commands", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ipc/commands")>();
+  return {
+    ...actual,
+    assetApi: {
+      create: mocks.create,
+      update: mocks.update,
+      groupList: mocks.groupList,
+      groupCreate: vi.fn(),
+      groupUpdate: vi.fn(),
+      groupDelete: vi.fn(),
+      list: mocks.listAssets,
+      readKeyFile: vi.fn(),
+      auditQuery: vi.fn(),
+    },
+    vaultApi: { listCredentials: mocks.listCredentials, setCredential: mocks.setCredential },
+    sessionApi: { probe: vi.fn(), connect: vi.fn() },
+    terminalApi: {},
+  };
+});
+vi.mock("../../ipc/kubeApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ipc/kubeApi")>();
+  return { ...actual, kubeApi: { ...actual.kubeApi, parseKubeconfig: mocks.parseKubeconfig } };
+});
+
+import { AssetEditor } from "../../features/explorer/AssetTree";
+import { useUi } from "../../app/store";
+import type { Asset } from "../../ipc/commands";
+
+let mounted: MountedView | undefined;
+beforeEach(() => {
+  vi.clearAllMocks();
+  document.body.replaceChildren();
+  mocks.groupList.mockResolvedValue([]);
+  mocks.listAssets.mockResolvedValue([]);
+  mocks.listCredentials.mockResolvedValue([]);
+  mocks.create.mockResolvedValue({ id: "saved" });
+  mocks.update.mockResolvedValue({ id: "saved" });
+  mocks.setCredential.mockResolvedValue({ id: "cred-new" });
+  useUi.setState({ pushToast: mocks.toast, sessions: [] });
+});
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+});
+
+function mountEditor(initial?: Asset) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mounted = mount(
+    createElement(QueryClientProvider, { client }, createElement(AssetEditor, { kind: "asset", initial, onClose: vi.fn(), onSaved: vi.fn() })),
+  );
+}
+
+function field(label: string): HTMLInputElement | HTMLTextAreaElement {
+  const element = mounted!.container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`);
+  if (!element) throw new Error(`no field ${label}`);
+  return element;
+}
+
+async function save(): Promise<void> {
+  const button = clickButton(mounted!.container, "Save");
+  await flushUntil(() => button.textContent?.trim() === "Save" && !button.disabled);
+}
+
+describe("AssetEditor Kubernetes cluster", () => {
+  it("stores the token in the vault and the TLS settings in the options", async () => {
+    mountEditor();
+    chooseSelectOption(mounted!.container, "Type", "Kubernetes cluster");
+    await flush();
+    setInputValue(mounted!.container.querySelector("input.nx-input") as HTMLInputElement, "prod");
+    setInputValue(mounted!.container.querySelector('input[placeholder="1.2.3.4"]') as HTMLInputElement, "10.0.0.5");
+    setInputValue(field("Kubernetes credential"), "  token-123  ");
+    setInputValue(field("Default namespace"), "apps");
+    setInputValue(field("CA certificate"), "-----BEGIN CERTIFICATE-----");
+    await save();
+
+    expect(mocks.setCredential).toHaveBeenCalledWith("prod", "kube_token", "token-123");
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({
+      kind: "k8s",
+      host: "10.0.0.5",
+      port: 6443,
+      authKind: "token",
+      credId: "cred-new",
+      options: { namespace: "apps", caData: "-----BEGIN CERTIFICATE-----" },
+    });
+  });
+
+  it("refuses to save a new cluster without a credential", async () => {
+    mountEditor();
+    chooseSelectOption(mounted!.container, "Type", "Kubernetes cluster");
+    await flush();
+    setInputValue(mounted!.container.querySelector("input.nx-input") as HTMLInputElement, "prod");
+    setInputValue(mounted!.container.querySelector('input[placeholder="1.2.3.4"]') as HTMLInputElement, "10.0.0.5");
+    await save();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mounted!.container.textContent).toContain("Add a bearer token, client certificate or kubeconfig");
+  });
+
+  it("keeps the stored credential when the field stays empty", async () => {
+    mountEditor({
+      id: "k-1", groupId: null, kind: "k8s", name: "prod", host: "10.0.0.5", port: 6443, username: null, authKind: "cert", keyPath: null,
+      credId: "cred-old", options: { namespace: "apps", futureOption: 1 }, tags: "", note: "", sort: 0, createdAt: 0, updatedAt: 0, deletedAt: null, builtin: false,
+    });
+    await flush();
+    await save();
+    expect(mocks.setCredential).not.toHaveBeenCalled();
+    expect(mocks.update.mock.calls[0]![0]).toMatchObject({ id: "k-1", authKind: "cert", credId: "cred-old", options: { namespace: "apps", futureOption: 1 } });
+  });
+
+  it("imports a kubeconfig context into the form", async () => {
+    mocks.parseKubeconfig.mockResolvedValue([
+      { name: "exec-ctx", current: false, cluster: "c", user: "u", host: "", port: 0, error: "This context uses an exec plugin" },
+      { name: "prod-ctx", current: true, cluster: "c", user: "u", namespace: "web", host: "api.example", port: 443, apiPath: "/k8s/c-1", caData: "CA", authKind: "token", secret: "abc" },
+    ]);
+    mountEditor();
+    chooseSelectOption(mounted!.container, "Type", "Kubernetes cluster");
+    await flush();
+    clickButton(mounted!.container, "Import from kubeconfig");
+    await flush();
+    setInputValue(field("Kubeconfig"), "apiVersion: v1");
+    clickButton(mounted!.container, "Read contexts");
+    await flushUntil(() => mounted!.container.textContent?.includes("Use this context") === true);
+    expect(mocks.parseKubeconfig).toHaveBeenCalledWith("apiVersion: v1");
+    clickButton(mounted!.container, "Use this context");
+    await flush();
+    expect((field("Default namespace") as HTMLInputElement).value).toBe("web");
+    await save();
+    expect(mocks.setCredential).toHaveBeenCalledWith("prod-ctx", "kube_token", "abc");
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({
+      kind: "k8s", name: "prod-ctx", host: "api.example", port: 443, authKind: "token",
+      options: { namespace: "web", apiPath: "/k8s/c-1", caData: "CA" },
+    });
+  });
+});

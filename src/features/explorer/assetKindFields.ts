@@ -9,6 +9,7 @@ export type AssetFormKind =
   | "docker"
   | "docker-context"
   | "kubernetes"
+  | "k8s"
   | "mysql"
   | "postgres"
   | "redis"
@@ -43,6 +44,8 @@ export interface AssetKindFields {
   telnetOptions: boolean;
   // The WinRM authentication protocol and its Kerberos settings.
   winrmAuth: boolean;
+  // The Kubernetes cluster section: API server TLS, namespace and the token, certificate or kubeconfig credential.
+  kube: boolean;
 }
 
 const NONE: AssetKindFields = {
@@ -59,6 +62,7 @@ const NONE: AssetKindFields = {
   plaintext: false,
   telnetOptions: false,
   winrmAuth: false,
+  kube: false,
 };
 
 const DATABASE: AssetKindFields = { ...NONE, authMethod: false, password: true, via: "ssh" };
@@ -70,6 +74,7 @@ export const ASSET_KIND_FIELDS: Record<AssetFormKind, AssetKindFields> = {
   docker: { ...NONE, sshAdvanced: true, wake: true },
   "docker-context": NONE,
   kubernetes: NONE,
+  k8s: { ...NONE, defaultPort: 6443, username: false, authMethod: false, via: "ssh", kube: true },
   mysql: { ...DATABASE, defaultPort: 3306 },
   postgres: { ...DATABASE, defaultPort: 5432 },
   redis: { ...DATABASE, defaultPort: 6379 },
@@ -278,6 +283,9 @@ const REMOTE_DESKTOP_OPTION_KEYS = ["domain", "width", "height", "promptPassword
 
 // optionsForKindChange drops the options the previous kind's form wrote when an asset changes kind, so a host switched
 // from SSH to RDP (or back) does not keep hidden settings the new form can neither show nor clear.
+// The options of a Kubernetes cluster asset (see src/features/kube/kubeAssetForm.ts).
+export const KUBE_OPTION_KEYS = ["namespace", "apiPath", "caData", "tlsServerName", "insecureSkipVerify", "context"] as const;
+
 export function optionsForKindChange(from: string, to: string, options: Record<string, unknown>): Record<string, unknown> {
   if (from === to) return { ...options };
   const next = { ...options };
@@ -288,6 +296,7 @@ export function optionsForKindChange(from: string, to: string, options: Record<s
   if (from === "local") for (const key of LOCAL_OPTION_KEYS) delete next[key];
   if (fromFields.telnetOptions && !toFields.telnetOptions) for (const key of TELNET_OPTION_KEYS) delete next[key];
   if (fromFields.winrmAuth && !toFields.winrmAuth) for (const key of WINRM_OPTION_KEYS) delete next[key];
+  if (fromFields.kube && !toFields.kube) for (const key of KUBE_OPTION_KEYS) delete next[key];
   if (fromFields.terminalEncoding && !toFields.terminalEncoding && !toFields.sshAdvanced) delete next.encoding;
   return next;
 }

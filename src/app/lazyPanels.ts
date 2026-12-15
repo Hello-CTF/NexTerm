@@ -42,6 +42,7 @@ export const DbPanel = lazy(() => import("../features/db/DbPanel").then((m) => (
 export const ExecBatchPanel = lazy(() =>
   import("../features/execbatch/ExecBatchPanel").then((m) => ({ default: m.ExecBatchPanel })),
 );
+export const KubePanel = lazy(() => import("../features/kube/KubePanel").then((m) => ({ default: m.KubePanel })));
 export const HostDetailView = lazy(() =>
   import("../features/hosts/HostDetailView").then((m) => ({ default: m.HostDetailView })),
 );

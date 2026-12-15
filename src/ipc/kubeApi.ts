@@ -1,0 +1,108 @@
+import { call } from "./commands";
+import { createJsonChannel, disposeChannel } from "./events";
+import type {
+  KubeAccess,
+  KubeClusterInfo,
+  KubeconfigContext,
+  KubeEvent,
+  KubePodContainers,
+  KubeResourceRef,
+  KubeRow,
+  KubeTable,
+} from "./generated/types";
+import { bytesToBase64 } from "../ui/base64";
+
+export type { KubeAccess, KubeClusterInfo, KubeconfigContext, KubeEvent, KubePodContainers, KubeResourceRef, KubeRow, KubeTable };
+export type { KubeResource } from "./generated/types";
+
+// The asset kind of a Kubernetes cluster. "kubernetes" is the older inventory record kind and never connects.
+export const KUBE_ASSET_KIND = "k8s";
+
+// Events of a watch, log or exec stream. A watch sends ADDED/MODIFIED/DELETED rows and ends with RESYNC; logs and exec
+// send data and end with end (exec carries the exit code).
+export interface KubeStreamEvent {
+  type: "ADDED" | "MODIFIED" | "DELETED" | "RESYNC" | "data" | "end";
+  rows?: KubeRow[];
+  data?: string;
+  code?: number;
+  message?: string;
+}
+
+export interface KubeStream {
+  streamId: string;
+  close: () => void;
+}
+
+function parseEvent(raw: Record<string, unknown>): KubeStreamEvent | null {
+  return typeof raw.type === "string" ? (raw as unknown as KubeStreamEvent) : null;
+}
+
+// openStream calls a stream command with a fresh JSON channel. close() ends the stream and releases the channel; it is
+// safe to call more than once and after the stream ended.
+async function openStream(
+  start: (channel: unknown) => Promise<{ streamId: string }>,
+  onEvent: (event: KubeStreamEvent) => void,
+): Promise<KubeStream> {
+  let closed = false;
+  let streamId = "";
+  const channel = createJsonChannel((raw) => {
+    if (closed) return;
+    const event = parseEvent(raw);
+    if (event) onEvent(event);
+  });
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (streamId) void call("kube_stream_close", { streamId }).catch(() => undefined);
+    disposeChannel(channel);
+  };
+  try {
+    streamId = (await start(channel)).streamId;
+  } catch (error) {
+    closed = true;
+    disposeChannel(channel);
+    throw error;
+  }
+  if (closed) void call("kube_stream_close", { streamId }).catch(() => undefined);
+  return { streamId, close };
+}
+
+export function decodeStreamData(event: KubeStreamEvent): Uint8Array {
+  if (!event.data) return new Uint8Array();
+  const binary = atob(event.data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export const kubeApi = {
+  parseKubeconfig: (kubeconfig: string) => call("kube_kubeconfig_parse", { kubeconfig }),
+  info: (assetId: string, refresh = false) => call("kube_info", { assetId, refresh }),
+  namespaces: (assetId: string) => call("kube_namespaces", { assetId }),
+  list: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_list", { assetId, resource, namespace }),
+  get: (assetId: string, resource: KubeResourceRef, namespace: string, name: string) =>
+    call("kube_get", { assetId, resource, namespace, name }),
+  events: (assetId: string, namespace: string, uid: string) => call("kube_events", { assetId, namespace, uid }),
+  access: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_access", { assetId, resource, namespace }),
+  containers: (assetId: string, namespace: string, pod: string) => call("kube_containers", { assetId, namespace, pod }),
+  delete: (assetId: string, resource: KubeResourceRef, namespace: string, name: string, productionConfirmation?: unknown) =>
+    call("kube_delete", { assetId, resource, namespace, name, productionConfirmation }),
+  scale: (assetId: string, resource: KubeResourceRef, namespace: string, name: string, replicas: number, productionConfirmation?: unknown) =>
+    call("kube_scale", { assetId, resource, namespace, name, replicas, productionConfirmation }),
+  restart: (assetId: string, resource: KubeResourceRef, namespace: string, name: string, productionConfirmation?: unknown) =>
+    call("kube_restart", { assetId, resource, namespace, name, productionConfirmation }),
+  watch: (
+    request: { assetId: string; resource: KubeResourceRef; namespace: string; resourceVersion: string },
+    onEvent: (event: KubeStreamEvent) => void,
+  ) => openStream((channel) => call("kube_watch", { ...request, channel }), onEvent),
+  logs: (
+    request: { assetId: string; namespace: string; pod: string; container?: string; tailLines?: number; follow?: boolean; timestamps?: boolean },
+    onEvent: (event: KubeStreamEvent) => void,
+  ) => openStream((channel) => call("kube_logs", { ...request, channel }), onEvent),
+  exec: (
+    request: { assetId: string; namespace: string; pod: string; container?: string; command: string[]; cols: number; rows: number; productionConfirmation?: unknown },
+    onEvent: (event: KubeStreamEvent) => void,
+  ) => openStream((channel) => call("kube_exec", { ...request, channel }), onEvent),
+  execInput: (streamId: string, data: Uint8Array) => call("kube_exec_input", { streamId, data: bytesToBase64(data) }),
+  execResize: (streamId: string, cols: number, rows: number) => call("kube_exec_resize", { streamId, cols, rows }),
+};

@@ -30,6 +30,7 @@ import { useUi } from "./useUi";
 import { reconnectRestoredWorkspace } from "./workspaceRestore";
 import { confirmSuspectReconnect, reconnectWorkspaceConnection } from "./workspaceReconnect";
 import { t } from "../../i18n";
+import { KUBE_ASSET_KIND } from "../../ipc/kubeApi";
 import { withNote } from "../../ui/listText";
 
 export async function ensureVaultUnlocked(reason: string, epoch?: number): Promise<boolean> {
@@ -464,6 +465,8 @@ async function runConnectAsset(
   if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
   const { pushToast } = useUi.getState();
 
+  if (asset.kind === KUBE_ASSET_KIND) return openKubeCluster(asset, epoch);
+
   // A remote desktop is not a session of the terminal system: it opens its own workspace. Like other hosts, connecting
   // again shows the workspace already open for the asset (reopening its desktop if that tab was closed); a second
   // connection to the same asset is asked for explicitly and gets a second workspace.
@@ -604,6 +607,38 @@ async function runConnectAsset(
     if (!options?.silent) pushToast("error", message);
     return { ok: false, error: message };
   }
+}
+
+// openKubeCluster opens the cluster tab of a Kubernetes asset. The cluster is reached through its SSH jump host's
+// connected session, so a jump host that is not connected is connected first (it opens its own workspace).
+async function openKubeCluster(asset: ConnectAssetInput, epoch: number): Promise<ConnectOutcome> {
+  if (!(await ensureVaultReadyFor(asset, epoch)) || !currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
+  let stored: Asset;
+  try {
+    stored = await assetApi.get(asset.id);
+  } catch (e) {
+    const message = describeError(e);
+    useUi.getState().pushToast("error", message);
+    return { ok: false, error: message };
+  }
+  if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
+  const via = typeof stored.options?.viaAssetId === "string" ? stored.options.viaAssetId : "";
+  if (via && !useUi.getState().sessions.some((session) => session.assetId === via && session.status === "connected")) {
+    let jump: Asset;
+    try {
+      jump = await assetApi.get(via);
+    } catch (e) {
+      const message = describeError(e);
+      useUi.getState().pushToast("error", t("The SSH jump host of the cluster cannot be read: {message}", { message }));
+      return { ok: false, error: message };
+    }
+    if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
+    const outcome = await connectAsset(jump, { preserveUserFocus: true });
+    if (!outcome.ok || !currentConnectionEpoch(epoch)) return outcome;
+  }
+  useUi.getState().addTab({ id: nextTabId(`kube-${asset.id}`), kind: "kube", title: asset.name, assetId: asset.id, closable: true });
+  useConnectHistory.getState().record(asset.id);
+  return { ok: true };
 }
 
 async function openRemoteDesktopWorkspace(asset: ConnectAssetInput, epoch: number): Promise<ConnectOutcome> {

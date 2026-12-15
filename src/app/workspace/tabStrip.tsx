@@ -37,6 +37,7 @@ import {
   IconMonitor,
   IconNetwork,
   IconServer,
+  IconLayers,
   IconSettings,
   IconTerminal,
 } from "../../ui/icons";
@@ -63,6 +64,7 @@ const TAB_ICON = {
   execBatch: IconCommand,
   host: IconServer,
   remote: IconDesktop,
+  kube: IconLayers,
   browser: IconGlobe,
 } as const;
 

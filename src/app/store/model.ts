@@ -33,6 +33,7 @@ const TOOL_TAB_KINDS = new Set<PaneKind>([
   "aiWorkbench",
   "execBatch",
   "host",
+  "kube",
 ]);
 
 export function isToolTabKind(kind: PaneKind): boolean {
@@ -55,7 +56,7 @@ export function isWorkspaceToolTab(tab: { id?: string; kind: PaneKind; sessionId
 
 // toolTabKey identifies a workspace tool tab: one tab per kind, except host detail tabs, one per host.
 export function toolTabKey(tab: { id?: string; kind: PaneKind; assetId?: string }): string {
-  return tab.kind === "host" ? `host:${tab.assetId ?? tab.id ?? ""}` : tab.kind;
+  return tab.kind === "host" || tab.kind === "kube" ? `${tab.kind}:${tab.assetId ?? tab.id ?? ""}` : tab.kind;
 }
 
 // The history tab of one host workspace, scoped to that host; null selects the global tools view.

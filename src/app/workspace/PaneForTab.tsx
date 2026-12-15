@@ -24,6 +24,7 @@ import {
   ForwardPanel,
   HostAiHistoryPanel,
   HostDetailView,
+  KubePanel,
   LogViewer,
   MountPanel,
   MultiHostLogTail,
@@ -259,6 +260,8 @@ export const PaneForTab = memo(function PaneForTab({
       return tab.url ? <BrowserPane url={tab.url} /> : null;
     case "host":
       return <Lazy><HostDetailView assetId={tab.assetId} visible={active} /></Lazy>;
+    case "kube":
+      return tab.assetId ? <Lazy><KubePanel assetId={tab.assetId} visible={active} /></Lazy> : <EmptyState />;
     case "background":
       return (
         <Lazy>
