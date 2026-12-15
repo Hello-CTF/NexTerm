@@ -109,9 +109,20 @@ export function KubeExec({
   const streamRef = useRef<KubeStream | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => () => streamRef.current?.close(), []);
+  // attemptRef numbers the shell attempts; a stream that opens after a newer attempt or after unmount is closed at once,
+  // and its events are ignored.
+  const attemptRef = useRef(0);
+  useEffect(
+    () => () => {
+      attemptRef.current += 1;
+      streamRef.current?.close();
+      streamRef.current = null;
+    },
+    [],
+  );
 
   const start = (confirmation?: unknown) => {
+    const attempt = ++attemptRef.current;
     streamRef.current?.close();
     streamRef.current = null;
     handleRef.current?.reset();
@@ -119,12 +130,12 @@ export function KubeExec({
     const argv = command.trim().split(/\s+/).filter(Boolean);
     setStatus(null);
     setRunning(true);
-    const current = session + 1;
-    setSession(current);
+    setSession(attempt);
     void kubeApi
       .exec(
         { assetId, namespace, pod, container: container || undefined, command: argv, cols: grid.cols, rows: grid.rows, productionConfirmation: confirmation },
         (event) => {
+          if (attempt !== attemptRef.current) return;
           if (event.type === "data") handleRef.current?.write(decodeStreamData(event));
           else if (event.type === "end") {
             setRunning(false);
@@ -133,10 +144,15 @@ export function KubeExec({
         },
       )
       .then((opened) => {
+        if (attempt !== attemptRef.current) {
+          opened.close();
+          return;
+        }
         streamRef.current = opened;
         handleRef.current?.focus();
       })
       .catch((cause) => {
+        if (attempt !== attemptRef.current) return;
         setRunning(false);
         const challenge = getKubeChallenge(cause);
         if (challenge) {

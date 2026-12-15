@@ -59,9 +59,12 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const current: KubeResource | undefined = resources.find((item) => sameResource(item, resource));
   const listNamespace = current && !current.namespaced ? "" : currentNamespace === ALL_NAMESPACES ? "" : currentNamespace;
   const table = useKubeTable(assetId, info.isSuccess ? resource : null, listNamespace, visible);
+  const selected = table.rows.find((row) => row.uid === selectedUid) ?? null;
+  // Permissions are checked in the namespace of the selected object, so "All namespaces" does not ask for cluster-wide rights.
+  const accessNamespace = selected?.namespace ?? listNamespace;
   const access = useQuery({
-    queryKey: ["kube-access", assetId, resourceKey(resource), listNamespace],
-    queryFn: () => kubeApi.access(assetId, resource, listNamespace),
+    queryKey: ["kube-access", assetId, resourceKey(resource), accessNamespace],
+    queryFn: () => kubeApi.access(assetId, resource, accessNamespace),
     enabled: info.isSuccess,
     retry: false,
     refetchOnWindowFocus: false,
@@ -72,7 +75,6 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     if (!needle) return table.rows;
     return table.rows.filter((row) => `${row.namespace ?? ""}/${row.name}`.toLowerCase().includes(needle));
   }, [table.rows, filter]);
-  const selected = table.rows.find((row) => row.uid === selectedUid) ?? null;
   useEffect(() => setSelectedUid(null), [resource, listNamespace]);
 
   if (info.isLoading) return <div className="p-4 text-sm text-neutral-400">{t("Connecting to the cluster…")}</div>;

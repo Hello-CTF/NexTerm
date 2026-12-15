@@ -2770,7 +2770,8 @@ export function AssetEditor({
       setPortError(nextPortError);
       if (nextHostError || nextPortError) return;
     }
-    if (kind === "asset" && kindFields.kube && !kubeForm.secret.trim() && !initial?.credId) {
+    // A stored credential only serves the authentication it was saved for; switching the method needs a new one.
+    if (kind === "asset" && kindFields.kube && !kubeForm.secret.trim() && (!initial?.credId || kubeForm.authKind !== readKubeForm(initial).authKind)) {
       setSaveError(tr("Add a bearer token, client certificate or kubeconfig for the cluster"));
       return;
     }

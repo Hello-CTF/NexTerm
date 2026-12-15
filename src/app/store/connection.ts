@@ -31,6 +31,7 @@ import { reconnectRestoredWorkspace } from "./workspaceRestore";
 import { confirmSuspectReconnect, reconnectWorkspaceConnection } from "./workspaceReconnect";
 import { t } from "../../i18n";
 import { KUBE_ASSET_KIND } from "../../ipc/kubeApi";
+import { hideMobileHome } from "../shell/mobileHome";
 import { withNote } from "../../ui/listText";
 
 export async function ensureVaultUnlocked(reason: string, epoch?: number): Promise<boolean> {
@@ -636,7 +637,9 @@ async function openKubeCluster(asset: ConnectAssetInput, epoch: number): Promise
     const outcome = await connectAsset(jump, { preserveUserFocus: true });
     if (!outcome.ok || !currentConnectionEpoch(epoch)) return outcome;
   }
-  useUi.getState().addTab({ id: nextTabId(`kube-${asset.id}`), kind: "kube", title: asset.name, assetId: asset.id, closable: true });
+  hideMobileHome();
+  // One cluster tab per asset: opening the asset again focuses it.
+  useUi.getState().addTab({ id: `kube:${asset.id}`, kind: "kube", title: stored.name, assetId: asset.id, closable: true });
   useConnectHistory.getState().record(asset.id);
   return { ok: true };
 }

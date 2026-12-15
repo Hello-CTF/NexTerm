@@ -128,6 +128,21 @@ describe("AssetEditor Kubernetes cluster", () => {
     expect(mocks.update.mock.calls[0]![0]).toMatchObject({ id: "k-1", authKind: "cert", credId: "cred-old", options: { namespace: "apps", futureOption: 1 } });
   });
 
+  it("asks for a new credential when the authentication method changes", async () => {
+    mountEditor({
+      id: "k-1", groupId: null, kind: "k8s", name: "prod", host: "10.0.0.5", port: 6443, username: null, authKind: "cert", keyPath: null,
+      credId: "cred-old", options: {}, tags: "", note: "", sort: 0, createdAt: 0, updatedAt: 0, deletedAt: null, builtin: false,
+    });
+    await flush();
+    chooseSelectOption(mounted!.container, "Authentication", "Bearer token");
+    await save();
+    expect(mocks.update).not.toHaveBeenCalled();
+    setInputValue(field("Kubernetes credential"), "token-2");
+    await save();
+    expect(mocks.setCredential).toHaveBeenCalledWith("prod", "kube_token", "token-2");
+    expect(mocks.update.mock.calls[0]![0]).toMatchObject({ authKind: "token", credId: "cred-new" });
+  });
+
   it("imports a kubeconfig context into the form", async () => {
     mocks.parseKubeconfig.mockResolvedValue([
       { name: "exec-ctx", current: false, cluster: "c", user: "u", host: "", port: 0, error: "This context uses an exec plugin" },
