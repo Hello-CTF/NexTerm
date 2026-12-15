@@ -860,6 +860,9 @@ func accountConnectionClosersFor(services production.ProductionServices, fleet *
 	if services.RemoteDesktop != nil {
 		closers = append(closers, services.RemoteDesktop)
 	}
+	if services.Kube != nil {
+		closers = append(closers, services.Kube)
+	}
 	if fleet != nil {
 		closers = append(closers, fleet)
 	}

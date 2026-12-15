@@ -1275,6 +1275,120 @@
       "channel": false,
       "stream": "none"
     },
+    "kube_access": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_containers": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_delete": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_events": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_exec": {
+      "scope": "kube",
+      "nested": false,
+      "channel": true,
+      "stream": "json"
+    },
+    "kube_exec_input": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_exec_plugin_approve": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_exec_resize": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_get": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_info": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_kubeconfig_parse": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_list": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_logs": {
+      "scope": "kube",
+      "nested": false,
+      "channel": true,
+      "stream": "json"
+    },
+    "kube_namespaces": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_replicas": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_restart": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_scale": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_stream_close": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_watch": {
+      "scope": "kube",
+      "nested": false,
+      "channel": true,
+      "stream": "json"
+    },
     "layout_get": {
       "scope": "layout",
       "nested": false,

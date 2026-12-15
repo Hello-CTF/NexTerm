@@ -1978,6 +1978,198 @@ export type KnownHostRequest = {
   key?: string;
 };
 
+export type KubeAccess = {
+  delete: boolean;
+  patch: boolean;
+  scale: boolean;
+  exec: boolean;
+  logs: boolean;
+  checked: boolean;
+};
+
+export type KubeAssetRequest = {
+  assetId: string;
+  refresh?: boolean;
+};
+
+export type KubeClusterInfo = {
+  server: string;
+  version?: string;
+  defaultNamespace: string;
+  resources: KubeResource[];
+  partialErrors?: string[];
+};
+
+export type KubeColumn = {
+  name: string;
+  type: string;
+  format?: string;
+  description?: string;
+  priority: number;
+};
+
+export type KubeEvent = {
+  type: string;
+  reason: string;
+  message: string;
+  count: number;
+  source?: string;
+  last?: string;
+};
+
+export type KubeEventsRequest = {
+  assetId: string;
+  namespace?: string;
+  uid: string;
+};
+
+export type KubeExecInputRequest = {
+  streamId: string;
+  data: string | number[];
+};
+
+export type KubeExecPlugin = {
+  command: string;
+  args: string[];
+  hash: string;
+};
+
+export type KubeExecPluginApproveRequest = {
+  command: string;
+  args: string[];
+};
+
+export type KubeExecRequest = {
+  assetId: string;
+  namespace: string;
+  pod: string;
+  container?: string;
+  command: string[];
+  cols: number;
+  rows: number;
+  productionConfirmation?: unknown;
+};
+
+export type KubeExecResizeRequest = {
+  streamId: string;
+  cols: number;
+  rows: number;
+};
+
+export type KubeKubeconfigParseRequest = {
+  kubeconfig: string;
+};
+
+export type KubeListRequest = {
+  assetId: string;
+  resource: KubeResourceRef;
+  namespace?: string;
+  labelSelector?: string;
+};
+
+export type KubeLogsRequest = {
+  assetId: string;
+  namespace: string;
+  pod: string;
+  container?: string;
+  tailLines?: number;
+  follow?: boolean;
+  timestamps?: boolean;
+  previous?: boolean;
+};
+
+export type KubeObjectRequest = {
+  assetId: string;
+  resource: KubeResourceRef;
+  namespace?: string;
+  name: string;
+  productionConfirmation?: unknown;
+};
+
+export type KubePodContainers = {
+  containers: string[];
+  initContainers?: string[];
+};
+
+export type KubePodRequest = {
+  assetId: string;
+  namespace: string;
+  pod: string;
+};
+
+export type KubeResource = {
+  group: string;
+  version: string;
+  resource: string;
+  kind: string;
+  namespaced: boolean;
+  verbs: string[];
+  shortNames?: string[];
+};
+
+export type KubeResourceRef = {
+  group: string;
+  version: string;
+  resource: string;
+};
+
+export type KubeRow = {
+  uid: string;
+  name: string;
+  namespace?: string;
+  cells: unknown[];
+};
+
+export type KubeScaleRequest = {
+  assetId: string;
+  resource: KubeResourceRef;
+  namespace?: string;
+  name: string;
+  replicas: number;
+  productionConfirmation?: unknown;
+};
+
+export type KubeStreamRequest = {
+  streamId: string;
+};
+
+export type KubeStreamResult = {
+  streamId: string;
+};
+
+export type KubeTable = {
+  columns: KubeColumn[];
+  rows: KubeRow[];
+  resourceVersion: string;
+  truncated: boolean;
+};
+
+export type KubeWatchRequest = {
+  assetId: string;
+  resource: KubeResourceRef;
+  namespace?: string;
+  labelSelector?: string;
+  resourceVersion: string;
+};
+
+export type KubeconfigContext = {
+  name: string;
+  current: boolean;
+  cluster: string;
+  user: string;
+  namespace?: string;
+  host: string;
+  port: number;
+  apiPath?: string;
+  caData?: string;
+  tlsServerName?: string;
+  insecureSkipVerify?: boolean;
+  authKind?: string;
+  secret?: string;
+  execPlugin?: KubeExecPlugin | null;
+  error?: string;
+};
+
 export type LayoutDTO = {
   revision: number;
   updatedAt: number;

@@ -1,0 +1,527 @@
+package kube
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+)
+
+// Operation describes a mutating action for the production guard and the audit log.
+type Operation struct {
+	Kind      string          `json:"kind"`
+	Resource  KubeResourceRef `json:"resource"`
+	Namespace string          `json:"namespace,omitempty"`
+	Name      string          `json:"name"`
+	Replicas  *int32          `json:"replicas,omitempty"`
+	Container string          `json:"container,omitempty"`
+	Command   []string        `json:"command,omitempty"`
+}
+
+// Operation kinds, also the audit log kinds.
+const (
+	OperationDelete  = "kube_delete"
+	OperationScale   = "kube_scale"
+	OperationRestart = "kube_restart"
+	OperationExec    = "kube_exec"
+)
+
+// MutationGuard decides whether a mutating action may run on an asset; it returns a confirmation challenge
+// when the asset is a production environment and the confirmation does not answer it.
+type MutationGuard func(ctx context.Context, asset Asset, operation Operation, confirmation json.RawMessage) error
+
+type Auditor interface {
+	AuditInsert(context.Context, store.AuditInput) error
+}
+
+// KubeStreamEvent is one message of a watch, log or exec stream.
+type KubeStreamEvent struct {
+	Type    string    `json:"type"`
+	Rows    []KubeRow `json:"rows,omitempty"`
+	Data    []byte    `json:"data,omitempty"`
+	Code    *int      `json:"code,omitempty"`
+	Message string    `json:"message,omitempty"`
+}
+
+// Stream event types besides the watch change types.
+const (
+	EventData   = "data"
+	EventEnd    = "end"
+	EventResync = "RESYNC"
+)
+
+type Sink interface {
+	Send(context.Context, KubeStreamEvent) error
+	Close() error
+}
+
+type Service struct {
+	resolver AssetResolver
+	dialer   DialerFactory
+	policy   Policy
+	guard    MutationGuard
+	auditor  Auditor
+	now      func() time.Time
+
+	mu      sync.Mutex
+	clients map[string]*cachedClient
+	streams map[string]*stream
+	closed  bool
+}
+
+type cachedClient struct {
+	version string
+	client  *client
+}
+
+type stream struct {
+	id           string
+	owner        string
+	loginSession string
+	cancel       context.CancelFunc
+	exec         *execSession
+	done         chan struct{}
+}
+
+type Option func(*Service)
+
+func WithDialerFactory(factory DialerFactory) Option { return func(s *Service) { s.dialer = factory } }
+func WithPolicy(policy Policy) Option                { return func(s *Service) { s.policy = policy } }
+func WithGuard(guard MutationGuard) Option           { return func(s *Service) { s.guard = guard } }
+func WithAuditor(auditor Auditor) Option             { return func(s *Service) { s.auditor = auditor } }
+
+func NewService(resolver AssetResolver, options ...Option) *Service {
+	service := &Service{resolver: resolver, now: time.Now, clients: map[string]*cachedClient{}, streams: map[string]*stream{}}
+	for _, option := range options {
+		option(service)
+	}
+	return service
+}
+
+func (s *Service) Start(context.Context) error { return nil }
+
+func (s *Service) Shutdown(context.Context) error { return s.Close() }
+
+// Close ends every stream.
+func (s *Service) Close() error {
+	s.mu.Lock()
+	s.closed = true
+	streams := make([]*stream, 0, len(s.streams))
+	for _, item := range s.streams {
+		streams = append(streams, item)
+	}
+	s.clients = map[string]*cachedClient{}
+	s.mu.Unlock()
+	for _, item := range streams {
+		item.stop()
+	}
+	return nil
+}
+
+// CloseAccountSession ends the streams opened by a signed-out login session.
+func (s *Service) CloseAccountSession(sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	s.closeWhere(func(item *stream) bool { return item.loginSession == sessionID })
+	return nil
+}
+
+// CloseAccountUser ends a user's streams except those of one login session.
+func (s *Service) CloseAccountUser(userID, exceptSession string) {
+	s.closeWhere(func(item *stream) bool {
+		return item.owner == userID && (exceptSession == "" || item.loginSession != exceptSession)
+	})
+}
+
+func (s *Service) closeWhere(match func(*stream) bool) {
+	s.mu.Lock()
+	var matched []*stream
+	for _, item := range s.streams {
+		if match(item) {
+			matched = append(matched, item)
+		}
+	}
+	s.mu.Unlock()
+	for _, item := range matched {
+		item.stop()
+	}
+}
+
+func (item *stream) stop() {
+	item.cancel()
+	<-item.done
+}
+
+// connect resolves an asset for the caller and returns a client for its current version.
+func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, error) {
+	if s.resolver == nil {
+		return Asset{}, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes clusters are not available here"))
+	}
+	asset, err := s.resolver.ResolveKubeAsset(ctx, assetID)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	if asset.Kind != AssetKind {
+		return Asset{}, nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset is not a Kubernetes cluster"))
+	}
+	key := ipc.OwnerID(ctx) + "\x00" + asset.ID
+	s.mu.Lock()
+	cached := s.clients[key]
+	s.mu.Unlock()
+	if cached != nil && cached.version == asset.Version {
+		return asset, cached.client, nil
+	}
+	var dial DialContextFunc
+	if via := strings.TrimSpace(asset.Options.ViaAssetID); via != "" {
+		if s.dialer == nil {
+			return Asset{}, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Jump hosts are not available for Kubernetes clusters here"))
+		}
+		dial, err = s.dialer(ctx, via)
+		if err != nil {
+			return Asset{}, nil, err
+		}
+	}
+	config, err := restConfig(ctx, asset, s.policy, dial)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	created, err := newClient(config)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	s.mu.Lock()
+	if previous := s.clients[key]; previous != nil {
+		previous.client.http.CloseIdleConnections()
+	}
+	s.clients[key] = &cachedClient{version: asset.Version, client: created}
+	s.mu.Unlock()
+	return asset, created, nil
+}
+
+func (s *Service) resource(ctx context.Context, assetID string, ref KubeResourceRef) (Asset, *client, KubeResource, error) {
+	asset, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return Asset{}, nil, KubeResource{}, err
+	}
+	resource, err := c.resolve(ctx, ref)
+	if err != nil {
+		return Asset{}, nil, KubeResource{}, IPCError(err)
+	}
+	return asset, c, resource, nil
+}
+
+func (s *Service) Info(ctx context.Context, assetID string, refresh bool) (KubeClusterInfo, error) {
+	asset, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return KubeClusterInfo{}, err
+	}
+	info, err := c.discover(ctx, refresh)
+	if err != nil {
+		return KubeClusterInfo{}, IPCError(err)
+	}
+	info.DefaultNamespace = asset.Options.Namespace
+	if info.DefaultNamespace == "" {
+		info.DefaultNamespace = "default"
+	}
+	return info, nil
+}
+
+func (s *Service) Namespaces(ctx context.Context, assetID string) ([]string, error) {
+	_, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	names, err := c.namespaces(ctx)
+	return names, IPCError(err)
+}
+
+func (s *Service) List(ctx context.Context, assetID string, ref KubeResourceRef, namespace, selector string) (KubeTable, error) {
+	_, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return KubeTable{}, err
+	}
+	result, err := c.list(ctx, resource, namespace, selector)
+	return result, IPCError(err)
+}
+
+func (s *Service) Get(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (string, error) {
+	_, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return "", err
+	}
+	text, err := c.getYAML(ctx, resource, namespace, name)
+	return text, IPCError(err)
+}
+
+func (s *Service) Events(ctx context.Context, assetID, namespace, uid string) ([]KubeEvent, error) {
+	_, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	events, err := c.events(ctx, namespace, uid)
+	return events, IPCError(err)
+}
+
+func (s *Service) Access(ctx context.Context, assetID string, ref KubeResourceRef, namespace string) (KubeAccess, error) {
+	_, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return KubeAccess{}, err
+	}
+	return c.access(ctx, resource, namespace), nil
+}
+
+func (s *Service) Containers(ctx context.Context, assetID, namespace, pod string) (KubePodContainers, error) {
+	_, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return KubePodContainers{}, err
+	}
+	containers, err := c.podContainers(ctx, namespace, pod)
+	return containers, IPCError(err)
+}
+
+// mutate runs a guarded, audited action.
+func (s *Service) mutate(ctx context.Context, asset Asset, operation Operation, confirmation json.RawMessage, run func() error) error {
+	if s.guard != nil {
+		if err := s.guard(ctx, asset, operation, confirmation); err != nil {
+			return err
+		}
+	}
+	err := run()
+	s.audit(ctx, asset, operation, err)
+	return IPCError(err)
+}
+
+func (s *Service) audit(ctx context.Context, asset Asset, operation Operation, failure error) {
+	if s.auditor == nil {
+		return
+	}
+	payload := map[string]any{"operation": operation, "cluster": asset.Name}
+	exitCode := int32(0)
+	if failure != nil {
+		payload["error"] = failure.Error()
+		exitCode = 1
+	}
+	auditCtx, cancel := context.WithTimeout(ipc.WithUserID(context.WithoutCancel(ctx), ipc.OwnerID(ctx)), 5*time.Second)
+	defer cancel()
+	assetID := asset.ID
+	if err := s.auditor.AuditInsert(auditCtx, store.AuditInput{AssetID: &assetID, Source: "user", Kind: operation.Kind, Payload: payload, ExitCode: &exitCode}); err != nil {
+		slog.Warn("kubernetes audit failed", "kind", operation.Kind, "error", err)
+	}
+}
+
+func (s *Service) Delete(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
+	asset, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return err
+	}
+	operation := Operation{Kind: OperationDelete, Resource: ref, Namespace: namespace, Name: name}
+	return s.mutate(ctx, asset, operation, confirmation, func() error { return c.delete(ctx, resource, namespace, name) })
+}
+
+func (s *Service) Scale(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, replicas int32, confirmation json.RawMessage) error {
+	asset, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return err
+	}
+	operation := Operation{Kind: OperationScale, Resource: ref, Namespace: namespace, Name: name, Replicas: &replicas}
+	return s.mutate(ctx, asset, operation, confirmation, func() error { return c.scale(ctx, resource, namespace, name, replicas) })
+}
+
+// Replicas is the desired replica count of a scalable object.
+func (s *Service) Replicas(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (int32, error) {
+	_, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return 0, err
+	}
+	replicas, err := c.replicas(ctx, resource, namespace, name)
+	return replicas, IPCError(err)
+}
+
+func (s *Service) Restart(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
+	asset, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return err
+	}
+	operation := Operation{Kind: OperationRestart, Resource: ref, Namespace: namespace, Name: name}
+	return s.mutate(ctx, asset, operation, confirmation, func() error { return c.restart(ctx, resource, namespace, name, s.now()) })
+}
+
+// register adds a stream owned by the caller; run runs in its own goroutine until it returns or the stream is
+// closed, and the sink is closed afterwards.
+func (s *Service) register(ctx context.Context, sink Sink, exec *execSession, run func(context.Context) KubeStreamEvent) (string, error) {
+	if err := ipc.CheckAccountSession(ctx); err != nil {
+		return "", err
+	}
+	var raw [16]byte
+	_, _ = rand.Read(raw[:])
+	streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	item := &stream{id: hex.EncodeToString(raw[:]), owner: ipc.OwnerID(ctx), loginSession: ipc.AccountSessionID(ctx), cancel: cancel, exec: exec, done: make(chan struct{})}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		cancel()
+		return "", ipc.NewError(ipc.CodeDisconnected, msg.T("The Kubernetes service has stopped"))
+	}
+	s.streams[item.id] = item
+	s.mu.Unlock()
+	go func() {
+		defer close(item.done)
+		end := run(streamCtx)
+		if exec != nil {
+			exec.Close()
+		}
+		sendCtx, cancelSend := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = sink.Send(sendCtx, end)
+		cancelSend()
+		_ = sink.Close()
+		cancel()
+		s.mu.Lock()
+		delete(s.streams, item.id)
+		s.mu.Unlock()
+	}()
+	return item.id, nil
+}
+
+func endEvent(err error, code *int) KubeStreamEvent {
+	event := KubeStreamEvent{Type: EventEnd, Code: code}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		if ipcErr := ipc.NormalizeError(IPCError(err)); ipcErr != nil {
+			event.Message = ipcErr.Message
+		}
+	}
+	return event
+}
+
+// Watch streams the changes of a listed kind from resourceVersion. The stream ends with a RESYNC event; the
+// viewer lists again and opens a new watch.
+func (s *Service) Watch(ctx context.Context, assetID string, ref KubeResourceRef, namespace, selector, resourceVersion string, sink Sink) (string, error) {
+	_, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return "", err
+	}
+	return s.register(ctx, sink, nil, func(streamCtx context.Context) KubeStreamEvent {
+		err := c.watch(streamCtx, resource, namespace, selector, resourceVersion, func(event KubeWatchEvent) error {
+			return sink.Send(streamCtx, KubeStreamEvent{Type: event.Type, Rows: event.Rows})
+		})
+		end := KubeStreamEvent{Type: EventResync}
+		if err != nil && streamCtx.Err() == nil {
+			end.Message = endEvent(err, nil).Message
+		}
+		return end
+	})
+}
+
+func (s *Service) Logs(ctx context.Context, assetID, namespace, pod string, options LogOptions, sink Sink) (string, error) {
+	_, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return "", err
+	}
+	return s.register(ctx, sink, nil, func(streamCtx context.Context) KubeStreamEvent {
+		err := c.logs(streamCtx, namespace, pod, options, func(data []byte) error {
+			return sink.Send(streamCtx, KubeStreamEvent{Type: EventData, Data: data})
+		})
+		return endEvent(err, nil)
+	})
+}
+
+// Exec starts a command in a container after the production guard; the stream carries its output and its
+// exit code.
+func (s *Service) Exec(ctx context.Context, assetID, namespace, pod string, options ExecOptions, confirmation json.RawMessage, sink Sink) (string, error) {
+	asset, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return "", err
+	}
+	operation := Operation{Kind: OperationExec, Resource: podsRef, Namespace: namespace, Name: pod, Container: options.Container, Command: options.Command}
+	if s.guard != nil {
+		if err := s.guard(ctx, asset, operation, confirmation); err != nil {
+			return "", err
+		}
+	}
+	// The stream outlives the call that opens it; only the handshake is bounded.
+	dialCtx, cancelDial := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
+	session, err := c.exec(dialCtx, namespace, pod, options)
+	cancelDial()
+	if err != nil {
+		// A refused or failed exec is audited too, so the record shows the attempt.
+		s.audit(ctx, asset, operation, err)
+		return "", IPCError(err)
+	}
+	id, err := s.register(ctx, sink, session, func(streamCtx context.Context) KubeStreamEvent {
+		code, err := session.Run(streamCtx, func(data []byte) error {
+			return sink.Send(streamCtx, KubeStreamEvent{Type: EventData, Data: data})
+		})
+		if err != nil {
+			return endEvent(err, nil)
+		}
+		return endEvent(nil, &code)
+	})
+	if err != nil {
+		session.Close()
+	}
+	// The exec is audited once it either runs as a stream or fails to become one.
+	s.audit(ctx, asset, operation, err)
+	return id, err
+}
+
+func (s *Service) ownedStream(ctx context.Context, id string) (*stream, error) {
+	s.mu.Lock()
+	item := s.streams[id]
+	s.mu.Unlock()
+	if item == nil {
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The Kubernetes stream has ended"))
+	}
+	if item.owner != ipc.OwnerID(ctx) {
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("You do not have permission to use this Kubernetes stream"))
+	}
+	return item, nil
+}
+
+func (s *Service) ExecInput(ctx context.Context, id string, data []byte) error {
+	item, err := s.ownedStream(ctx, id)
+	if err != nil {
+		return err
+	}
+	if item.exec == nil {
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The stream does not accept input"))
+	}
+	return IPCError(item.exec.Write(ctx, data))
+}
+
+func (s *Service) ExecResize(ctx context.Context, id string, cols, rows uint16) error {
+	item, err := s.ownedStream(ctx, id)
+	if err != nil {
+		return err
+	}
+	if item.exec == nil || cols == 0 || rows == 0 {
+		return nil
+	}
+	return IPCError(item.exec.Resize(ctx, cols, rows))
+}
+
+// CloseStream ends a stream; an already ended stream is not an error.
+func (s *Service) CloseStream(ctx context.Context, id string) error {
+	item, err := s.ownedStream(ctx, id)
+	if err != nil {
+		var ipcErr *ipc.Error
+		if errors.As(err, &ipcErr) && ipcErr.Code == ipc.CodeNotFound {
+			return nil
+		}
+		return err
+	}
+	item.stop()
+	return nil
+}
+
+func (s *Service) ParseKubeconfig(ctx context.Context, text string) ([]KubeconfigContext, error) {
+	return ParseKubeconfig(ctx, text, s.policy)
+}

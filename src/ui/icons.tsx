@@ -668,6 +668,7 @@ export const KIND_ICON_MAP = {
   winrm: IconGrid,
   local: IconMonitor,
   docker: IconBox,
+  k8s: IconLayers,
   device: IconMonitor,
   mysql: IconDatabase,
   postgres: IconDatabase,

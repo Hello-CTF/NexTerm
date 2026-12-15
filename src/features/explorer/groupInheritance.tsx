@@ -152,7 +152,7 @@ export function GroupDefaultsFields({
   const patch = (partial: Partial<GroupDefaultsState>) => onChange({ ...value, ...partial });
   const credList = credentials.data ?? [];
   const wantsKey = value.authKind === "key";
-  const credOptions = credList.filter((c) => (wantsKey ? c.kind === "private_key" || c.kind === "passphrase" : c.kind !== "private_key"));
+  const credOptions = credList.filter((c) => (wantsKey ? c.kind === "private_key" || c.kind === "passphrase" : c.kind !== "private_key" && !c.kind.startsWith("kube_")));
   const jumpCandidates = (assets.data ?? []).filter((a: Asset) => a.kind === "ssh" || a.kind === "docker");
   const [open, setOpen] = useState(
     !!(value.username || value.authKind || value.credId || value.jumpAssetId),

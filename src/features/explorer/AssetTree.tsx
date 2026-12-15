@@ -113,6 +113,7 @@ import {
   filterGroupsForProject,
 } from "../../app/projectFocus";
 import { t as tr } from "../../i18n";
+import { KubeAssetSection, keepsKubeCredential, kubeCredentialKind, readKubeForm, writeKubeOptions, type KubeAssetForm } from "../kube/KubeAssetSection";
 import { joinNames, joinSentences, labeled, quoted, withNote } from "../../ui/listText";
 
 const ASSET_IDENTITY_KEY = "nexterm.assetIdentity.v1";
@@ -172,6 +173,7 @@ const KIND_LABEL: Record<string, string> = {
   mysql: "MySQL / MariaDB",
   postgres: "PostgreSQL",
   redis: "Redis",
+  k8s: tr("Kubernetes cluster"),
   docker: tr("Docker host"),
   "docker-context": tr("Docker context (record only, cannot connect)"),
   kubernetes: tr("Kubernetes (record only, cannot connect)"),
@@ -2374,6 +2376,8 @@ export function AssetEditor({
       ? (initial?.options?.viaAssetId as string)
       : "",
   );
+  const [kubeForm, setKubeForm] = useState<KubeAssetForm>(() => readKubeForm(initial));
+  const patchKube = (patch: Partial<KubeAssetForm>) => setKubeForm((current) => ({ ...current, ...patch }));
   const [remoteOptions, setRemoteOptions] = useState<RemoteDesktopOptions>(() =>
     readRemoteDesktopOptions(initial?.kind ?? "", initial?.options),
   );
@@ -2766,6 +2770,13 @@ export function AssetEditor({
       setPortError(nextPortError);
       if (nextHostError || nextPortError) return;
     }
+    // A stored credential only serves the authentication it was saved for; switching the method needs a new one.
+    // A stored credential only serves a cluster asset of the same authentication; an asset whose kind changes to a
+    // cluster keeps no credential of its old kind (an SSH password must never be sent as a token).
+    if (kind === "asset" && kindFields.kube && !kubeForm.secret.trim() && !keepsKubeCredential(initial, kubeForm.authKind)) {
+      setSaveError(tr("Add a bearer token, client certificate or kubeconfig for the cluster"));
+      return;
+    }
     if (kind === "asset" && kindFields.wake && hasWakeErrors(wakeErrors)) {
       setWakeShowErrors(true);
       return;
@@ -2809,7 +2820,8 @@ export function AssetEditor({
       const willWriteVault = !managed && (
         (usesCred && credChoice === "new" && password.length > 0) ||
         (keyAuth && keyOrigin === "ref" && (passphrase.length > 0 || boundIsRefKey)) ||
-        (keyAuth && keyOrigin === "vault" && vaultMode === "new")
+        (keyAuth && keyOrigin === "vault" && vaultMode === "new") ||
+        (kindFields.kube && kubeForm.secret.trim().length > 0)
       );
       if (willWriteVault && !(await ensureVaultReady(tr("Unlock the credential vault before saving credentials")))) return;
       if (stale()) return;
@@ -2887,6 +2899,15 @@ export function AssetEditor({
           finalKeyPath = null;
           credId = null;
         }
+      } else if (kindFields.kube) {
+        const keeps = keepsKubeCredential(initial, kubeForm.authKind);
+        credId = keeps ? (initial?.credId ?? null) : null;
+        if (kubeForm.secret.trim()) {
+          // A new secret of the same method replaces the stored one instead of leaving it behind in the vault.
+          const res = await vaultApi.setCredential(credLabel, kubeCredentialKind(kubeForm.authKind), kubeForm.secret.trim(), keeps && initial?.credId ? { id: initial.credId } : {});
+          if (stale()) return;
+          credId = res.id;
+        }
       } else if (credChoice === "new") {
         if (usesCred && password) {
           const res = await vaultApi.setCredential(
@@ -2924,7 +2945,8 @@ export function AssetEditor({
         ? writeRemoteDesktopOptions(groupKind, baseOptions, remoteValues)
         : baseOptions;
       const winrmWritten = kindFields.winrmAuth ? writeWinRMAuthOptions(remoteWritten, winrmAuth) : remoteWritten;
-      const options = kindFields.wake ? writeWakeOptions(winrmWritten, wakeOptions) : winrmWritten;
+      const wakeWritten = kindFields.wake ? writeWakeOptions(winrmWritten, wakeOptions) : winrmWritten;
+      const options = kindFields.kube ? writeKubeOptions(wakeWritten, kubeForm) : wakeWritten;
       // The editor never invents a username: an empty field stays empty, so a group default (or the connector's
       // own fallback for ssh, docker and winrm) decides. A field that was NULL and is still empty stays NULL, so an
       // unrelated edit does not rewrite it.
@@ -2936,7 +2958,9 @@ export function AssetEditor({
       // A host switched from SSH keeps its key or agent choice in state; these protocols authenticate only by password.
       const ownAuthKind = passwordKind && authKind !== "" ? "password" : authKind;
       // A kind that authenticates inside its terminal (local, telnet) stores no authentication of its own.
-      const savedAuthKind = groupKind === "local" || (!kindFields.authMethod && !kindFields.password && !kindFields.username)
+      const savedAuthKind = kindFields.kube
+        ? kubeForm.authKind
+        : groupKind === "local" || (!kindFields.authMethod && !kindFields.password && !kindFields.username)
         ? "none"
         : passwordKind && credChoice === "none"
           ? "none"
@@ -3484,12 +3508,30 @@ export function AssetEditor({
                     ]}
                   />
                   <div className="nx-hint mt-1.5">
-                    {kindFields.via === "ssh"
+                    {kindFields.kube
+                      ? tr("↳ Connects directly by default; if selected, the cluster is reached through that SSH asset's connection, which is opened first when it is not connected.")
+                      : kindFields.via === "ssh"
                       ? tr("↳ Connects directly by default; if selected, the SSH connection already established by that asset is reused and no connection is started automatically.")
                       : tr("↳ Connects directly by default; if you select an SSH asset or managed device, traffic is forwarded through it to the target host.")}
                   </div>
                   <InheritanceHint view={inheritance} field="jump" empty={viaAssetId === ""} />
                 </div>
+              )}
+
+              {kindFields.kube && (
+                <KubeAssetSection
+                  value={kubeForm}
+                  onChange={(patch) => {
+                    patchKube(patch);
+                    setDirty(true);
+                  }}
+                  hasStoredCredential={keepsKubeCredential(initial, kubeForm.authKind)}
+                  onImport={(context) => {
+                    setHost(context.host);
+                    setPort(context.port);
+                    if (!name.trim()) setName(context.name);
+                  }}
+                />
               )}
 
               {kindFields.winrmAuth && <WinRMAuthFields values={winrmAuth} onChange={patchWinrmAuth} />}
@@ -3706,7 +3748,7 @@ export function AssetEditor({
                     onChange={setCredChoice}
                     options={[
                       { value: "new", label: tr("New credential") },
-                      ...(credentials.data ?? []).map((c) => ({
+                      ...(credentials.data ?? []).filter((c) => !c.kind.startsWith("kube_")).map((c) => ({
                         value: c.id,
                         label: withNote(c.name, `${CRED_KIND_LABEL[c.kind] ?? c.kind} · ${
                           c.usedBy.length > 0 ? tr("Used by {length} assets", { length: c.usedBy.length }) : tr("Unused")

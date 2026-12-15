@@ -5,7 +5,11 @@
 
 import type { EnvironmentConfirmationChallenge } from "./environmentConfirmation";
 
-export type ProductionChallengeKind = "exec_batch_production_confirmation" | "broadcast_production_confirmation" | "docker_production_confirmation";
+export type ProductionChallengeKind =
+  | "exec_batch_production_confirmation"
+  | "broadcast_production_confirmation"
+  | "docker_production_confirmation"
+  | "kube_production_confirmation";
 
 export interface ProductionChallengeTarget {
   sessionId: string;
@@ -38,7 +42,16 @@ export interface DockerProductionChallenge extends ProductionChallengeBase {
   commandHash: string;
 }
 
-export type ProductionChallenge = ExecBatchProductionChallenge | BroadcastProductionChallenge | DockerProductionChallenge;
+export interface KubeProductionChallenge extends ProductionChallengeBase {
+  kind: "kube_production_confirmation";
+  commandHash: string;
+}
+
+export type ProductionChallenge =
+  | ExecBatchProductionChallenge
+  | BroadcastProductionChallenge
+  | DockerProductionChallenge
+  | KubeProductionChallenge;
 
 // This extended shape is structurally assignable to BroadcastProductionConfirmation
 // in ipc/commands, so typed environment names flow through the current
@@ -106,6 +119,10 @@ export function getProductionChallenge(
   cause: unknown,
   kind: "docker_production_confirmation",
 ): DockerProductionChallenge | null;
+export function getProductionChallenge(
+  cause: unknown,
+  kind: "kube_production_confirmation",
+): KubeProductionChallenge | null;
 export function getProductionChallenge(cause: unknown, kind: ProductionChallengeKind): ProductionChallenge | null {
   if (!isRecord(cause) || cause.code !== "needs_confirm" || !isRecord(cause.detail)) return null;
   const detail = cause.detail;
@@ -127,10 +144,10 @@ export function getProductionChallenge(cause: unknown, kind: ProductionChallenge
       productionTargets,
     };
   }
-  if (kind === "docker_production_confirmation") {
+  if (kind === "docker_production_confirmation" || kind === "kube_production_confirmation") {
     if (!isHash(detail.commandHash)) return null;
     const productionTargets = parseTargets(detail.productionTargets, false);
-    // The docker surfaces operate on exactly one target per challenge.
+    // The docker and Kubernetes surfaces operate on exactly one target per challenge.
     if (!productionTargets || productionTargets.length !== 1) return null;
     return {
       kind,
