@@ -21,6 +21,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hostprocs"
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
@@ -64,6 +65,7 @@ type ProductionServices struct {
 	Privacy       *privacy.Manager
 	Database      *db.Service
 	RemoteDesktop *remotedesktop.Service
+	Kube          *kube.Service
 	Wake          *wol.Service
 	Mount         *mount.Service
 	Sessions      *session.Manager
@@ -360,6 +362,9 @@ func productionModules(services ProductionServices) []Module {
 	}
 	if services.RemoteDesktop != nil {
 		modules = append(modules, Module{Name: "remotedesktop", RegisterCommands: services.RemoteDesktop.RegisterCommands, Component: services.RemoteDesktop})
+	}
+	if services.Kube != nil {
+		modules = append(modules, Module{Name: "kube", RegisterCommands: services.Kube.RegisterCommands, Component: services.Kube})
 	}
 	if services.Wake != nil {
 		modules = append(modules, Module{Name: "wake", RegisterCommands: services.Wake.RegisterCommands})

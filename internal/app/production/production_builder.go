@@ -125,6 +125,9 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		if services.Database != nil {
 			_ = services.Database.Close()
 		}
+		if services.Kube != nil {
+			_ = services.Kube.Close()
+		}
 		_ = database.Close()
 	}()
 
@@ -417,6 +420,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		Store:         database, Vault: credentialVault, Sync: syncService, Profiles: profileManager, Privacy: privacyManager,
 		Database:      newProductionDatabaseService(database, credentialVault, sessionManager),
 		RemoteDesktop: newProductionRemoteDesktopService(database, credentialVault, sessionManager),
+		Kube:          newProductionKubeService(database, credentialVault, sessionManager, config.Desktop),
 		Wake:          newProductionWakeService(database, sessionManager),
 		Mount: mount.NewService(mount.Config{Auditor: database, MultiUser: !shared, SessionHost: func(ctx context.Context, sessionID string) (string, error) {
 			connected, err := sessionManager.SessionFor(productionSessionRequestContext(ctx), sessionID)

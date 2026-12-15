@@ -1621,6 +1621,145 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.idRequest", ts: "IDRequest" },
       output: { go: "any", ts: "unknown" },
     },
+    "kube_access": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeListRequest", ts: "KubeListRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeAccess", ts: "KubeAccess" },
+    },
+    "kube_containers": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubePodRequest", ts: "KubePodRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubePodContainers", ts: "KubePodContainers" },
+    },
+    "kube_delete": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "kube_events": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeEventsRequest", ts: "KubeEventsRequest" },
+      output: { go: "[]github.com/Hello-CTF/NexTerm/internal/kube.KubeEvent", ts: "KubeEvent[]" },
+    },
+    "kube_exec": {
+      scope: "kube",
+      nested: false,
+      channel: true,
+      stream: "json",
+      streamPayload: "unknown",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeExecRequest", ts: "KubeExecRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeStreamResult", ts: "KubeStreamResult" },
+    },
+    "kube_exec_input": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeExecInputRequest", ts: "KubeExecInputRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "kube_exec_resize": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeExecResizeRequest", ts: "KubeExecResizeRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "kube_get": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
+      output: { go: "string", ts: "string" },
+    },
+    "kube_info": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeAssetRequest", ts: "KubeAssetRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeClusterInfo", ts: "KubeClusterInfo" },
+    },
+    "kube_kubeconfig_parse": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeKubeconfigParseRequest", ts: "KubeKubeconfigParseRequest" },
+      output: { go: "[]github.com/Hello-CTF/NexTerm/internal/kube.KubeconfigContext", ts: "KubeconfigContext[]" },
+    },
+    "kube_list": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeListRequest", ts: "KubeListRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeTable", ts: "KubeTable" },
+    },
+    "kube_logs": {
+      scope: "kube",
+      nested: false,
+      channel: true,
+      stream: "json",
+      streamPayload: "unknown",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeLogsRequest", ts: "KubeLogsRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeStreamResult", ts: "KubeStreamResult" },
+    },
+    "kube_namespaces": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeAssetRequest", ts: "KubeAssetRequest" },
+      output: { go: "[]string", ts: "string[]" },
+    },
+    "kube_restart": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "kube_scale": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeScaleRequest", ts: "KubeScaleRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "kube_stream_close": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeStreamRequest", ts: "KubeStreamRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
+    "kube_watch": {
+      scope: "kube",
+      nested: false,
+      channel: true,
+      stream: "json",
+      streamPayload: "unknown",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeWatchRequest", ts: "KubeWatchRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeStreamResult", ts: "KubeStreamResult" },
+    },
     "layout_get": {
       scope: "layout",
       nested: false,
@@ -4349,6 +4488,74 @@ export interface IPCCommandTypeMap {
   "known_host_remove": {
     input: contractTypes.IDRequest;
     output: unknown;
+  };
+  "kube_access": {
+    input: contractTypes.KubeListRequest;
+    output: contractTypes.KubeAccess;
+  };
+  "kube_containers": {
+    input: contractTypes.KubePodRequest;
+    output: contractTypes.KubePodContainers;
+  };
+  "kube_delete": {
+    input: contractTypes.KubeObjectRequest;
+    output: unknown;
+  };
+  "kube_events": {
+    input: contractTypes.KubeEventsRequest;
+    output: contractTypes.KubeEvent[];
+  };
+  "kube_exec": {
+    input: contractTypes.KubeExecRequest;
+    output: contractTypes.KubeStreamResult;
+  };
+  "kube_exec_input": {
+    input: contractTypes.KubeExecInputRequest;
+    output: unknown;
+  };
+  "kube_exec_resize": {
+    input: contractTypes.KubeExecResizeRequest;
+    output: unknown;
+  };
+  "kube_get": {
+    input: contractTypes.KubeObjectRequest;
+    output: string;
+  };
+  "kube_info": {
+    input: contractTypes.KubeAssetRequest;
+    output: contractTypes.KubeClusterInfo;
+  };
+  "kube_kubeconfig_parse": {
+    input: contractTypes.KubeKubeconfigParseRequest;
+    output: contractTypes.KubeconfigContext[];
+  };
+  "kube_list": {
+    input: contractTypes.KubeListRequest;
+    output: contractTypes.KubeTable;
+  };
+  "kube_logs": {
+    input: contractTypes.KubeLogsRequest;
+    output: contractTypes.KubeStreamResult;
+  };
+  "kube_namespaces": {
+    input: contractTypes.KubeAssetRequest;
+    output: string[];
+  };
+  "kube_restart": {
+    input: contractTypes.KubeObjectRequest;
+    output: unknown;
+  };
+  "kube_scale": {
+    input: contractTypes.KubeScaleRequest;
+    output: unknown;
+  };
+  "kube_stream_close": {
+    input: contractTypes.KubeStreamRequest;
+    output: unknown;
+  };
+  "kube_watch": {
+    input: contractTypes.KubeWatchRequest;
+    output: contractTypes.KubeStreamResult;
   };
   "layout_get": {
     input: Record<string, never>;

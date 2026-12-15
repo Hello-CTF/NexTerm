@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
 	"github.com/Hello-CTF/NexTerm/internal/session"
@@ -295,7 +296,7 @@ func (s *terminalCommandService) probeAssetTarget(ctx context.Context, target as
 		return result
 	}
 	switch target.kind {
-	case session.KindSSH, session.KindDocker, session.KindWinRM, session.KindTelnet, session.KindRDP, session.KindVNC, "mysql", "postgres", "redis":
+	case session.KindSSH, session.KindDocker, session.KindWinRM, session.KindTelnet, session.KindRDP, session.KindVNC, "mysql", "postgres", "redis", kube.AssetKind:
 	default:
 		result.Kind = "unsupported"
 		result.Error = msg.Sprintf("Assets of type %s cannot be probed for reachability", target.kind)
@@ -378,6 +379,8 @@ func (s *terminalCommandService) probeSSHReachability(ctx context.Context, targe
 			port = 5432
 		case "redis":
 			port = 6379
+		case kube.AssetKind:
+			port = 6443
 		}
 	}
 	return ssh.ProbeReachability(ctx, ssh.Config{
