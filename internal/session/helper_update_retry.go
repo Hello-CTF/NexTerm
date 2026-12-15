@@ -21,7 +21,7 @@ type updateWaitingProvider interface {
 	UpdateWaiting() bool
 }
 
-// retryWaitingHelperUpdate resolves the SSH helper again once the session runs no live durable terminal, when the
+// retryWaitingHelperUpdate resolves the SSH helper again once the session runs and opens no durable terminal, when the
 // helper it uses deferred its update only because terminals were running. The resolver checks again that the whole
 // helper is idle before it switches builds, so terminals of other clients keep it deferred. The session keeps the
 // current provider unless the new resolution succeeds.
@@ -32,22 +32,10 @@ func (m *Manager) retryWaitingHelperUpdate(session *Session) {
 	session.mu.Lock()
 	transport, generation := session.transport, session.generation
 	eligible := !session.closed && session.status == StatusConnected && session.asset.Kind == KindSSH &&
-		transport != nil && !session.helperUpdateRetrying
-	tabs := make([]*Tab, 0, len(session.tabs))
-	for _, tab := range session.tabs {
-		tabs = append(tabs, tab)
-	}
+		transport != nil && !session.helperUpdateRetrying && !session.holdsHelperUpdateLocked()
 	session.mu.Unlock()
 	if !eligible {
 		return
-	}
-	for _, tab := range tabs {
-		tab.mu.Lock()
-		live := tab.durable != nil && !tab.exited && !tab.closed
-		tab.mu.Unlock()
-		if live {
-			return
-		}
 	}
 	session.durableMu.Lock()
 	provider := session.durableProvider
@@ -60,7 +48,7 @@ func (m *Manager) retryWaitingHelperUpdate(session *Session) {
 		return
 	}
 	session.mu.Lock()
-	if session.helperUpdateRetrying || session.transport != transport || session.generation != generation {
+	if session.helperUpdateRetrying || session.holdsHelperUpdateLocked() || session.transport != transport || session.generation != generation {
 		session.mu.Unlock()
 		return
 	}
@@ -75,6 +63,23 @@ func (m *Manager) retryWaitingHelperUpdate(session *Session) {
 		session.helperUpdateRetrying = false
 		session.mu.Unlock()
 	}
+}
+
+// holdsHelperUpdateLocked reports a durable terminal of the session that is live or still opening. The caller holds
+// session.mu; tab.mu nests inside it.
+func (s *Session) holdsHelperUpdateLocked() bool {
+	if s.durableOpening > 0 {
+		return true
+	}
+	for _, tab := range s.tabs {
+		tab.mu.Lock()
+		live := tab.durable != nil && !tab.exited && !tab.closed
+		tab.mu.Unlock()
+		if live {
+			return true
+		}
+	}
+	return false
 }
 
 // watchWaitingHelperUpdate starts, at most once per session, the loop that retries a helper update waiting for idle.

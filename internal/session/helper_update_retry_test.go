@@ -85,16 +85,21 @@ func TestClosingTheLastDurableTabRetriesAWaitingHelperUpdate(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("closing the last durable terminal did not retry the waiting helper update")
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		openSSHDurableTab(t, manager, connected.ID, "remote-next")
-		if updated.createCalls > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("new durable terminals did not move to the updated helper")
-		}
-		time.Sleep(10 * time.Millisecond)
+	manager.mu.Lock()
+	session := manager.sessions[connected.ID]
+	manager.mu.Unlock()
+	// The resolver reports the call before it returns; the session takes the new provider only afterwards.
+	waitFor(t, func() bool {
+		session.durableMu.Lock()
+		defer session.durableMu.Unlock()
+		return session.durableProvider == base.DurableProvider(updated)
+	})
+	openSSHDurableTab(t, manager, connected.ID, "remote-next")
+	updated.mu.Lock()
+	created := updated.createCalls
+	updated.mu.Unlock()
+	if created != 1 {
+		t.Fatalf("updated helper create calls = %d, want 1: new durable terminals did not move to it", created)
 	}
 	if got := resolver.callCount(); got != 2 {
 		t.Fatalf("resolver calls = %d, want 2", got)
@@ -174,5 +179,59 @@ func TestAWaitingHelperUpdateIsRetriedPeriodicallyUntilItSucceeds(t *testing.T) 
 	case <-resolver.called:
 		t.Fatal("the helper was resolved again after the update")
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// blockingCreateProvider is a helper whose update waits for idle and whose Create waits until released.
+type blockingCreateProvider struct {
+	*updateWaitingDurableProvider
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *blockingCreateProvider) Create(ctx context.Context, options base.DurableCreateOptions) (base.DurableAttachment, error) {
+	p.entered <- struct{}{}
+	<-p.release
+	return p.updateWaitingDurableProvider.Create(ctx, options)
+}
+
+func TestAWaitingHelperUpdateIsNotRetriedWhileADurableTerminalOpens(t *testing.T) {
+	provider := &blockingCreateProvider{
+		updateWaitingDurableProvider: &updateWaitingDurableProvider{listingDurableProvider: &listingDurableProvider{fakeDurableProvider: newFakeDurableProvider()}, waiting: true},
+		entered:                      make(chan struct{}, 1),
+		release:                      make(chan struct{}),
+	}
+	resolver := &sequenceResolver{providers: []base.DurableProvider{provider}, called: make(chan struct{}, 8)}
+	manager := NewManager(Config{Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(), DurableResolver: resolver})
+	manager.helperUpdateRecheckEvery = time.Hour
+	t.Cleanup(func() { _ = manager.Close() })
+	connected, err := manager.Connect(t.Context(), Asset{ID: "ssh-opening", Kind: KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := make(chan error, 1)
+	go func() {
+		_, err := manager.OpenTab(t.Context(), OpenTabOptions{
+			SessionID: connected.ID, ClientID: "client-a", ChannelID: "remote-1", Cols: 80, Rows: 24,
+			Durable: &DurableTabOptions{Command: []string{"/bin/sh"}},
+		})
+		opened <- err
+	}()
+	<-resolver.called
+	<-provider.entered
+	manager.mu.Lock()
+	session := manager.sessions[connected.ID]
+	manager.mu.Unlock()
+	// The terminal is being created on the current helper but is not registered yet; it must still hold the update.
+	manager.retryWaitingHelperUpdate(session)
+	session.mu.Lock()
+	retrying := session.helperUpdateRetrying
+	session.mu.Unlock()
+	close(provider.release)
+	if err := <-opened; err != nil {
+		t.Fatal(err)
+	}
+	if retrying || resolver.callCount() != 1 {
+		t.Fatalf("the helper update was retried while a durable terminal of this session was opening (calls = %d)", resolver.callCount())
 	}
 }
