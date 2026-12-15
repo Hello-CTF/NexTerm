@@ -138,6 +138,8 @@ type voiceCleanupDTO struct {
 	Text    string `json:"text"`
 	Applied bool   `json:"applied"`
 	Reason  string `json:"reason,omitempty"`
+	// Rules is set when the AI cleanup failed or was rejected and Text is the rule-based cleanup.
+	Rules bool `json:"rules,omitempty"`
 }
 
 // voiceProfiles is the part of the AI profile manager voice input uses.
@@ -542,7 +544,11 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 	defer cancel()
 	generate, err := r.generator(ctx, settings.CleanupProfileID)
 	if err != nil {
-		return voiceCleanupDTO{}, err
+		if style == voice.StyleCommand {
+			return voiceCleanupDTO{}, err
+		}
+		// No usable model: the rule-based cleanup still removes fillers, stutters and self-corrections.
+		generate = func(context.Context, string, string) (string, error) { return "", err }
 	}
 	options := voice.CleanupOptions{Style: style, Language: settings.Language, Hotwords: settings.Hotwords, Corrections: settings.Corrections}
 	if settings.UseContext {
@@ -560,7 +566,7 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 		}
 		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, "AI 整理失败："+err.Error(), err)
 	}
-	return voiceCleanupDTO{Text: result.Text, Applied: result.Applied, Reason: result.Reason}, nil
+	return voiceCleanupDTO{Text: result.Text, Applied: result.Applied, Reason: result.Reason, Rules: result.Rules}, nil
 }
 
 // generator returns the cleanup model of profileID, or of the active profile when it is empty. The call goes through

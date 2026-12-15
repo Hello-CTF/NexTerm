@@ -609,3 +609,21 @@ describe("context", () => {
     expect(context.api.start).toHaveBeenCalledWith();
   });
 });
+
+describe("rule-based cleanup fallback", () => {
+  it("uses the rule-based text and says the AI did not succeed", async () => {
+    const { controller, capture, started, appends, api } = setup({ cleanup: "auto" });
+    api.cleanup.mockResolvedValueOnce({ text: "hello world.", applied: true, reason: "failed", rules: true } as never);
+    void controller.start();
+    await settle();
+    capture.opened.resolve();
+    started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
+    await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    await controller.stop();
+    expect(controller.state.cleaned).toBe("hello world.");
+    expect(controller.state.cleanupNote).toBe("rules");
+  });
+});

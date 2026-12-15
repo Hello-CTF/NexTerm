@@ -54,6 +54,8 @@ export function terminalBlockMessage(block: TerminalVoiceBlock): string {
 
 export function cleanupNoteMessage(note: string): string {
   switch (note) {
+    case "rules":
+      return t("AI 整理没有成功，已改用规则去掉口头语、重复和改口。");
     case "added_content":
       return t("AI 整理结果添加了原话没有的内容，已保留原文。");
     case "dropped_content":

@@ -4004,6 +4004,7 @@ export type VoiceCleanupDTO = {
   text: string;
   applied: boolean;
   reason?: string;
+  rules?: boolean;
 };
 
 export type VoiceCleanupRequest = {

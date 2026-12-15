@@ -256,6 +256,7 @@ describe("voice messages", () => {
   });
 
   it("says why a tidied answer was not used", () => {
+    expect(cleanupNoteMessage("rules")).toContain("规则");
     expect(cleanupNoteMessage("added_content")).toContain("添加了原话没有的内容");
     expect(cleanupNoteMessage("dropped_content")).toContain("丢失了较多内容");
     for (const reason of ["empty", "markup", "too_long", "not_a_command", "rejected"]) {

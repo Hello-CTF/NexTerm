@@ -513,3 +513,26 @@ func TestVoiceContextOnlyWhenTurnedOn(t *testing.T) {
 		t.Fatalf("context sent without the privacy engine: %q", options.Context)
 	}
 }
+
+func TestVoiceCleanupFallsBackToRules(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	h.runtime.generate = func(context.Context, string) (voice.Generator, error) {
+		return nil, ipc.NewError(ipc.CodeUnsupported, "AI 模型不可用")
+	}
+	var result voiceCleanupDTO
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "嗯，三点开会，不对，三点半开会", Target: "chat"}, &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Applied || !result.Rules || result.Text != "三点半开会" {
+		t.Fatalf("result = %+v", result)
+	}
+	// With nothing for the rules to remove, the model failure is reported.
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "run the tests", Target: "chat"}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("no-op rules without a model = %v", err)
+	}
+	// A shell command is never produced by rules: the failure is reported.
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "um list files", Target: "terminal", Style: "command"}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("command cleanup without a model = %v", err)
+	}
+}

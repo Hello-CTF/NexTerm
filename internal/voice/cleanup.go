@@ -38,11 +38,26 @@ const (
 type Generator func(ctx context.Context, system, user string) (string, error)
 
 // CleanupResult is a tidied transcript. Applied is false when the model's answer was rejected and Text is the raw
-// transcript; Reason then says why.
+// transcript; Reason then says why. Rules is set when the model failed or was rejected and the rule-based cleanup
+// produced Text instead; Reason still says what happened to the model's answer.
 type CleanupResult struct {
 	Text    string `json:"text"`
 	Applied bool   `json:"applied"`
 	Reason  string `json:"reason,omitempty"`
+	Rules   bool   `json:"rules,omitempty"`
+}
+
+// ruleFallback replaces a failed or rejected model cleanup with the rule-based one. A shell command is never
+// produced by rules: deleting words from a spoken request could change what the command does.
+func ruleFallback(style Style, raw, reason string) CleanupResult {
+	if style == StyleCommand {
+		return CleanupResult{Text: raw, Reason: reason}
+	}
+	text := RuleCleanup(raw)
+	if text == raw {
+		return CleanupResult{Text: raw, Reason: reason}
+	}
+	return CleanupResult{Text: text, Applied: true, Reason: reason, Rules: true}
 }
 
 const cleanupBase = `You tidy a speech-to-text transcript so it reads as if it had been typed.
@@ -57,7 +72,15 @@ Rules:
 - Keep the meaning. Keep negations, numbers, quantities, conditions, order and uncertainty ("maybe", "可能") exactly.
 - Keep the language of each part as spoken, including mixed Chinese and English; never translate.
 - Do not add content, facts, greetings, explanations, answers or summaries. Do not shorten beyond removing disfluencies.
-- Output only the tidied text: no quotes, no tags, no code fences, no preface.`
+- Output only the tidied text: no quotes, no tags, no code fences, no preface.
+
+Examples (input transcript, then the answer):
+- 嗯，那个，帮我看一下这个这个日志 => 帮我看一下这个日志。
+- um so uh run the the tests in ./pkg/voice => So run the tests in ./pkg/voice.
+- 三点开会，不对，三点半开会 => 三点半开会。
+- use main, no wait, use develop => Use develop.
+- 把副本改成三个，不对，五个 => 把副本改成五个。
+- 不要删这个文件，我是说先别删 => 不要删这个文件，我是说先别删。`
 
 const cleanupPrompt = `
 The text is an instruction for an AI assistant or a coding agent working in a terminal.
@@ -255,7 +278,9 @@ func parseCommand(answer string) (string, bool) {
 	return command, true
 }
 
-// Cleanup tidies a transcript with generate and validates the answer.
+// Cleanup tidies a transcript with generate and validates the answer. When the model fails or its answer is
+// rejected, the rule-based cleanup is used instead if it removes anything; a shell command never uses it. A model
+// failure the rules cannot stand in for is returned as an error.
 func Cleanup(ctx context.Context, generate Generator, options CleanupOptions, raw string) (CleanupResult, error) {
 	raw = CleanTranscript(raw, true)
 	if raw == "" {
@@ -267,7 +292,22 @@ func Cleanup(ctx context.Context, generate Generator, options CleanupOptions, ra
 	system, user := CleanupMessages(options, raw)
 	answer, err := generate(ctx, system, user)
 	if err != nil {
+		if options.Style == StyleCommand {
+			return CleanupResult{}, err
+		}
+		reason := "failed"
+		if errors.Is(err, context.DeadlineExceeded) {
+			reason = "timeout"
+		}
+		// When the rules find nothing to remove, the model's failure is what the user needs to see.
+		if result := ruleFallback(options.Style, raw, reason); result.Rules {
+			return result, nil
+		}
 		return CleanupResult{}, err
 	}
-	return AcceptCleanup(options.Style, raw, answer), nil
+	result := AcceptCleanup(options.Style, raw, answer)
+	if !result.Applied {
+		return ruleFallback(options.Style, raw, result.Reason), nil
+	}
+	return result, nil
 }

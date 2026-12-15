@@ -669,6 +669,8 @@ export class VoiceController {
         : await this.deps.api.cleanup(raw, this.target, this.current.style);
       if (result.applied) cleaned = result.text;
       else note = result.reason ?? "rejected";
+      // The model failed or was rejected and the rule-based cleanup stood in.
+      if (result.rules) note = "rules";
     } catch (cause) {
       note = toAppError(cause).message;
     }

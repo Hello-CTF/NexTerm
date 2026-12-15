@@ -89,9 +89,54 @@ func TestCleanupRunsGenerator(t *testing.T) {
 	if _, err := Cleanup(context.Background(), generate, CleanupOptions{Style: StylePrompt}, "  \x07 "); err == nil {
 		t.Fatal("empty transcript accepted")
 	}
+	// A failing model is an error only for a shell command; see TestCleanupFallsBackToRules.
 	boom := errors.New("model down")
-	if _, err := Cleanup(context.Background(), func(context.Context, string, string) (string, error) { return "", boom }, CleanupOptions{Style: StylePrompt}, "hi"); !errors.Is(err, boom) {
+	if _, err := Cleanup(context.Background(), func(context.Context, string, string) (string, error) { return "", boom }, CleanupOptions{Style: StyleCommand}, "hi"); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCleanupFallsBackToRules(t *testing.T) {
+	raw := "嗯，三点开会，不对，三点半开会"
+	failing := func(context.Context, string, string) (string, error) { return "", errors.New("model down") }
+	result, err := Cleanup(context.Background(), failing, CleanupOptions{Style: StylePrompt}, raw)
+	if err != nil || !result.Applied || !result.Rules || result.Text != "三点半开会" || result.Reason != "failed" {
+		t.Fatalf("failed model: %+v, %v", result, err)
+	}
+	slow := func(context.Context, string, string) (string, error) { return "", context.DeadlineExceeded }
+	if result, err := Cleanup(context.Background(), slow, CleanupOptions{Style: StylePlain}, raw); err != nil || !result.Rules || result.Reason != "timeout" {
+		t.Fatalf("timed out model: %+v, %v", result, err)
+	}
+	// A rejected answer falls back too and keeps the rejection's reason.
+	chatty := func(context.Context, string, string) (string, error) {
+		return "Sure! Here is a long answer that adds plenty of content the speaker never said at all, really.", nil
+	}
+	if result, _ := Cleanup(context.Background(), chatty, CleanupOptions{Style: StylePrompt}, "um run the tests"); !result.Rules || result.Text != "run the tests" || result.Reason != "added_content" {
+		t.Fatalf("rejected answer: %+v", result)
+	}
+	// Rules that change nothing leave a rejection as it was, and a model failure as the error.
+	if result, _ := Cleanup(context.Background(), chatty, CleanupOptions{Style: StylePrompt}, "run the tests"); result.Applied || result.Rules || result.Text != "run the tests" || result.Reason != "added_content" {
+		t.Fatalf("no-op rules after a rejection: %+v", result)
+	}
+	if _, err := Cleanup(context.Background(), failing, CleanupOptions{Style: StylePrompt}, "run the tests"); err == nil || err.Error() != "model down" {
+		t.Fatalf("no-op rules after a failure: %v", err)
+	}
+	// A command is never produced by rules.
+	empty := func(context.Context, string, string) (string, error) { return "``` ```", nil }
+	if result, _ := Cleanup(context.Background(), empty, CleanupOptions{Style: StyleCommand}, "um list the files"); result.Applied || result.Rules || result.Text != "um list the files" {
+		t.Fatalf("command fallback: %+v", result)
+	}
+}
+
+func TestCleanupPromptTeachesByExample(t *testing.T) {
+	system, _ := CleanupMessages(CleanupOptions{Style: StylePrompt}, "x")
+	for _, example := range []string{"三点开会，不对，三点半开会 => 三点半开会。", "use main, no wait, use develop => Use develop."} {
+		if !strings.Contains(system, example) {
+			t.Errorf("prompt lacks example %q", example)
+		}
+	}
+	if command, _ := CleanupMessages(CleanupOptions{Style: StyleCommand}, "x"); strings.Contains(command, "Examples (input") {
+		t.Fatal("command prompt got the tidy examples")
 	}
 }
 
