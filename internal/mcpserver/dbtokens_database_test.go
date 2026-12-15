@@ -3,7 +3,9 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -195,5 +197,44 @@ func TestDatabaseMCPTokensAreCappedPerAccountAndRevokedTogether(t *testing.T) {
 	}
 	if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: "again", Scope: ScopeReadOnly}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDatabaseMCPTokenCapHoldsUnderConcurrentCreation(t *testing.T) {
+	db := dbtest.NewFixture(t).OpenStore(t).GORM()
+	ctx := context.Background()
+	tokens := NewDBTokens(db, nil)
+	alice := seedMCPUser(t, db, "alice")
+	for i := range MaxTokensPerOwner - 2 {
+		if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: fmt.Sprintf("existing %d", i), Scope: ScopeReadOnly}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const racers = 10
+	start := make(chan struct{})
+	results := make(chan error, racers)
+	var wait sync.WaitGroup
+	for i := range racers {
+		wait.Go(func() {
+			<-start
+			_, _, err := tokens.Create(ctx, alice, TokenSpec{Name: fmt.Sprintf("racer %d", i), Scope: ScopeReadOnly})
+			results <- err
+		})
+	}
+	close(start)
+	wait.Wait()
+	close(results)
+	created := 0
+	for err := range results {
+		switch {
+		case err == nil:
+			created++
+		case !strings.Contains(err.Error(), "at most"):
+			t.Fatalf("a concurrent creation failed otherwise: %v", err)
+		}
+	}
+	listed, err := tokens.List(ctx, alice)
+	if err != nil || created != 2 || len(listed) != MaxTokensPerOwner {
+		t.Fatalf("created %d, listed %d, %v", created, len(listed), err)
 	}
 }

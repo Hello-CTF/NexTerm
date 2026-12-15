@@ -12,6 +12,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // DBTokens keeps the browser-mode server's tokens in its database, each owned by one account. Every request looks its
@@ -118,17 +119,32 @@ func (s *DBTokens) Create(ctx context.Context, ownerID string, spec TokenSpec) (
 		count, err := token.WithContext(ctx).Where(token.OwnerID.Eq(ownerID), token.NameKey.Eq(row.NameKey)).Count()
 		return count > 0, err
 	}
-	if exists, err := taken(); err != nil {
-		return "", TokenInfo{}, err
-	} else if exists {
-		return "", TokenInfo{}, errTokenNameTaken(spec.Name)
-	}
-	if count, err := token.WithContext(ctx).Where(token.OwnerID.Eq(ownerID)).Count(); err != nil {
-		return "", TokenInfo{}, err
-	} else if count >= MaxTokensPerOwner {
-		return "", TokenInfo{}, errTooManyTokens()
-	}
-	if err := token.WithContext(ctx).Omit(token.Owner.Field()).Create(row); err != nil {
+	err = s.q.Transaction(func(tx *query.Query) error {
+		// The owner's row is locked, so two creations at once count each other's token: the cap holds. SQLite
+		// serializes writers through its immediate transactions instead.
+		user := tx.AppUser.WithContext(ctx).Where(tx.AppUser.ID.Eq(ownerID))
+		if s.db.Dialector.Name() != "sqlite" {
+			user = user.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if _, err := user.First(); errors.Is(err, gorm.ErrRecordNotFound) {
+			return errNoOwner
+		} else if err != nil {
+			return err
+		}
+		tokens := tx.MCPToken
+		if count, err := tokens.WithContext(ctx).Where(tokens.OwnerID.Eq(ownerID), tokens.NameKey.Eq(row.NameKey)).Count(); err != nil {
+			return err
+		} else if count > 0 {
+			return errTokenNameTaken(spec.Name)
+		}
+		if count, err := tokens.WithContext(ctx).Where(tokens.OwnerID.Eq(ownerID)).Count(); err != nil {
+			return err
+		} else if count >= MaxTokensPerOwner {
+			return errTooManyTokens()
+		}
+		return tokens.WithContext(ctx).Omit(tokens.Owner.Field()).Create(row)
+	})
+	if err != nil {
 		// Another request may have taken the name between the check and the insert; the unique index refused it.
 		if exists, checkErr := taken(); checkErr == nil && exists {
 			return "", TokenInfo{}, errTokenNameTaken(spec.Name)
