@@ -24,6 +24,7 @@ import {
   sameResource,
 } from "./kubeModel";
 import { useKubeTable } from "./useKubeTable";
+import { KubeCreateDialog, KubeEditDialog, type ProductionChallengeHandler } from "./KubeYamlDialogs";
 
 const ALL_NAMESPACES = "*";
 
@@ -63,6 +64,8 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const [filter, setFilter] = useState("");
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingProduction | null>(null);
+  const [yamlDialog, setYamlDialog] = useState<"edit" | "create" | null>(null);
+  const challengeYaml: ProductionChallengeHandler = (challenge, summary, retry) => setPending({ challenge, summary, retry });
 
   const currentNamespace = namespace ?? info.data?.defaultNamespace ?? "default";
   const resources = useMemo(() => info.data?.resources ?? [], [info.data]);
@@ -203,6 +206,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         )}
         <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter by name")} value={filter} onChange={(event) => setFilter(event.target.value)} />
         <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>
+        <button type="button" className="nx-btn nx-btn-outline" onClick={() => setYamlDialog("create")}>{t("Create from YAML")}</button>
         {table.loading && <span className="text-xs text-neutral-500">{t("Loading…")}</span>}
         {table.watchError && <span className="text-xs text-amber-300">{table.watchError}</span>}
         {table.retryAt !== null && (
@@ -257,6 +261,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
               {selected.namespace ? `${selected.namespace}/` : ""}
               {selected.name}
             </span>
+            <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
             {isScalable(resource) && (
               <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale")}</button>
             )}
@@ -276,6 +281,24 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
             onProductionChallenge={(challenge, retry) => setPending({ challenge, summary: `kubectl exec ${selected.name}`, retry })}
           />
         </div>
+      )}
+      {yamlDialog === "edit" && selected && (
+        <KubeEditDialog
+          assetId={assetId}
+          resource={resource}
+          namespace={selected.namespace ?? ""}
+          name={selected.name}
+          onClose={() => setYamlDialog(null)}
+          onProductionChallenge={challengeYaml}
+        />
+      )}
+      {yamlDialog === "create" && (
+        <KubeCreateDialog
+          assetId={assetId}
+          namespace={currentNamespace === ALL_NAMESPACES ? "" : currentNamespace}
+          onClose={() => setYamlDialog(null)}
+          onProductionChallenge={challengeYaml}
+        />
       )}
       {pending && (
         <ProductionConfirmationDialog

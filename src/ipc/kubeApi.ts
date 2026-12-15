@@ -2,6 +2,8 @@ import { call } from "./commands";
 import { createJsonChannel, disposeChannel } from "./events";
 import type {
   KubeAccess,
+  KubeApplyRequest,
+  KubeCreateRequest,
   KubeClusterInfo,
   KubeconfigContext,
   KubeEvent,
@@ -13,7 +15,13 @@ import type {
 import { bytesToBase64 } from "../ui/base64";
 
 export type { KubeAccess, KubeClusterInfo, KubeconfigContext, KubeEvent, KubePodContainers, KubeResourceRef, KubeRow, KubeTable };
-export type { KubeExecPlugin, KubeResource } from "./generated/types";
+export type {
+  KubeApplyResult,
+  KubeCreateItem,
+  KubeCreateResult,
+  KubeExecPlugin,
+  KubeResource,
+} from "./generated/types";
 
 // The asset kind of a Kubernetes cluster. "kubernetes" is the older inventory record kind and never connects.
 export const KUBE_ASSET_KIND = "k8s";
@@ -83,6 +91,10 @@ export const kubeApi = {
   list: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_list", { assetId, resource, namespace }),
   get: (assetId: string, resource: KubeResourceRef, namespace: string, name: string) =>
     call("kube_get", { assetId, resource, namespace, name }),
+  editYaml: (assetId: string, resource: KubeResourceRef, namespace: string, name: string) =>
+    call("kube_edit_yaml", { assetId, resource, namespace, name }),
+  apply: (request: KubeApplyRequest) => call("kube_apply", request),
+  create: (request: KubeCreateRequest) => call("kube_create", request),
   events: (assetId: string, namespace: string, uid: string) => call("kube_events", { assetId, namespace, uid }),
   access: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_access", { assetId, resource, namespace }),
   containers: (assetId: string, namespace: string, pod: string) => call("kube_containers", { assetId, namespace, pod }),
