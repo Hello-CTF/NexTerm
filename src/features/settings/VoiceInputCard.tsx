@@ -72,6 +72,8 @@ export function voiceAudioDestination(settings: VoiceSettings, profiles: ModelPr
       return "openspeech.bytedance.com";
     case "deepgram":
       return "api.deepgram.com";
+    case "assemblyai":
+      return "streaming.assemblyai.com";
   }
   return "";
 }
@@ -272,6 +274,7 @@ export function VoiceInputCard() {
     { value: "dashscope", label: t("阿里云百炼 Qwen3-ASR"), description: t("实时识别，边说边出字") },
     { value: "volcengine", label: t("火山引擎豆包语音识别"), description: t("实时识别，边说边出字") },
     { value: "deepgram", label: "Deepgram", description: t("实时识别，边说边出字") },
+    { value: "assemblyai", label: "AssemblyAI", description: t("实时识别，边说边出字") },
   ];
   const keySourceOptions: SelectOption[] = [
     { value: "", label: t("单独填写密钥") },
@@ -450,6 +453,24 @@ export function VoiceInputCard() {
                 className="nx-input nx-input-sm"
                 aria-label={t("识别模型")}
                 placeholder="nova-3"
+                value={draft.model}
+                spellCheck={false}
+                autoCapitalize="none"
+                onChange={(event) => update({ model: event.target.value })}
+              />
+            </Row>
+          )}
+
+          {draft.provider === "assemblyai" && (
+            <Row
+              label={t("识别模型")}
+              setting="voice-assemblyai-model"
+              hint={t("留空时使用 AssemblyAI 的默认实时模型。上面的识别语言设置不会发送给 AssemblyAI。")}
+            >
+              <input
+                className="nx-input nx-input-sm"
+                aria-label={t("识别模型")}
+                placeholder="universal-3-6-pro"
                 value={draft.model}
                 spellCheck={false}
                 autoCapitalize="none"

@@ -33,12 +33,14 @@ const (
 	ProviderVolcengine Provider = "volcengine"
 	// ProviderDeepgram is Deepgram live transcription over WebSocket, with live partial text.
 	ProviderDeepgram Provider = "deepgram"
+	// ProviderAssemblyAI is AssemblyAI's v3 streaming API over WebSocket, with live partial text.
+	ProviderAssemblyAI Provider = "assemblyai"
 )
 
 // Valid reports whether p is a known provider.
 func (p Provider) Valid() bool {
 	switch p {
-	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine, ProviderDeepgram:
+	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine, ProviderDeepgram, ProviderAssemblyAI:
 		return true
 	}
 	return false
@@ -56,7 +58,7 @@ func (p Provider) TakesContext() bool {
 
 // Streaming reports whether the provider returns text while audio is still arriving.
 func (p Provider) Streaming() bool {
-	return p == ProviderDashScope || p == ProviderVolcengine || p == ProviderDeepgram
+	return p == ProviderDashScope || p == ProviderVolcengine || p == ProviderDeepgram || p == ProviderAssemblyAI
 }
 
 // ReusesProfileKey reports whether the provider can borrow the key of an AI model profile.
@@ -133,6 +135,8 @@ func Open(ctx context.Context, credentials Credentials, options StreamOptions) (
 		return openVolcengine(ctx, credentials, options)
 	case ProviderDeepgram:
 		return openDeepgram(ctx, credentials, options)
+	case ProviderAssemblyAI:
+		return openAssemblyAI(ctx, credentials, options)
 	}
 	return nil, ErrNotConfigured
 }

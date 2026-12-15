@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
@@ -551,6 +552,27 @@ func TestVoiceStreamingProvidersWithoutProfileReuseUseTheirOwnKey(t *testing.T) 
 	credentials := <-h.opened
 	if credentials.Provider != voice.ProviderDeepgram || credentials.APIKey != "dg-key" {
 		t.Fatalf("credentials = %+v", credentials)
+	}
+	if !started.Streaming || started.MaxSeconds != 3600 {
+		t.Fatalf("start = %+v", started)
+	}
+}
+
+func TestVoiceAssemblyAIIsAStreamingProvider(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "assemblyai", APIKey: "aai-key", EndSilenceMs: 1500}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	if credentials := <-h.opened; credentials.Provider != voice.ProviderAssemblyAI || credentials.APIKey != "aai-key" {
+		t.Fatalf("credentials = %+v", credentials)
+	}
+	if options := <-h.options; options.EndSilence != 1500*time.Millisecond {
+		t.Fatalf("pause = %v", options.EndSilence)
 	}
 	if !started.Streaming || started.MaxSeconds != 3600 {
 		t.Fatalf("start = %+v", started)

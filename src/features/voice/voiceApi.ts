@@ -9,7 +9,7 @@ import type {
 } from "../../ipc/generated/types";
 
 export type VoiceSettings = VoiceSettingsDTO;
-export type VoiceProvider = "browser" | "openai" | "dashscope" | "volcengine" | "deepgram";
+export type VoiceProvider = "browser" | "openai" | "dashscope" | "volcengine" | "deepgram" | "assemblyai";
 export type VoiceCleanupMode = "off" | "auto" | "ask";
 export type VoiceStyle = "prompt" | "plain" | "command";
 export type VoiceTarget = "chat" | "terminal";
@@ -75,7 +75,7 @@ export const voiceApi: VoiceApi = {
 
 /** Whether the provider detects the end of an utterance while streaming, so the pause setting applies to it. */
 export function detectsPauses(provider: string): boolean {
-  return provider === "dashscope" || provider === "volcengine" || provider === "deepgram";
+  return provider === "dashscope" || provider === "volcengine" || provider === "deepgram" || provider === "assemblyai";
 }
 
 /** Whether the provider can borrow the key of an AI model profile instead of a key of its own. */
