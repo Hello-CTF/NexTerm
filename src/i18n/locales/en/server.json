@@ -220,6 +220,7 @@
   "A connection broke: %s": "A connection broke: %s",
   "A connection failed: %s": "A connection failed: %s",
   "A connection test can include at most %d assets at a time": "A connection test can include at most %d assets at a time",
+  "A connection was refused: at most %d connections run at once": "A connection was refused: at most %d connections run at once",
   "A credential named %q already exists": "A credential named %q already exists",
   "A curl config file can specify arbitrary options": "A curl config file can specify arbitrary options",
   "A database asset or connection configuration is required": "A database asset or connection configuration is required",

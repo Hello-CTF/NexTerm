@@ -738,7 +738,9 @@ type forwarder struct {
 	// kube is the route of a kube forward and loginSession the account session that started it.
 	kube *kubeRoute
 	// kubeStale makes the next kube connection resolve the target again after one broke.
-	kubeStale    bool
+	kubeStale bool
+	// kubeActive counts the kube connections being relayed, under mu.
+	kubeActive   int
 	loginSession string
 	sessionID    string
 	owner        string
@@ -783,7 +785,17 @@ func (f *forwarder) acceptLoop() {
 			f.service.report(msg.Errorf("Failed to listen for forward %s: %w", f.id, err))
 			return
 		}
+		if f.kind == KindKube && !f.admitKube() {
+			// Each kube connection holds a stream through the API server (and the jump host); a client opening
+			// connections without end must not open streams without end.
+			_ = conn.Close()
+			f.service.setError(f, msg.Sprintf("A connection was refused: at most %d connections run at once", maxKubeConnections))
+			continue
+		}
 		if !f.track(conn) {
+			if f.kind == KindKube {
+				f.releaseKube()
+			}
 			_ = conn.Close()
 			continue
 		}
@@ -797,6 +809,9 @@ func (f *forwarder) handle(client net.Conn) {
 	defer func() {
 		f.untrack(client)
 		_ = client.Close()
+		if f.kind == KindKube {
+			f.releaseKube()
+		}
 	}()
 	var err error
 	switch f.kind {

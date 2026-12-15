@@ -255,6 +255,25 @@ func (f *forwarder) handleKube(client net.Conn) error {
 	return nil
 }
 
+// maxKubeConnections caps the connections one kube forward relays at once.
+const maxKubeConnections = 64
+
+func (f *forwarder) admitKube() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.kubeActive >= maxKubeConnections {
+		return false
+	}
+	f.kubeActive++
+	return true
+}
+
+func (f *forwarder) releaseKube() {
+	f.mu.Lock()
+	f.kubeActive--
+	f.mu.Unlock()
+}
+
 func closeConn(conn net.Conn) {
 	if conn != nil {
 		_ = conn.Close()

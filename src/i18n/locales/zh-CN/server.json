@@ -220,6 +220,7 @@
   "A connection broke: %s": "某个连接中断：%s",
   "A connection failed: %s": "某个连接失败：%s",
   "A connection test can include at most %d assets at a time": "连接测试一次最多 %d 个资产",
+  "A connection was refused: at most %d connections run at once": "已拒绝一个连接：同时最多运行 %d 个连接",
   "A credential named %q already exists": "已存在同名凭据 %q",
   "A curl config file can specify arbitrary options": "curl 配置文件可指定任意选项",
   "A database asset or connection configuration is required": "需要提供数据库资产或连接配置",

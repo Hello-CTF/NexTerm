@@ -220,6 +220,7 @@
   "A connection broke: %s": "Une connexion s’est interrompue : %s",
   "A connection failed: %s": "Une connexion a échoué : %s",
   "A connection test can include at most %d assets at a time": "Un test de connexion porte sur %d ressources au maximum",
+  "A connection was refused: at most %d connections run at once": "Une connexion a été refusée : au plus %d connexions à la fois",
   "A credential named %q already exists": "Des identifiants du même nom %q existent déjà",
   "A curl config file can specify arbitrary options": "Un fichier de configuration curl peut spécifier des options arbitraires",
   "A database asset or connection configuration is required": "Une ressource de base de données ou une configuration de connexion est requise",

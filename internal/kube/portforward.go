@@ -197,10 +197,11 @@ func (e *PortForwardError) PortForwardFailure() bool { return true }
 
 // dialForward opens one forwarded connection to a pod port.
 func (c *client) dialForward(ctx context.Context, namespace string, endpoint PortForwardEndpoint) (*forwardConn, error) {
-	transport, err := execTransport(c.config)
+	transport, release, err := execTransport(c.config)
 	if err != nil {
 		return nil, ipc.BadParam(msg.Errorf("The Kubernetes client configuration is invalid: %w", err))
 	}
+	defer release()
 	query := url.Values{"ports": {strconv.Itoa(int(endpoint.Port))}}
 	target := c.base + resourcePath(podsRef, true, namespace, endpoint.Pod, "portforward") + "?" + query.Encode()
 	conn, response, err := websocket.Dial(ctx, target, &websocket.DialOptions{

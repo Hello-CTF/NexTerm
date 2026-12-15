@@ -220,6 +220,7 @@
   "A connection broke: %s": "Соединение оборвалось: %s",
   "A connection failed: %s": "Соединение не удалось: %s",
   "A connection test can include at most %d assets at a time": "За один раз можно проверить подключение не более чем у %d ресурсов",
+  "A connection was refused: at most %d connections run at once": "Соединение отклонено: одновременно работает не более %d соединений",
   "A credential named %q already exists": "Учётные данные с именем %q уже существуют",
   "A curl config file can specify arbitrary options": "Файл конфигурации curl может задавать произвольные параметры",
   "A database asset or connection configuration is required": "Нужно указать ресурс базы данных или конфигурацию подключения",

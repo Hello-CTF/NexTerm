@@ -220,6 +220,7 @@
   "A connection broke: %s": "연결이 끊어졌습니다: %s",
   "A connection failed: %s": "연결에 실패했습니다: %s",
   "A connection test can include at most %d assets at a time": "연결 테스트는 한 번에 최대 %d개 자산까지 가능합니다",
+  "A connection was refused: at most %d connections run at once": "연결을 거부했습니다: 동시에 최대 %d개의 연결만 실행됩니다",
   "A credential named %q already exists": "같은 이름의 자격 증명 %q이(가) 이미 있습니다",
   "A curl config file can specify arbitrary options": "curl 구성 파일은 임의의 옵션을 지정할 수 있습니다",
   "A database asset or connection configuration is required": "데이터베이스 자산 또는 연결 구성을 제공해야 합니다",

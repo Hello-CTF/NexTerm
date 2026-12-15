@@ -220,6 +220,7 @@
   "A connection broke: %s": "接続が切れました: %s",
   "A connection failed: %s": "接続に失敗しました: %s",
   "A connection test can include at most %d assets at a time": "接続テストは一度に最大 %d 個のアセットまで実行できます",
+  "A connection was refused: at most %d connections run at once": "接続を拒否しました: 同時に実行できる接続は最大 %d 件です",
   "A credential named %q already exists": "同名の認証情報 %q はすでに存在します",
   "A curl config file can specify arbitrary options": "curl の設定ファイルでは任意のオプションを指定できます",
   "A database asset or connection configuration is required": "データベースアセットまたは接続設定を指定する必要があります",

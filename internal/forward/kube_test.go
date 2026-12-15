@@ -448,3 +448,44 @@ func TestKubeForwardClosesThePodSideWhenTheClientLeaves(t *testing.T) {
 		t.Fatalf("a client leaving changed the forward: %+v", spec)
 	}
 }
+
+func TestKubeForwardCapsConcurrentConnections(t *testing.T) {
+	kube := &fakeKube{pods: []string{"silent"}}
+	service := newKubeService(t, kube)
+	spec, err := service.CreateKube(context.Background(), CreateKubeArgs{Target: webService})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range maxKubeConnections {
+		conn := dialForward(t, spec)
+		t.Cleanup(func() { _ = conn.Close() })
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		kube.mu.Lock()
+		dialed := len(kube.silent)
+		kube.mu.Unlock()
+		if dialed == maxKubeConnections {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("dialed %d pod streams", dialed)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	extra := dialForward(t, spec)
+	_ = extra.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := extra.Read(make([]byte, 1)); err == nil {
+		t.Fatal("a connection over the cap was relayed")
+	}
+	refused := waitSpec(t, service, spec.ID, func(spec Spec) bool { return spec.Error != "" })
+	if refused.Status != StatusActive || !strings.Contains(refused.Error, "at most 64") {
+		t.Fatalf("over the cap = %+v", refused)
+	}
+	kube.mu.Lock()
+	dialed := len(kube.silent)
+	kube.mu.Unlock()
+	if dialed != maxKubeConnections {
+		t.Fatalf("the refused connection dialed the pod (%d streams)", dialed)
+	}
+}
