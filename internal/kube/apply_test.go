@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -634,5 +635,27 @@ func TestAuditRowsKeepNoAPIErrorText(t *testing.T) {
 	created, _ := json.Marshal(auditor.entries[1].Payload)
 	if !strings.Contains(string(created), `"documents":[{"index":0,"kind":"ConfigMap","name":"late","code":409,"reason":"Conflict"}]`) {
 		t.Fatalf("create audit = %s", created)
+	}
+}
+
+// The recorded reviews stay bounded: expired ones go on every lookup, and past the cap the oldest go first.
+func TestApplyReviewsStayBounded(t *testing.T) {
+	service := NewService(newResolver(Asset{}))
+	now := time.Unix(1_800_000_000, 0)
+	service.now = func() time.Time { return now }
+	review := func(index int) applyReview { return applyReview{owner: "u", asset: "a", digest: strconv.Itoa(index)} }
+	for index := range maxReviews + 10 {
+		now = now.Add(time.Millisecond)
+		service.recordReview(review(index), false)
+	}
+	if len(service.reviews) != maxReviews {
+		t.Fatalf("reviews = %d", len(service.reviews))
+	}
+	if service.reviewed(review(0), false) || !service.reviewed(review(maxReviews+9), false) || !service.reviewed(review(10), false) {
+		t.Fatal("the oldest reviews were not the ones evicted")
+	}
+	now = now.Add(reviewWindow + time.Second)
+	if service.reviewed(review(maxReviews+9), false) || len(service.reviews) != 0 {
+		t.Fatalf("a lookup kept %d expired reviews", len(service.reviews))
 	}
 }

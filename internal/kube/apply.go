@@ -721,6 +721,9 @@ func isConflict(err error) bool {
 	return errors.As(err, &ipcErr) && ipcErr.Code == ipc.Code("conflict")
 }
 
+// maxReviews bounds the recorded reviews; the oldest go first.
+const maxReviews = 1024
+
 func (s *Service) recordReview(review applyReview, conflict bool) {
 	review.conflict = conflict
 	now := s.now()
@@ -729,20 +732,37 @@ func (s *Service) recordReview(review applyReview, conflict bool) {
 	if s.reviews == nil {
 		s.reviews = map[applyReview]time.Time{}
 	}
-	for key, at := range s.reviews {
-		if now.Sub(at) > reviewWindow {
-			delete(s.reviews, key)
+	s.pruneReviews(now)
+	if _, known := s.reviews[review]; !known && len(s.reviews) >= maxReviews {
+		var oldest applyReview
+		var oldestAt time.Time
+		for key, at := range s.reviews {
+			if oldestAt.IsZero() || at.Before(oldestAt) {
+				oldest, oldestAt = key, at
+			}
 		}
+		delete(s.reviews, oldest)
 	}
 	s.reviews[review] = now
 }
 
 func (s *Service) reviewed(review applyReview, conflict bool) bool {
 	review.conflict = conflict
+	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	at, ok := s.reviews[review]
-	return ok && s.now().Sub(at) <= reviewWindow
+	s.pruneReviews(now)
+	_, ok := s.reviews[review]
+	return ok
+}
+
+// pruneReviews drops the reviews older than the window; the caller holds s.mu.
+func (s *Service) pruneReviews(now time.Time) {
+	for key, at := range s.reviews {
+		if now.Sub(at) > reviewWindow {
+			delete(s.reviews, key)
+		}
+	}
 }
 
 // Create creates the objects of a multi-document YAML in a namespace. Every document is dry-run first; when one
