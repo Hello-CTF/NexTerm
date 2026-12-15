@@ -2832,6 +2832,7 @@ export function TerminalPane({
             sessionName={title}
             openRequest={previewOpenRequest}
             onActiveChange={setPreviewActive}
+            viewerCount={previewGuests?.viewers.length ?? 0}
           />
         )}
         <div className="nx-spacer" />

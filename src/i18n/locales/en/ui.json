@@ -659,10 +659,6 @@
     "one": "{count} group",
     "other": "{count} groups"
   },
-  "{count} guests": {
-    "one": "{count} guest",
-    "other": "{count} guests"
-  },
   "{count} hosts ({importable} can be added)": {
     "one": "{count} host ({importable} can be added)",
     "other": "{count} hosts ({importable} can be added)"
