@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { Profiler, act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { click, flush, mount, setInputValue, type MountedView } from "./reactTestUtils";
 import { workspaceBodyProps } from "../helpers/splitViewHarness";
 
@@ -452,6 +453,96 @@ describe("AI workspace", () => {
     expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].activeTabId).toBe("tab-two");
     expect(assistantList().dataset.open).toBeUndefined();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // The console reads its own width when it mounts or comes into view, before the first ResizeObserver report: in a
+  // browser that report renders only after a frame has painted the console with the side list.
+  function stubMeasuredWidth(width: number) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    // A workspace panel in the background is display:none, which measures 0.
+    return vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-ai-console") && !this.closest(".hidden") ? width : 0;
+      });
+  }
+
+  it("opens a narrow console in the drawer layout without waiting for a resize report", async () => {
+    const spy = stubMeasuredWidth(390);
+    try {
+      await mountShell();
+      expect(consoleRoot().dataset.layout).toBe("drawer");
+      expect(drawerToggle()).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("lays out a console that mounted in the background from its width when it comes into view", async () => {
+    const spy = stubMeasuredWidth(390);
+    try {
+      act(() => useUi.getState().setActiveWorkspace(hostWorkspace));
+      await mountShell();
+      // Hidden, it measures nothing and keeps the default layout.
+      expect(consoleRoot().dataset.layout).toBe("columns");
+      await switchTo(aiWorkspace);
+      expect(consoleRoot().dataset.layout).toBe("drawer");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("shows the assistants in the first painted frame when the console mounts without its board", async () => {
+    // An account switch clears the boards and remounts the console; a restored layout can keep the workspace alone.
+    useUi.setState((s) => ({ aiBoards: { [GLOBAL_AI_BOARD_KEY]: s.aiBoards[GLOBAL_AI_BOARD_KEY] } }));
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    view = {
+      container,
+      root,
+      unmount: () => {
+        act(() => root.unmount());
+        container.remove();
+      },
+    };
+    // An ordinary (non-act) render, as in the app: the scheduler yields for a paint after a commit, so passive
+    // effects run in a later task. Under Node the scheduler queues its tasks with setImmediate, so one queued from the
+    // first commit runs at that paint point.
+    const nextTask = (globalThis as unknown as { setImmediate: (callback: () => void) => void }).setImmediate;
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const painted = new Promise<{ assistants: number; chats: number }>((resolve) => {
+        let first = true;
+        const onRender = () => {
+          if (!first) return;
+          first = false;
+          nextTask(() => {
+            const consoleElement = container.querySelector("[data-ai-console]")!;
+            resolve({
+              assistants: consoleElement.querySelectorAll("[data-ai-assistant-id]").length,
+              chats: consoleElement.querySelectorAll("textarea").length,
+            });
+          });
+        };
+        root.render(createElement(Profiler, { id: "shell", onRender }, createElement(Shell)));
+      });
+      expect(await painted).toEqual({ assistants: 1, chats: 1 });
+      // The effects of that render settle outside act before act tracking comes back.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    await flush();
+    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs).toHaveLength(1);
   });
 
   it("closes the drawer on Escape and returns focus to its button", async () => {
