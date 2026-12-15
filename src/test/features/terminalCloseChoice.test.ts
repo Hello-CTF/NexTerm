@@ -120,7 +120,7 @@ describe("terminal close preference dispatch", () => {
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
     expect(message).toContain('"terminal"');
-    expect(message).toContain("Background Sessions");
+    expect(message).toContain("Background sessions");
     expect(options.rememberLabel).toBe("Always use this choice");
     expect(options.choices.map((c: { key: string }) => c.key)).toEqual(["detach", "kill"]);
     expect(options.choices[0].primary).toBe(true);
@@ -519,7 +519,7 @@ describe("consolidated batch close dialog", () => {
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
     expect(message).toContain("3 terminals");
-    expect(message).toContain("Background Sessions");
+    expect(message).toContain("Background sessions");
     expect(options.rememberLabel).toBe("Always use this choice");
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledTimes(3);
@@ -675,15 +675,15 @@ describe("close button tooltip follows preference", () => {
   it("shows tooltip text for ask, kill, and detach preferences", () => {
     const tab = terminal();
     expect(closeActionHint(tab)).toBe("Move to background or end process");
-    expect(closeTabHint(tab)).toBe("Close tab (Move to background or end process)");
+    expect(closeTabHint(tab)).toBe("Close tab (move to background or end the process)");
 
     setTerminalCloseAction("kill");
     expect(closeActionHint(tab)).toBe("End process");
-    expect(closeTabHint(tab)).toBe("Close tab (End process)");
+    expect(closeTabHint(tab)).toBe("Close tab (end the process)");
 
     setTerminalCloseAction("detach");
     expect(closeActionHint(tab)).toBe("Move to background");
-    expect(closeTabHint(tab)).toBe("Close tab (Move to background)");
+    expect(closeTabHint(tab)).toBe("Close tab (move to background)");
   });
 });
 
@@ -704,7 +704,7 @@ describe("workspace close with unconfirmed durable terminals", () => {
     expect(summary.cleanup.map((tab) => tab.id)).toEqual(["done"]);
 
     expect(await confirmWorkspaceClose(summary, "workspace")).toBe(true);
-    expect(mocks.ask.mock.calls[0]?.[0]).toContain("may still be running on the host; they will be moved to the background");
+    expect(mocks.ask.mock.calls[0]?.[0]).toContain("may still be running on the host; it will be moved to the background");
 
     const outcome = await executeWorkspaceClose(summary);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-lost", "detach", "s");

@@ -11,6 +11,7 @@ import { IconArrowDown, IconArrowUp, IconChevronRight, IconGlobe, IconPlus, Icon
 import { MAX_BASE_URLS, validateBaseURL } from "./baseUrlValidation";
 import { fleetClient } from "./clients";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 interface BaseUrlsSectionProps {
   entries: FleetBaseURLEntry[];
@@ -110,7 +111,9 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                 ? isAdmin
                   ? t("Not configured: new devices cannot enroll. Expand to add one.")
                   : t("Not configured: new devices cannot enroll. Contact a super administrator.")
-                : t("{length} addresses · {url}{value} · Tried in order; the first reachable address is the current endpoint", { length: draft.length, url: draft[0].url, value: draft.length > 1 ? t(" etc.") : "" })}
+                : draft.length > 1
+                  ? t("{length} addresses · {url} etc. · Tried in order; the first reachable address is the current endpoint", { length: draft.length, url: draft[0].url })
+                  : t("{length} addresses · {url} · Tried in order; the first reachable address is the current endpoint", { length: draft.length, url: draft[0].url })}
         </span>
         {dirty && status === "ready" && <span className="nx-badge nx-badge-amber shrink-0">{t("Unsaved changes")}</span>}
         {status === "error" && (
@@ -134,7 +137,7 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
       {open && status === "error" && (
         <div className="nx-alert nx-alert-danger mt-2 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("Failed to read enrollment address:")}{loadError}</span>
+          <span className="min-w-0 flex-1 break-words">{labeled(t("Failed to read enrollment address"), loadError)}</span>
         </div>
       )}
       {open && status === "ready" && (

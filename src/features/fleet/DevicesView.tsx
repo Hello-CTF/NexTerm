@@ -46,6 +46,7 @@ import { EnrollPanel, ENROLL_TTL_OPTIONS, type IssuedEnrollCode } from "./Enroll
 import { releaseOrNull, shellQuote } from "./installCommand";
 import { showSettingsSection } from "../settings/settingsNavigation";
 import { t, translateMessage } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 
 function enrollCommand(baseUrl: string, insecure: boolean, code: string): string {
@@ -126,13 +127,16 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 
 // A version is comparable only when it looks like a release (x.y.z); "dev", "0.0.0" and empty values are not.
 // splitServiceError separates the automatic upgrade failures an agent appends to its service error (each starts
-// with "Automatic upgrade to ", joined with "; ") from the service error itself.
+// with "Automatic upgrade to ", or "自动升级到 " from agents released before English became the source language,
+// joined with "; ") from the service error itself.
+const UPGRADE_MARKERS = ["Automatic upgrade to ", "自动升级到 "];
+
 export function splitServiceError(text: string | undefined | null): { service: string; upgrade: string } {
   const value = text ?? "";
-  const marker = "Automatic upgrade to ";
-  if (value.startsWith(marker)) return { service: "", upgrade: value };
-  const index = value.indexOf("; " + marker);
-  if (index < 0) return { service: value, upgrade: "" };
+  if (UPGRADE_MARKERS.some((marker) => value.startsWith(marker))) return { service: "", upgrade: value };
+  const indexes = UPGRADE_MARKERS.map((marker) => value.indexOf("; " + marker)).filter((index) => index >= 0);
+  if (indexes.length === 0) return { service: value, upgrade: "" };
+  const index = Math.min(...indexes);
   return { service: value.slice(0, index), upgrade: value.slice(index + 2) };
 }
 
@@ -355,7 +359,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
             {lastSeenText}
             {agent.app_version && <span>· v{agent.app_version.replace(/^v/i, "")}</span>}
             <span className={agent.terminal_enabled ? "" : "text-amber-300"}>
-              {t("· remote terminal {value}", { value: agent.terminal_enabled ? t("On") : t("Off") })}
+              {agent.terminal_enabled ? t("· remote terminal on") : t("· remote terminal off")}
             </span>
             {sharedHelper && (
               <span title={t("These two devices share one persistent terminal component, so their terminals are listed once; each keeps its own settings.")}>· {sharedHelper}</span>
@@ -375,10 +379,14 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
       {!revoked && agent && !online && reasonOpen && (
         <div className="nx-alert nx-alert-info mt-2 text-[12px]">
           <div>
-            {t("Device {value}. Common causes: the device is powered off or offline, or the device agent service is not running.", { value: lastSeenAt ? t("Has not contacted the server since {value}", { value: formatTime(lastSeenAt) }) : t("Has not contacted the server yet") })}
+            {lastSeenAt
+              ? t("The device has not contacted the server since {time}. Common causes: the device is powered off or offline, or the device agent service is not running.", { time: formatTime(lastSeenAt) })
+              : t("The device has not contacted the server yet. Common causes: the device is powered off or offline, or the device agent service is not running.")}
           </div>
           <div className="mt-1 text-neutral-400">
-            {t("First make sure the device is powered on and online. If the device agent service is not running, run it again on the device.")} <code className="nx-code font-mono">nexterm-agent install</code>{t(". If it still cannot recover, use \"Enroll new device\" in the top right of the page to enroll it again.")}
+            {rich(t("First make sure the device is powered on and online. If the device agent service is not running, run {command} on the device again. If it still cannot recover, use \"Enroll new device\" in the top right of the page to enroll it again."), {
+              command: <code className="nx-code font-mono">nexterm-agent install</code>,
+            })}
           </div>
         </div>
       )}
@@ -473,7 +481,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
               />
               <span>{agent.desired_autostart ? t("Autostart set") : t("Auto-start not set")}</span>
               <span className="nx-hint">
-                {t("· current {value}", { value: hasServiceReport ? (autostartActual ? t("In effect") : t("Not in effect")) : t("Not reported") })}
+                {hasServiceReport ? (autostartActual ? t("· currently in effect") : t("· currently not in effect")) : t("· not reported yet")}
               </span>
             </label>
             {!online && <div className="nx-hint mt-0.5 text-[11px]">{t("Device offline: settings saved; they take effect once the device is online")}</div>}

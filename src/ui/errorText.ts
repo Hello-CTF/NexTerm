@@ -1,5 +1,4 @@
-import { translateMessage } from "../i18n";
-import { t } from "../i18n";
+import { knownMessage, t, translateMessage } from "../i18n";
 
 // Plain-language text per error code: what failed and what to do next. The raw technical text stays available through
 // describeErrorDetail for a "Details" disclosure.
@@ -39,25 +38,27 @@ const BAD_RESPONSE = t("The service did not return a valid result. Try again lat
 const DIAL_FAILURE = t("Cannot connect to the target host. Check the address, port and network, then try again.");
 const NETWORK_FAILURE = t("The network request failed. Check your network connection and try again.");
 
-// A sentence starts with a capital letter, or a letter of a script without case, and has more than one word. Backend
-// messages are written that way; raw library errors start in lower case ("dial tcp: ...", "open /x: ...").
-const SENTENCE = /^[\p{Lu}\p{Lo}][^\n]*\s\S/u;
-// A leading legacy "Database error: " label is not itself an explanation.
-const LEGACY_LABEL = /^[\w ]{1,24} (?:error|failed):\s*/i;
-const RAW_HTTP = /HTTP\s*\d{3}|non-JSON|<!doctype|<html/i;
+// Older agents and servers wrote their messages in Chinese; such text is a sentence for a person, not a raw error.
+const LEGACY_SENTENCE = /\p{Script=Han}/u;
+// A leading legacy "数据库错误: " label of an older backend is not itself an explanation.
+const LEGACY_LABEL = /^[^:：]{1,12}(?:错误|失败)[:：]\s*/;
+const RAW_HTTP = /HTTP\s*\d{3}|non-JSON|非\s*JSON|<!doctype|<html/i;
 const DIAL_ERROR = /connection refused|ECONNREFUSED|no such host|i\/o timeout|dial tcp|network is unreachable|ETIMEDOUT/i;
 const NETWORK_ERROR = /^(?:TypeError:\s*)?(?:Failed to fetch|NetworkError|Load failed)/i;
 
-// readable reports whether a message is already a sentence a user can act on: a sentence beyond a bare label and free
-// of raw HTTP leftovers.
 function stripHttp(message: string): string {
   return message.replace(/\s*[（(]\s*HTTP\s*\d{3}\s*[)）]/g, "");
 }
 
+// readable reports whether a message is already a sentence a user can act on: one of the backend's own messages
+// (written through internal/msg, so it is in the server catalog), one the interface wrote itself (markOwn), or the
+// Chinese text of an older backend, and free of
+// raw HTTP leftovers. Library and system errors ("SQLITE_BUSY: database is locked", "open /x: permission denied")
+// are in no catalog, so they give way to the plain text of the error code and stay under "Details".
 function readable(message: string): boolean {
-  const rest = stripHttp(message).replace(LEGACY_LABEL, "");
-  if (RAW_HTTP.test(rest)) return false;
-  return SENTENCE.test(rest);
+  const text = stripHttp(message);
+  if (RAW_HTTP.test(text)) return false;
+  return ownMessages.has(text) || knownMessage(text) || LEGACY_SENTENCE.test(text.replace(LEGACY_LABEL, ""));
 }
 
 function plain(code: string, message: string): string {
@@ -106,11 +107,65 @@ export function describeErrorSource(e: unknown): string {
   return describeErrorText(e);
 }
 
+// errorSearchText is the untranslated text of an error, for code that recognizes an error by patterns in its message:
+// the English source of the shown text and the raw message behind it. What describeError shows is translated, and a
+// raw message ("bind: address already in use") may show only as the plain text of its code.
+export function errorSearchText(e: unknown): string {
+  const detail = describeErrorDetail(e);
+  const source = describeErrorText(e);
+  return detail ? `${source}\n${detail}` : source;
+}
+
 export function describeError(e: unknown): string {
   // Backend messages arrive in English, the source language; they show in the interface language when the server
   // catalog has them.
-  return remember(translateMessage(describeErrorText(e)), e);
+  const described = describeErrorText(e);
+  const text = translateMessage(described);
+  if (ownDescription(e, described)) markOwn(text);
+  return remember(text, e);
 }
+
+// Messages the interface wrote itself: what describeError produced and the errors appError builds. Text that comes
+// back as the message of an error object (toAppError(e) wraps describeError(e)) is then still shown as it is. The set
+// is bounded; an old entry that falls out only loses that recognition.
+const ownMessages = new Set<string>();
+const OWN_MESSAGE_LIMIT = 256;
+
+function markOwn(text: string): string {
+  if (!text) return text;
+  ownMessages.delete(text);
+  ownMessages.add(text);
+  if (ownMessages.size > OWN_MESSAGE_LIMIT) ownMessages.delete(ownMessages.values().next().value as string);
+  return text;
+}
+
+// ownText records text the interface wrote for the user, such as the message of an Error it throws, so it is shown as
+// it is wherever it comes back as an error message.
+export function ownText(text: string): string {
+  return markOwn(text);
+}
+
+// readableMessage reports whether an error message is a sentence for the user (see readable) rather than raw
+// technical text.
+export function readableMessage(text: string): boolean {
+  return readable(text);
+}
+
+// appError builds an error the interface reports itself, with a message already written for the user.
+export function appError(code: string, message: string, detail?: Record<string, unknown>): { code: string; message: string; detail?: Record<string, unknown> } {
+  markOwn(message);
+  return detail === undefined ? { code, message } : { code, message, detail };
+}
+
+// ownDescription reports whether describeError wrote the text, rather than passing a raw message through: a raw
+// string, or the message of a built-in runtime error ("Response body terminated"), stays unrecognized.
+function ownDescription(e: unknown, described: string): boolean {
+  if (typeof e === "string") return readable(e);
+  if (e instanceof Error) return described !== e.message || !RUNTIME_ERRORS.some((type) => e instanceof type);
+  return typeof e === "object" || e == null;
+}
+
+const RUNTIME_ERRORS: Array<abstract new (...args: never[]) => Error> = [TypeError, SyntaxError, RangeError, ReferenceError];
 
 function describeErrorText(e: unknown): string {
   if (e == null) return t("Unknown error");
@@ -119,9 +174,10 @@ function describeErrorText(e: unknown): string {
   if (e instanceof Error) {
     if (NETWORK_ERROR.test(e.message)) return NETWORK_FAILURE;
     if (readable(e.message)) return stripHttp(e.message);
-    if (RAW_HTTP.test(e.message)) return BAD_RESPONSE;
-    if (DIAL_ERROR.test(e.message)) return DIAL_FAILURE;
-    return e.message || e.name;
+    const stripped = stripHttp(e.message);
+    if (RAW_HTTP.test(stripped)) return BAD_RESPONSE;
+    if (DIAL_ERROR.test(stripped)) return DIAL_FAILURE;
+    return stripped || e.name;
   }
 
   if (typeof e === "object") {
@@ -129,12 +185,6 @@ function describeErrorText(e: unknown): string {
     const code = typeof o.code === "string" ? o.code : "";
     const message = typeof o.message === "string" ? o.message : "";
     if (code || message) return plain(code, message);
-    try {
-      const json = JSON.stringify(e);
-      if (json && json !== "{}") return GENERIC_FAILURE;
-    } catch {
-      // fall through
-    }
     return GENERIC_FAILURE;
   }
 

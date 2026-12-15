@@ -5,6 +5,7 @@ import { Select } from "../../ui/Select";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
 import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
 import { t } from "../../i18n";
+import { joinClauses, withNote } from "../../ui/listText";
 
 // Kinds that read group connection defaults. The backend decides what each kind really inherits; this only
 // avoids asking for a preview that can never show anything.
@@ -83,7 +84,9 @@ export function InheritanceHint({ view, field, empty }: { view: InheritanceView;
     <>
       {applied && (
         <div className="nx-hint mt-1.5" data-testid={`inherit-${field}`}>
-          {t("↳ Leave empty to inherit from {groupName}{value}", { groupName: applied.groupName, value: applied.value ? `：${applied.value}` : "" })}
+          {applied.value
+            ? t("↳ Leave empty to inherit from {groupName}: {value}", { groupName: applied.groupName, value: applied.value })
+            : t("↳ Leave empty to inherit from {groupName}", { groupName: applied.groupName })}
         </div>
       )}
       {!applied && skipped && (
@@ -246,7 +249,7 @@ export function GroupDefaultsFields({
               options={[
                 { value: "", label: t("(don't set)") },
                 ...(missingJump ? [{ value: value.jumpAssetId, label: t("Current jump host (deleted or unavailable)") }] : []),
-                ...jumpCandidates.map((a) => ({ value: a.id, label: `${a.name}（${a.host}:${a.port}）` })),
+                ...jumpCandidates.map((a) => ({ value: a.id, label: withNote(a.name, `${a.host}:${a.port}`) })),
               ]}
             />
             <div className="nx-hint mt-1.5">
@@ -308,6 +311,6 @@ export async function inheritanceChangesOnMove(asset: Asset, targetGroupId: stri
 }
 
 export function moveConfirmationText(lines: { name: string; targetName: string; changes: string[] }[]): string {
-  const body = lines.map((line) => t("After moving \"{name}\" into {targetName}: {join}", { name: line.name, targetName: line.targetName, join: line.changes.join("；") })).join("\n");
+  const body = lines.map((line) => t("After moving \"{name}\" into {targetName}: {join}", { name: line.name, targetName: line.targetName, join: joinClauses(line.changes) })).join("\n");
   return t("Moving will change the connection settings these assets actually use:\n\n{body}\n\nMove anyway?", { body });
 }

@@ -1,5 +1,6 @@
 import { IconAlert } from "../../ui/icons";
 import { t } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 // Reusable production visual warning for workspace, terminal, and AI scopes.
 // The warning is purely presentational and never infers authorization from
@@ -39,8 +40,12 @@ export function ProductionWriteRiskNotice({
         {t("Production write risk")}
       </span>
       <span className="mt-1 block text-neutral-200">
-        {t("The current target environment is")} <code className="text-amber-300">{environment}</code>
-        {t("{value}; the authorization is not remembered for this session.", { value: operation ? t(", {operation} writes will require typing the actual environment name each time", { operation }) : t(", writes will require typing the actual environment name each time") })}
+        {rich(
+          operation
+            ? t("The current target environment is {environment}; {operation} writes will require typing the actual environment name each time, and the authorization is not remembered for this session.", { operation })
+            : t("The current target environment is {environment}; writes will require typing the actual environment name each time, and the authorization is not remembered for this session."),
+          { environment: <code className="text-amber-300">{environment}</code> },
+        )}
       </span>
     </div>
   );

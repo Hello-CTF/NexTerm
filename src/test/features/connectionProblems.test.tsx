@@ -436,12 +436,12 @@ describe("target-owned connection problems", () => {
       .mockResolvedValue([{ ...existing, status: "failed" }]);
 
     await expect(reconnectWorkspaceSession(target, existing, { timeoutMs: 50, intervalMs: 1 }))
-      .rejects.toThrow("Session Connection failed");
+      .rejects.toThrow("Session status: Connection failed");
 
     expect(useUi.getState().workspaceRuntime[a.id]?.problems ?? []).toEqual([]);
     expect(useUi.getState().workspaceRuntime[target.id]?.problems?.[0]).toMatchObject({
       connectionKey: assetConnectionProblemKey(WEB.id),
-      summary: "Session Connection failed",
+      summary: "Session status: Connection failed",
     });
     expect(connectionProblemCount()).toBe(1);
 

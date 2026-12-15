@@ -134,7 +134,7 @@ describe("CronPanel masked key presentation", () => {
     clickButton(mounted.container, "New scheduled task");
     const labels = optionLabels(mounted.container, "Model profile");
     const maskedOption = labels.find((l) => l.includes("Masked profile · example-model"));
-    expect(maskedOption).toContain("Masked profile · example-model(key saved)");
+    expect(maskedOption).toContain("Masked profile · example-model (key saved)");
     expect(maskedOption).not.toMatch(/key unavailable/i);
     const emptyOption = labels.find((l) => l.includes("Keyless profile · example-model"));
     expect(emptyOption).toContain("Keyless profile · example-model");

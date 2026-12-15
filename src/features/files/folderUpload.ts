@@ -9,6 +9,7 @@ import { formatSize } from "./fileTypes";
 import { packExtractSupported, packUploadAndExtract } from "./folderPackUpload";
 import { dropLocalFiles, dropUploadFiles, enqueueFolderUpload } from "./transferActions";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 export interface FolderFileEntry {
   // file is present when the entry came from browser File APIs (drop / webkitdirectory picker);
@@ -100,7 +101,7 @@ async function pendingFoldersFromDrop(
         if (skipped.length > 3) shown.push(t("and {length} more", { length: skipped.length }));
         useUi.getState().pushToast(
           "info",
-          t("Skipped {length} unrecognized items ({join}): this platform does not support dragging folders, so use \"Upload folder\"", { length: skipped.length, join: shown.join("、") }),
+          t("Skipped {length} unrecognized items ({join}): this platform does not support dragging folders, so use \"Upload folder\"", { length: skipped.length, join: joinNames(shown) }),
         );
         return { folders: [], looseFiles: files.filter((file) => file.size > 0 || file.type !== "") };
       }

@@ -174,19 +174,19 @@ function withClient(node: React.ReactElement): MountedView {
 }
 
 describe("DockerPanel copy", () => {
-  it("uses Chinese actions in container operation toasts and full-width colons on failure", async () => {
+  it("names the action and the container in operation toasts", async () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
     await flushUntil(() => text().includes("web"));
 
     click(mounted.container.querySelector('button[title="Restart"]')!);
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", "Restart completed for container web"),
+      expect(mocks.toast).toHaveBeenCalledWith("success", "Restarted container web"),
     );
 
     mocks.action.mockRejectedValueOnce(new Error("daemon unavailable"));
     click(mounted.container.querySelector('button[title="Stop"]')!);
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "Stop container web failed: daemon unavailable. Refresh the list and try again."),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to stop container web: daemon unavailable. Refresh the list and try again."),
     );
   });
 
@@ -298,7 +298,7 @@ describe("ForwardPanel copy", () => {
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith(
         "success",
-        "Forward ready → 127.0.0.1:13306 (only reachable from This computer)",
+        "Forward ready → 127.0.0.1:13306 (only reachable from this computer)",
       ),
     );
   });

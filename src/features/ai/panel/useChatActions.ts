@@ -13,6 +13,7 @@ import type { UseChatRunSessionOut } from "./useChatRunSession";
 import type { UseChatPanelStateOut } from "./useChatPanelState";
 import type { UseChatRunRecoveryOut } from "./useChatRunRecovery";
 import { t } from "../../../i18n";
+import { withNote } from "../../../ui/listText";
 
 export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPanelStateOut & UseChatRunRecoveryOut) {
   const { input, images, refs, planMode, busyRef, tabKey, activeRunRef, permOpen, setPermOpen, beginRun, requestSnapshotsRef, setBusy, setInput, setRefs, setAtOpen, setImages, stream, isLifecycleActive, clearResyncState, pushAgentEvent, resyncRun, maybeOpenAiCreatedTerminal, settleRestoredRun, pushToast, runChannelRef, conversationId, aiScope, composeMessage, deletedConversationIdsRef, updateConversationId, setActiveRun, driveCancellation, hydrateMessageIds, unconfirmCancellation, conv, setPlanMode, busy, conversationRuns, inputRef, conversationIdRef, disposeRestoredChannel, submittingCardIdRef, setSubmittingCardId, restoredChannelRef, replayHitl, replayRestoredIfBound, confirmCard, submittingCardId, currentProductionConfirm, questionCard, questionInput, clearExpiryWatch, noteLiveDelivery } = p;
@@ -97,7 +98,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
         kind: r.kind,
         id: r.refId,
         // Terminal titles repeat across hosts; the detail names the host and workspace.
-        label: r.kind === "tab" ? `${r.label}（${r.detail}）` : r.label,
+        label: r.kind === "tab" ? withNote(r.label, r.detail) : r.label,
         path: r.path,
         sessionId: r.sessionId,
         text: r.text,

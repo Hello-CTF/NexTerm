@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AnswerNote, HostLive, Prompt } from "../../ipc/generated/types";
 import { t } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 // Everything in a prompt, message or step title is text printed by a remote
 // script. It is only ever rendered as React text children (never as HTML,
@@ -52,7 +53,9 @@ export function ScriptActivity({ live, answers }: { live: readonly HostLive[]; a
           <div className="mb-1 text-[11px] text-neutral-500">{t("Inputs provided (secret inputs excluded)")}</div>
           {answers.map((answer, index) => (
             <div key={index} className="whitespace-pre-wrap break-all text-[11px] text-neutral-400">
-              {t("Host {hostName} · {value} = {value2}{value3}", { hostName: answer.hostName, value: answer.variable || (answer.kind === "confirm" ? t("Confirm") : t("Input")), value2: answer.value, value3: answer.auto ? t("(reused from apply to all)") : "" })}
+              {answer.auto
+                ? t("Host {hostName} · {name} = {value} (reused from apply to all)", { hostName: answer.hostName, name: answer.variable || (answer.kind === "confirm" ? t("Confirm") : t("Input")), value: answer.value })
+                : t("Host {hostName} · {name} = {value}", { hostName: answer.hostName, name: answer.variable || (answer.kind === "confirm" ? t("Confirm") : t("Input")), value: answer.value })}
             </div>
           ))}
         </div>
@@ -119,15 +122,21 @@ function ScriptPromptCard({
   return (
     <section
       className="rounded border border-amber-700/60 bg-amber-950/20 p-2.5"
-      aria-label={t("{value} request from a script on host {hostName}", { hostName: prompt.hostName, value: confirm ? t("Confirm") : t("Input") })}
+      aria-label={confirm
+        ? t("Confirmation request from a script on host {hostName}", { hostName: prompt.hostName })
+        : t("Input request from a script on host {hostName}", { hostName: prompt.hostName })}
       data-testid={`runbook-script-prompt-${prompt.id}`}
     >
       <div className="mb-1 text-[10.5px] text-amber-300">
-        {t("The following content comes from a script running on host \"{hostName}\" and is not a NexTerm system prompt{value}", { hostName: prompt.hostName, value: secret ? t(" · Secret input: not saved or recorded") : "" })}
+        {secret
+          ? t("The following content comes from a script running on host \"{hostName}\" and is not a NexTerm system prompt · Secret input: not saved or recorded", { hostName: prompt.hostName })
+          : t("The following content comes from a script running on host \"{hostName}\" and is not a NexTerm system prompt", { hostName: prompt.hostName })}
       </div>
       <div className="whitespace-pre-wrap break-all text-[12px] text-neutral-100" data-testid="runbook-script-prompt-text">{prompt.text}</div>
       <div className="mt-0.5 text-[10.5px] text-neutral-500">
-        {t("{value}will time out at {toLocaleTimeString} and fail the run on this host", { value: prompt.variable ? t("Variable {variable} · ", { variable: prompt.variable }) : "", toLocaleTimeString: new Date(prompt.expiresAt).toLocaleTimeString() })}
+        {prompt.variable
+          ? t("Variable {variable} · Times out at {time} and fails the run on this host", { variable: prompt.variable, time: new Date(prompt.expiresAt).toLocaleTimeString() })
+          : t("Times out at {time} and fails the run on this host", { time: new Date(prompt.expiresAt).toLocaleTimeString() })}
       </div>
       {confirm ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -148,7 +157,7 @@ function ScriptPromptCard({
             autoComplete={secret ? "new-password" : "off"}
             spellCheck={false}
             maxLength={1024}
-            aria-label={t("{value} input for host {hostName}", { hostName: prompt.hostName, value: secret ? t("Private") : "" })}
+            aria-label={secret ? t("Secret input for host {hostName}", { hostName: prompt.hostName }) : t("Input for host {hostName}", { hostName: prompt.hostName })}
             value={value}
             onChange={(event) => setValue(event.target.value)}
           />
@@ -172,16 +181,24 @@ export function ScriptDirectiveHelp() {
     <details className="mb-3 rounded border border-neutral-800 p-2 text-[11px] text-neutral-400" data-testid="runbook-directive-help">
       <summary className="cursor-pointer text-neutral-300">{t("Script interaction directives")}</summary>
       <div className="mt-2 flex flex-col gap-1.5">
-        <p>{t("When \"Enable script interaction commands\" is checked, lines the script prints that start with")} <code className="nx-mono">@NEXTERM:</code> {t("A line that starts with this, on its own, shows progress or asks the operator (asking works over SSH only).")}</p>
+        <p>{rich(t("When \"Enable script interaction commands\" is checked, a line the script prints on its own that starts with {prefix} shows progress or asks the operator (asking works over SSH only)."), { prefix: <code className="nx-mono">@NEXTERM:</code> })}</p>
         <ul className="list-disc pl-4">
-          <li><code className="nx-mono">{t("@NEXTERM:STEP title")}</code>{t(": mark the current sub-step")}</li>
-          <li><code className="nx-mono">@NEXTERM:PROGRESS 0-100</code>{t(": update progress")}</li>
-          <li><code className="nx-mono">{t("@NEXTERM:INPUT variable-name prompt[Tab default-value]")}</code>{t(": pause and ask the operator for a value; the answer is written to the script's standard input as one line")}</li>
-          <li><code className="nx-mono">{t("@NEXTERM:SECRET variable-name prompt")}</code>{t(": same as above, but with a masked input box; the answer is not saved or recorded")}</li>
-          <li><code className="nx-mono">{t("@NEXTERM:CONFIRM prompt")}</code>{t(": ask yes or no; standard input receives")} <code className="nx-mono">yes</code> {t("or")} <code className="nx-mono">no</code></li>
-          <li><code className="nx-mono">{t("@NEXTERM:MESSAGE info|warn|error text")}</code>{t(": show a message")}</li>
+          <li>{rich(t("{directive}: mark the current sub-step"), { directive: <code className="nx-mono">{t("@NEXTERM:STEP title")}</code> })}</li>
+          <li>{rich(t("{directive}: update progress"), { directive: <code className="nx-mono">@NEXTERM:PROGRESS 0-100</code> })}</li>
+          <li>{rich(t("{directive}: pause and ask the operator for a value; the answer is written to the script's standard input as one line"), { directive: <code className="nx-mono">{t("@NEXTERM:INPUT variable-name prompt[Tab default-value]")}</code> })}</li>
+          <li>{rich(t("{directive}: same as above, but with a masked input box; the answer is not saved or recorded"), { directive: <code className="nx-mono">{t("@NEXTERM:SECRET variable-name prompt")}</code> })}</li>
+          <li>{rich(t("{directive}: ask yes or no; standard input receives {yes} or {no}"), {
+            directive: <code className="nx-mono">{t("@NEXTERM:CONFIRM prompt")}</code>,
+            yes: <code className="nx-mono">yes</code>,
+            no: <code className="nx-mono">no</code>,
+          })}</li>
+          <li>{rich(t("{directive}: show a message"), { directive: <code className="nx-mono">{t("@NEXTERM:MESSAGE info|warn|error text")}</code> })}</li>
         </ul>
-        <p>{t("Each step's command is a single line in a multi-host run; wrap multiple statements with")} <code className="nx-mono">sh -c '...'</code> {t("wrapper; the example below uses")} <code className="nx-mono">printf</code> {t("print the directives, and write Tab as")} <code className="nx-mono">{"\\t"}</code>。</p>
+        <p>{rich(t("Each step's command is a single line in a multi-host run; wrap multiple statements with {sh}. The example below uses {printf} to print the directives and writes Tab as {tab}."), {
+          sh: <code className="nx-mono">sh -c '...'</code>,
+          printf: <code className="nx-mono">printf</code>,
+          tab: <code className="nx-mono">{"\\t"}</code>,
+        })}</p>
         <pre className="nx-pre whitespace-pre-wrap break-all text-[11px]">{HELP_EXAMPLE}</pre>
         <details>
           <summary className="cursor-pointer text-neutral-300">{t("Rules and limits")}</summary>

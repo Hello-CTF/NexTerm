@@ -7,7 +7,7 @@ import { pasteUploadFiles } from "../terminal/imagePaste";
 import { saveRemoteFiles, type RemoteFileEntry } from "./remoteFileSave";
 import { copyText, isNativeWebKit, readText } from "../../ui/clipboard";
 import { bytesToBase64 } from "../../ui/base64";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownText } from "../../ui/errorText";
 import { localFileApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import { t } from "../../i18n";
@@ -295,7 +295,7 @@ export class RdpClient implements RemoteClient {
         .withAuthToken(prepared.ticket)
         .withExtension(
           rdp.credentialsCallback(() => {
-            if (!credentials) throw new Error(t("Canceled"));
+            if (!credentials) throw new Error(ownText(t("Canceled")));
             return credentials;
           }),
         )
@@ -423,7 +423,7 @@ export class RdpClient implements RemoteClient {
       element.module = backend;
       element.style.display = "block";
       const timer = window.setTimeout(() => {
-        reject(new Error(t("Loading the remote desktop component timed out")));
+        reject(new Error(ownText(t("Loading the remote desktop component timed out"))));
       }, 15000);
       element.addEventListener(
         "ready",

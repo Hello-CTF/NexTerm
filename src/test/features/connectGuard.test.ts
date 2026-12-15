@@ -784,7 +784,7 @@ describe("closing a workspace whose host dropped", () => {
     const toasts = mocks.toast.mock.calls.map((call) => String(call[1])).join("\n");
     expect(toasts).toContain("Closed \"dev-m4\"");
     expect(toasts).toContain("disconnected or unreachable");
-    expect(toasts).toContain("Background Sessions");
+    expect(toasts).toContain("Background sessions");
     expect(toasts).not.toMatch(/not supported|does not support|unsupported/i);
     expect(toasts).not.toMatch(/process(?:es)? (?:has )?ended/);
 

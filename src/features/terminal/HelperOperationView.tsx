@@ -121,7 +121,7 @@ type VersionField = "release" | "commit" | "protocol" | "sha256";
 
 const VERSION_FIELDS: readonly { key: VersionField; label: string }[] = [
   { key: "release", label: t("Release version") },
-  { key: "commit", label: t("Submit") },
+  { key: "commit", label: t("Commit") },
   { key: "protocol", label: t("Protocol") },
   { key: "sha256", label: "SHA-256" },
 ];
@@ -187,15 +187,16 @@ function versionCompatibilityText(
   switch (compatibility) {
     case "compatible": {
       // A failed operation cannot be "continued": the protocol matching is all that can be said.
-      const base = failed ? t("Protocol compatible") : t("Protocol compatible; you can keep using it");
       const updateAvailable = update?.status === "available" || update?.status === "deferred";
-      return updateAvailable ? t("{base}; an update is available.", { base }) : `${base}。`;
+      if (failed) return updateAvailable ? t("Protocol compatible; an update is available.") : t("Protocol compatible.");
+      return updateAvailable ? t("Protocol compatible; you can keep using it, and an update is available.") : t("Protocol compatible; you can keep using it.");
     }
     case "incompatible": {
       const localProtocol = versionValue(local, "protocol");
       const runningProtocol = versionValue(running, "protocol");
-      const protocols = localProtocol && runningProtocol ? t("(local {localProtocol}, host {runningProtocol})", { localProtocol, runningProtocol }) : "";
-      return t("Protocol incompatible{protocols}: NexTerm cannot use the persistent terminal component running on the host and will not replace it automatically, so persistent terminals are unavailable for now. {value}", { protocols, value: INCOMPATIBLE_REMEDY });
+      return localProtocol && runningProtocol
+        ? t("Protocol incompatible (local {localProtocol}, host {runningProtocol}): NexTerm cannot use the persistent terminal component running on the host and will not replace it automatically, so persistent terminals are unavailable for now. {remedy}", { localProtocol, runningProtocol, remedy: INCOMPATIBLE_REMEDY })
+        : t("Protocol incompatible: NexTerm cannot use the persistent terminal component running on the host and will not replace it automatically, so persistent terminals are unavailable for now. {remedy}", { remedy: INCOMPATIBLE_REMEDY });
     }
     case "unknown":
       return t("Cannot confirm compatibility, so it cannot be assumed safe to continue.");
@@ -292,7 +293,7 @@ function IdenticalVersion({ version }: { version: HelperVersionPresentation }) {
         <details>
           <summary tabIndex={0} className="cursor-pointer text-[11px] text-neutral-500">{t("Full commit and SHA-256")}</summary>
           <dl className="mt-1 flex flex-col gap-1">
-            {commit && <CopyValue term={t("Submit")} value={commit} />}
+            {commit && <CopyValue term={t("Commit")} value={commit} />}
             {sha256 && <CopyValue term="SHA-256" value={sha256} />}
           </dl>
         </details>

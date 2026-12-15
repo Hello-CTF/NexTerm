@@ -132,7 +132,7 @@ describe("ProcessesSection", () => {
     mocks.list.mockResolvedValue({ processes: [proc(100, "nginx")], platform: "posix", format: "ps", partial: ["cpu", "user"] });
     const view = mountSection();
     await refreshed(view);
-    expect(view.container.textContent).toContain("Not provided by this host: CPU、User");
+    expect(view.container.textContent).toContain("Not provided by this host: CPU, User");
   });
 
   it("previews the exact command, then runs after confirmation", async () => {

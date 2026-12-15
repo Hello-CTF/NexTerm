@@ -4,7 +4,7 @@ import { ask } from "../../ui/dialogs";
 import { assetApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
-import { insertSnippet, executeSnippet, isMultiStep, terminalTarget, type Snippet } from "./snippetInsert";
+import { insertSnippet, executeSnippet, isMultiStep, terminalBlockActionText, terminalBlockText, terminalTarget, type Snippet } from "./snippetInsert";
 import type { SnippetStep } from "../../ipc/types";
 import { LoadError } from "../../ui/LoadError";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
@@ -40,6 +40,8 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t } from "../../i18n";
+import { joinNames, quoted } from "../../ui/listText";
+import { rich } from "../../ui/richText";
 
 // terminalAssetId is the asset of the terminal tab with this kernel id, wherever it is open.
 function terminalAssetId(tabId: string): string | undefined {
@@ -86,7 +88,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
       const analysis = analyzeSnippetSteps(commands);
       if (!analysis.hasVariables) return s;
       if (analysis.unknownVariables.length > 0) {
-        pushToast("error", t("The snippet contains unrecognized variables: {join}", { join: analysis.unknownVariables.map((name) => `「${name}」`).join("、") }));
+        pushToast("error", t("The snippet contains unrecognized variables: {join}", { join: joinNames(analysis.unknownVariables.map((name) => quoted(name))) }));
         return null;
       }
       let asset: SnippetAsset | undefined;
@@ -116,7 +118,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     // focus moves while the asset loads or the variable dialog is open.
     const target = terminalTarget();
     if ("blocked" in target) {
-      pushToast("info", t("{blocked} before you can {label} the snippet", { blocked: target.blocked, label: action === "insert" ? t("Insert") : t("Run") }));
+      pushToast("info", terminalBlockActionText(target.blocked, action));
       return;
     }
     const rendered = await prepareSnippet(s, terminalAssetId(target.tabId));
@@ -202,7 +204,9 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         <div className="nx-modal-body flex min-h-[320px] flex-1 flex-col overflow-y-auto">
           <p className="nx-hint mb-2.5">{t("Insert: writes without pressing Enter. Run: writes and presses Enter. Snippets with line breaks or control characters ask for confirmation first.")}</p>
           {blockedReason && (snippets.data?.length ?? 0) > 0 && (
-            <p className="nx-hint mb-2.5" role="status">{t("{blockedReason} before you can insert or run snippets. You can still create, edit, or delete snippets.", { blockedReason })}</p>
+            <p className="nx-hint mb-2.5" role="status">{blockedReason === "no_terminal"
+              ? t("Open a terminal first to insert or run snippets. You can still create, edit, or delete snippets.")
+              : t("The current terminal is disconnected or has ended; open a connected terminal to insert or run snippets. You can still create, edit, or delete snippets.")}</p>
           )}
           {(snippets.data?.length ?? 0) > 6 && (
             <input
@@ -249,7 +253,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-[12.5px] text-neutral-200">{s.name}</span>
-                      {multi && <span className="nx-badge shrink-0">{t("{value} steps", { value: s.steps?.length ?? 0 })}</span>}
+                      {multi && <span className="nx-badge shrink-0">{t("{count} steps", { count: s.steps?.length ?? 0 })}</span>}
                     </div>
                     {s.description && <div className="truncate text-[11px] text-neutral-400" title={s.description}>{s.description}</div>}
                     <div className="truncate font-mono text-[11px] text-neutral-500" title={s.body}>
@@ -259,7 +263,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
                   </div>
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
-                    title={multi ? t("Multi-step snippets can only be run") : (blockedReason ?? t("Insert into the current terminal"))}
+                    title={multi ? t("Multi-step snippets can only be run") : (blockedReason ? terminalBlockText(blockedReason) : t("Insert into the current terminal"))}
                     aria-label={insertLabel}
                     disabled={deletingId === s.id || blockedReason !== null || multi}
                     onClick={() => void insert(s)}
@@ -269,7 +273,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
                   </button>
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
-                    title={blockedReason ?? t("Run in the current terminal")}
+                    title={blockedReason ? terminalBlockText(blockedReason) : t("Run in the current terminal")}
                     aria-label={executeLabel}
                     disabled={deletingId === s.id || blockedReason !== null}
                     onClick={() => void execute(s)}
@@ -695,8 +699,13 @@ function SnippetEditor({
             )}
             <div id={hintId} className="nx-hint mt-1.5 leading-relaxed">
               <div>
-                {t("Variables are supported and must be filled in when run:")}<code>{"{{service}}"}</code> {t("Required,")}<code>{"{{service=nginx}}"}</code> {t("or")} <code>{"{{service:nginx}}"}</code> {t("with default, ")}<code>{"{{service|multiline}}"}</code> {t("Multiline input.")}
-                {multi && t("All steps of a multi-step snippet share the same variables; fill them in once.")}
+                {rich(t("Variables are supported and must be filled in when run: {required} required, {withDefault} or {withDefaultAlt} with a default, {multiline} multiline input."), {
+                  required: <code>{"{{service}}"}</code>,
+                  withDefault: <code>{"{{service=nginx}}"}</code>,
+                  withDefaultAlt: <code>{"{{service:nginx}}"}</code>,
+                  multiline: <code>{"{{service|multiline}}"}</code>,
+                })}
+                {multi && <> {t("All steps of a multi-step snippet share the same variables; fill them in once.")}</>}
               </div>
               {multi && (
                 <div className="mt-1">
@@ -704,7 +713,11 @@ function SnippetEditor({
                 </div>
               )}
               <div className="mt-1">
-                {t("Fills in the current host information automatically:")}<code>{"{{asset.name}}"}</code> {t("name,")}<code>{"{{asset.host}}"}</code> {t("address,")}<code>{"{{asset.tags}}"}</code> {t("tags.")}
+                {rich(t("Fills in the current host information automatically: {name} name, {host} address, {tags} tags."), {
+                  name: <code>{"{{asset.name}}"}</code>,
+                  host: <code>{"{{asset.host}}"}</code>,
+                  tags: <code>{"{{asset.tags}}"}</code>,
+                })}
               </div>
             </div>
           </div>

@@ -85,7 +85,7 @@ describe("partial failures during batch close", () => {
     // One error notice for the batch, carrying the reason.
     const errors = useUi.getState().toasts.filter((t) => t.kind === "error").map((t) => t.text);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatch(/^1 tabs could not be closed; they were kept and the reason is shown on each tab\W+The connection was lost\. Reconnect and try again\.$/);
+    expect(errors[0]).toMatch(/^1 tab could not be closed; it was kept and the reason is shown on the tab\W+The connection was lost\. Reconnect and try again\.$/);
   });
 
   it("asks once for the whole batch, and Cancel closes nothing and reports no failure", async () => {
@@ -101,7 +101,7 @@ describe("partial failures during batch close", () => {
     await requestCloseTabs(["t1", "t2", "a1"]);
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mocks.ask.mock.calls[0][0]).toContain("2 WinRM non-interactive terminals cannot be moved to the background; their processes will end");
+    expect(mocks.ask.mock.calls[0][0]).toContain("2 terminals cannot be moved to the background (WinRM non-interactive); their processes will end");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(["t1", "t2", "a1"].map((id) => tabById(id)?.id)).toEqual(["t1", "t2", "a1"]);
     expect(useUi.getState().toasts.some((t) => t.text.includes("tabs could not be closed"))).toBe(false);
@@ -154,7 +154,7 @@ describe("partial failures during batch close", () => {
     expect(tabById("t1")).toBeUndefined();
     expect(tabById("db1")?.closeError).toBe("Reading or writing the file failed. Check disk space and file permissions, then try again.");
     expect(useUi.getState().toasts.map((t) => t.text)).toContain(
-      "1 tabs could not be closed; they were kept and the reason is shown on each tab",
+      "1 tab could not be closed; it was kept and the reason is shown on the tab",
     );
   });
 

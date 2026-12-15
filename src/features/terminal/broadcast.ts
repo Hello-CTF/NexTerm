@@ -14,6 +14,7 @@ import {
 } from "../production/productionChallenge";
 import { t } from "../../i18n";
 import { isTrzszTransferActive } from "./trzsz/trzszActivity";
+import { joinNames } from "../../ui/listText";
 
 export interface BroadcastCandidate {
   storeTabId: string;
@@ -470,7 +471,7 @@ export class BroadcastInputQueue {
 }
 
 export function describeBroadcastSkips(skipped: BroadcastSkip[]): string {
-  const shown = skipped.slice(0, 3).map((skip) => `「${skip.title}」${skip.reason}`);
+  const shown = skipped.slice(0, 3).map((skip) => t("\"{title}\": {reason}", { title: skip.title, reason: skip.reason }));
   if (skipped.length > 3) shown.push(t("Another {value}", { value: skipped.length - 3 }));
-  return shown.join("、");
+  return joinNames(shown);
 }

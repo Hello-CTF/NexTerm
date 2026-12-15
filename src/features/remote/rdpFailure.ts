@@ -1,6 +1,7 @@
 import type { EngineFailure } from "./remoteTypes";
 import { isMac } from "../../app/platform";
 import { t } from "../../i18n";
+import { readableMessage } from "../../ui/errorText";
 
 // A failure as the user reads it: a short title, one actionable next step, and the raw engine text for the details
 // fold. The headline never carries engine text, CI paths or backtraces.
@@ -29,7 +30,6 @@ const WSA_HOST_NOT_FOUND = 11001;
 const TLS_ALERT_PROTOCOL_VERSION = 70;
 
 const NSTATUS_PATTERN = /NSTATUS code 0x([0-9a-f]{1,8})/i;
-const CJK = /[\u3000-\u9fff\uff00-\uffef]/;
 const MAX_DETAIL = 2000;
 
 // Documented logon NTSTATUS values. Each message says what the code means and stops there: the same code can come
@@ -174,8 +174,8 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
     );
   }
 
-  // A message that is already Chinese (from the app or the relay) is safe to show once paths are gone.
-  if (clean && CJK.test(clean) && failure.rdpKind === undefined) {
+  // A message the app or the relay wrote for the user is safe to show once paths are gone.
+  if (clean && readableMessage(clean) && failure.rdpKind === undefined) {
     return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: clean, detail: clean === (failure.detail ?? failure.message) ? "" : rawOf(failure) };
   }
   return withDetail(
@@ -187,10 +187,10 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
   );
 }
 
-// describeVncFailure keeps Chinese messages and replaces the English reasons noVNC reports with a generic one.
+// describeVncFailure keeps the app's own messages and replaces the reasons noVNC reports with a generic one.
 export function describeVncFailure(failure: EngineFailure): FailureText {
   const clean = stripBuildPaths(failure.message ?? "");
-  if (clean && CJK.test(clean)) {
+  if (clean && readableMessage(clean)) {
     return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: clean, detail: clean === failure.message ? "" : clip(failure.message) };
   }
   return {

@@ -137,7 +137,7 @@ describe("Desktop account sync console", () => {
         remoteSeq: 7, remoteBlobHash: "blob-hash", localPayloadHash: "payload-hash" }],
     });
     mounted = withClient(createElement(SyncCard));
-    await flushUntil(() => (document.body.textContent ?? "").includes("1 differences"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("1 difference"));
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Comparison details")) as HTMLButtonElement);
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Repair with this device's copy")) as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
@@ -159,7 +159,7 @@ describe("Desktop account sync console", () => {
         remoteSeq: 8, remoteBlobHash: "blob-hash" }],
     });
     mounted = withClient(createElement(SyncCard));
-    await flushUntil(() => (document.body.textContent ?? "").includes("1 differences"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("1 difference"));
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Comparison details")) as HTMLButtonElement);
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Clear server copy")) as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
@@ -188,7 +188,7 @@ describe("Desktop account sync console", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("Auto sync");
     expect(text).toContain("Every 60 seconds");
-    expect(text).toContain("1 / 8 on; not enabled: AI model profiles、AI permissions (partial)、Appearance and shortcuts、Status rules、AI skills、AI memory、Scheduled tasks");
+    expect(text).toContain("1 / 8 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
     openOptInDialog();
 
     const consoleCard = [...document.querySelectorAll("section.nx-card")].find((c) => c.textContent?.includes("Sync now"));

@@ -357,7 +357,7 @@ describe("ExecBatchPanel", () => {
     expect(text()).toContain("Session: session-one");
     expect(text()).toContain("deploy@api.internal");
     expect(text()).toContain("Workspace: 工作区甲");
-    expect(text()).toContain("Tags: production、欧洲");
+    expect(text()).toContain("Tags: production, 欧洲");
     expect(text()).toContain("env 2");
     expect(text()).not.toContain("hidden-env-value");
 
@@ -496,16 +496,16 @@ describe("ExecBatchPanel", () => {
     for (const checkbox of targetCheckboxes()) click(checkbox);
     setInputValue(commandInput(), "deploy --safe");
     clickButton(panel().container, "Run");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]');
     if (!dialog) throw new Error("production confirmation dialog not found");
     expect(dialog.textContent).toContain("api.prod.internal");
     expect(dialog.textContent).toContain("db.prod.internal");
     expect(dialog.textContent).toContain("deploy --safe");
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Confirm Run (2)",
+      (button) => button.textContent?.trim() === "Confirm run (2)",
     );
     const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name api.prod.internal"]');
     const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name db.prod.internal"]');
@@ -528,7 +528,7 @@ describe("ExecBatchPanel", () => {
   });
 
   function productionDialog(): HTMLElement {
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]');
     if (!dialog) throw new Error("production confirmation dialog not found");
     return dialog;
   }
@@ -551,12 +551,12 @@ describe("ExecBatchPanel", () => {
     click(targetCheckbox("s1"));
     setInputValue(commandInput(), command);
     clickButton(panel().container, "Run");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
     return productionDialog();
   }
 
   function expectClosedWithoutExecution(): void {
-    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]')).toBeNull();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(text()).not.toContain("Result matrix");
@@ -601,11 +601,11 @@ describe("ExecBatchPanel", () => {
     });
 
     setInputValue(commandInput(), "deploy --changed");
-    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]')).toBeNull();
     clickButton(panel().container, "Run");
     await flushUntil(
       () => mocks.execute.mock.calls.length === 2 &&
-        document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null,
+        document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null,
     );
 
     expect(mocks.execute).toHaveBeenCalledTimes(2);
@@ -704,7 +704,7 @@ describe("ExecBatchPanel", () => {
     if (!service) throw new Error("service input not found");
     setInputValue(service, "api; printf '%s' \"$HOME\"");
     clickButton(variablePrompt(), "Continue");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
 
     const dialog = productionDialog();
     expect(mocks.execute.mock.calls[0][0]).toMatchObject({ command: rendered });
@@ -712,7 +712,7 @@ describe("ExecBatchPanel", () => {
     expect(dialog.textContent).not.toContain("{{service}}");
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name api.prod.internal"]');
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Confirm Run (1)",
+      (button) => button.textContent?.trim() === "Confirm run (1)",
     );
     if (!environmentInput || !confirm) throw new Error("production confirmation controls not found");
     setInputValue(environmentInput, "production");
@@ -771,7 +771,7 @@ describe("ExecBatchPanel", () => {
 
     click(shellButton("PowerShell"));
     await flushUntil(() => skipPreview()?.textContent?.includes("linux-one") === true);
-    expect(skipPreview()?.textContent).toContain("1 targets will be skipped");
+    expect(skipPreview()?.textContent).toContain("1 target will be skipped");
     expect(skipPreview()?.textContent).not.toContain("win-one");
     const badges = [...panel().container.querySelectorAll('[data-testid="target-shell-badge"]')].map((badge) => badge.textContent);
     expect(badges).toContain("POSIX · will be skipped");

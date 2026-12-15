@@ -22,6 +22,7 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t, translateMessage } from "../../i18n";
+import { joinClauses } from "../../ui/listText";
 
 function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone: string } {
   // A deletion in flight, or one the server has not finished, is not an ordinary disabled account.
@@ -211,7 +212,7 @@ export function AccountCard() {
       settle();
       const warnings = (result.warnings ?? []).map(translateMessage);
       if (warnings.length > 0) {
-        pushToast("error", t("Deleted \"{username}\", but some cleanup did not finish: {warnings}", { username: target.username, warnings: warnings.join("；") }));
+        pushToast("error", t("Deleted \"{username}\", but some cleanup did not finish: {warnings}", { username: target.username, warnings: joinClauses(warnings) }));
       } else {
         pushToast("success", t("Deleted \"{username}\"", { username: target.username }));
       }

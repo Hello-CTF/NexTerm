@@ -570,7 +570,7 @@ describe("TranscriptHistoryPanel", () => {
     mocks.transcriptList.mockResolvedValue([summary({ assetDeleted: true })]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
     await flushUntil(() => (mounted!.container.textContent ?? "").includes(" · Host deleted"));
-    expect(chosenOptionLabels(mounted.container, "Choose hosts")).toEqual([`${ASSET.name}(deleted)`]);
+    expect(chosenOptionLabels(mounted.container, "Choose hosts")).toEqual([`${ASSET.name} (deleted)`]);
     const options = optionLabels(mounted.container, "Choose hosts");
     expect(options.some((text) => text?.includes("当前设备") && text?.includes("(deleted)"))).toBe(true);
     expect(mocks.transcriptList).toHaveBeenCalledWith(ASSET.id);
@@ -1242,7 +1242,7 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
 
   it("sets the range from the quick picks and shows what will be skipped", async () => {
     await openDialog({ fixedHost: true });
-    expect(dialog()!.textContent).toContain("1 records will be skipped: 1 with only synced metadata");
+    expect(dialog()!.textContent).toContain("1 record will be skipped: 1 with only synced metadata");
     expect(dialog()!.textContent).toContain("1 still recording; exported up to when the export started");
     click(button(dialog()!, "Last 30 days")!);
     const now = new Date();
@@ -1279,7 +1279,7 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
     const [kind, message] = mocks.toast.mock.calls[0] as [string, string];
     expect(kind).toBe("success");
     expect(message).toContain("Exported 2 records");
-    expect(message).toContain("Skipped 1 records");
+    expect(message).toContain("Skipped 1 record");
     expect(message).toContain("1 with only synced metadata");
     expect(message).toContain("1 still recording, exported only up to when the export started");
     await waitFor(() => expect(dialog()).toBeNull());

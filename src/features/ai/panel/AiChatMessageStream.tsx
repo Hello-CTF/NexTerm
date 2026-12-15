@@ -10,6 +10,7 @@ import type { AiChatCtx } from "./aiChatCtx";
 import type { ChatItem, ConfirmItem } from "../conversation";
 import { continuableOutcomeId, useContinueRun } from "./continueRun";
 import { t as tr } from "../../../i18n";
+import { labeled } from "../../../ui/listText";
 
 // Onboarding: with no model profile the composer cannot work, so the empty
 // conversation says so and offers the next step.
@@ -184,7 +185,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
               ref={confirmCardRef}
               tabIndex={-1}
               role="group"
-              aria-label={`${confirmTitle(confirmCard.risk)}：${toolLabel(confirmCard.tool)}`}
+              aria-label={labeled(confirmTitle(confirmCard.risk), toolLabel(confirmCard.tool))}
               aria-describedby={`ai-confirm-help-${confirmCard.id}`}
               className={`${confirmCard.risk === "danger" ? "nx-alert nx-alert-danger" : "nx-alert"} mt-2.5 outline-none`}
               onPointerDown={(event) => {

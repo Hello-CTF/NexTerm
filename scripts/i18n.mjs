@@ -16,8 +16,10 @@
 // Kinds: ui is the frontend's t() keys; server is the backend's messages, the first argument of msg.Errorf, msg.New,
 // msg.Sprintf and msg.T (package internal/msg) in Go files outside tests. That argument must be one string literal.
 //
-// The English catalog (en) is partial: it holds only plural forms of source keys, such as
-// "{count} hosts": { "one": "{count} host", "other": "{count} hosts" }, since the source text is already English.
+// The English catalogs hold no translations, since the source text is already English. en/ui is partial: it holds
+// only plural forms of source keys, such as "{count} hosts": { "one": "{count} host", "other": "{count} hosts" }.
+// en/server lists every server key as itself (or its plural forms), so the interface recognizes the backend's own
+// messages in English; sync fills it.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -255,16 +257,62 @@ function entryProblems(kind, key, value) {
 // sourceEntryProblems lists what is wrong with an entry of the partial English catalog: it gives the plural forms of
 // a source key, whose other form is the key itself.
 function sourceEntryProblems(kind, key, value) {
-  if (typeof value === "string") return ["the English catalog holds only plural forms"];
+  if (typeof value === "string") {
+    if (kind === "ui") return ["the English catalog holds only plural forms"];
+    return value === key ? [] : ["must be the source text"];
+  }
   const problems = entryProblems(kind, key, value);
   if (value && typeof value === "object" && value.other !== key) problems.push("other must be the source text");
   return problems;
 }
 
+// A ui key counts something when a count placeholder (count, or the first placeholder of the key) is followed by a
+// plural noun: "{count} files", "{length} running terminals". English needs its one form ("1 file"), so the key needs
+// plural forms in the English catalog. Placeholders that name text and constants that are never 1 are left out, and
+// so are verbs and words that end in s without being plurals.
+const COUNTED_NOUN =
+  /\{(\w+)\} (?:(?:more|other|new|selected|active|connected|remaining|failed|unread|similar|open|running|hidden|pending|unsaved|terminal|background|queued|deleted|additional|known|matching|online|offline|enabled|disabled|local|remote|empty|idle|live|saved) )?([A-Za-z-]+s)\b/g;
+const NOT_PLURAL = new Set(
+  "is was has does as this its always process access address class status alias pass less unless yes bus his series news minus plus bonus thus gas ms exceeds contains remains uses takes ends needs gets shows seems presets services".split(" "),
+);
+const TEXT_PLACEHOLDERS = new Set(
+  "what ariaLabel name title label target host path scheme output kind type state status action reason error message url mode id hostName tool model version".split(" "),
+);
+
+// countedNoun returns the placeholder and noun of a ui key that counts something, or null.
+export function countedNoun(key) {
+  const first = /\{(\w+)\}/.exec(key)?.[1];
+  for (const match of key.matchAll(COUNTED_NOUN)) {
+    const [, name, noun] = match;
+    if (NOT_PLURAL.has(noun.toLowerCase()) || /(ss|us|'s)$/i.test(noun)) continue;
+    if (TEXT_PLACEHOLDERS.has(name) || /^[A-Z0-9_]+$/.test(name) || /^(MAX|MIN)/.test(name)) continue;
+    if (name !== "count" && name !== first) continue;
+    return { name, noun };
+  }
+  return null;
+}
+
 // checkSourceCatalog reports the problems of the partial English catalog of a kind.
 function checkSourceCatalog(kind, keys) {
   let failed = false;
-  for (const [key, value] of Object.entries(readCatalog(SOURCE_LOCALE, kind))) {
+  const catalog = readCatalog(SOURCE_LOCALE, kind);
+  if (kind === "server") {
+    const missing = [...keys.keys()].filter((key) => !(key in catalog)).length;
+    if (missing > 0) {
+      console.error(`${SOURCE_LOCALE}/${kind}: ${missing} of ${keys.size} source keys missing (node scripts/i18n.mjs sync adds them)`);
+      failed = true;
+    }
+  }
+  if (kind === "ui") {
+    for (const key of keys.keys()) {
+      const counted = countedNoun(key);
+      if (counted && typeof catalog[key] !== "object") {
+        console.error(`${SOURCE_LOCALE}/${kind}: ${JSON.stringify(key)}: counts ${counted.noun} with {${counted.name}}; add its one and other forms`);
+        failed = true;
+      }
+    }
+  }
+  for (const [key, value] of Object.entries(catalog)) {
     const problems = keys.has(key) ? sourceEntryProblems(kind, key, value) : ["stale key"];
     for (const problem of problems) {
       console.error(`${SOURCE_LOCALE}/${kind}: ${JSON.stringify(key)}: ${problem}`);
@@ -301,7 +349,7 @@ function check(strict) {
       }
     }
   }
-  if (failed) die("catalog check failed (node scripts/i18n.mjs sync drops stale keys)");
+  if (failed) die("catalog check failed (node scripts/i18n.mjs sync drops stale keys and fills en/server)");
   console.log("i18n: catalogs ok");
 }
 
@@ -325,8 +373,9 @@ function sync() {
     for (const locale of locales) {
       const catalog = readCatalog(locale, kind);
       const kept = Object.fromEntries(Object.entries(catalog).filter(([key]) => keys.has(key)));
+      if (locale === SOURCE_LOCALE && kind === "server") for (const key of keys.keys()) kept[key] ??= key;
       const total = Object.keys(catalog).length;
-      if (total >= 20 && Object.keys(kept).length < total / 2) {
+      if (total >= 20 && Object.keys(kept).filter((key) => key in catalog).length < total / 2) {
         die(`sync would drop ${total - Object.keys(kept).length} of ${total} entries of ${locale}/${kind}; check the key extraction`);
       }
       writeCatalog(locale, kind, kept);

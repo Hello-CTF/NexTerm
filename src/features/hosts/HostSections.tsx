@@ -21,6 +21,7 @@ import { useBackgroundSessionsAccess } from "../terminal/backgroundSessionsAcces
 import { formatUptime } from "../fleet/format";
 import { databaseWorkspaceOf, hostAddress } from "./hostDetail";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 const MAX_CONTAINERS = 12;
 const MAX_SCHEMAS = 24;
@@ -390,7 +391,7 @@ export function SshHealthSection({
           {viaJump && !sessionId && <SectionHint>{t("This host connects through a jump host, so checking will sign in to the jump host.")}</SectionHint>}
         </>
       ) : !result.reachable ? (
-        <p className="m-0 text-[12px] text-red-300">{t("Host unreachable{value}", { value: result.error ? `：${result.error}` : "" })}</p>
+        <p className="m-0 text-[12px] text-red-300">{result.error ? t("Host unreachable: {error}", { error: result.error }) : t("Host unreachable")}</p>
       ) : result.error ? (
         <div className="flex flex-col gap-1 text-[12px]">
           <span className="text-green-300">{t("Reachable")}</span>
@@ -408,7 +409,7 @@ export function SshHealthSection({
           </dl>
           {result.metricErrors?.map((item) => (
             <div key={item.metric} className="text-[11px] text-red-300">
-              {item.metric}：{item.error}
+              {labeled(item.metric, item.error)}
             </div>
           ))}
         </>

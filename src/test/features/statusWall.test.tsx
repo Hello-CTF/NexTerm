@@ -214,7 +214,7 @@ describe("StatusWall", () => {
         await flush();
       });
       expect(cards(view, "running")).toEqual(["one"]);
-      expect(view.container.querySelector('[data-testid="wall-progress"]')?.textContent).toBe("Querying 1 hosts…");
+      expect(view.container.querySelector('[data-testid="wall-progress"]')?.textContent).toBe("Querying 1 host…");
       act(() => applyAggregateUpdate({ host: host("device:b", { name: "B" }), sessions: [item("device:b", "two", "needs_me", 1)] }));
       expect(cards(view, "needs_me")).toEqual(["two"]);
     } finally {

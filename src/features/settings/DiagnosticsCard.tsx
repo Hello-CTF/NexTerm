@@ -7,6 +7,7 @@ import { copyText } from "../../ui/clipboard";
 import { formatBytes } from "../../ui/format";
 import { IconActivity, IconArchive, IconCopy, IconFolderOpen, IconLoader, IconTrash } from "../../ui/icons";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 function formatTime(timeMs: number): string {
   return timeMs > 0 ? new Date(timeMs).toLocaleString() : "";
@@ -279,7 +280,7 @@ export function DiagnosticsCard() {
                 </div>
                 {(packed[capture.name] || capture.archive) && (
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span className="nx-hint min-w-0 flex-1 break-all">{t("Archive:")}{packed[capture.name] || capture.archive}</span>
+                    <span className="nx-hint min-w-0 flex-1 break-all">{labeled(t("Archive"), packed[capture.name] || capture.archive)}</span>
                     {canOpen && (
                       <button
                         type="button"

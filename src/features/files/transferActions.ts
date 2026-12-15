@@ -368,7 +368,9 @@ export async function enqueueFolderUpload(args: {
   } else if (mkdirFailed.length > 0) {
     pushToast(
       "error",
-      t("Some empty directories could not be created: {value}{value2}", { value: mkdirFailed[0], value2: mkdirFailed.length > 1 ? t(" and others ({length} total)", { length: mkdirFailed.length }) : "" }),
+      mkdirFailed.length > 1
+        ? t("Some empty directories could not be created: {path} and others ({length} total)", { path: mkdirFailed[0], length: mkdirFailed.length })
+        : t("Some empty directories could not be created: {path}", { path: mkdirFailed[0] }),
     );
   }
   return true;

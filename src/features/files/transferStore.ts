@@ -12,6 +12,7 @@ import { baseName } from "./pathUtils";
 import type { TransferDirection, TransferTask } from "./transferQueue";
 import { createTransferTaskId } from "./transferTaskId";
 import { t as tr } from "../../i18n";
+import { joinPhrases } from "../../ui/listText";
 
 export { createTransferTaskId } from "./transferTaskId";
 
@@ -700,8 +701,8 @@ function batchSettleCheck(batchId: string): void {
   if (skipped > 0) parts.push(tr("Skipped/canceled {skipped}", { skipped }));
   if (failed.length > 0) parts.push(tr("Failed {length}", { length: failed.length }));
   if (failed.length > 0) {
-    pushToast("error", tr("{head} batch finished: {join}. {value}", { head, join: parts.join("，"), value: failed[0].resultText ?? "" }));
+    pushToast("error", tr("{head} batch finished: {join}. {value}", { head, join: joinPhrases(parts), value: failed[0].resultText ?? "" }));
   } else {
-    pushToast(done > 0 ? "success" : "info", tr("{head} batch finished: {join}", { head, join: parts.join("，") }));
+    pushToast(done > 0 ? "success" : "info", tr("{head} batch finished: {join}", { head, join: joinPhrases(parts) }));
   }
 }

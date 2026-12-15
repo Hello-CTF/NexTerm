@@ -177,7 +177,7 @@ describe("session list resynchronization after closeTab", () => {
     expect(mocks.closeTab).toHaveBeenCalledTimes(2);
     expect(mocks.closeTab).toHaveBeenLastCalledWith("bt1", "detach", "s1");
     expect(useUi.getState().workspaces[0]?.panes[0]?.tabs).toEqual([]);
-    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("Background Sessions");
+    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("Background sessions");
   });
 
   it.each(["reconnecting", "disconnected", "failed"] as const)("only detaches a persistent terminal asked to be killed while its host is %s", async (status) => {

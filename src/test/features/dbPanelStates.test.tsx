@@ -147,7 +147,7 @@ describe("DbPanel MySQL states", () => {
   it("table list failure shows an inline error and can be retried", async () => {
     mocks.tables.mockRejectedValueOnce(new Error("permission denied"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
-    await flushUntil(() => text().includes("Failed to load table list:permission denied"));
+    await flushUntil(() => text().includes("Failed to load table list: permission denied"));
     expect(text()).not.toContain("This database has no tables");
     clickButton(mounted!.container, "Retry");
     await flushUntil(() => text().includes("This database has no tables"));
@@ -196,7 +196,7 @@ describe("DbPanel Redis states", () => {
   it("SCAN failure shows the real error with a retry, not the no-keys state", async () => {
     mocks.redisScan.mockRejectedValue(new Error("LOADING error"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
-    await flushUntil(() => text().includes("Failed to load key list:LOADING error"));
+    await flushUntil(() => text().includes("Failed to load key list: LOADING error"));
     expect(text()).not.toContain("No matching keys");
   });
 
@@ -1366,8 +1366,8 @@ describe("DbPanel SQL execution locking", () => {
 
     first.resolve({ ...successfulResult, rowsAffected: 1 });
     await flushUntil(() => !button("first-panel").disabled);
-    expect(panel("first-panel").textContent).toContain("1 rows affected");
-    expect(panel("second-panel").textContent).not.toContain("1 rows affected");
+    expect(panel("first-panel").textContent).toContain("1 row affected");
+    expect(panel("second-panel").textContent).not.toContain("1 row affected");
   });
 
   it("claims synchronously across Ctrl, Meta, and button triggers while preserving selection priority", async () => {

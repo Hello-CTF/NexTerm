@@ -452,7 +452,7 @@ describe("AiSidebar automatic terminal_create opening", () => {
       id: "call-1",
       ok: true,
       summary: "Terminal tab created",
-      text: "Created a detached terminal in the background (tab_id=tab-9); AI can work in it, and the user can take over from Background Sessions",
+      text: "Created a detached terminal in the background (tab_id=tab-9); AI can work in it, and the user can take over from Background sessions",
       exitCode: 0,
     });
     await flush();

@@ -12,6 +12,7 @@ import {
   type ForwardSettingsApi,
 } from "./forwardSettingsApi";
 import { t } from "../../i18n";
+import { joinClauses, joinNames } from "../../ui/listText";
 
 const PORT_DISCOVERY_OPTIONS: { value: TerminalPortDiscovery; label: string }[] = [
   { value: "off", label: t("Close") },
@@ -181,7 +182,7 @@ export function ForwardSettingsPanel() {
   // when there are any so the user can tell which host was skipped.
   const skippedLabel = (assetId: string): string => {
     const names = (rules ?? []).filter((rule) => rule.assetId === assetId).map((rule) => rule.name);
-    return names.length > 0 ? `${names.join("、")} (${assetId})` : assetId;
+    return names.length > 0 ? `${joinNames(names)} (${assetId})` : assetId;
   };
 
   return (
@@ -266,7 +267,7 @@ export function ForwardSettingsPanel() {
         <div role="status" className="text-[11px] text-amber-300">
           {t("Skipped {count}: {items}", {
             count: skipped.length,
-            items: skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${skip.reason}`).join("；"),
+            items: joinClauses(skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${skip.reason}`)),
           })}
         </div>
       )}

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { chooseSelectOption, click, clickButton, flush, mount, setInputValue, waitForRendered, type MountedView } from "./reactTestUtils";
 import type { AiConversationSummaryDto } from "../../ipc/types";
@@ -46,8 +46,6 @@ vi.mock("../../features/hosts/hostLabel", () => ({
 
 import { useUi, GLOBAL_AI_BOARD_KEY, type AppTab, type Workspace } from "../../app/store";
 import { AiWorkbenchView } from "../../features/ai/workbench/AiWorkbenchView";
-import { applyLocale } from "../../i18n";
-import enUi from "../../i18n/locales/en/ui.json";
 import { HostAiHistoryPanel } from "../../features/ai/workbench/HostAiHistoryPanel";
 
 function conversation(overrides: Partial<AiConversationSummaryDto> = {}): AiConversationSummaryDto {
@@ -99,8 +97,6 @@ function workspace(id: string, kind: Workspace["kind"], tabs: AppTab[] = [], ext
 }
 
 // English plural forms come from the en catalog, which the shared test setup does not load.
-beforeAll(() => applyLocale("en", enUi as Parameters<typeof applyLocale>[1], {}));
-afterAll(() => applyLocale("en", {}, {}));
 
 beforeEach(() => {
   vi.clearAllMocks();

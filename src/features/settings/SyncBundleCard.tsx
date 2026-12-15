@@ -25,6 +25,8 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t } from "../../i18n";
+import { joinNames, labeled } from "../../ui/listText";
+import { rich } from "../../ui/richText";
 
 const BUNDLE_PROTOCOL = 1;
 
@@ -32,7 +34,7 @@ const canEncryptBundle = !WEB;
 
 function isEncryptedBundleError(e: unknown): boolean {
   const o = e as { code?: unknown; message?: unknown } | null;
-  return o?.code === "bad_param" && typeof o.message === "string" && o.message.includes("is encrypted");
+  return o?.code === "bad_param" && typeof o.message === "string" && /is encrypted|已加密/.test(o.message);
 }
 
 interface BundlePreview {
@@ -239,14 +241,14 @@ export function SyncBundleCard() {
           return;
         }
         if (parsed.kind === "invalid") {
-          setImportError(`${picked.name}：${parsed.error}`);
+          setImportError(labeled(picked.name, parsed.error));
           return;
         }
         payload = parsed.payload;
       }
       const { bundle, error } = parseBundle(payload);
       if (!bundle) {
-        setImportError(`${fileName}：${error}`);
+        setImportError(labeled(fileName, error ?? ""));
         return;
       }
       const existing = new Set((digest?.assets ?? []).map((a) => a.id));
@@ -418,7 +420,7 @@ export function SyncBundleCard() {
         {canEncryptBundle && (
           <div className="flex flex-col gap-2">
             <p className="nx-hint text-[12px]">
-              {t("Export as")} <code>.nxbm</code> {t("container. The passphrase is optional; if left empty, the file is not encrypted and anyone with it can read it. A lost passphrase cannot be recovered.")}
+              {rich(t("Export as a {extension} container. The passphrase is optional; if left empty, the file is not encrypted and anyone with it can read it. A lost passphrase cannot be recovered."), { extension: <code>.nxbm</code> })}
             </p>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="bundle-password">
@@ -490,7 +492,9 @@ export function SyncBundleCard() {
             <IconCheckCircle size={13} className="mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <div>
-                {t("{value} (.nxbm container): assets {assets} · groups{value2}{groups} · credentials {creds}", { value: exportSummary.encrypted ? t("Exported with encryption") : t("Exported"), assets: exportSummary.assets, value2: " ", groups: exportSummary.groups, creds: exportSummary.creds })}
+                {exportSummary.encrypted
+                  ? t("Exported with encryption (.nxbm container): assets {assets} · groups {groups} · credentials {creds}", { assets: exportSummary.assets, groups: exportSummary.groups, creds: exportSummary.creds })
+                  : t("Exported (.nxbm container): assets {assets} · groups {groups} · credentials {creds}", { assets: exportSummary.assets, groups: exportSummary.groups, creds: exportSummary.creds })}
               </div>
               {exportSummary.warnings.length > 0 && (
                 <ul className="mt-1 list-disc pl-4 text-[11.5px]">
@@ -542,7 +546,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-danger flex items-start gap-2">
                 <IconLock size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  <b>{t("Includes {length} credentials", { length: preview.bundle.creds.length })}</b>{t(" ({join}). They are written to the local credential vault, which must be unlocked; local credentials with the same ID are overwritten.", { join: preview.bundle.creds.map((c) => c.name).join("、") })}
+                  <b>{t("Includes {length} credentials", { length: preview.bundle.creds.length })}</b>{t(" ({join}). They are written to the local credential vault, which must be unlocked; local credentials with the same ID are overwritten.", { join: joinNames(preview.bundle.creds.map((c) => c.name)) })}
                 </div>
               </div>
             )}

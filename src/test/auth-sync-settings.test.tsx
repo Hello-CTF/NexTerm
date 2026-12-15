@@ -396,7 +396,7 @@ describe("M165 AI profile sync", () => {
     mocks.syncPush.mockResolvedValue({ protocol: 2, head: "head-1", max_seq: 1, applied: 1, skipped: 0 });
 
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes('AI model profile "locked-profile" Credential vault not unlocked, and was left out of this comparison and push'));
+    await flushUntil(() => text().includes('AI model profile "locked-profile" was left out of this comparison and push: Credential vault not unlocked'));
     expect(optInCheckbox(1).checked).toBe(true);
     expect(mocks.collectAIProfiles).toHaveBeenCalledWith(true, undefined, 512);
     expect(text()).toMatch(toPush(1));

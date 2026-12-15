@@ -39,6 +39,7 @@ import {
   type StateRuleDraftForm,
 } from "../session/stateRuleDraft";
 import { t } from "../../i18n";
+import { joinNames, labeled } from "../../ui/listText";
 
 // A rules file holds at most 64 short rules; anything larger is not one.
 const IMPORT_MAX_BYTES = 1 << 20;
@@ -235,7 +236,7 @@ export function SessionRulesCard() {
     try {
       await action();
     } catch (cause) {
-      if (aliveRef.current) setError(`${failure}：${describeError(cause)}`);
+      if (aliveRef.current) setError(labeled(failure, describeError(cause)));
     } finally {
       if (aliveRef.current) setBusy(false);
       await reload();
@@ -398,7 +399,7 @@ export function SessionRulesCard() {
                     <span className="nx-badge">{stateLabel(rule.state)}</span>
                     <span className="nx-hint shrink-0">
                       {rule.scope === "host" ? t("{value} only", { value: hostName(rule.assetId) }) : t("All hosts")} ·{" "}
-                      {rule.region === "title" ? t("Window title") : t("Bottom {value} lines", { value: rule.lines ?? 5 })}
+                      {rule.region === "title" ? t("Window title") : t("Bottom {count} lines", { count: rule.lines ?? 5 })}
                     </span>
                   </div>
                   <div className="truncate font-mono text-[11px] text-neutral-500" title={rule.pattern}>
@@ -471,7 +472,7 @@ export function SessionRulesCard() {
                 </span>
                 {status.skipped && status.skipped.length > 0 && (
                   <span className="text-[var(--nx-fg-warning)]">
-                    {t("Skipped invalid rules: {join}", { join: status.skipped.map((id) => rules?.find((rule) => rule.id === id)?.name ?? id).join("、") })}
+                    {t("Skipped invalid rules: {join}", { join: joinNames(status.skipped.map((id) => rules?.find((rule) => rule.id === id)?.name ?? id)) })}
                   </span>
                 )}
                 {status.error && status.status !== "applied" && <span className="nx-hint break-all">{status.error}</span>}

@@ -113,6 +113,7 @@ import {
   filterGroupsForProject,
 } from "../../app/projectFocus";
 import { t as tr } from "../../i18n";
+import { joinNames, joinSentences, labeled, quoted, withNote } from "../../ui/listText";
 
 const ASSET_IDENTITY_KEY = "nexterm.assetIdentity.v1";
 
@@ -363,6 +364,10 @@ function BulkMaintenance({ onClose }: { onClose: () => void }) {
   const sessions = useSessionList();
   return <BulkMaintenanceDialog sessions={sessions} onClose={onClose} />;
 }
+
+// ASSET_DELETE_NOTE says what deleting an asset keeps.
+const ASSET_DELETE_NOTE = () =>
+  tr("The asset is removed from the list; credentials in the credential vault are kept, and existing terminal history can still be viewed.");
 
 export function AssetTree() {
   const qc = useQueryClient();
@@ -724,8 +729,8 @@ export function AssetTree() {
 
   // Groups that use this asset as their default jump host: deleting it makes their members' connections fail.
   const jumpGroupNotice = (a: Asset) => {
-    const names = (groups.data ?? []).filter((group) => group.defaultJumpAssetId === a.id).map((group) => `「${group.name}」`);
-    return names.length === 0 ? "" : tr("\n\nGroups {join} use it as their default jump host. After it is deleted, the assets in those groups will fail to connect, and you will need to select a new one in the groups' connection defaults.", { join: names.join("、") });
+    const names = (groups.data ?? []).filter((group) => group.defaultJumpAssetId === a.id).map((group) => quoted(group.name));
+    return names.length === 0 ? "" : tr("\n\nGroups {join} use it as their default jump host. After it is deleted, the assets in those groups will fail to connect, and you will need to select a new one in the groups' connection defaults.", { join: joinNames(names) });
   };
   const onDelete = async (a: Asset) => {
     const epoch = useUi.getState().accountEpoch;
@@ -738,7 +743,7 @@ export function AssetTree() {
       const workspaceNotice = workspaces.length > 0 ? tr("{length} workspaces are using this asset.", { length: workspaces.length }) : "";
       const sessionNotice = liveSessions.length > 0 ? tr("{length} background sessions are using this asset.", { length: liveSessions.length }) : "";
       const action = await askChoice(
-        tr("Delete asset \"{name}\"?\n\n{workspaceNotice}{sessionNotice}The asset is removed from the list; credentials in the credential vault are kept, and existing terminal history can still be viewed. {value}", { name: a.name, workspaceNotice, sessionNotice, value: jumpGroupNotice(a) }),
+        `${tr("Delete asset \"{name}\"?", { name: a.name })}\n\n${joinSentences([workspaceNotice, sessionNotice, ASSET_DELETE_NOTE()].filter(Boolean))}${jumpGroupNotice(a)}`,
         {
           title: tr("Delete asset"),
           level: "warning",
@@ -754,7 +759,7 @@ export function AssetTree() {
       await runDeleteAsset(a, epoch, action);
       return;
     }
-    const ok = await ask(tr("Delete asset \"{name}\"?\n\nThe asset is removed from the list; credentials in the credential vault are kept, and existing terminal history can still be viewed. {value}", { name: a.name, value: jumpGroupNotice(a) }), { kind: "warning" });
+    const ok = await ask(`${tr("Delete asset \"{name}\"?", { name: a.name })}\n\n${ASSET_DELETE_NOTE()}${jumpGroupNotice(a)}`, { kind: "warning" });
     if (ok && useUi.getState().accountEpoch === epoch) await runDeleteAsset(a, epoch);
   };
 
@@ -1003,7 +1008,7 @@ export function AssetTree() {
             kind: "item",
             label: tr("Sync hosts from an external source"),
             icon: <IconGlobe size={13} />,
-            hint: "SSH、Docker、Kubernetes",
+            hint: joinNames(["SSH", "Docker", "Kubernetes"]),
             onSelect: () => setInventoryOpen(true),
           },
         ]
@@ -1312,7 +1317,9 @@ export function AssetTree() {
 
       {searchSummary && !listError && (
         <div className="px-2 pb-1 text-[11px] text-neutral-500" role="status">
-          {tr("{total} matches found{value}", { total: searchSummary.total, value: searchSummary.truncated ? tr(", showing only the first {returned}. Enter a more specific keyword.", { returned: searchSummary.returned }) : "" })}
+          {searchSummary.truncated
+            ? tr("{total} matches found, showing only the first {returned}. Enter a more specific keyword.", { total: searchSummary.total, returned: searchSummary.returned })
+            : tr("{total} matches found", { total: searchSummary.total })}
         </div>
       )}
 
@@ -2082,7 +2089,7 @@ function GroupNode({
         <div className="mx-1 mb-1 flex items-center gap-2 rounded bg-red-500/10 px-2 py-1.5 text-[11.5px] text-red-400">
           <IconXCircle size={12} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate" title={error}>
-            {errorAction === "repair" ? tr("Repair failed:") : tr("Delete failed:")}{error}
+            {labeled(errorAction === "repair" ? tr("Repair failed") : tr("Delete failed"), error)}
           </span>
           <button className="nx-link shrink-0" onClick={onRetry}>
             {tr("Retry")}
@@ -2588,7 +2595,7 @@ export function AssetEditor({
   const viaCandidates = [
     ...(assets.data ?? [])
       .filter((a) => a.kind === "ssh" && a.id !== initial?.id)
-      .map((a) => ({ id: a.id, label: `${a.name}（${a.host}:${a.port}）` })),
+      .map((a) => ({ id: a.id, label: withNote(a.name, `${a.host}:${a.port}`) })),
     ...(kindFields.via === "ssh-or-device"
       ? (fleetDevices.data ?? [])
           .filter((device) => device.revoked_at === 0)
@@ -2987,7 +2994,7 @@ export function AssetEditor({
     if (serverLimited) {
       const restricted = restrictTemplateForServer(original);
       t = restricted.template;
-      if (restricted.dropped.length > 0) pushToast("info", tr("Not supported by the multi-user server and ignored: {join}", { join: restricted.dropped.join("、") }));
+      if (restricted.dropped.length > 0) pushToast("info", tr("Not supported by the multi-user server and ignored: {join}", { join: joinNames(restricted.dropped) }));
     }
     setGroupKind(t.kind);
     setHostError(null);
@@ -3362,7 +3369,7 @@ export function AssetEditor({
                 )}
                 {probe.status === "fail" && (
                   <span className="min-w-0 truncate text-[11.5px] text-red-400" title={probe.error}>
-                    {tr("Port unreachable:")}{probe.error}
+                    {labeled(tr("Port unreachable"), probe.error)}
                   </span>
                 )}
                 <span className="nx-hint ml-auto">{tr("Probes the port only, without credentials")}</span>
@@ -3701,9 +3708,9 @@ export function AssetEditor({
                       { value: "new", label: tr("New credential") },
                       ...(credentials.data ?? []).map((c) => ({
                         value: c.id,
-                        label: `${c.name}（${CRED_KIND_LABEL[c.kind] ?? c.kind} · ${
+                        label: withNote(c.name, `${CRED_KIND_LABEL[c.kind] ?? c.kind} · ${
                           c.usedBy.length > 0 ? tr("Used by {length} assets", { length: c.usedBy.length }) : tr("Unused")
-                        }）`,
+                        }`),
                       })),
                       {
                         value: "none",
@@ -3811,7 +3818,7 @@ export function AssetEditor({
                           onChange={setJumpAssetId}
                           options={[
                             { value: "", label: tr("(no jump host)") },
-                            ...jumpCandidates.map((a) => ({ value: a.id, label: `${a.name}（${a.host}:${a.port}）` })),
+                            ...jumpCandidates.map((a) => ({ value: a.id, label: withNote(a.name, `${a.host}:${a.port}`) })),
                           ]}
                         />
                         <div className="nx-hint mt-1.5">

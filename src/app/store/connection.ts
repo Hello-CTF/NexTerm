@@ -30,6 +30,7 @@ import { useUi } from "./useUi";
 import { reconnectRestoredWorkspace } from "./workspaceRestore";
 import { confirmSuspectReconnect, reconnectWorkspaceConnection } from "./workspaceReconnect";
 import { t } from "../../i18n";
+import { withNote } from "../../ui/listText";
 
 export async function ensureVaultUnlocked(reason: string, epoch?: number): Promise<boolean> {
   let st: VaultStatus;
@@ -609,7 +610,7 @@ async function openRemoteDesktopWorkspace(asset: ConnectAssetInput, epoch: numbe
   if (!(await ensureVaultReadyFor(asset, epoch)) || !currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
   const state = useUi.getState();
   const sameAsset = state.workspaces.filter((workspace) => workspace.kind === "remote" && workspace.assetId === asset.id).length;
-  const title = sameAsset > 0 ? `${asset.name}（${sameAsset + 1}）` : asset.name;
+  const title = sameAsset > 0 ? withNote(asset.name, String(sameAsset + 1)) : asset.name;
   const workspaceId = state.ensureWorkspace({ kind: "remote", title, assetId: asset.id, assetKind: asset.kind });
   const paneId = useUi.getState().workspaces.find((workspace) => workspace.id === workspaceId)?.panes[0]?.id;
   state.addTab(

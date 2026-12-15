@@ -188,7 +188,7 @@ describe("BaseUrlsSection read-only regular users", () => {
     mounted = mount(
       createElement(BaseUrlsSection, { entries: [{ url: "https://a.example.com" }], isAdmin: false, onSaved: () => undefined }),
     );
-    await flushUntil(() => document.body.textContent?.includes("1 addresses") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("1 address ·") ?? false);
     expect(document.body.textContent).not.toContain("#1");
 
     await expandSection("Expand");

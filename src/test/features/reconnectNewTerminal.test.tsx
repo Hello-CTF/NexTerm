@@ -272,7 +272,7 @@ describe("reconnectSessionAndWait", () => {
 
     await expect(
       reconnectSessionAndWait(session("disconnected"), { timeoutMs: 500, intervalMs: 10 }),
-    ).rejects.toThrow("Session Connection failed");
+    ).rejects.toThrow("Session status: Connection failed");
     expect(isSessionReconnectPending("s1")).toBe(false);
   });
 

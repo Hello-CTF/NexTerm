@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { describeError } from "./errorText";
 import { IconCheck, IconEye, IconEyeOff, IconXCircle } from "./icons";
 import { t } from "../i18n";
+import { labeled } from "./listText";
 
 export const MIN_PASSWORD_LENGTH = 8;
 
@@ -9,9 +10,11 @@ export interface PasswordChangeFormProps {
   // requireCurrent shows the current-password field; setting a first password skips it.
   requireCurrent: boolean;
   submitLabel: string;
-  // allowEmpty lets both new fields stay empty to remove the password; emptyLabel names that action.
+  // allowEmpty lets both new fields stay empty to remove the password; emptyLabel names that action on the submit
+  // button and emptyHint says what leaving the fields empty does.
   allowEmpty?: boolean;
   emptyLabel?: string;
+  emptyHint?: string;
   onSubmit: (current: string, next: string) => Promise<void>;
   onCancel: () => void;
 }
@@ -19,7 +22,7 @@ export interface PasswordChangeFormProps {
 function Check({ ok, failed, children }: { ok: boolean; failed?: boolean; children: string }) {
   const tone = ok ? "text-green-400" : failed ? "text-red-400" : "text-neutral-500";
   return (
-    <li className={`flex items-center gap-1 ${tone}`} aria-label={`${children}：${ok ? t("Met") : t("Not met")}`}>
+    <li className={`flex items-center gap-1 ${tone}`} aria-label={labeled(children, ok ? t("Met") : t("Not met"))}>
       {failed ? <IconXCircle size={11} /> : <IconCheck size={11} className={ok ? "" : "opacity-40"} />}
       {children}
     </li>
@@ -29,7 +32,7 @@ function Check({ ok, failed, children }: { ok: boolean; failed?: boolean; childr
 // PasswordChangeForm collects the current and new password with live checks:
 // the length rule and the confirmation match turn green as soon as they hold,
 // and a mismatch turns red, so the submit button only enables on a valid pair.
-export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = false, emptyLabel, onSubmit, onCancel }: PasswordChangeFormProps) {
+export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = false, emptyLabel, emptyHint, onSubmit, onCancel }: PasswordChangeFormProps) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -107,7 +110,7 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
       />
       {removing ? (
         <div id={checksId} className="text-[11px] text-amber-300">
-          {t("If both new password fields are left empty, this will {value}.", { value: emptyLabel ?? t("Remove password") })}</div>
+          {emptyHint ?? t("If both new password fields are left empty, this will remove the password.")}</div>
       ) : (
         <ul id={checksId} className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
           <Check ok={longEnough}>{t("At least {MIN_PASSWORD_LENGTH} characters", { MIN_PASSWORD_LENGTH })}</Check>

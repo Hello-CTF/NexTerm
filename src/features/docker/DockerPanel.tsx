@@ -35,6 +35,7 @@ import { DockerMergedLogs } from "./DockerMergedLogs";
 import { MERGED_LOG_MAX_CONTAINERS } from "./mergedLogs";
 import { containerStateLabel } from "./containerState";
 import { t as tr } from "../../i18n";
+import { labeled } from "../../ui/listText";
 export { createLogLineDecoder } from "./DockerLogStream";
 
 interface LogAttach {
@@ -58,11 +59,18 @@ function imageKey(i: ImageSummary): string {
   return `${i.id}|${i.repository}:${i.tag}`;
 }
 
-const CONTAINER_ACTION_LABELS: Record<string, string> = {
-  start: tr("Start"),
-  stop: tr("Stop"),
-  restart: tr("Restart"),
-  remove: tr("Delete"),
+const CONTAINER_ACTION_DONE: Record<string, (name: string) => string> = {
+  start: (name) => tr("Started container {name}", { name }),
+  stop: (name) => tr("Stopped container {name}", { name }),
+  restart: (name) => tr("Restarted container {name}", { name }),
+  remove: (name) => tr("Deleted container {name}", { name }),
+};
+
+const CONTAINER_ACTION_FAILED: Record<string, (name: string, error: string) => string> = {
+  start: (name, error) => tr("Failed to start container {name}: {error}. Refresh the list and try again.", { name, error }),
+  stop: (name, error) => tr("Failed to stop container {name}: {error}. Refresh the list and try again.", { name, error }),
+  restart: (name, error) => tr("Failed to restart container {name}: {error}. Refresh the list and try again.", { name, error }),
+  remove: (name, error) => tr("Failed to delete container {name}: {error}. Refresh the list and try again.", { name, error }),
 };
 
 const REFRESH_INTERVAL_OPTIONS = [0, 10_000, 30_000, 60_000];
@@ -512,7 +520,9 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     if (pending.has(key)) return;
     if (action === "remove") {
       const go = await ask(
-        tr("Delete container {name} ({value}; its data volumes are not deleted)?\n\nData in the container that is not on a volume or host directory is lost and cannot be recovered; mounted volumes and host directories are not deleted.", { name: c.name, value: c.state === "running" ? tr("Running") : tr("Stopped") }),
+        c.state === "running"
+          ? tr("Delete container {name} (running; its data volumes are not deleted)?\n\nData in the container that is not on a volume or host directory is lost and cannot be recovered; mounted volumes and host directories are not deleted.", { name: c.name })
+          : tr("Delete container {name} (stopped; its data volumes are not deleted)?\n\nData in the container that is not on a volume or host directory is lost and cannot be recovered; mounted volumes and host directories are not deleted.", { name: c.name }),
         { kind: "warning" },
       );
       if (!go) return;
@@ -536,12 +546,13 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     }
     try {
       await dockerApi.action(sessionId, c.id, action);
-      pushToast("success", tr("{value} completed for container {name}", { value: CONTAINER_ACTION_LABELS[action] ?? action, name: c.name }));
+      pushToast("success", CONTAINER_ACTION_DONE[action]?.(c.name) ?? tr("Container {name}: {action} completed", { name: c.name, action }));
     } catch (e) {
       if (action === "remove" && snapshot) qc.setQueryData(["docker-ps", sessionId], snapshot);
       pushToast(
         "error",
-        tr("{value} container {name} failed: {value2}. Refresh the list and try again.", { value: CONTAINER_ACTION_LABELS[action] ?? action, name: c.name, value2: describeError(e) }),
+        CONTAINER_ACTION_FAILED[action]?.(c.name, describeError(e)) ??
+          tr("Container {name}: {action} failed: {error}. Refresh the list and try again.", { name: c.name, action, error: describeError(e) }),
       );
     } finally {
       markPending(key, false);
@@ -579,7 +590,6 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     const keys = [...picked];
     if (!keys.length || bulkBusy) return;
     const isContainer = tab === "containers";
-    const label = isContainer ? tr("Containers") : tr("Images");
     const removableContainers = isContainer ? cRows.filter((c) => picked.has(c.id) && canRemoveContainer(c)) : [];
     const skippedContainers = isContainer ? keys.length - removableContainers.length : 0;
     if (isContainer && removableContainers.length === 0) {
@@ -600,7 +610,10 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     }
     const count = isContainer ? removableContainers.length : keys.length;
     const skippedNote = skippedContainers > 0 ? tr("\n\n{skippedContainers} other containers are not stopped yet and will not be deleted. Stop them first.", { skippedContainers }) : "";
-    if (!(await ask(tr("Delete the {count} selected {label}?\n\n{consequence}{skippedNote}", { count, label, consequence, skippedNote }), { kind: "warning" })))
+    const question = isContainer
+      ? tr("Delete the {count} selected containers?\n\n{consequence}{skippedNote}", { count, consequence, skippedNote })
+      : tr("Delete the {count} selected images?\n\n{consequence}", { count, consequence });
+    if (!(await ask(question, { kind: "warning" })))
       return;
 
     setBulkBusy(true);
@@ -629,13 +642,13 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
         else await dockerApi.imageRemove(sessionId, imageRef(t as ImageSummary), false);
         ok++;
       } catch (e) {
-        errs.push(`${name}：${describeError(e)}`);
+        errs.push(labeled(name, describeError(e)));
       } finally {
         markPending(isContainer ? (t as ContainerSummary).id : imageKey(t as ImageSummary), false);
       }
     }
 
-    if (ok) pushToast("success", tr("Deleted {ok} {label}", { ok, label }));
+    if (ok) pushToast("success", isContainer ? tr("Deleted {count} containers", { count: ok }) : tr("Deleted {count} images", { count: ok }));
     if (errs.length) {
       pushToast("error", tr("{length} could not be deleted · {value}", { length: errs.length, value: errs[0] }));
     }
@@ -691,7 +704,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
         </div>
         {logsIssue && (
           <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-800/50 bg-amber-950/30 px-2.5 py-1.5 text-xs text-amber-300">
-            <span>{attached.hostName}：{logsIssue.text}</span>
+            <span>{labeled(attached.hostName, logsIssue.text)}</span>
             {!logsIssue.ended && (
               <button
                 className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-9"
@@ -756,7 +769,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       <CompactNotice
         pending={containers.isPending}
         error={containers.isError && !containers.data ? containers.error : null}
-        errorPrefix={tr("Container list")}
+        errorPrefix={tr("the container list")}
         onRetry={() => void containers.refetch()}
         emptyText={tr("No containers on this host")}
         isEmpty={cRows.length === 0}
@@ -845,7 +858,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       <CompactNotice
         pending={images.isPending}
         error={images.isError && !images.data ? images.error : null}
-        errorPrefix={tr("Image list")}
+        errorPrefix={tr("the image list")}
         onRetry={() => void images.refetch()}
         emptyText={tr("No images on this host")}
         isEmpty={iRows.length === 0}
@@ -1026,7 +1039,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 colSpan={6}
                 pending={containers.isPending}
                 error={containers.isError && !containers.data ? containers.error : null}
-                errorPrefix={tr("Container list")}
+                errorPrefix={tr("the container list")}
                 onRetry={() => void containers.refetch()}
                 emptyText={tr("No containers on this host")}
                 isEmpty={cRows.length === 0}
@@ -1219,7 +1232,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 colSpan={5}
                 pending={images.isPending}
                 error={images.isError && !images.data ? images.error : null}
-                errorPrefix={tr("Image list")}
+                errorPrefix={tr("the image list")}
                 onRetry={() => void images.refetch()}
                 emptyText={tr("No images on this host")}
                 isEmpty={iRows.length === 0}

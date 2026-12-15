@@ -526,15 +526,15 @@ describe("BulkMaintenancePanel", () => {
     click(target("a"));
     setInputValue(inputByLabel("Public key to deploy"), "ssh-ed25519 AAAATEST production");
     clickButton(mounted!.container, "Deploy public key");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]');
     if (!dialog) throw new Error("production dialog not found");
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name session-a"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     setInputValue(environmentInput, "production");
-    clickButton(dialog, "Confirm Run (1)");
+    clickButton(dialog, "Confirm run (1)");
     await flushUntil(() => mocks.deploy.mock.calls.length === 2
       && (mounted?.container.textContent.includes("a read-only backup of the original file was created") ?? false));
     expect(mocks.deploy.mock.calls[1][0].productionConfirmation).toEqual({

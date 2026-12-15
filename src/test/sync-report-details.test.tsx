@@ -158,24 +158,24 @@ describe("ImportReportView skipped-item details", () => {
     expect(text).toContain("Push results");
     expect(text).toContain("web-01");
     expect(text).toMatch(/[（(]Assets[）)]/);
-    expect(text).toContain("Remote revision 500 is newer than This computer revision 300");
+    expect(text).toContain("web-01 (Assets): the remote revision 500 is newer than this computer's revision 300; not overwritten");
     expect(text).toContain("生产口令");
     expect(text).toMatch(/[（(]Credentials[）)]/);
-    expect(text).toContain("Remote and This computer have the same revision (400); decided by device identifier order");
+    expect(text).toContain("生产口令 (Credentials): this computer and the remote have the same revision (400); decided by device identifier order");
   });
 
   it("uses the local side for revision labels in a pull report", () => {
     mounted = view({ title: "Pull results", dir: "pull", data: { ...REPORT_BASE, skippedNewerDetails: DETAILS } });
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("This computer revision 500 is newer than Remote revision 300");
-    expect(text).toContain("This computer and Remote have the same revision (400); decided by device identifier order");
+    expect(text).toContain("web-01 (Assets): this computer's revision 500 is newer than the remote revision 300; not overwritten");
+    expect(text).toContain("生产口令 (Credentials): this computer and the remote have the same revision (400); decided by device identifier order");
   });
 
   it("labels the source side as the bundle in an asset bundle import report", () => {
     mounted = view({ title: "Import results", data: { ...REPORT_BASE, skippedNewerDetails: DETAILS } });
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("This computer revision 500 is newer than In bundle revision 300");
-    expect(text).toContain("skipped (Device is newer) 2");
+    expect(text).toContain("web-01 (Assets): this computer's revision 500 is newer than the bundle's revision 300; not overwritten");
+    expect(text).toContain("Skipped because this computer's copy is newer: 2");
   });
 
   it("requires accurate clocks when skips exist and omits that hint otherwise", () => {
@@ -186,7 +186,7 @@ describe("ImportReportView skipped-item details", () => {
     mounted = view({ title: "Pull results", dir: "pull", data: { ...REPORT_BASE, skippedNewer: 0 } });
     const text = mounted.container.textContent ?? "";
     expect(text).not.toContain("keep device clocks accurate");
-    expect(text).toContain("skipped (Device is newer) 0");
+    expect(text).toContain("Skipped because this computer's copy is newer: 0");
   });
 
   it("shows credential deletion and snippet counts only when non-zero", () => {
@@ -195,14 +195,13 @@ describe("ImportReportView skipped-item details", () => {
       data: { ...REPORT_BASE, credsDeleted: 2, snippetsCreated: 3, snippetsUpdated: 1 },
     });
     let text = mounted.container.textContent ?? "";
-    expect(text).toContain("credentials: 0 created");
-    expect(text).toContain("deleted 2");
-    expect(text).toContain("snippets: created 3 / updated 1");
+    expect(text).toContain("Credentials: 0 created, 0 updated, 2 deleted");
+    expect(text).toContain("Snippets: 3 created, 1 updated");
     mounted.unmount();
 
     mounted = view({ title: "Import results", data: { ...REPORT_BASE } });
     text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("deleted 0");
+    expect(text).not.toContain("0 deleted");
     expect(text).not.toContain("Snippets");
   });
 
@@ -219,7 +218,7 @@ describe("ImportReportView skipped-item details", () => {
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("cred-tombstone-1");
     expect(text).toMatch(/[（(]Credentials[）)]/);
-    expect(text).toContain("This computer revision 200 is newer than In bundle revision 100");
+    expect(text).toContain("cred-tombstone-1 (Credentials): this computer's revision 200 is newer than the bundle's revision 100; not overwritten");
   });
 });
 

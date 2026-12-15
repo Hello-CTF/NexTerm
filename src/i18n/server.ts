@@ -14,6 +14,8 @@ interface Template {
   verbs: string[];
   // The longest literal part, which a message must contain for the template to be tried.
   anchor: string;
+  // Whether the template is a short failure label followed by one wrapped error.
+  label: boolean;
 }
 
 export interface ServerCatalog {
@@ -25,6 +27,8 @@ const VERB = /%(?:\[\d+\])?[-+# 0]*\d*(?:\.\d+)?[sdvqwxXfgtT]/g;
 const LETTER = /\p{L}/gu;
 const MIN_TEMPLATE_LETTERS = 4;
 const MAX_DEPTH = 3;
+// A failure label: "Failed to read the file: ", "Database error: ", "Asset reachability probe failed: ".
+const LABEL = /^(?:Failed to [^:]{1,60}|[^:]{1,60} (?:error|failed|failure)): $/i;
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -58,7 +62,8 @@ export function compileServerCatalog(catalog: Record<string, Entry>): ServerCata
       pattern += verbPattern(verb) + escapeRegExp(parts[index + 1]);
     });
     const anchor = parts.reduce((longest, part) => (part.length > longest.length ? part : longest), "");
-    templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs, anchor });
+    const label = verbs.length === 1 && parts[1] === "" && LABEL.test(parts[0]);
+    templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs, anchor, label });
   }
   // Longer literal text first, so a specific template wins over a general one.
   templates.sort((a, b) => b.matcher.source.length - a.matcher.source.length);
@@ -76,19 +81,40 @@ function fill(target: string, args: string[]): string {
     .replaceAll("%%", "%");
 }
 
-export function translateServer(catalog: ServerCatalog, text: string, depth = 0): string {
-  if (depth > MAX_DEPTH || !text) return text;
+// ServerMatch is a message recognized as a backend message: an exact catalog entry, or a template with the
+// arguments it was filled with.
+export type ServerMatch = { exact: string } | { template: Template; args: string[] };
+
+// matchServer recognizes a backend message by the catalog's source text.
+export function matchServer(catalog: ServerCatalog, text: string): ServerMatch | null {
+  if (!text) return null;
   const exact = catalog.exact.get(text);
-  if (exact !== undefined) return exact;
+  if (exact !== undefined) return { exact };
   for (const template of catalog.templates) {
     if (!text.includes(template.anchor)) continue;
     const match = template.matcher.exec(text);
-    if (!match) continue;
-    const args = match.slice(1).map((arg, index) => {
-      const kind = template.verbs[index]?.at(-1);
-      return kind === "s" || kind === "v" || kind === "w" || kind === "q" ? translateServer(catalog, arg, depth + 1) : arg;
-    });
-    return fill(template.target, args);
+    if (match) return { template, args: match.slice(1) };
   }
-  return text;
+  return null;
+}
+
+// labelArgument returns the argument of a template that is only a label in front of a wrapped error ("Failed to
+// read the file: %w", "Database error: %v"): the label alone explains nothing, so the argument decides whether the
+// message is readable. Other matches return null.
+export function labelArgument(found: ServerMatch): string | null {
+  if (!("template" in found)) return null;
+  return found.template.label ? (found.args[0] ?? null) : null;
+}
+
+export function translateServer(catalog: ServerCatalog, text: string, depth = 0): string {
+  if (depth > MAX_DEPTH || !text) return text;
+  const found = matchServer(catalog, text);
+  if (!found) return text;
+  if ("exact" in found) return found.exact;
+  const { template } = found;
+  const args = found.args.map((arg, index) => {
+    const kind = template.verbs[index]?.at(-1);
+    return kind === "s" || kind === "v" || kind === "w" || kind === "q" ? translateServer(catalog, arg, depth + 1) : arg;
+  });
+  return fill(template.target, args);
 }

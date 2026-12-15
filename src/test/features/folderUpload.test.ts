@@ -522,7 +522,7 @@ describe("drag-drop on platforms without webkitGetAsEntry", () => {
     expect(h.toasts).toEqual([
       {
         level: "info",
-        text: 'Skipped 5 unrecognized items (a、b、c、and 5 more): this platform does not support dragging folders, so use "Upload folder"',
+        text: 'Skipped 5 unrecognized items (a, b, c, and 5 more): this platform does not support dragging folders, so use "Upload folder"',
       },
     ]);
     expect(h.calls).toEqual([]);

@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyEnglish } from "./english";
 import { applyLocale, formatDateTime, formatNumber, getLocale, initI18n, setLocale, t, translateMessage } from "../i18n";
 import { compileServerCatalog, translateServer } from "../i18n/server";
 import { matchLocale, resolveLocale, systemLocale } from "../i18n/locales";
 
-afterEach(() => applyLocale("en", {}, {}));
+afterEach(() => applyEnglish());
 
 describe("locale detection", () => {
   it("maps language tags to the supported languages", () => {

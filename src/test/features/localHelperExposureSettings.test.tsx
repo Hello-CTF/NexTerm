@@ -101,7 +101,7 @@ describe("local terminal exposure setting", () => {
       expect(mocks.setExposure).not.toHaveBeenCalled();
       // The confirmation states what is handed over and what turning it off does not undo.
       const confirmation = String(mocks.ask.mock.calls[0][0]);
-      for (const part of ["arbitrary commands", "administrators", "AI assistant", "batch runs", "only means the sharing feature is unavailable", "Background Sessions", "locking the credential vault does not stop exposure", "reports"]) {
+      for (const part of ["arbitrary commands", "administrators", "AI assistant", "batch runs", "only means the sharing feature is unavailable", "Background sessions", "locking the credential vault does not stop exposure", "reports"]) {
         expect(confirmation).toContain(part);
       }
 

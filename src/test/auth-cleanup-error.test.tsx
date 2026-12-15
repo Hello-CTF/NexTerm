@@ -29,6 +29,7 @@ vi.mock("../ipc/authApi", async (importOriginal) => {
 
 import { AuthCard } from "../features/settings/AuthCard";
 import { useAuth } from "../features/auth/store";
+import { ownText } from "../ui/errorText";
 
 const USER_B: AccountUser = {
 	id: "u-b",
@@ -44,7 +45,8 @@ const USER_B: AccountUser = {
 };
 const CLEANUP_ERROR = {
 	code: "cleanup_failed",
-	message: "Signed out; Not all device connections could be closed: Failed to close terminal t1 (timed out after 8 seconds). The server received the sign-out request and will finish cleanup for the original session.",
+	// The interface writes this message itself, so it is shown as written.
+	message: ownText("Signed out. Not all device connections could be closed: Failed to close terminal t1 (timed out after 8 seconds). The server received the sign-out request and will finish cleanup for the original session."),
 };
 
 let mounted: MountedView | null = null;
@@ -100,11 +102,11 @@ describe("AuthCard cleanup evidence", () => {
 		mountCard();
 		await flush();
 		act(() => {
-			useAuth.setState({ error: { code: "forbidden", message: "The new sign-in failed" } });
+			useAuth.setState({ error: { code: "forbidden", message: "Incorrect username or password" } });
 		});
 		await flush();
 		let alert = mounted!.container.querySelector("[role=alert]");
-		expect(alert?.textContent).toContain("The new sign-in failed");
+		expect(alert?.textContent).toContain("Incorrect username or password");
 		expect(alert?.textContent).not.toContain("will finish cleanup for the original session");
 
 		clickButton(mounted!.container, "Got it");

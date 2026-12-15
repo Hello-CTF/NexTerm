@@ -8,7 +8,7 @@ export function workspaceProblemCopyText(problem: WorkspaceProblem): string {
     t("Operation: {operation}", { operation: problem.operation }),
     t("Target: {title} · {identity}", { title: problem.target.title, identity: problem.target.identity }),
   ];
-  if (problem.target.schema !== undefined) lines.push(`schema：${problem.target.schema || t("Default")}`);
+  if (problem.target.schema !== undefined) lines.push(t("Schema: {schema}", { schema: problem.target.schema || t("Default") }));
   lines.push(t("Summary: {summary}", { summary: problem.summary }), t("Details: {detail}", { detail: problem.detail }));
   return sanitizeWorkspaceProblemText(lines.join("\n"));
 }
@@ -26,7 +26,7 @@ export function problemRefText(problem: WorkspaceProblem): string {
   const lines = [workspaceProblemCopyText(problem), t("Source: {source}", { source: SOURCE_LABEL[problem.source] ?? problem.source })];
   if (problem.outcome === "unknown") lines.push(t("The result is unknown. Check the database state first."));
   if (problem.detailTruncated) lines.push(t("Details truncated"));
-  if (problem.sql !== undefined) lines.push(problem.sqlTruncated ? t("SQL (incomplete copy):") : "SQL：", problem.sql);
+  if (problem.sql !== undefined) lines.push(problem.sqlTruncated ? t("SQL (incomplete copy):") : t("SQL:"), problem.sql);
   return sanitizeWorkspaceProblemText(lines.join("\n"));
 }
 

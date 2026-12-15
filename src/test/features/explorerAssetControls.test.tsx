@@ -687,7 +687,7 @@ describe("asset editor test connection", () => {
     clickButton(mounted!.container, "Test port");
     await waitFor(() => expect(mocks.probe).toHaveBeenCalledTimes(1));
     await flush();
-    expect(mounted!.container.textContent).toContain("Port unreachable:connection refused");
+    expect(mounted!.container.textContent).toContain("Port unreachable: connection refused");
   });
 });
 
@@ -1133,7 +1133,7 @@ describe("snippets panel", () => {
     ) as HTMLButtonElement;
     expect(insert.disabled).toBe(true);
     expect(insert.title).toContain("Open a terminal first");
-    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain("before you can insert or run snippets");
+    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain("Open a terminal first to insert or run snippets");
     click(insert);
     await flush();
     expect(mocks.write).not.toHaveBeenCalled();

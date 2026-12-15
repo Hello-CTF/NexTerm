@@ -35,7 +35,7 @@ import {
 } from "./model";
 import { openTerminalTab, rejectPendingFileLocator, resolveWorkspaceId } from "./tabActions";
 import { fallbackPaneAfterClose, treeWithoutPane, withLayoutTree, workspaceLayoutTree } from "../paneLayout";
-import { edgeSplit, EDGE_LABEL } from "../tabDropZone";
+import { edgeSplit, type PaneEdge } from "../tabDropZone";
 import {
   closePane as closeTreePane,
   equalizeRatios,
@@ -50,6 +50,7 @@ import {
 } from "../splitTree";
 import type { SqlDraft, UiGet, UiSet, UiState, Workspace } from "./types";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 function windowHeight(): number {
   return typeof window === "undefined" ? Number.POSITIVE_INFINITY : window.innerHeight;
@@ -67,12 +68,18 @@ function paneSize(paneId: string, tree: SplitNode): { width: number; height: num
   return { width: window.innerWidth * rect.width, height: window.innerHeight * rect.height };
 }
 
-// splitRefusal explains why `paneId` cannot be split now (window too short, pane too small), or null.
-// `label` names the direction in the message ("Right", "Up", ...).
-function splitRefusal(direction: "right" | "down", label: string, paneId: string, tree: SplitNode): string | null {
-  if (direction === "down" && !splitAllowedForHeight(windowHeight())) return t("Window height is too small to split {label}", { label });
+// splitRefusal explains why `paneId` cannot be split now (window too short, pane too small), or null. `edge` is the
+// side the new pane opens on.
+function splitRefusal(direction: "right" | "down", edge: PaneEdge, paneId: string, tree: SplitNode): string | null {
+  if (direction === "down" && !splitAllowedForHeight(windowHeight())) {
+    return edge === "top" ? t("The window is too short to split the pane upward") : t("The window is too short to split the pane downward");
+  }
   if (!splitFitsPane(direction, paneSize(paneId, tree))) {
-    return t("The pane is too small to split {label} (each side needs at least {SPLIT_MIN_COLS} columns × {SPLIT_MIN_ROWS} rows)", { label, SPLIT_MIN_COLS, SPLIT_MIN_ROWS });
+    const size = { SPLIT_MIN_COLS, SPLIT_MIN_ROWS };
+    if (edge === "left") return t("The pane is too small to split to the left (each side needs at least {SPLIT_MIN_COLS} columns × {SPLIT_MIN_ROWS} rows)", size);
+    if (edge === "top") return t("The pane is too small to split upward (each side needs at least {SPLIT_MIN_COLS} columns × {SPLIT_MIN_ROWS} rows)", size);
+    if (edge === "bottom") return t("The pane is too small to split downward (each side needs at least {SPLIT_MIN_COLS} columns × {SPLIT_MIN_ROWS} rows)", size);
+    return t("The pane is too small to split to the right (each side needs at least {SPLIT_MIN_COLS} columns × {SPLIT_MIN_ROWS} rows)", size);
   }
   return null;
 }
@@ -309,7 +316,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       if (mode === "detach" && closePlan.blocked.length > 0) {
         get().pushToast(
           "error",
-          t("\"{title}\" has {length} {blockedKinds} terminals that cannot be moved to the background; the workspace was kept and no processes were ended", { title: currentTarget.title, length: closePlan.blocked.length, blockedKinds: closePlan.blockedKinds }),
+          t("\"{title}\" has {length} terminals that cannot be moved to the background ({blockedKinds}); the workspace was kept and no processes were ended", { title: currentTarget.title, length: closePlan.blocked.length, blockedKinds: joinNames(closePlan.blockedKinds) }),
         );
         return false;
       }
@@ -436,7 +443,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const targetId = paneId ?? w.activePaneId;
       const tree = workspaceLayoutTree(w);
       if (!tree || !w.panes.some((pane) => pane.id === targetId)) return null;
-      const refusal = splitRefusal(direction, direction === "right" ? t("Right") : t("Down"), targetId, tree);
+      const refusal = splitRefusal(direction, direction === "right" ? "right" : "bottom", targetId, tree);
       if (refusal) {
         get().pushToast("info", refusal);
         return null;
@@ -643,7 +650,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
         return null;
       }
       const split = edgeSplit(edge);
-      const refusal = splitRefusal(split.direction, EDGE_LABEL[edge], paneId, tree);
+      const refusal = splitRefusal(split.direction, edge, paneId, tree);
       if (refusal) {
         get().pushToast("info", refusal);
         return null;

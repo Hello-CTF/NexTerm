@@ -19,6 +19,7 @@ import {
   IconTrash,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 type Kind = "local" | "socks" | "remote";
 
@@ -74,9 +75,10 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
   const sessions = useSessionList();
   const visible = useForwardPanelVisible(sessionId);
   const localSession = sessions.find((s) => s.id === sessionId)?.kind === "local";
-  const localMachine = WEB ? tr("The host running NexTerm") : tr("This computer");
   const remoteTarget = WEB ? tr("The host running NexTerm") : tr("Local");
-  const remoteService = WEB ? tr("Services on the host running NexTerm") : tr("Local service");
+  // The same places as they read inside a sentence.
+  const localMachineInSentence = WEB ? tr("the host running NexTerm") : tr("this computer");
+  const remoteServiceInSentence = WEB ? tr("services on the host running NexTerm") : tr("the local service");
   const [kind, setKind] = useState<Kind>("local");
   const [listenPort, setListenPort] = useState(DEFAULT_PORT.local);
   const [bindHost, setBindHost] = useState("127.0.0.1");
@@ -280,7 +282,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           "success",
           exposed
             ? tr("Forward ready → {listenHost}:{port} (reachable externally)", { listenHost, port })
-            : tr("Forward ready → {listenHost}:{port} (only reachable from {localMachine})", { listenHost, port, localMachine }),
+            : tr("Forward ready → {listenHost}:{port} (only reachable from {localMachine})", { listenHost, port, localMachine: localMachineInSentence }),
         );
       }
       refresh();
@@ -290,7 +292,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         const remote = kind === "remote";
         const ok = await ask(
           remote
-            ? tr("Remote listening on {confirmedHost}:{port} will be open to the remote network.\n\nAnyone who can reach this port can access {remoteService} {trim}:{trim2}. Make sure the target service requires authentication.", { confirmedHost, port, remoteService, trim: targetHost.trim(), trim2: targetPort.trim() })
+            ? tr("Remote listening on {confirmedHost}:{port} will be open to the remote network.\n\nAnyone who can reach this port can access {remoteService} {trim}:{trim2}. Make sure the target service requires authentication.", { confirmedHost, port, remoteService: remoteServiceInSentence, trim: targetHost.trim(), trim2: targetPort.trim() })
             : tr("Listening on {confirmedHost}:{port} will create an open SOCKS5 proxy without authentication.\n\nAnyone who can reach this port can access the remote network through the current SSH session.", { confirmedHost, port }),
           { title: remote ? tr("Confirm remote forwarding risk") : tr("Confirm open proxy risk"), kind: "warning" },
         );
@@ -597,7 +599,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                   <td className="nx-mono">
                     {isSocks ? (
                       <span className="text-neutral-500">
-                        {tr("Set by the client (in the browser / curl, enter")} <span className="nx-code">{label}</span>）
+                        {rich(tr("Set by the client (in the browser / curl, enter {address})"), { address: <span className="nx-code">{label}</span> })}
                       </span>
                     ) : (
                       <span>
@@ -705,12 +707,14 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             {kind === "local"
               ? exposed
                 ? tr("Map a fixed remote port to the server (for connecting to MySQL / Redis)")
-                : tr("Map a fixed remote port to {localMachine} (for connecting to MySQL / Redis)", { localMachine })
+                : tr("Map a fixed remote port to {localMachine} (for connecting to MySQL / Redis)", { localMachine: localMachineInSentence })
               : kind === "remote"
-                ? tr("Listen on a port on the remote host and forward incoming traffic back to {remoteTarget} (lets the remote side reach {value})", { remoteTarget, value: WEB ? remoteService : tr("Local service") })
+                ? WEB
+                  ? tr("Listen on a port on the remote host and forward incoming traffic back to {remoteTarget} (lets the remote side reach {service})", { remoteTarget: localMachineInSentence, service: remoteServiceInSentence })
+                  : tr("Listen on a port on the remote host and forward incoming traffic back to {remoteTarget} (lets the remote side reach a local service)", { remoteTarget: localMachineInSentence })
                 : exposed
                   ? tr("Open a SOCKS5 proxy on the server; the client specifies the target when connecting (works with browsers, curl and proxychains)")
-                  : tr("Open a SOCKS5 proxy on {localMachine}; the client specifies the target when connecting (works with browsers, curl and proxychains)", { localMachine })}
+                  : tr("Open a SOCKS5 proxy on {localMachine}; the client specifies the target when connecting (works with browsers, curl and proxychains)", { localMachine: localMachineInSentence })}
           </span>
         </div>
 
@@ -850,22 +854,23 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           ) : sessionId ? (
             kind === "remote" ? (
               <>
-                {tr("Forwarded through the SSH connection of the current session ({value}); the remote listen address is {value2}", { value: sessionName(sessionId), value2: " " })}
-                <span className="nx-code">
-                  {bindHost}:{listenPort}
-                </span>{tr("{value} (bound on the remote host{value2}). It will be restored automatically after reconnecting.", { value: " ", value2: isLoopbackHost(bindHost) ? tr(", and only the remote machine itself can connect") : tr(", and open to the remote network; the risk is confirmed before creating") })}
+                {rich(
+                  isLoopbackHost(bindHost)
+                    ? tr("Forwarded through the SSH connection of the current session ({session}); the remote listen address is {address} (bound on the remote host, and only the remote machine itself can connect). It will be restored automatically after reconnecting.", { session: sessionName(sessionId) })
+                    : tr("Forwarded through the SSH connection of the current session ({session}); the remote listen address is {address} (bound on the remote host, and open to the remote network; the risk is confirmed before creating). It will be restored automatically after reconnecting.", { session: sessionName(sessionId) }),
+                  { address: <span className="nx-code">{bindHost}:{listenPort}</span> },
+                )}
               </>
             ) : (
             <>
-              {tr("Forwarded through the SSH connection of the current session ({value}); the listen address is {value2}", { value: sessionName(sessionId), value2: " " })}
-              <span className="nx-code">
-                {listenHost}:{listenPort}
-              </span>
-              {tr("{value}Forwarding stops automatically when the session disconnects.", { value: !exposed
-                ? tr(", and only {localMachine} can connect.", { localMachine })
-                : kind === "socks"
-                  ? tr(", and open to the outside; the risk is confirmed before creating.")
-                  : tr(". Anyone who can reach this port can access the target service, so make sure the target service requires authentication.") })}
+              {rich(
+                !exposed
+                  ? tr("Forwarded through the SSH connection of the current session ({session}); the listen address is {address}, and only {localMachine} can connect. Forwarding stops automatically when the session disconnects.", { session: sessionName(sessionId), localMachine: localMachineInSentence })
+                  : kind === "socks"
+                    ? tr("Forwarded through the SSH connection of the current session ({session}); the listen address is {address}, and open to the outside; the risk is confirmed before creating. Forwarding stops automatically when the session disconnects.", { session: sessionName(sessionId) })
+                    : tr("Forwarded through the SSH connection of the current session ({session}); the listen address is {address}. Anyone who can reach this port can access the target service, so make sure the target service requires authentication. Forwarding stops automatically when the session disconnects.", { session: sessionName(sessionId) }),
+                { address: <span className="nx-code">{listenHost}:{listenPort}</span> },
+              )}
             </>
             )
           ) : (

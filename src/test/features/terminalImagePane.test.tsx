@@ -277,7 +277,7 @@ describe("TerminalPane image paste orchestration", () => {
       expect.any(String),
       expect.any(String),
     );
-    expect(statusText()).toContain("Uploaded 1 files");
+    expect(statusText()).toContain("Uploaded 1 file");
     expect(mocks.ask).not.toHaveBeenCalled();
   });
 
@@ -316,7 +316,7 @@ describe("TerminalPane image paste orchestration", () => {
 
   it("shows the failure reason on upload failure and inserts nothing", async () => {
     seedTab();
-    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "Read-only file system" });
+    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "Unable to allocate storage for the file; try again later" });
     mounted = mount(
       createElement(TerminalPane, {
         sessionId: "s1",
@@ -329,7 +329,7 @@ describe("TerminalPane image paste orchestration", () => {
 
     await pasteImages([png("big.png")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("Read-only file system"));
+    await waitForRendered(() => expect(statusText()).toContain("Unable to allocate storage for the file; try again later"));
     expect(statusText()).toContain("/tmp");
     expect(mocks.paste).not.toHaveBeenCalled();
     const dir = mocks.fsMkdirPrivate.mock.calls[0]?.[1] as string;
@@ -445,7 +445,7 @@ describe("TerminalPane file paste orchestration", () => {
       expect.any(String),
       expect.any(String),
     );
-    expect(statusText()).toContain("Uploaded 1 files to /tmp on this host and inserted the links");
+    expect(statusText()).toContain("Uploaded 1 file to /tmp on this host and inserted the links");
   });
 
   it("handles mixed images and files, sanitising names and avoiding collisions", async () => {
@@ -622,14 +622,14 @@ describe("TerminalPane file paste orchestration", () => {
 
   it("removes only the files it uploaded when a flat upload fails", async () => {
     mocks.assetGet.mockResolvedValue({ id: "asset-1", options: { pasteNoRandomDir: true } });
-    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "Read-only file system" });
+    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "Unable to allocate storage for the file; try again later" });
     keepAssetSession();
     mountPane();
     await flush();
 
     await pasteImages([png("shot.png")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("Read-only file system"));
+    await waitForRendered(() => expect(statusText()).toContain("Unable to allocate storage for the file; try again later"));
     const path = mocks.fsWrite.mock.calls[0]?.[1] as string;
     expect(mocks.fsDelete).toHaveBeenCalledTimes(1);
     expect(mocks.fsDelete).toHaveBeenCalledWith("s1", path, false);

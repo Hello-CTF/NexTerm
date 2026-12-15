@@ -351,7 +351,7 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-400">
             <span>
-              {t("Succeeded {succeeded} · failed {failed} · canceled {canceled} / total {value}{total}", { succeeded: snapshot.batch.succeeded, failed: snapshot.batch.failed, canceled: snapshot.batch.canceled, value: " ", total: snapshot.batch.total })}
+              {t("Succeeded {succeeded} · failed {failed} · canceled {canceled} / total {total}", { succeeded: snapshot.batch.succeeded, failed: snapshot.batch.failed, canceled: snapshot.batch.canceled, total: snapshot.batch.total })}
             </span>
             {(snapshot.batch.skipped ?? 0) > 0 && (
               <span className="text-amber-300">{t("Skipped {skipped}", { skipped: snapshot.batch.skipped ?? 0 })}</span>

@@ -214,7 +214,7 @@ describe("inventory target actions", () => {
     const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     if (!input) throw new Error("typed environment input not found");
     const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.includes("Confirm Run"),
+      (button) => button.textContent?.includes("Confirm run"),
     );
     expect(confirm?.disabled).toBe(true);
     setInputValue(input, "production");
@@ -263,7 +263,7 @@ describe("inventory target actions", () => {
     expect(document.body.textContent).toContain("'it'\\''s fine'");
     setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "changed");
     setInputValue(document.body.querySelector('input[aria-label="Enter the environment name production"]')!, "production");
-    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm Run"));
+    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm run"));
     act(() => confirm!.click());
     await flush();
     expect(mocks.call.mock.calls[1][1].args.command).toEqual(["printf", "%s\\n", "it's fine"]);
@@ -686,7 +686,7 @@ describe("inventory target actions", () => {
     mocks.call.mockImplementationOnce(() => new Promise((resolve) => { resolveCancel = resolve; }));
     clickButton(m.container, "Cancel run");
     await flush();
-    expect(m.container.textContent).toContain("Canceling…");
+    expect(m.container.textContent).toContain("canceling…");
     const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
@@ -990,7 +990,7 @@ describe("inventory target actions", () => {
     mocks.call.mockImplementationOnce(() => new Promise(() => {}));
     clickButton(m.container, "Cancel run");
     await flush();
-    expect(m.container.textContent).toContain("Canceling…");
+    expect(m.container.textContent).toContain("canceling…");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)); });
     await flush();
     expect(m.container.textContent).toContain("Cancel failed:");
@@ -1097,7 +1097,7 @@ describe("inventory target actions", () => {
     const m2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = m2;
     await flush();
-    expect(m2.container.textContent).toContain("Canceling…");
+    expect(m2.container.textContent).toContain("canceling…");
     await flushUntil(() => (m2.container.textContent ?? "").includes("Cancel failed:"), 400);
     expect(m2.container.textContent).toContain("Cancel failed:");
     const retryButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Retry cancel");
@@ -1110,7 +1110,7 @@ describe("inventory target actions", () => {
     await flush();
     await act(async () => { rejectCancel(new Error("late cancel reject")); });
     await flush();
-    expect(m2.container.textContent).toContain("Canceling…");
+    expect(m2.container.textContent).toContain("canceling…");
     expect(m2.container.textContent).not.toContain("Cancel failed:");
 
     // The original exec settles as cancelled.
@@ -1304,7 +1304,7 @@ describe("inventory target actions", () => {
 
     const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     setInputValue(input!, "production");
-    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm Run"));
+    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm run"));
     act(() => confirm!.click());
     await flush();
 
@@ -1551,7 +1551,7 @@ describe("inventory target actions", () => {
       mocks.call.mockImplementationOnce(() => new Promise(() => {}));
       clickButton(m.container, "Cancel run");
       await flush();
-      expect(m.container.textContent).toContain("Canceling…");
+      expect(m.container.textContent).toContain("canceling…");
 
       // The command completes naturally before the cancel settles; the late
       // cancel timeout must not disturb the ignored outcome.

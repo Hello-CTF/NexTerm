@@ -1,5 +1,6 @@
 import { isLocale, LOCALE_NAMES, LOCALES, resolveLocale, SOURCE_LOCALE, storeLocale, storedLocale, type Locale } from "./locales";
-import { compileServerCatalog, translateServer, type ServerCatalog } from "./server";
+import englishUi from "./locales/en/ui.json";
+import { compileServerCatalog, labelArgument, matchServer, translateServer, type ServerCatalog } from "./server";
 
 export { LOCALE_NAMES, LOCALES, SOURCE_LOCALE, isLocale, storedLocale, type Locale };
 
@@ -14,9 +15,10 @@ type TranslatedLocale = Exclude<Locale, "en">;
 // One file per language and kind: ui holds the frontend's text, server the backend's messages (Go format templates).
 // Each loads as its own chunk, only for the language in use.
 //
-// English is the source language, so its text needs no catalog; its one file, en/ui, gives the plural forms of
-// source keys that take a count ("{count} hosts": { one: "{count} host", other: "{count} hosts" }). The other form
-// is the key itself.
+// English is the source language, so its text needs no translation. en/ui gives the plural forms of source keys that
+// take a count ("{count} hosts": { one: "{count} host", other: "{count} hosts" }), whose other form is the key
+// itself; it is small and loads with this module, so English plurals hold from the first render. en/server lists
+// every backend message as itself, so the interface recognizes the app's own messages in English too (knownMessage).
 function importCatalog(locale: TranslatedLocale, kind: "ui" | "server"): Promise<CatalogModule> {
   switch (`${locale}/${kind}`) {
     case "zh-CN/ui": return import("./locales/zh-CN/ui.json");
@@ -38,8 +40,10 @@ function importCatalog(locale: TranslatedLocale, kind: "ui" | "server"): Promise
   }
 }
 
+export const ENGLISH_UI = englishUi as Catalog;
+
 let current: Locale = SOURCE_LOCALE;
-let ui: Catalog = {};
+let ui: Catalog = ENGLISH_UI;
 let server: ServerCatalog = compileServerCatalog({});
 let plurals = new Intl.PluralRules(SOURCE_LOCALE);
 
@@ -50,10 +54,10 @@ async function loadCatalog(locale: TranslatedLocale, kind: "ui" | "server"): Pro
 // initI18n loads the language's catalogs. It runs before the interface modules load, so text built when a module
 // loads is already translated. A catalog that fails to load leaves the interface in the source language.
 export async function initI18n(locale: Locale = resolveLocale()): Promise<void> {
-  applyLocale(locale, {}, {});
+  applyLocale(locale, locale === "en" ? ENGLISH_UI : {}, {});
   try {
     if (locale === "en") {
-      applyLocale(locale, (await import("./locales/en/ui.json")).default as Catalog, {});
+      applyLocale(locale, ENGLISH_UI, (await import("./locales/en/server.json")).default as Catalog);
       return;
     }
     const [uiCatalog, serverCatalog] = await Promise.all([loadCatalog(locale, "ui"), loadCatalog(locale, "server")]);
@@ -119,6 +123,16 @@ export function translateMessage(text: string): string {
   const exact = ui[text];
   if (typeof exact === "string") return exact;
   return translateServer(server, text);
+}
+
+// knownMessage reports whether text is one of the backend's own messages, recognized by its English source text in
+// the server catalog of any language. A failure label in front of a wrapped error ("Failed to read the file: %w")
+// counts only when the wrapped error is known in turn: the label alone does not tell the user what went wrong.
+export function knownMessage(text: string, depth = 0): boolean {
+  const found = matchServer(server, text);
+  if (!found) return false;
+  const wrapped = labelArgument(found);
+  return wrapped === null || (depth < 3 && knownMessage(wrapped, depth + 1));
 }
 
 // formatNumber and formatDateTime format for the interface language.

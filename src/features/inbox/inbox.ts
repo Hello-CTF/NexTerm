@@ -16,6 +16,7 @@ import { terminalApi } from "../../ipc/commands";
 import { hideMobileHome } from "../../app/shell/mobileHome";
 import type { AggregateHost } from "../../ipc/generated/types";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 // An inbox entry is a terminal session whose needs_me or just_finished state nobody has seen yet, on any device. The
 // inbox is derived from the attention states the backend keeps, so it survives reloads and empties on every device
@@ -70,7 +71,7 @@ export function attentionDetail(awareness: SessionAwareness): string {
     if (typeof code !== "number") return t("Command finished");
     return code === 0 ? t("Command finished successfully") : t("Command finished, exit code {code}", { code });
   }
-  const text = [awareness.title, awareness.body].filter(Boolean).join("：");
+  const text = awareness.title && awareness.body ? labeled(awareness.title, awareness.body) : awareness.title || awareness.body;
   if (text) return text;
   return NEEDS_ME_REASON[awareness.reason ?? ""] ?? t("Needs attention");
 }

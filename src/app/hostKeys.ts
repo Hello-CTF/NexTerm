@@ -2,6 +2,8 @@ import { assetApi, sessionApi } from "../ipc/commands";
 import type { SshHostKeyProbeDto } from "../ipc/types";
 import { ask } from "../ui/dialogs";
 import { t } from "../i18n";
+import { appError } from "../ui/errorText";
+import { joinNames } from "../ui/listText";
 
 export type HostKeyDetail = {
   host?: string;
@@ -26,10 +28,9 @@ export function hostKeyPendingError(e: unknown): HostKeyPendingError | null {
 
 export function hostKeyQuestion(detail: HostKeyDetail | undefined): string {
   if (detail?.changed) {
-    const previous = (detail.known ?? [])
-      .map((known) => known.fingerprint)
-      .filter((fingerprint): fingerprint is string => Boolean(fingerprint))
-      .join("、");
+    const previous = joinNames(
+      (detail.known ?? []).map((known) => known.fingerprint).filter((fingerprint): fingerprint is string => Boolean(fingerprint)),
+    );
     return t("The key of host {host}:{port} has changed\nPrevious fingerprint (SHA-256): {previous}\nNew fingerprint (SHA-256): {fingerprint}\nHost key type: {keyType}\nContinue only if you know the server's key was replaced; otherwise you may be connecting to an impostor.\nTrust the new fingerprint and continue?", { host: detail.host, port: detail.port, previous, fingerprint: detail.fingerprint, keyType: detail.keyType });
   }
   return t("First connection to {host}:{port}\nHost key type: {keyType}\nFingerprint (SHA-256): {fingerprint}\nTrust and continue? The fingerprint will be checked automatically afterward.", { host: detail?.host, port: detail?.port, keyType: detail?.keyType, fingerprint: detail?.fingerprint });
@@ -53,7 +54,7 @@ export function confirmHostKey(detail: HostKeyDetail | undefined): Promise<boole
 
 function ensureCurrent(isCurrent?: () => boolean): void {
   if (isCurrent && !isCurrent()) {
-    throw { code: "account_changed", message: t("The account was switched and the old connection was canceled") };
+    throw appError("account_changed", t("The account was switched and the old connection was canceled"));
   }
 }
 
@@ -84,7 +85,7 @@ export async function connectWithHostKeyConfirm<T>(connect: () => Promise<T>, is
       if (retryPending) {
         const detail = retryPending.detail;
         if (!detail?.host || !detail.port || !detail.fingerprint) throw retryPending;
-        const previous = (detail?.known ?? []).map((key) => key.fingerprint).filter(Boolean).join("、");
+        const previous = joinNames((detail?.known ?? []).map((key) => key.fingerprint).filter((fingerprint): fingerprint is string => Boolean(fingerprint)));
         throw {
           ...retryPending,
           message: detail?.changed

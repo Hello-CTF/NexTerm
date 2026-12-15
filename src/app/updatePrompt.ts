@@ -28,7 +28,9 @@ export async function promptUpdateIfNeeded(): Promise<void> {
   // Record before prompting: re-entry during await will not prompt twice for the same version; only one prompt per launch.
   useUpdateStore.setState({ remindedVersion: status.version });
   const choice = await askChoice(
-    t("New version available v{version}{value} (current v{currentVersion})", { version: status.version, value: status.prerelease ? t("(RC release candidate)") : "", currentVersion: status.currentVersion }),
+    status.prerelease
+      ? t("New version available v{version} (RC release candidate, current v{currentVersion})", { version: status.version, currentVersion: status.currentVersion })
+      : t("New version available v{version} (current v{currentVersion})", { version: status.version, currentVersion: status.currentVersion }),
     {
       title: t("Software update"),
       level: "info",

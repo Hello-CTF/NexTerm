@@ -16,11 +16,19 @@ import { Select } from "../../ui/Select";
 import { useAuth } from "../auth/store";
 import { IconChevronRight, IconClose, IconLoader, IconPlus, IconSearch } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { joinNames, labeled } from "../../ui/listText";
 
 const KIND_LABEL: Record<AiGrantKind, string> = {
   terminal_write: tr("Terminal input"),
   session_exec: tr("Run commands"),
   db_query: tr("Database query"),
+};
+
+// GRANT_QUESTION asks before a grant is turned on, one whole question per kind.
+const GRANT_QUESTION: Record<AiGrantKind, (name: string, storeName: string) => string> = {
+  terminal_write: (name, storeName) => tr("Stop asking when the AI types ordinary content into a terminal on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name, storeName }),
+  session_exec: (name, storeName) => tr("Stop asking when the AI runs ordinary commands on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name, storeName }),
+  db_query: (name, storeName) => tr("Stop asking when the AI queries this database on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name, storeName }),
 };
 
 const KIND_HINT: Record<AiGrantKind, string> = {
@@ -95,9 +103,9 @@ function ruleScopeText(rule: AiGrantRule): string {
   const action = RULE_ACTION_LABEL[rule.action as AiGrantRuleAction] ?? rule.action;
   if (rule.path) return `${action} ${rule.path}`;
   const parts = (rule.kinds ?? []).map((kind) =>
-    kind === "program" ? tr("{join} command", { join: (rule.programs ?? []).join("、") }) : (COMMAND_KIND_LABEL[kind] ?? kind),
+    kind === "program" ? tr("{join} command", { join: joinNames((rule.programs ?? [])) }) : (COMMAND_KIND_LABEL[kind] ?? kind),
   );
-  return parts.length > 0 ? `${action}：${parts.join("、")}` : action;
+  return parts.length > 0 ? labeled(action, joinNames(parts)) : action;
 }
 
 function ruleExpiryText(rule: AiGrantRule, now: number): string {
@@ -190,7 +198,7 @@ export function GrantPanel({ currentAssetId }: { currentAssetId?: string }) {
     const next = on ? [...new Set([...current, kind])] : current.filter((k) => k !== kind);
     if (on) {
       const confirmed = await ask(
-        tr("Stop asking when the AI {value} on \"{name}\"?\n\nDoes not apply in read-only mode, scheduled tasks or production; the grant does not cover high-risk or undeterminable operations, and forbidden operations are always refused. The grant is saved in {storeName} and can be turned off at any time.", { name: target.name, value: KIND_LABEL[kind], storeName }),
+        GRANT_QUESTION[kind](target.name, storeName),
         { title: tr("Turn on authorization without confirmation"), kind: "warning" },
       );
       if (!confirmed) return;
@@ -208,9 +216,9 @@ export function GrantPanel({ currentAssetId }: { currentAssetId?: string }) {
         const saved = await grantApi.set(target.id, next as AiGrantKind[]);
         setGrants((prev) => ({ ...prev, [target.id]: saved }));
       }
-      pushToast("success", on ? tr("\"{name}\" {value} no longer requires confirmation", { name: target.name, value: KIND_LABEL[kind] }) : tr("\"{name}\" {value} restored to per-use confirmation", { name: target.name, value: KIND_LABEL[kind] }));
+      pushToast("success", on ? tr("{kind} on \"{name}\" no longer requires confirmation", { name: target.name, kind: KIND_LABEL[kind] }) : tr("{kind} on \"{name}\" is back to per-use confirmation", { name: target.name, kind: KIND_LABEL[kind] }));
     } catch (e) {
-      pushToast("error", tr("Failed to {value} authorization: {value2}", { value: on ? tr("Turn on") : tr("Close"), value2: describeError(e) }));
+      pushToast("error", on ? tr("Failed to turn on the authorization: {error}", { error: describeError(e) }) : tr("Failed to turn off the authorization: {error}", { error: describeError(e) }));
     } finally {
       setBusy(null);
     }
@@ -328,10 +336,10 @@ export function GrantPanel({ currentAssetId }: { currentAssetId?: string }) {
           const open = expanded === target.id;
           const grant = grants[target.id];
           const ruleCount = rules.filter((r) => r.deviceId === target.id).length;
-          const summary = [
+          const summary = joinNames([
             ...(grant?.kinds ?? []).map((k) => KIND_LABEL[k as AiGrantKind] ?? k),
             ...(ruleCount > 0 ? [tr("{ruleCount} rules", { ruleCount })] : []),
-          ].join("、");
+          ]);
           return (
             <div key={target.id} className="mb-1 rounded-lg border border-neutral-800/60">
               <div className="flex items-center gap-1.5 px-2 py-1">

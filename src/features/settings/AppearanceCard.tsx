@@ -225,7 +225,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
 
   const current =
     themeMode === "system"
-      ? t("Follow system · currently {value}", { value: resolvedTheme === "dark" ? t("Dark") : t("Light") })
+      ? resolvedTheme === "dark" ? t("Follow system · currently dark") : t("Follow system · currently light")
       : themeMode === "light"
         ? t("Light")
         : t("Dark");
@@ -418,7 +418,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
         <div className="mb-1.5 flex items-center gap-2">
           <span className="nx-setting-label" data-setting="terminal-theme">{t("Terminal and editor theme")}</span>
           {prefs.terminalTheme === "interface" && (
-            <span className="nx-badge">{t("Current {value}", { value: resolvedTermTheme === "dark" ? t("Dark") : t("Light") })}</span>
+            <span className="nx-badge">{resolvedTermTheme === "dark" ? t("Currently dark") : t("Currently light")}</span>
           )}
         </div>
         <div className="nx-segment" role="group" aria-label={t("Terminal and editor theme")}>

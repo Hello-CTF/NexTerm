@@ -403,7 +403,7 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => container.querySelector("polyline") !== null);
 
     expect(container.querySelectorAll("polyline")).toHaveLength(6); // one trend line per metric chart, each broken into two segments
-    expect(container.textContent).toContain("data not updated for");
+    expect(container.textContent).toContain("Data not updated for");
     expect(container.textContent).toContain("not updated");
   });
 
@@ -423,12 +423,12 @@ describe("Device management view - device list and metrics", () => {
       }));
       const container = mountMetrics();
       await flushUntil(() => container.textContent?.includes("11.0%") ?? false);
-      expect(container.textContent).not.toContain("data not updated for");
+      expect(container.textContent).not.toContain("Data not updated for");
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(11_000);
       });
-      expect(container.textContent).toContain("data not updated for");
+      expect(container.textContent).toContain("Data not updated for");
 
       const oldRequest = deferred<MockResponse>();
       mocks.fetch.mockImplementation(() => oldRequest.promise);
@@ -447,7 +447,7 @@ describe("Device management view - device list and metrics", () => {
         sampleIntervalMs: 60_000,
       }));
       await flushUntil(() => container.textContent?.includes("22.0%") ?? false);
-      expect(container.textContent).not.toContain("data not updated for");
+      expect(container.textContent).not.toContain("Data not updated for");
 
       oldRequest.resolve(jsonResponse({
         samples: [metricAt(NOW - 600_000, 33)],
@@ -460,7 +460,7 @@ describe("Device management view - device list and metrics", () => {
       await flush();
       expect(container.textContent).toContain("22.0%");
       expect(container.textContent).not.toContain("33.0%");
-      expect(container.textContent).not.toContain("data not updated for");
+      expect(container.textContent).not.toContain("Data not updated for");
     } finally {
       vi.useRealTimers();
     }
@@ -484,7 +484,7 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => container.textContent?.includes("99.0%") ?? false);
 
     expect(container.textContent).toContain("99.0%");
-    expect(container.textContent).toContain("data not updated for 10 min");
+    expect(container.textContent).toContain("Data not updated for 10 min");
     expect(container.textContent).not.toContain("Trend window");
     expect(container.textContent).not.toContain("samples");
     expect(container.textContent).not.toContain("Stale threshold");
@@ -825,7 +825,7 @@ describe("Device management view - device list and metrics", () => {
     expect(cardOf("db-02")).toBeTruthy();
     expect(cardOf("browser-01")).toBeTruthy();
     expect(cardOf("old-laptop")).toBeFalsy();
-    expect(document.body.textContent).toContain("1 devices with revoked enrollment are hidden");
+    expect(document.body.textContent).toContain("1 device with revoked enrollment is hidden");
     expect(calls).toHaveLength(requestCount);
   });
 
@@ -1455,8 +1455,8 @@ describe("Device management view - remote terminal switch and version note", () 
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
-    expect(cardWith("web-01")?.textContent).toContain("remote terminal On");
-    expect(cardWith("db-02")?.textContent).toContain("remote terminal Off");
+    expect(cardWith("web-01")?.textContent).toContain("remote terminal on");
+    expect(cardWith("db-02")?.textContent).toContain("remote terminal off");
   });
 
   it("turns the remote terminal on with one click, even for an offline device after its info dialog", async () => {
@@ -1474,7 +1474,7 @@ describe("Device management view - remote terminal switch and version note", () 
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-2/terminal-access"));
 
     expect(calls.find((c) => c.url === "/fleet/devices/d-2/terminal-access")?.body).toEqual({ enabled: true });
-    await flushUntil(() => cardWith("db-02")?.textContent?.includes("remote terminal On") ?? false);
+    await flushUntil(() => cardWith("db-02")?.textContent?.includes("remote terminal on") ?? false);
   });
 
   it("enables an online device without any confirmation", async () => {
@@ -1515,11 +1515,13 @@ describe("Device management view - remote terminal switch and version note", () 
     click(checkbox);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-1/terminal-access"));
     expect(calls.find((c) => c.url === "/fleet/devices/d-1/terminal-access")?.body).toEqual({ enabled: false });
-    await flushUntil(() => cardWith("web-01")?.textContent?.includes("remote terminal Off") ?? false);
+    await flushUntil(() => cardWith("web-01")?.textContent?.includes("remote terminal off") ?? false);
   });
 
   it("labels an automatic upgrade failure apart from a background service error", async () => {
     const upgrade = "Automatic upgrade to 0.3.0 failed (The new version did not connect to the server within 120 seconds of starting); rolled back to the previous version at 2026-11-20 10:00:00";
+    // Agents released before English became the source language write the upgrade failure in Chinese.
+    const legacyUpgrade = "自动升级到 0.3.0 失败（新版本启动后 120 秒内未连上服务端），已于 2026-11-20 10:00:00 回滚到原版本";
     route(
       fleetHandler({
         devices: {
@@ -1527,6 +1529,7 @@ describe("Device management view - remote terminal switch and version note", () 
           devices: [
             { ...AGENT_DEVICE, id: "d-up", name: "up-01", agent: { ...AGENT_DEVICE.agent, service_state: { installed: true, enabled: true, active: true, last_error: upgrade } } },
             { ...AGENT_DEVICE, id: "d-both", name: "both-01", agent: { ...AGENT_DEVICE.agent, service_state: { installed: true, enabled: true, active: true, last_error: "unit failed; " + upgrade } } },
+            { ...AGENT_DEVICE, id: "d-old", name: "old-01", agent: { ...AGENT_DEVICE.agent, service_state: { installed: true, enabled: true, active: true, last_error: "unit stopped; " + legacyUpgrade } } },
           ],
         },
       }),
@@ -1541,6 +1544,9 @@ describe("Device management view - remote terminal switch and version note", () 
     expect(cardWith("both-01")?.textContent).toContain("Device agent service error: unit failed");
     expect(cardWith("both-01")?.textContent).not.toContain("Device agent service error: unit failed; ");
     expect(cardWith("both-01")?.textContent).toContain(upgrade);
+    expect(cardWith("old-01")?.textContent).toContain("Device agent service error: unit stopped");
+    expect(cardWith("old-01")?.textContent).not.toContain("Device agent service error: unit stopped; ");
+    expect(cardWith("old-01")?.textContent).toContain(legacyUpgrade);
   });
 
   it("hints an outdated agent only when it is older than the server, both are release versions and the device is online", async () => {
@@ -1604,7 +1610,7 @@ describe("Device management view - autostart drift from installed/enabled", () =
     expect(card?.textContent).not.toContain("is not in effect");
     expect(card?.querySelector('[role="status"]')).toBeNull();
     await expandDetails(card);
-    expect(card?.textContent).toContain("current In effect");
+    expect(card?.textContent).toContain("currently in effect");
     expect(card?.textContent).toContain("Device agent service");
     expect(card?.textContent).toContain("Not running");
   });
@@ -1618,7 +1624,7 @@ describe("Device management view - autostart drift from installed/enabled", () =
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("drift-01"));
     expect(card?.querySelector('[role="status"]')?.textContent).toContain("Start at user sign-in is set, but it is not in effect right now");
     await expandDetails(card);
-    expect(card?.textContent).toContain("current Not in effect");
+    expect(card?.textContent).toContain("currently not in effect");
     expect(card?.textContent).toContain("Running");
   });
 });

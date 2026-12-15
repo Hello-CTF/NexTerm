@@ -149,7 +149,9 @@ export function WorkspaceRestoreBanner() {
           <span>
             {running
               ? t("Restoring workspaces…")
-              : t("Loaded {count} workspaces from your account{value}", { count: layoutRestore.count, value: connectable ? t(", not connected yet") : "" })}
+              : connectable
+                ? t("Loaded {count} workspaces from your account, not connected yet", { count: layoutRestore.count })
+                : t("Loaded {count} workspaces from your account", { count: layoutRestore.count })}
           </span>
           {connectable && (
             <button

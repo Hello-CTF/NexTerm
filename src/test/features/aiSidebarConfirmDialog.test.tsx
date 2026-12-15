@@ -499,7 +499,7 @@ describe("AiSidebar permission request dialogs", () => {
     clickButton(mounted!.container, "Retry");
     await flush();
     const retry = mocks.chat.mock.calls[1][0] as Record<string, unknown>;
-    expect(retry.message).toBe("[Reference]\n- 生产机（ssh session）\n\n重试快照");
+    expect(retry.message).toBe("[Reference]\n- 生产机 (ssh session)\n\n重试快照");
     expect(retry.images).toEqual([expect.stringContaining("data:image/png;base64")]);
     expect(retry.planMode).toBe(true);
   });
@@ -592,7 +592,7 @@ describe("AiSidebar permission request dialogs", () => {
 
     const call = mocks.chat.mock.calls[0][0] as Record<string, unknown>;
     expect(call.refs).toEqual([
-      expect.objectContaining({ kind: "tab", id: "term-2", label: expect.stringMatching(/^构建机（.+）$/) as unknown, sessionId: undefined }),
+      expect.objectContaining({ kind: "tab", id: "term-2", label: expect.stringMatching(/^构建机 \(.+\)$/) as unknown, sessionId: undefined }),
       { kind: "file", id: "f1", label: "nginx.conf", path: "/etc/nginx/nginx.conf", sessionId: "s1" },
     ]);
     expect(call.message).toContain("[Reference]");

@@ -19,12 +19,6 @@ const statusClasses: Record<WatchStatus, string> = {
   unverifiable: "nx-badge-red",
 };
 
-const conditionLabels = { contains: tr("appears"), regex: tr("Match") } as const;
-const stateLabels: Record<string, string> = {
-  needs_me: tr("Waiting for input"),
-  just_finished: tr("finishes a command"),
-  exited: tr("quit"),
-};
 
 // Settle reasons the backend records as codes; other reasons show as stored.
 const lastErrorLabels: Record<string, string> = {
@@ -36,8 +30,15 @@ function lastErrorText(lastError: string): string {
 }
 
 function conditionText(type: string, pattern: string, target: string): string {
-  if (type === "state") return tr("Wake the AI when {target} {state}", { target, state: stateLabels[pattern] ?? pattern });
-  return tr("Notify the AI when {value}{value2} \"{pattern}\"", { value: target, value2: conditionLabels[type as "contains" | "regex"] ?? type, pattern });
+  if (type === "state") {
+    if (pattern === "needs_me") return tr("Wake the AI when {target} is waiting for input", { target });
+    if (pattern === "just_finished") return tr("Wake the AI when {target} finishes a command", { target });
+    if (pattern === "exited") return tr("Wake the AI when {target} quits", { target });
+    return tr("Wake the AI when {target} reaches state {state}", { target, state: pattern });
+  }
+  if (type === "contains") return tr("Notify the AI when \"{pattern}\" appears in {target}", { target, pattern });
+  if (type === "regex") return tr("Notify the AI when the output of {target} matches \"{pattern}\"", { target, pattern });
+  return tr("Notify the AI when {target} meets condition {type} \"{pattern}\"", { target, type, pattern });
 }
 
 // WatchPanel lists the watches the AI armed on terminals (wait until output

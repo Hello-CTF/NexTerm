@@ -12,6 +12,7 @@ import { useAuth } from "../auth/store";
 import { SummaryDialog } from "./SummaryDialog";
 import { modelDisplayName } from "./privacyModel";
 import { t } from "../../i18n";
+import { joinSentences } from "../../ui/listText";
 
 const installationSize = (item: PrivacyInstallation) => Object.values(item.files).reduce((sum, file) => sum + file.size, 0);
 const keyOf = (item: { revision: string; precision: PrivacyPrecision }) => `${item.revision}:${item.precision}`;
@@ -110,7 +111,9 @@ function PrivacyCardBody() {
         <span className="nx-badge">{t("Local processing")}</span>
       </div>
       <p className="nx-hint mb-1">
-        {t("Before sending to the AI, sensitive text is replaced with placeholders {value}.", { value: WEB ? t("This NexTerm server") : t("This computer") })}
+        {WEB
+          ? t("Before sending to the AI, sensitive text is replaced with placeholders on this NexTerm server.")
+          : t("Before sending to the AI, sensitive text is replaced with placeholders on this computer.")}
       </p>
       <p className="nx-hint mb-3">{t("Only text is processed; images are not masked and are sent as they are.")}</p>
       {error && <div role="alert" className="nx-alert nx-alert-danger mb-3 text-[12px]">{error}</div>}
@@ -120,7 +123,11 @@ function PrivacyCardBody() {
         <div className="flex flex-col gap-3">
           {broken ? (
             <div role="alert" className="nx-alert nx-alert-danger text-[12px]">
-              {t("{value}All AI requests are blocked until masking is restored or turned off. {value2}", { value: t("Masking is on, but the selected model is unavailable: {value}.", { value: status.selection?.error ?? t("Unknown reason") }), value2: !status.canManage ? t("Ask a super administrator to download the model.") : "" })}
+              {joinSentences([
+                t("Masking is on, but the selected model is unavailable: {reason}.", { reason: status.selection?.error ?? t("Unknown reason") }),
+                t("All AI requests are blocked until masking is restored or turned off."),
+                ...(status.canManage ? [] : [t("Ask a super administrator to download the model.")]),
+              ])}
             </div>
           ) : null}
           <label className="flex cursor-pointer items-center gap-3">

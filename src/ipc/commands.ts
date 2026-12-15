@@ -2,7 +2,7 @@ import { noteIpcCall } from "./probeHooks";
 import { getLocale } from "../i18n";
 import { WEB } from "./env";
 import { clientId, httpUrl } from "./env";
-import { describeError } from "../ui/errorText";
+import { appError, describeError } from "../ui/errorText";
 import { authedFetch } from "./serverAuth";
 import { callDesktop } from "./wails";
 import { currentAuthSessionEpoch } from "./authSessionEpoch";
@@ -228,7 +228,7 @@ async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<
   const startedEpoch = currentAuthSessionEpoch();
   const ensureCurrent = () => {
     if (currentAuthSessionEpoch() !== startedEpoch) {
-      throw { code: "account_changed", message: t("The account was switched and the old request was canceled") } satisfies AppError;
+      throw appError("account_changed", t("The account was switched and the old request was canceled")) satisfies AppError;
     }
   };
   const { channel, clientId: stableClientId, ...requestBody } = args ?? {};
@@ -262,14 +262,14 @@ async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<
   try {
     body = JSON.parse(text) as { ok?: boolean; data?: unknown; error?: unknown };
   } catch {
-    throw {
-      code: "internal",
-      message: t("The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy."),
-      detail: { httpStatus: res.status, body: text.slice(0, 200) },
-    } satisfies AppError;
+    throw appError(
+      "internal",
+      t("The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy."),
+      { httpStatus: res.status, body: text.slice(0, 200) },
+    ) satisfies AppError;
   }
   if (!body || body.ok !== true) {
-    throw (body?.error ?? { code: "internal", message: t("The service did not return a valid result. Try again later."), detail: { httpStatus: res.status } }) as AppError;
+    throw (body?.error ?? appError("internal", t("The service did not return a valid result. Try again later."), { httpStatus: res.status })) as AppError;
   }
   return body.data as T;
 }

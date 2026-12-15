@@ -50,7 +50,7 @@ describe("Shared SyncOptInSection toggles", () => {
     await flush();
     expect(mounted!.container.querySelectorAll('input[type="checkbox"]').length).toBe(0);
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("1 / 8 on; not enabled: AI model profiles、AI permissions (partial)、Appearance and shortcuts、Status rules、AI skills、AI memory、Scheduled tasks");
+    expect(mounted!.container.textContent).toContain("1 / 8 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
   });
 
   it("renders the canonical title and description copy for every toggle, grouped, inside the dialog", async () => {
@@ -73,7 +73,7 @@ describe("Shared SyncOptInSection toggles", () => {
 
   it("builds the summary from the on/off state", () => {
     expect(syncOptInSummary(ALL_ON)).toBe("8 / 8 on");
-    expect(syncOptInSummary(ALL_OFF)).toBe("0 / 8 on; not enabled: Known hosts、AI model profiles、AI permissions、Appearance and shortcuts、Status rules、AI skills、AI memory、Scheduled tasks");
+    expect(syncOptInSummary(ALL_OFF)).toBe("0 / 8 on; not enabled: Known hosts, AI model profiles, AI permissions, Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
     expect(syncOptInSummary(MIXED)).toContain("1 / 8 on");
   });
 

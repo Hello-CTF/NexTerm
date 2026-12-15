@@ -87,10 +87,10 @@ describe("clock skew wording", () => {
     expect(clockSkewText(undefined)).toBe("");
   });
   it("names direction and rounds to seconds, minutes or hours", () => {
-    expect(clockSkewText(90_000)).toContain("about 2 min (ahead)");
-    expect(clockSkewText(-5 * 3_600_000)).toContain("about 5 hr (behind)");
-    expect(clockSkewText(-75_000)).toContain("(behind)");
-    expect(clockSkewText(30_000)).toContain("about 30 sec (ahead)");
+    expect(clockSkewText(90_000)).toContain("about 2 min ahead");
+    expect(clockSkewText(-5 * 3_600_000)).toContain("about 5 hr behind");
+    expect(clockSkewText(-75_000)).toContain("behind");
+    expect(clockSkewText(30_000)).toContain("about 30 sec ahead");
     expect(clockSkewText(90_000)).toContain("metrics are recorded by the time the server received them");
   });
 });

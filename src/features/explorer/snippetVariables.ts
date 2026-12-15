@@ -1,5 +1,6 @@
 import { assetTagValues } from "./assetSearch";
 import { t } from "../../i18n";
+import { joinNames, quoted } from "../../ui/listText";
 
 export interface SnippetVariable {
   name: string;
@@ -179,7 +180,7 @@ export function renderSnippetTemplate(
   const parsed = parseTemplate(template);
   if (parsed.tokens.length === 0) return template;
   if (parsed.unknownVariables.length > 0) {
-    throw new Error(t("Unknown variables: {join}", { join: parsed.unknownVariables.map((name) => `「${name}」`).join("、") }));
+    throw new Error(t("Unknown variables: {join}", { join: joinNames(parsed.unknownVariables.map((name) => quoted(name))) }));
   }
   const definitions = new Map(parsed.variables.map((variable) => [variable.name, variable]));
   return template.replace(TOKEN_PATTERN, (raw, source: string) => {

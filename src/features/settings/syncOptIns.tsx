@@ -1,6 +1,7 @@
 import type { SyncKindOptIn } from "../../ipc/types";
 import { SummaryDialog } from "./SummaryDialog";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 export const SYNC_CONSOLE_TITLE = t("Account sync");
 export const SYNC_AUTO_BADGE = t("Auto sync");
@@ -106,7 +107,7 @@ export function syncOptInSummary(optIn: SyncKindOptIn): string {
   const base = t("{on} / {length} on", { on, length: SYNC_OPT_IN_ITEMS.length });
   if (notOn.length === 0) return base;
   const names = notOn.map((item) => (syncOptInState(item, optIn) === "partial" ? t("{summary} (partial)", { summary: item.summary }) : item.summary));
-  return t("{base}; not enabled: {join}", { base, join: names.join("、") });
+  return t("{base}; not enabled: {join}", { base, join: joinNames(names) });
 }
 
 export function SyncOptInSection({

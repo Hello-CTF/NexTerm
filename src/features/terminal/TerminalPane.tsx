@@ -146,6 +146,7 @@ import { t as tr } from "../../i18n";
 import { useTerminalVoice } from "../voice/TerminalVoice";
 import { IconMic } from "../voice/voiceIcon";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
+import { joinClauses, joinNames } from "../../ui/listText";
 
 export interface TerminalPaneProps {
   sessionId: string;
@@ -2020,11 +2021,11 @@ export function TerminalPane({
       const notes: string[] = [];
       if (skipped.length > 0) {
         notes.push(
-          tr("Skipped files larger than {value} MB: {join}", { value: MAX_PASTE_FILE_BYTES / 1024 / 1024, join: skipped.map((f) => displayFileName(f.name)).join("、") }),
+          tr("Skipped files larger than {value} MB: {join}", { value: MAX_PASTE_FILE_BYTES / 1024 / 1024, join: joinNames(skipped.map((f) => displayFileName(f.name))) }),
         );
       }
-      if (skippedEntries.length > 0) notes.push(tr("Skipped items that cannot be uploaded: {join}", { join: skippedEntries.join("、") }));
-      const skippedNote = notes.join("；");
+      if (skippedEntries.length > 0) notes.push(tr("Skipped items that cannot be uploaded: {join}", { join: joinNames(skippedEntries) }));
+      const skippedNote = joinClauses(notes);
       if (skippedNote) pushToast("info", skippedNote);
       if (accepted.length === 0) {
         setImagePaste({ phase: "error", message: skippedNote || tr("No files to upload") });
@@ -2068,7 +2069,9 @@ export function TerminalPane({
       pasteUploadRef.current = run;
       const totalBytes = accepted.reduce((sum, file) => sum + file.size, 0);
       const uploadingMessage = (done: number) =>
-        tr("Uploading {length} files to {terminalDir} on this host…{value}", { length: accepted.length, terminalDir: pasteDirs.terminalDir, value: totalBytes > 0 ? ` ${Math.min(100, Math.floor((done / totalBytes) * 100))}%` : "" });
+        totalBytes > 0
+          ? tr("Uploading {length} files to {terminalDir} on this host… {percent}%", { length: accepted.length, terminalDir: pasteDirs.terminalDir, percent: Math.min(100, Math.floor((done / totalBytes) * 100)) })
+          : tr("Uploading {length} files to {terminalDir} on this host…", { length: accepted.length, terminalDir: pasteDirs.terminalDir });
       setImagePaste({ phase: "uploading", message: uploadingMessage(0), cancellable: true });
       // An unguessable, exclusively created 0700 directory: nobody else on the host can pre-create, link or read it.
       // With the asset option that skips it, files go straight into the upload directory under names with a random
@@ -2129,7 +2132,9 @@ export function TerminalPane({
         handleRef.current?.paste(text);
         setImagePaste({
           phase: "success",
-          message: tr("Uploaded {length} files to {terminalDir} on this host and inserted the links{value}", { length: links.length, terminalDir: pasteDirs.terminalDir, value: skippedNote ? `；${skippedNote}` : "" }),
+          message: skippedNote
+            ? tr("Uploaded {length} files to {terminalDir} on this host and inserted the links; {skippedNote}", { length: links.length, terminalDir: pasteDirs.terminalDir, skippedNote })
+            : tr("Uploaded {length} files to {terminalDir} on this host and inserted the links", { length: links.length, terminalDir: pasteDirs.terminalDir }),
         });
       } catch (e) {
         let cleanupNote = "";
@@ -2149,7 +2154,7 @@ export function TerminalPane({
             if ((cleanupError as { code?: unknown } | null)?.code !== "not_found") leftover.push(path);
           }
         }
-        if (leftover.length > 0) cleanupNote = tr("; could not clean up {join}; delete them manually", { join: leftover.join("、") });
+        if (leftover.length > 0) cleanupNote = tr("; could not clean up {join}; delete them manually", { join: joinNames(leftover) });
         const message =
           e instanceof PasteUploadCancelled || run.cancelled
             ? tr("Upload canceled{cleanupNote}", { cleanupNote })
@@ -3497,9 +3502,8 @@ export function TerminalPane({
           <HelperOperationDialog
             onClose={closeHelperPanel}
             stage={helperOperation?.stage ?? (helperPanelError ? "failed" : "ready")}
-            reason={[helperOperation?.reason?.message, helperOperation?.cleanupFailure?.message, helperPanelError]
-              .filter((value): value is string => Boolean(value))
-              .join("；") || null}
+            reason={joinClauses([helperOperation?.reason?.message, helperOperation?.cleanupFailure?.message, helperPanelError]
+              .filter((value): value is string => Boolean(value))) || null}
             operationId={helperOperation?.operationId}
             attempt={helperOperation?.attempt ?? null}
             maxAttempts={helperOperation?.maxAttempts ?? null}

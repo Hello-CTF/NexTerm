@@ -11,6 +11,8 @@ import {
 } from "./productionSettings";
 import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
+import { labeled } from "../../ui/listText";
+import { rich } from "../../ui/richText";
 
 // R-01/R-07 per-owner production safety settings: the configurable production
 // environment list and the surface connect opt-in pairs (cron, broadcast,
@@ -161,7 +163,7 @@ export function ProductionSettingsPanel() {
     if (!settings || connectChoice(settings[row.connect], settings[row.production]) === choice) return;
     const label = CONNECT_CHOICES.find((option) => option.value === choice)?.label ?? choice;
     setPendingKey(row.connect);
-    await save(connectPatch(row, choice), `${row.label}：${label}`);
+    await save(connectPatch(row, choice), labeled(row.label, label));
     setPendingKey(null);
   };
 
@@ -194,7 +196,10 @@ export function ProductionSettingsPanel() {
         <span className="nx-badge" title={t("These settings apply only to the account currently signed in and do not affect other accounts")}>{t("Applies to the current account only")}</span>
       </div>
       <p className="nx-hint mb-3">
-        {t("Before running an action that changes a production host, you must type the environment name manually to confirm; hosts with the")} <code>production</code>、<code>prod</code> {t("tags or an environment name listed below are treated as production.")}
+        {rich(t("Before running an action that changes a production host, you must type the environment name manually to confirm; hosts with the {production} or {prod} tag or an environment name listed below are treated as production."), {
+          production: <code>production</code>,
+          prod: <code>prod</code>,
+        })}
       </p>
 
       {error && (
@@ -205,7 +210,7 @@ export function ProductionSettingsPanel() {
 
       <div className="mb-1 text-[12.5px] text-neutral-200">{t("Custom production environment names")}</div>
       <p className="nx-hint mb-2">
-        {t("Host label is")} <code>env:live</code> {t("then add")} <code>live</code>{t(", case-insensitive.")}
+        {rich(t("For the host label {label}, add {name}; names are case-insensitive."), { label: <code>env:live</code>, name: <code>live</code> })}
       </p>
       {settings === null && error === null ? (
         <div className="nx-hint mb-2" role="status">{t("Loading…")}</div>
@@ -231,7 +236,7 @@ export function ProductionSettingsPanel() {
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <input
               className="nx-input max-w-56"
-              aria-label={t("Add production environment name")}
+              aria-label={t("New production environment name")}
               placeholder={t("For example live")}
               value={nameInput}
               maxLength={MAX_ENVIRONMENT_LENGTH}

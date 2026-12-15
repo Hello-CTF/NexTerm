@@ -50,9 +50,9 @@ export function alertEventText(event: FleetAlertEvent): string {
   if (event.kind !== "fired") return t("Recovered");
   const metric = RULE_METRIC_NAMES[event.rule] ?? ruleName(event.rule);
   const sustain = RULE_SUSTAIN_MINUTES[event.rule];
-  const parts = [event.value !== undefined ? `${metric} ${percent(event.value)}` : metric];
-  if (event.threshold !== undefined) parts.push(t("Over {value}", { value: percent(event.threshold) }));
-  return sustain ? t("{join} for {sustain} minutes", { join: parts.join("，"), sustain }) : parts.join("，");
+  const reading = event.value !== undefined ? `${metric} ${percent(event.value)}` : metric;
+  const text = event.threshold !== undefined ? t("{reading}, over {threshold}", { reading, threshold: percent(event.threshold) }) : reading;
+  return sustain ? t("{join} for {sustain} minutes", { join: text, sustain }) : text;
 }
 
 export function alertEventTitle(deviceName: string, event: FleetAlertEvent): string {
@@ -89,7 +89,9 @@ export function clockSkewText(skewMs: number | undefined): string {
   if (abs < 60_000) amount = t("{max} sec", { max: Math.max(1, Math.round(abs / 1000)) });
   else if (abs < 3_600_000) amount = t("{round} min", { round: Math.round(abs / 60_000) });
   else amount = t("{round} hr", { round: Math.round(abs / 3_600_000) });
-  return t("The device clock is off by about {amount} ({value}); metrics are recorded by the time the server received them", { amount, value: skewMs > 0 ? t("ahead") : t("behind") });
+  return skewMs > 0
+    ? t("The device clock is about {amount} ahead; metrics are recorded by the time the server received them", { amount })
+    : t("The device clock is about {amount} behind; metrics are recorded by the time the server received them", { amount });
 }
 
 export function mutedAlertEvents(alerts: FleetAlerts | undefined): FleetAlertEvent[] {

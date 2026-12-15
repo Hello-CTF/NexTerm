@@ -128,7 +128,9 @@ export const ChatBubble = memo(function ChatBubble({
     return (
       <details className="rounded-lg border border-dashed border-neutral-800 px-2.5 py-1.5 text-[11px] text-neutral-500">
         <summary className="cursor-pointer select-none">
-          {t("Context compressed{value}; later replies are based on the summary below", { value: item.messages > 0 ? t("({messages} messages)", { messages: item.messages }) : "" })}
+          {item.messages > 0
+            ? t("Context compressed ({messages} messages); later replies are based on the summary below", { messages: item.messages })
+            : t("Context compressed; later replies are based on the summary below")}
         </summary>
         <div className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-neutral-400">{item.text}</div>
       </details>
@@ -235,7 +237,9 @@ function ReasoningBubble({ text, streaming }: { text: string; streaming: boolean
     <div className="ml-1 border-l-2 border-neutral-700 pl-2.5 text-[11.5px] leading-relaxed text-neutral-500">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer select-none text-[10.5px] text-[var(--nx-fg-tertiary)] hover:text-neutral-400">
-          {t("Reasoning ({length} characters){value}", { length: text.length, value: streaming ? t(" · In progress") : "" })}
+          {streaming
+            ? t("Reasoning ({length} characters) · In progress", { length: text.length })
+            : t("Reasoning ({length} characters)", { length: text.length })}
         </summary>
         <div className="mt-1 whitespace-pre-wrap italic">{text}</div>
       </details>

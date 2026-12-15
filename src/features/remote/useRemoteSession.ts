@@ -33,7 +33,12 @@ const flowApi: FlowApi = {
 
 const flowUi: FlowUi = {
   askPassword: (prepared) =>
-    promptText(t("Enter the sign-in password for \"{name}\"{value}\nThe password is used only for this connection and is not saved.", { name: prepared.name, value: prepared.username ? `（${prepared.username}）` : "" }), "", {
+    promptText(
+      prepared.username
+        ? t("Enter the sign-in password for \"{name}\" ({username})\nThe password is used only for this connection and is not saved.", { name: prepared.name, username: prepared.username })
+        : t("Enter the sign-in password for \"{name}\"\nThe password is used only for this connection and is not saved.", { name: prepared.name }),
+      "",
+      {
       secret: true,
     }),
   confirmCertificate: (status) => {

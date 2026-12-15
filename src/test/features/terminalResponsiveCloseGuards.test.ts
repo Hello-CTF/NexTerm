@@ -242,7 +242,7 @@ describe("close = detach (M111)", () => {
     const [message] = mocks.ask.mock.calls[0];
     expect(message).toContain("· 1 ");
     expect(message).toContain("Container exec");
-    expect(message).toContain("their processes will end");
+    expect(message).toContain("its process will end");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(useUi.getState().workspaces).toHaveLength(1);
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual(tabs);
@@ -253,7 +253,7 @@ describe("close = detach (M111)", () => {
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-e1", "kill");
     expect(useUi.getState().workspaces).toEqual([]);
-    expect(toastText()).toContain("1 processes ended");
+    expect(toastText()).toContain("1 process ended");
   });
 
   it.each([
@@ -458,7 +458,7 @@ describe("kill danger actions", () => {
     expect(mocks.closeTab).toHaveBeenLastCalledWith("kernel-terminal", "detach", "s");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
     expect(toastText()).toContain("the remote process could not be ended");
-    expect(toastText()).toContain("Background Sessions");
+    expect(toastText()).toContain("Background sessions");
     expect(toastText()).not.toContain("Ended the processes of");
   });
 
@@ -653,11 +653,11 @@ describe("winrm ephemeral line tabs share the no-detach path", () => {
 
   it("closeTabHint reflects detach capability per tab kind", () => {
     seed([{ id: "p", tabs: [], activeTabId: null }], "winrm");
-    expect(closeTabHint(terminal())).toBe("Close tab (End WinRM command)");
+    expect(closeTabHint(terminal())).toBe("Close tab (end the WinRM command)");
     expect(closeActionHint(terminal())).toBe("End WinRM command");
     expect(closeActionHint(execTerminal())).toBe("End command process in container");
     seed([{ id: "p", tabs: [], activeTabId: null }], "ssh");
-    expect(closeTabHint(terminal())).toBe("Close tab (Move to background)");
+    expect(closeTabHint(terminal())).toBe("Close tab (move to background)");
     expect(closeActionHint(terminal())).toBe("Move to background");
     expect(closeActionHint({ ...terminal(), exited: true })).toBeUndefined();
     expect(closeTabHint({ ...terminal(), exited: true, exitCode: 0 })).toBe("Close tab (process ended)");
@@ -729,7 +729,7 @@ describe("detach capability without session metadata", () => {
     seedAssetKind([{ id: "p", tabs: [tab], activeTabId: tab.id }], undefined);
 
     expect(closeActionHint(tab)).toBe("End process");
-    expect(closeTabHint(tab)).toBe("Close tab (End process)");
+    expect(closeTabHint(tab)).toBe("Close tab (end the process)");
 
     await requestCloseTab(tab.id);
 

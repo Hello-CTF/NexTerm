@@ -88,8 +88,9 @@ function syncPauseReason(error: unknown): SyncPauseReason | null {
     if (code === "vault_not_init") return "uninitialized";
   }
   const message = describeErrorSource(error);
-  if (message.includes("The credential vault is locked")) return "locked";
-  if (message.includes("The credential vault has not been initialized") || message.includes("The credential vault is not initialized")) return "uninitialized";
+  // Older backends wrote these messages in Chinese.
+  if (/The credential vault is locked|凭据库已锁定/.test(message)) return "locked";
+  if (/The credential vault (?:has not been|is not) initialized|凭据库尚未初始化|凭据库未初始化/.test(message)) return "uninitialized";
   return null;
 }
 

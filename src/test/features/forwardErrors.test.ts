@@ -9,7 +9,7 @@ describe("describeForwardError", () => {
     expect(text).toContain("address already in use");
   });
   it("explains a permission problem", () => {
-    expect(describeForwardError(new Error("bind: permission denied"), 80)).toContain("No permission to use Port 80");
+    expect(describeForwardError(new Error("bind: permission denied"), 80)).toContain("No permission to use port 80");
   });
   it("passes other errors through", () => {
     expect(describeForwardError(new Error("boom"), 1)).toBe("boom");

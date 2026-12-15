@@ -91,7 +91,7 @@ describe("DockerPanel query states", () => {
   it("shows the real error with retry instead of the empty state when docker ps fails", async () => {
     mocks.dockerPs.mockRejectedValue(new Error("daemon unavailable"));
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("Could not load Container list: daemon unavailable"));
+    await flushUntil(() => text().includes("Could not load the container list: daemon unavailable"));
     expect(text()).not.toContain("No containers on this host");
     expect(text()).toContain("Failed to load container status");
     expect(text()).not.toContain("Loading container status");
@@ -117,7 +117,7 @@ describe("DockerPanel query states", () => {
   it("retry recovers into the true empty state", async () => {
     mocks.dockerPs.mockRejectedValueOnce(new Error("daemon unavailable"));
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("Could not load Container list"));
+    await flushUntil(() => text().includes("Could not load the container list"));
     clickButton(mounted!.container, "Retry");
     await flushUntil(() => text().includes("No containers on this host"));
     expect(mocks.dockerPs).toHaveBeenCalledTimes(2);

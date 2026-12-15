@@ -373,7 +373,9 @@ function SplitHandle({
       data-split-id={handle.id}
       className={`nx-split-handle ${row ? "is-row" : "is-col"} ${active ? "is-dragging" : ""}`}
       style={{ position: "absolute", ...handleStyle(handle) }}
-      title={t("Drag to resize the {value} ratio (double-click or Enter to reset, arrow keys to fine-tune)", { value: row ? t("Left and right") : t("Top/Bottom") })}
+      title={row
+        ? t("Drag to resize the left and right ratio (double-click or Enter to reset, arrow keys to fine-tune)")
+        : t("Drag to resize the top and bottom ratio (double-click or Enter to reset, arrow keys to fine-tune)")}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();

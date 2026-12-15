@@ -227,9 +227,9 @@ describe("mfa_required forced-enrollment gate (AuthGate form)", () => {
   it("shows setup failures and allows retrying", async () => {
     useAuth.setState({ gate: "mfa_enroll", user: UNBOUND_USER });
     mocks.me.mockResolvedValue({ user: UNBOUND_USER, csrf_token: "csrf-1", mfa_required: true });
-    mocks.totpSetup.mockRejectedValueOnce({ code: "forbidden", message: "Too many attempts, please try again later" });
+    mocks.totpSetup.mockRejectedValueOnce({ code: "forbidden", message: "Too many verification attempts. Try again later." });
     mounted = mount(createElement(AuthGate));
-    await flushUntil(() => mounted!.container.textContent?.includes("Too many attempts"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Too many verification attempts"));
 
     mocks.totpSetup.mockResolvedValueOnce({ secret: "SECRETSECRETSECRETSECRETSECRETSEC", otpauth_uri: "otpauth://totp/NexTerm:bob?secret=SECRET&issuer=NexTerm" });
     clickButton(mounted.container, "Retry");

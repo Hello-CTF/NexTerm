@@ -75,6 +75,14 @@ function highlight(line: string, query: string): ReactNode {
   return parts;
 }
 
+
+// chunkText describes the chunk on screen; each combination of cut lines is its own sentence.
+function chunkText(page: number, pages: number, size: string, firstCut: boolean, lastCut: boolean): string {
+  if (firstCut && lastCut) return t("Chunk {page} / {pages} ({size} per page; line numbers are positions within the chunk, first line may be incomplete, last line continues on the next page)", { page, pages, size });
+  if (firstCut) return t("Chunk {page} / {pages} ({size} per page; line numbers are positions within the chunk, first line may be incomplete)", { page, pages, size });
+  if (lastCut) return t("Chunk {page} / {pages} ({size} per page; line numbers are positions within the chunk, last line continues on the next page)", { page, pages, size });
+  return t("Chunk {page} / {pages} ({size} per page; line numbers are positions within the chunk)", { page, pages, size });
+}
 export function LogViewer({ sessionId, path, onClose }: LogViewerProps) {
   const [chunk, setChunk] = useState<LogChunk | null>(null);
   const [offset, setOffset] = useState(0);
@@ -461,7 +469,7 @@ export function LogViewer({ sessionId, path, onClose }: LogViewerProps) {
           </span>
           <span className="text-neutral-700">|</span>
           <span>
-            {t("Chunk {page} / {pages} ({value} per page; line numbers are positions within the chunk{value2}{value3})", { page, pages, value: formatSize(CHUNK_SIZE), value2: chunk.offset > 0 ? t(", first line may be incomplete") : "", value3: chunk.truncated ? t(", last line continues on the next page") : "" })}</span>
+            {chunkText(page, pages, formatSize(CHUNK_SIZE), chunk.offset > 0, chunk.truncated)}</span>
           <div className="nx-spacer" />
           <span className="max-[560px]:hidden">{t("Search filters only the chunks loaded so far")}</span>
         </div>

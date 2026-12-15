@@ -145,7 +145,7 @@ describe("inbox entries", () => {
     const entries = buildInbox(useAwarenessStore.getState().byTabId, useUi.getState().workspaces);
     expect(entries.map((entry) => entry.tabId)).toEqual(["T9", "T2", "T1"]);
     const [unopened, deploy, build] = entries;
-    expect(deploy).toMatchObject({ uiTabId: "migrate", title: "migrate", place: "db-01", detail: "Deploy：approve?" });
+    expect(deploy).toMatchObject({ uiTabId: "migrate", title: "migrate", place: "db-01", detail: "Deploy: approve?" });
     expect(build).toMatchObject({ uiTabId: "build", detail: "Command finished, exit code 2" });
     expect(build.badge.kind).toBe("just_finished");
     // A session no workspace here shows stays visible, but cannot be opened from this client.

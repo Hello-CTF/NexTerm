@@ -218,7 +218,7 @@ function typedBroadcastChallenge() {
 }
 
 function broadcastDialog(): HTMLElement {
-  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Broadcast"]');
+  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production broadcast"]');
   if (!dialog) throw new Error("broadcast production dialog not found");
   return dialog;
 }
@@ -231,7 +231,7 @@ function environmentInput(label: string): HTMLInputElement {
 
 function confirmBroadcastButton(): HTMLButtonElement {
   const button = [...broadcastDialog().querySelectorAll<HTMLButtonElement>("button")].find(
-    (candidate) => candidate.textContent?.trim() === "Confirm Broadcast (2)",
+    (candidate) => candidate.textContent?.trim() === "Confirm broadcast (2)",
   );
   if (!button) throw new Error("broadcast confirm button not found");
   return button;
@@ -269,7 +269,7 @@ describe("terminal broadcast typed production confirmation", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --safe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') !== null);
     // The pane of a production host carries the marking class that draws the red ring.
     expect(document.body.querySelector(".nx-pane-production")).not.toBeNull();
 
@@ -302,14 +302,14 @@ describe("terminal broadcast typed production confirmation", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --unsafe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') !== null);
 
     const cancel = [...broadcastDialog().querySelectorAll<HTMLButtonElement>("button")].find(
       (button) => button.textContent?.trim() === "Cancel",
     );
     if (!cancel) throw new Error("broadcast cancel button not found");
     click(cancel);
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') === null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') === null);
     expect(harness.write).not.toHaveBeenCalled();
     expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("Production broadcast canceled; the pending input was not sent");
   });

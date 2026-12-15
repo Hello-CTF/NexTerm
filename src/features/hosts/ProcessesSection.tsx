@@ -12,6 +12,7 @@ import { HostSection, SectionHint } from "./HostSections";
 import { ListToolbar, Pager, useListFocus, usePaging, type ListFocus } from "./listControls";
 import { buildRows, type ProcessSort } from "./processTree";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 const AUTO_REFRESH_MS = 5000;
 const COLUMN_LABELS: Record<string, string> = { cpu: "CPU", mem: t("RAM"), user: t("User"), elapsed: t("Uptime") };
@@ -170,7 +171,9 @@ export function ProcessesSection({
       const warning = production ? t("[Production host] This command will run on a production host. Make sure the target is correct.\n\n") : "";
       const note = force ? t("\n\nForce-killing terminates the process directly and gives it no chance to clean up.") : "";
       const ok = await confirmDialog(
-        t("{warning}Will {value} process {name} (PID {pid}) on {hostName}, running:\n{command}{note}", { warning, hostName, value: force ? t("Force quit") : t("End"), name: p.name, pid: p.pid, command: plan.command, note }),
+        force
+          ? t("{warning}Will force quit process {name} (PID {pid}) on {hostName}, running:\n{command}{note}", { warning, hostName, name: p.name, pid: p.pid, command: plan.command, note })
+          : t("{warning}Will end process {name} (PID {pid}) on {hostName}, running:\n{command}{note}", { warning, hostName, name: p.name, pid: p.pid, command: plan.command, note }),
       );
       if (!ok) return;
       const result = await hostProcessesApi.kill(request);
@@ -288,7 +291,7 @@ export function ProcessesSection({
               </ListToolbar>
               {partial.size > 0 && (
                 <SectionHint>
-                  {t("Not provided by this host: {join}", { join: [...partial].map((c) => COLUMN_LABELS[c] ?? c).join("、") })}
+                  {t("Not provided by this host: {join}", { join: joinNames([...partial].map((c) => COLUMN_LABELS[c] ?? c)) })}
                 </SectionHint>
               )}
               {skippedRows > 0 && <SectionHint>{t("{skippedRows} lines could not be parsed and were skipped.", { skippedRows })}</SectionHint>}

@@ -30,6 +30,7 @@ import { TargetSetPicker, type TargetSetPickerTarget } from "./TargetSetPicker";
 import { SavedTargetSets } from "./SavedTargetSets";
 import { BatchProgressPanel, liveBatchProgressApi, type BatchProgressHandle, type BatchRerunRequest } from "./BatchProgress";
 import { t } from "../../i18n";
+import { joinNames, quoted } from "../../ui/listText";
 
 const MAX_TARGETS = 64;
 const MAX_CONCURRENT = 32;
@@ -400,7 +401,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
       return;
     }
     if (analysis.unknownVariables.length > 0) {
-      setError(t("Unknown variables: {join}", { join: analysis.unknownVariables.map((name) => `「${name}」`).join("、") }));
+      setError(t("Unknown variables: {join}", { join: joinNames(analysis.unknownVariables.map((name) => quoted(name))) }));
       return;
     }
 

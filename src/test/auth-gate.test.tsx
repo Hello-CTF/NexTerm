@@ -241,13 +241,21 @@ describe("AuthGate loopback login bypass", () => {
 
 describe("AuthGate auth=off", () => {
   it("normalizes an auth=off 403 during refresh to anonymous ready with no gate or error", async () => {
-    mocks.status.mockRejectedValue(new AuthApiError("forbidden", "Account features are disabled under --auth=off", 403));
+    mocks.status.mockRejectedValue(new AuthApiError("accounts_off", "Shared workspace mode is active (account sign-in is not enabled), so account features are unavailable", 403));
     mounted = mountGate();
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(useAuth.getState().status?.auth).toBe("off");
     expect(useAuth.getState().error).toBeNull();
     expect(mounted.container.querySelector(".fixed.inset-0")).toBeNull();
     expect(mocks.me).not.toHaveBeenCalled();
+  });
+
+  it("recognizes the auth=off 403 of an older server by its message", async () => {
+    mocks.status.mockRejectedValue(new AuthApiError("forbidden", "当前为共享工作区模式（未启用账号登录），账号功能不可用", 403));
+    mounted = mountGate();
+    await flushUntil(() => useAuth.getState().gate === "ready");
+    expect(useAuth.getState().status?.auth).toBe("off");
+    expect(useAuth.getState().error).toBeNull();
   });
 
   it("does not normalize other 403 errors to auth=off and preserves the error as-is", async () => {

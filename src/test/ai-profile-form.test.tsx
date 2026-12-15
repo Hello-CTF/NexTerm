@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import type { ModelProfile } from "../ipc/commands";
 import { chooseSelectOption, click, clickButton, flush, mount, setInputValue, type MountedView } from "./features/reactTestUtils";
@@ -40,12 +40,8 @@ vi.mock("../ui/dialogs", () => ({ ask: mocks.ask }));
 
 import { ModelManager } from "../features/ai/ModelPanel";
 import { useUi } from "../app/store";
-import { applyLocale } from "../i18n";
-import enUi from "../i18n/locales/en/ui.json";
 
 // English plural forms come from the en catalog, which the shared test setup does not load.
-beforeAll(() => applyLocale("en", enUi as Parameters<typeof applyLocale>[1], {}));
-afterAll(() => applyLocale("en", {}, {}));
 
 function demoProfile(): ModelProfile {
   return {

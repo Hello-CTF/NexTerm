@@ -174,7 +174,7 @@ const ASSET: Asset = {
 const CRED = { id: "c-1", name: "db-prod", kind: "password", usedBy: [], createdAt: 1, updatedAt: 1 };
 const SNIPPET = { id: "sn-1", name: "uptime", command: "uptime", createdAt: 1, updatedAt: 1 };
 const SESSION = { id: "s-1", name: "web-01", kind: "ssh", status: "connected", assetId: "a-1", tabs: [], createdAt: 0 };
-const UNAUTH = { code: "unauthorized", message: "The access token is invalid or missing", status: 401 };
+const UNAUTH = { code: "unauthorized", message: "The session is invalid or missing; sign in again", status: 401 };
 
 let authed = false;
 
@@ -304,7 +304,7 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     await flushUntil(() => useAuth.getState().gate === "login");
     // Before login: asset tree sits in the 401 error state, status bar vault unavailable
     await flushUntil(() => text().includes("Failed to load asset list"));
-    expect(text()).toContain("The access token is invalid or missing");
+    expect(text()).toContain("The session is invalid or missing; sign in again");
     expect(vaultStatusText()).toContain("Credential vault status unknown");
     expect(text()).not.toContain("web-01");
 

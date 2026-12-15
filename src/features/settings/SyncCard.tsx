@@ -1389,7 +1389,7 @@ async function loadLocalEntities(optIn: SyncKindOptIn, dek: Uint8Array): Promise
   }
   for (const c of credentials) {
     if (c.secretState !== "revealed" || c.secret === undefined) {
-      warnings.push(tr("Credential \"{name}\" {value} and was not included in this comparison and push", { name: c.name, value: credentialStateLabel(c.secretState) }));
+      warnings.push(tr("Credential \"{name}\" was not included in this comparison and push: {reason}", { name: c.name, reason: credentialStateLabel(c.secretState) }));
       continue;
     }
     byId.set(c.id, await localEntity(c.id, "credential", c.name, c.updatedAt, null, credentialPayload(c)));
@@ -1405,7 +1405,7 @@ async function loadLocalEntities(optIn: SyncKindOptIn, dek: Uint8Array): Promise
   }
   for (const p of aiProfiles) {
     if (p.apiKeySet && (p.apiKeyState !== "revealed" || p.apiKey === undefined)) {
-      warnings.push(tr("AI model profile \"{name}\" {value}, and was left out of this comparison and push", { name: p.name, value: credentialStateLabel(p.apiKeyState) }));
+      warnings.push(tr("AI model profile \"{name}\" was left out of this comparison and push: {reason}", { name: p.name, reason: credentialStateLabel(p.apiKeyState) }));
       continue;
     }
     byId.set(p.id, await localEntity(p.id, "ai_profile", p.name, p.updatedAt, null, aiProfilePayload(p)));
@@ -2148,7 +2148,7 @@ function CompareConsole() {
         <IconServer size={15} className="text-neutral-400" />
         <span className="nx-card-title">{SYNC_CONSOLE_TITLE}</span>
         <span className="nx-badge nx-badge-green">{SYNC_AUTO_BADGE}</span>
-        <span className="nx-hint">{tr("{value} items on the server", { value: remote ? remote.length + undecryptableIds.length : "…" })}</span>
+        <span className="nx-hint">{remote ? tr("{count} items on the server", { count: remote.length + undecryptableIds.length }) : tr("Loading the items on the server…")}</span>
         <div className="nx-spacer" />
         <span className="nx-hint">{SYNC_INTERVAL_LABEL}</span>
         <button className="nx-btn nx-btn-outline nx-btn-sm" disabled={refreshBusy || repairBusyId !== null || !kindOptIn}

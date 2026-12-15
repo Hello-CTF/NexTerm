@@ -20,7 +20,7 @@ const STATE_TEXT: Record<string, string> = {
 };
 
 function sessionCount(activeSessions: number | undefined, activityKnown: boolean | undefined): string {
-  return activityKnown === false ? t("Sessions of unknown number") : t("{value} sessions", { value: activeSessions ?? 0 });
+  return activityKnown === false ? t("Sessions of unknown number") : t("{count} sessions", { count: activeSessions ?? 0 });
 }
 
 // LocalHelperSettings shows the local helper that keeps local terminals running after the app exits, lets this
@@ -100,7 +100,7 @@ export function LocalHelperSettings() {
       <div className="nx-setting-label mb-1.5 flex flex-wrap items-center gap-2">
         {t("Local terminal mode")}
         <SyncScopeBadge scope="local" />
-        <span className={badge}>{t("Persistent terminal component{value}", { value: STATE_TEXT[status.state] ?? status.state })}</span>
+        <span className={badge}>{t("Persistent terminal component: {state}", { state: STATE_TEXT[status.state] ?? status.state })}</span>
         {status.updateAvailable && <span className="nx-badge nx-badge-blue">{t("Update available")}</span>}
       </div>
       <div className="nx-segment" role="group" aria-label={t("Local terminal mode")} aria-busy={busy}>

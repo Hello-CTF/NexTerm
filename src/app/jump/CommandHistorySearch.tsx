@@ -157,7 +157,9 @@ export function CommandHistorySearch({
     const pushToast = useUi.getState().pushToast;
     const target = terminalTarget();
     if ("blocked" in target) {
-      pushToast("info", t("{blocked} before you can insert the command", { blocked: target.blocked }));
+      pushToast("info", target.blocked === "no_terminal"
+        ? t("Open a terminal first to insert the command")
+        : t("The current terminal is disconnected or has ended; open a connected terminal to insert the command"));
       return;
     }
     if (insertRisk(entry.command) !== "none") {

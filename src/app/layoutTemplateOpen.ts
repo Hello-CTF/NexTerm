@@ -19,6 +19,7 @@ import {
   type LayoutTemplate,
 } from "./layoutTemplates";
 import { t } from "../i18n";
+import { joinClauses } from "../ui/listText";
 
 /** How long a pane's terminal may take to attach before its startup snippet is skipped. */
 export const LAYOUT_TERMINAL_READY_TIMEOUT_MS = 60_000;
@@ -47,7 +48,7 @@ function notifyNotices(template: LayoutTemplate, notices: readonly string[]): vo
   if (notices.length === 0) return;
   useUi.getState().pushToast(
     "info",
-    t("Layout template \"{name}\": {notices}", { name: template.name, notices: notices.join("；") }),
+    t("Layout template \"{name}\": {notices}", { name: template.name, notices: joinClauses(notices) }),
     { label: t("Manage templates"), onSelect: openLayoutTemplateSettings },
   );
 }

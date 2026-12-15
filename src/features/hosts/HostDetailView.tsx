@@ -411,7 +411,7 @@ function DeviceHostDetail({
   if (agent) {
     subtitleParts.push({
       key: "terminal",
-      text: t("Remote terminal {value}", { value: agent.terminal_enabled ? t("On") : t("Off") }),
+      text: agent.terminal_enabled ? t("Remote terminal on") : t("Remote terminal off"),
       className: agent.terminal_enabled ? undefined : "text-amber-300",
     });
   }

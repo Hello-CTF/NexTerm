@@ -41,6 +41,7 @@ import {
   IconTerminal,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { withNote } from "../../ui/listText";
 
 const TAB_ICON = {
   terminal: IconTerminal,
@@ -90,7 +91,7 @@ export function tabTooltip(
   if (pathNote) notes.push(pathNote);
   if (unread) notes.push(tr("New output"));
   if (t.closeError) notes.push(tr("Last close failed: {closeError}", { closeError: t.closeError }));
-  return notes.length > 0 ? `${t.title}（${notes.join(" · ")}）` : t.title;
+  return notes.length > 0 ? withNote(t.title, notes.join(" · ")) : t.title;
 }
 
 const EPHEMERAL_NOTE = tr("Temporary terminal: the process ends when the tab is closed or the connection drops");

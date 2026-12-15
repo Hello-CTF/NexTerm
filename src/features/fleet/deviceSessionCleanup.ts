@@ -1,7 +1,8 @@
 import { pruneBroadcastToWorkspaces, useUi, type AppTab, type Workspace } from "../../app/store";
 import { dbApi, sessionApi, terminalApi } from "../../ipc/commands";
-import { describeError } from "../../ui/errorText";
+import { appError, describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
+import { joinClauses, withNote } from "../../ui/listText";
 
 export const DEVICE_SESSION_CLEANUP_TIMEOUT_MS = 8000;
 
@@ -121,7 +122,7 @@ function timeoutFailures(operations: TrackedOperation[]): DeviceSessionCleanupFa
 		return {
 			operation: operation.operation,
 			id: operation.id,
-			error: { code: "timeout", message: t("Closing the device connection did not finish within {value} seconds", { value: DEVICE_SESSION_CLEANUP_TIMEOUT_MS / 1000 }) },
+			error: appError("timeout", t("Closing the device connection did not finish within {value} seconds", { value: DEVICE_SESSION_CLEANUP_TIMEOUT_MS / 1000 })),
 		};
 	}).filter((result): result is DeviceSessionCleanupFailure => result !== null);
 }
@@ -167,9 +168,9 @@ export function cleanupDeviceSessions(): Promise<DeviceSessionCleanupFailure[]> 
 export function deviceSessionCleanupMessage(failures: DeviceSessionCleanupFailure[]): string {
 	const details = failures.map((failure) => {
 		const operation = failure.operation === "kill" ? t("Failed to close terminal {id}", { id: failure.id }) : t("Failed to disconnect session {id}", { id: failure.id });
-		return failure.error === undefined ? operation : `${operation}（${describeError(failure.error)}）`;
+		return failure.error === undefined ? operation : withNote(operation, describeError(failure.error));
 	});
-	return t("Not all device connections could be closed: {join}", { join: details.join("；") });
+	return t("Not all device connections could be closed: {join}", { join: joinClauses(details) });
 }
 
 export function reportDeviceSessionCleanup(failures: DeviceSessionCleanupFailure[]): void {

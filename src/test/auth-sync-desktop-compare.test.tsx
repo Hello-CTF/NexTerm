@@ -3,7 +3,7 @@
 // loads once on mount, "Refresh compare" refetches and reflects the latest rows, failures surface as-is and can be retried,
 // collect warnings and cloud object counts render with the result.
 import { createElement } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clickButton, flushUntil, mount, type MountedView } from "./features/reactTestUtils";
 
@@ -54,12 +54,8 @@ vi.mock("../ipc/remoteApi", async (importOriginal) => {
 
 import { SyncCard } from "../features/settings/SyncCard";
 import { useUi } from "../app/store";
-import { applyLocale } from "../i18n";
-import enUi from "../i18n/locales/en/ui.json";
 
 // English plural forms come from the en catalog, which the shared test setup does not load.
-beforeAll(() => applyLocale("en", enUi as Parameters<typeof applyLocale>[1], {}));
-afterAll(() => applyLocale("en", {}, {}));
 
 let mounted: MountedView | undefined;
 
@@ -119,7 +115,7 @@ describe("desktop sync console row-by-row comparison", () => {
     await flushUntil(() => mocks.compare.mock.calls.length > 0 && text().includes("1 difference"));
     expect(mocks.compare).toHaveBeenCalledTimes(1);
     expect(text()).toContain("2 items on the server");
-    expect(text()).toMatch(/Assets 1 · Group 1 — 1 difference(?!s)/);
+    expect(text()).toMatch(/Assets 1 · Groups 1 — 1 difference(?!s)/);
 
     clickButton(mounted.container, "Comparison details");
     await flushUntil(() => text().includes("Production environment"));
@@ -145,10 +141,10 @@ describe("desktop sync console row-by-row comparison", () => {
   });
 
   it("shows comparison failures as-is and recovers after retry", async () => {
-    mocks.compare.mockRejectedValueOnce({ code: "disconnected", message: "Cannot reach the remote sync service" });
+    mocks.compare.mockRejectedValueOnce({ code: "disconnected", message: "Unable to connect to the remote sync service: connection refused" });
     mounted = mountSyncCard();
     await flushUntil(() => text().includes("Failed to read for comparison"));
-    expect(text()).toContain("Cannot reach the remote sync service");
+    expect(text()).toContain("Unable to connect to the remote sync service: connection refused");
 
     mocks.compare.mockResolvedValue({ rows: FIRST_ROWS, remote: 2, warnings: [] });
     clickButton(mounted.container, "Retry");

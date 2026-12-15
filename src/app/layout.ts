@@ -684,7 +684,7 @@ async function restoreSummary(layout: PersistedLayout): Promise<{ text: string; 
     else if (workspace.kind === "remote") status = tr("Remote desktop; reconnect manually after restoring");
     else if (workspace.kind === "ai") status = tr("AI assistant workspace");
     else if (workspace.kind === "session") status = tr("Asset target; connection status needs to be confirmed again");
-    return `• ${workspace.title}：${status}`;
+    return tr("• {title}: {status}", { title: workspace.title, status });
   });
   if (layout.workspaces.length > lines.length) lines.push(tr("• {value} more workspaces", { value: layout.workspaces.length - lines.length }));
   return {

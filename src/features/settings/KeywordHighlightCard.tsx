@@ -29,6 +29,7 @@ import {
 } from "../terminal/keywordHighlightRules";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 const SAMPLE_TEXT = [
   "2026-11-09 10:02:11 INFO  service started on 10.0.0.12:8080",
@@ -396,7 +397,7 @@ export function KeywordHighlightCard() {
                   </span>
                   <span className="nx-hint truncate text-[11px]">
                     {ruleSummary(rule)} ·{" "}
-                    {rule.assetIds ? t("{value} only", { value: rule.assetIds.map((id) => hostName(id)).join("、") }) : t("All sessions")}
+                    {rule.assetIds ? t("{value} only", { value: joinNames(rule.assetIds.map((id) => hostName(id))) }) : t("All sessions")}
                   </span>
                   {invalid && <span className="text-[11px] text-[var(--nx-fg-warning)]">{t("Not applied: {error}", { error: invalid })}</span>}
                 </span>

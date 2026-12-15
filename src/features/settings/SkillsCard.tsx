@@ -18,6 +18,7 @@ import {
 } from "./skillsApi";
 import { skillSummary } from "./skillText";
 import { t } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 type Draft =
   | { kind: "create"; name: string; description: string; body: string }
@@ -219,7 +220,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
       await reload();
     } catch (e) {
       if (epoch !== epochRef.current || apiRef.current !== api) return;
-      pushToast("error", t("{value} failed: {value2}", { value: entry.disabled ? t("Enable") : t("Disable"), value2: describeError(e) }));
+      pushToast("error", entry.disabled ? t("Failed to enable the skill: {error}", { error: describeError(e) }) : t("Failed to disable the skill: {error}", { error: describeError(e) }));
     } finally {
       if (aliveRef.current && epoch === epochRef.current && apiRef.current === api) setBusyName(null);
     }
@@ -241,7 +242,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
       await reload();
     } catch (e) {
       if (epoch !== epochRef.current || apiRef.current !== api) return;
-      pushToast("error", t("{value} failed: {value2}", { value: builtin ? t("Restore defaults") : t("Delete"), value2: describeError(e) }));
+      pushToast("error", builtin ? t("Failed to restore the skill defaults: {error}", { error: describeError(e) }) : t("Failed to delete the skill: {error}", { error: describeError(e) }));
     } finally {
       if (aliveRef.current && epoch === epochRef.current && apiRef.current === api) setBusyName(null);
     }
@@ -260,7 +261,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
         </button>
       </div>
       <p className="nx-hint mb-3.5">
-        {t("A skill is an operating manual for the AI. The AI decides whether to use it based on \"When to use\", and you can also type")} <code>/</code> {t("Select the skill directly.")}
+        {rich(t("A skill is an operating manual for the AI. The AI decides whether to use it based on \"When to use\", and you can also type {slash} in the AI chat box to select a skill directly."), { slash: <code>/</code> })}
       </p>
 
       {draft === null ? (

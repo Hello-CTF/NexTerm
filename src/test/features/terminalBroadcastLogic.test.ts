@@ -569,9 +569,9 @@ describe("describeBroadcastSkips", () => {
       { title: "d", reason: "r" },
       { title: "e", reason: "r" },
     ]);
-    expect(text).toContain("「a」r");
+    expect(text).toContain('"a": r');
     expect(text).toContain("Another 2");
-    expect(text).not.toContain("「d」");
+    expect(text).not.toContain('"d"');
   });
 });
 

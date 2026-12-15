@@ -655,7 +655,7 @@ describe("Docker insight controls (M61)", () => {
     mocks.ps.mockRejectedValueOnce(new Error("bash: docker: command not found"));
     mounted = mountPanel();
 
-    await waitFor(() => expect(mockedText()).toContain("Could not load Container list"));
+    await waitFor(() => expect(mockedText()).toContain("Could not load the container list"));
     expect(mockedText()).toContain("Docker is not installed on this host");
   });
 
@@ -831,7 +831,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.getAttribute("role")).toBe("alertdialog");
     // Only the stopped container (worker) offers deletion; the running one (web) must be stopped first.
     expect(m.container.querySelectorAll('button[aria-label^="More actions for"]').length).toBe(1);
-    expect(modal.textContent).toContain("Delete container worker (Stopped; its data volumes are not deleted)");
+    expect(modal.textContent).toContain("Delete container worker (stopped; its data volumes are not deleted)?");
     expect(modal.textContent).toContain("mounted volumes and host directories are not deleted");
     await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
@@ -914,7 +914,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
 
     clickButton(m.container, "Delete selected (1)");
     const modal = await openModal();
-    expect(modal.textContent).toContain("Delete the 1 selected Images");
+    expect(modal.textContent).toContain("Delete the 1 selected image?");
     expect(modal.textContent).toContain("last tag");
     expect(modal.textContent).toContain("the image itself is deleted too");
     await closeModal(modal, "Cancel");
@@ -989,8 +989,8 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     clickButton(m.container, "Delete selected (2)");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("Delete the 1 selected Containers");
-    expect(modal.textContent).toContain("1 other containers are not stopped yet and will not be deleted");
+    expect(modal.textContent).toContain("Delete the 1 selected container?");
+    expect(modal.textContent).toContain("1 other container is not stopped yet and will not be deleted");
     expect(modal.textContent).toContain("mounted volumes and host directories are not deleted");
     await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
@@ -1032,7 +1032,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     clickButton(m.container, "Delete selected (2)");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("Delete the 2 selected Images");
+    expect(modal.textContent).toContain("Delete the 2 selected images?");
     expect(modal.textContent).toContain("the image itself");
     expect(modal.textContent).toContain("last tag");
     expect(modal.textContent).toContain("Untagged images themselves will be deleted");

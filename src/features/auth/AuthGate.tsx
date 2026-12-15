@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth, type RecoveryKeyIssue } from "./store";
-import { describeError } from "../../ui/errorText";
+import { appError, describeError } from "../../ui/errorText";
 import { copyText } from "../../ui/clipboard";
 import { authApi, type TotpSetup } from "../../ipc/authApi";
 import {
@@ -164,7 +164,7 @@ function SetupForm() {
       <Field label={t("Username")} value={username} onChange={setUsername} placeholder={t("Super administrator username")} autoComplete="username" />
       <Field label={t("Password")} value={password} onChange={setPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
-      {formError && <GateError error={{ code: "bad_param", message: formError }} />}
+      {formError && <GateError error={appError("bad_param", formError)} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !code.trim() || !username.trim()}>
         {busy ? t("Creating…") : t("Create super administrator")}
@@ -386,7 +386,7 @@ function MfaEnrollForm() {
             </button>
           </div>
         </div>
-        {error && <GateError error={{ code: "internal", message: error }} />}
+        {error && <GateError error={appError("internal", error)} />}
         <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !confirmed} onClick={() => void finish()}>
           <IconCheckCircle size={12} />
           {t("Saved, enter the app")}
@@ -404,7 +404,7 @@ function MfaEnrollForm() {
           <span className="nx-card-title">{t("Two-factor authentication must be enabled")}</span>
         </div>
         <p className="nx-hint">{t("The super administrator requires TOTP two-factor authentication for all accounts. Other features are unavailable until binding is complete.")}</p>
-        {error && <GateError error={{ code: "internal", message: error }} />}
+        {error && <GateError error={appError("internal", error)} />}
         <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy} onClick={() => void startSetup()}>
           {busy ? t("Generating…") : t("Retry")}
         </button>
@@ -447,7 +447,7 @@ function MfaEnrollForm() {
         </div>
       </div>
       <Field label={t("Verification code")} value={code} onChange={setCode} mono placeholder={t("Enter the 6-digit code to finish binding")} autoComplete="one-time-code" />
-      <GateError error={error ? { code: "internal", message: error } : null} />
+      <GateError error={error ? appError("internal", error) : null} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || code.trim().length === 0}>
         {busy ? t("Confirming…") : t("Confirm binding")}
       </button>
@@ -502,7 +502,7 @@ function RegisterForm({ onBack }: { onBack: () => void }) {
       <Field label={t("Display name (optional)")} value={displayName} onChange={setDisplayName} />
       <Field label={t("Password")} value={password} onChange={setPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
-      {formError && <GateError error={{ code: "bad_param", message: formError }} />}
+      {formError && <GateError error={appError("bad_param", formError)} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !username.trim()}>
         {busy ? t("Registering…") : t("Register and sign in")}
@@ -556,7 +556,7 @@ function ResetRequiredForm() {
       <Field label={t("Current temporary password")} value={tempPassword} onChange={setTempPassword} type="password" autoComplete="current-password" />
       <Field label={t("New password")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm new password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
-      {formError && <GateError error={{ code: "bad_param", message: formError }} />}
+      {formError && <GateError error={appError("bad_param", formError)} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !tempPassword || !newPassword}>
         {busy ? t("Setting up…") : t("Set new password")}
@@ -611,7 +611,7 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
       <Field label={t("Recovery key")} value={recoveryKey} onChange={setRecoveryKey} mono placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autoComplete="off" />
       <Field label={t("New password")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm new password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
-      {formError && <GateError error={{ code: "bad_param", message: formError }} />}
+      {formError && <GateError error={appError("bad_param", formError)} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !username.trim() || !recoveryKey.trim() || !newPassword}>
         {busy ? t("Resetting…") : t("Reset password and sign in")}

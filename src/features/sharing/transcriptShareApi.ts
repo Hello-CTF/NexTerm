@@ -10,6 +10,7 @@ import { apiBase, httpUrl, WEB } from "../../ipc/env";
 import { t } from "../../i18n";
 import { decodeBase64 } from "../terminal/transcriptText";
 import { encryptReplay, ShareFormatError, type ShareRecord } from "./transcriptShareFormat";
+import { ownText } from "../../ui/errorText";
 
 export interface TranscriptLinkView {
   id: string;
@@ -68,7 +69,7 @@ async function uploadWeb(transcriptId: string, ttlMs: number, envelope: Uint8Arr
       body: envelope as Uint8Array<ArrayBuffer>,
     });
   } catch (error) {
-    throw new AuthApiError("disconnected", t("Cannot connect to the server: {value}", { value: error instanceof Error ? error.message : String(error) }), 0);
+    throw new AuthApiError("disconnected", ownText(t("Cannot connect to the server: {value}", { value: error instanceof Error ? error.message : String(error) })), 0);
   }
   let payload: unknown = null;
   try {
@@ -79,7 +80,7 @@ async function uploadWeb(transcriptId: string, ttlMs: number, envelope: Uint8Arr
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     const failure = payload as { error?: { code?: string; message?: string } } | null;
-    throw new AuthApiError(failure?.error?.code ?? "internal", failure?.error?.message ?? t("The request did not succeed. Try again later."), response.status);
+    throw new AuthApiError(failure?.error?.code ?? "internal", failure?.error?.message ?? ownText(t("The request did not succeed. Try again later.")), response.status);
   }
   return payload as { token: string };
 }

@@ -304,7 +304,7 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
     if (!envInput) throw new Error("environment input missing");
     setInputValue(envInput, "production");
     const confirm = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Confirm Run (1)",
+      (button) => button.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button missing");
     click(confirm);
@@ -400,7 +400,7 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
     if (!envInput) throw new Error("environment input missing");
     setInputValue(envInput, "production");
     const confirm = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "Confirm Run (1)",
+      (button) => button.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button missing");
     click(confirm);

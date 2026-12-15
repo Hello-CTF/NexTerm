@@ -613,7 +613,7 @@ export async function terminateAggregateSession(
 export function unknownHostText(status: Pick<AggregateHostStatus, "status" | "error" | "errorCode">): string {
   if (status.errorCode === "helper_not_ready") return tr("Session status unknown: the persistent terminal component is not running; open a terminal on this host to show it");
   if (status.status === "offline") return tr("Not connected; session status unknown");
-  return tr("Cannot read; session status unknown{value}", { value: status.error ? `：${status.error}` : "" });
+  return status.error ? tr("Cannot read; session status unknown: {error}", { error: status.error }) : tr("Cannot read; session status unknown");
 }
 
 export interface BackgroundHostGroup {

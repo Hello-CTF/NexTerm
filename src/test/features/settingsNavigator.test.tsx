@@ -200,7 +200,7 @@ describe("Settings section navigation", () => {
     expect(toggle.getAttribute("aria-label")).toBe("Collapse settings index");
     click(toggle);
     await flush();
-    expect(tocToggle().getAttribute("aria-label")).toBe("Expand settings contents");
+    expect(tocToggle().getAttribute("aria-label")).toBe("Expand settings index");
     expect(tocToggle().getAttribute("aria-expanded")).toBe("false");
     const icons = tocButtons();
     expect(icons.map((b) => b.getAttribute("aria-label"))).toEqual(GROUP_LABELS);

@@ -1,5 +1,6 @@
 import type { ImportReport, SkippedNewerEntry } from "../../ipc/types";
 import { t } from "../../i18n";
+import { joinClauses } from "../../ui/listText";
 
 const KIND_LABELS: Record<string, string> = {
   asset: t("Assets"),
@@ -7,22 +8,41 @@ const KIND_LABELS: Record<string, string> = {
   snippet: t("Snippets"),
 };
 
-function revisionLabels(dir?: "push" | "pull"): { local: string; remote: string } {
-  if (dir === "push") return { local: t("Remote"), remote: t("This computer") };
-  if (dir === "pull") return { local: t("This computer"), remote: t("Remote") };
-  return { local: t("This computer"), remote: t("In bundle") };
+// skippedNewerText says why an entry was not overwritten: the side the data comes from (dir) decides which copy is
+// newer and what the other copy is (the remote device, or the bundle being imported).
+function skippedNewerText(entry: SkippedNewerEntry, dir?: "push" | "pull"): string {
+  const name = entry.name || entry.id;
+  const kind = KIND_LABELS[entry.kind] ?? entry.kind;
+  const { localRevision, remoteRevision } = entry;
+  if (entry.equalRevision) {
+    return dir
+      ? t("{name} ({kind}): this computer and the remote have the same revision ({localRevision}); decided by device identifier order", { name, kind, localRevision })
+      : t("{name} ({kind}): this computer and the bundle have the same revision ({localRevision}); decided by device identifier order", { name, kind, localRevision });
+  }
+  if (dir === "push") return t("{name} ({kind}): the remote revision {localRevision} is newer than this computer's revision {remoteRevision}; not overwritten", { name, kind, localRevision, remoteRevision });
+  if (dir === "pull") return t("{name} ({kind}): this computer's revision {localRevision} is newer than the remote revision {remoteRevision}; not overwritten", { name, kind, localRevision, remoteRevision });
+  return t("{name} ({kind}): this computer's revision {localRevision} is newer than the bundle's revision {remoteRevision}; not overwritten", { name, kind, localRevision, remoteRevision });
 }
 
-function SkippedNewerLine({ entry, labels }: { entry: SkippedNewerEntry; labels: { local: string; remote: string } }) {
-  return (
-    <li>
-      {entry.name || entry.id}
-      <span className="nx-hint">（{KIND_LABELS[entry.kind] ?? entry.kind}）</span>
-      {entry.equalRevision
-        ? t(" — {local} and {remote} have the same revision ({localRevision}); decided by device identifier order", { local: labels.local, remote: labels.remote, localRevision: entry.localRevision })
-        : t(" — {local} revision {localRevision} is newer than {remote} revision {remoteRevision}; not overwritten", { local: labels.local, localRevision: entry.localRevision, remote: labels.remote, remoteRevision: entry.remoteRevision })}
-    </li>
+// importSummary lists what an import or sync changed, one clause per kind of content.
+function importSummary(data: ImportReport, dir?: "push" | "pull"): string {
+  const clauses = [
+    t("Assets: {created} created, {updated} updated", { created: data.assetsCreated, updated: data.assetsUpdated }),
+    data.credsDeleted > 0
+      ? t("Credentials: {created} created, {updated} updated, {deleted} deleted", { created: data.credsCreated, updated: data.credsUpdated, deleted: data.credsDeleted })
+      : t("Credentials: {created} created, {updated} updated", { created: data.credsCreated, updated: data.credsUpdated }),
+    t("Groups: {created} created, {updated} updated", { created: data.groupsCreated, updated: data.groupsUpdated }),
+  ];
+  if (data.snippetsCreated + data.snippetsUpdated > 0) {
+    clauses.push(t("Snippets: {created} created, {updated} updated", { created: data.snippetsCreated, updated: data.snippetsUpdated }));
+  }
+  clauses.push(
+    dir === "push"
+      ? t("Skipped because the remote copy is newer: {count}", { count: data.skippedNewer })
+      : t("Skipped because this computer's copy is newer: {count}", { count: data.skippedNewer }),
+    t("Refused: {count}", { count: data.refused }),
   );
+  return joinClauses(clauses);
 }
 
 export function ImportReportView({
@@ -44,19 +64,16 @@ export function ImportReportView({
     data.snippetsCreated +
     data.snippetsUpdated;
   const details = data.skippedNewerDetails ?? [];
-  const labels = revisionLabels(dir);
   return (
     <div className={`mt-3 nx-alert ${touched > 0 ? "" : "nx-alert-danger"}`}>
       <div className="mb-1 font-semibold">{title}</div>
       <div className="font-mono text-[11px]">
-        {t("Assets: {assetsCreated} created / {assetsUpdated} updated; credentials: {credsCreated} created / {value}{credsUpdated}{value2} updated; groups: {groupsCreated} created / {value3}{groupsUpdated}{value4} updated; skipped ({value5}) {skippedNewer}; refused {refused}", { assetsCreated: data.assetsCreated, assetsUpdated: data.assetsUpdated, credsCreated: data.credsCreated, value: " ", credsUpdated: data.credsUpdated, value2: data.credsDeleted > 0 ? t(" / deleted {credsDeleted}", { credsDeleted: data.credsDeleted }) : "", groupsCreated: data.groupsCreated, value3: " ", groupsUpdated: data.groupsUpdated, value4: data.snippetsCreated + data.snippetsUpdated > 0
-          ? t("; snippets: created {snippetsCreated} / updated {snippetsUpdated}", { snippetsCreated: data.snippetsCreated, snippetsUpdated: data.snippetsUpdated })
-          : "", value5: dir === "push" ? t("Remote is newer") : t("Device is newer"), skippedNewer: data.skippedNewer, refused: data.refused })}
+        {importSummary(data, dir)}
       </div>
       {details.length > 0 && (
         <ul className="mt-2 list-disc pl-4 text-[11.5px] text-neutral-300">
           {details.map((entry, i) => (
-            <SkippedNewerLine key={`${entry.kind}:${entry.id}:${i}`} entry={entry} labels={labels} />
+            <li key={`${entry.kind}:${entry.id}:${i}`}>{skippedNewerText(entry, dir)}</li>
           ))}
         </ul>
       )}

@@ -446,12 +446,12 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
           )}
           {isCancelFailed && (
             <div role="note" className="text-[11px] text-amber-300">
-              {t("Cancel failed:")}{liveOp?.cancelError}{t("; the command is still running on the target")}
+              {t("Cancel failed: {error}; the command is still running on the target", { error: liveOp?.cancelError ?? "" })}
             </div>
           )}
           {isCancelPending && (
             <div role="note" className="text-[11px] text-amber-300">
-              {t("The command is still running on the target")}<span>{t("Canceling…")}</span>
+              {t("The command is still running on the target; canceling…")}
             </div>
           )}
           {cancelled && (

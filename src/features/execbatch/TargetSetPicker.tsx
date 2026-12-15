@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconSearch } from "../../ui/icons";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 export interface TargetSetPickerTarget {
   id: string;
@@ -151,11 +152,11 @@ export function TargetSetPicker({
                     </span>
                   )}
                   <span className="mt-0.5 block truncate text-[10px] text-neutral-500">
-                    {t("Workspace: {value}", { value: target.workspaceNames.length > 0 ? target.workspaceNames.join("、") : t("Not linked") })}
+                    {t("Workspace: {value}", { value: target.workspaceNames.length > 0 ? joinNames(target.workspaceNames) : t("Not linked") })}
                   </span>
                   {target.tags.length > 0 && (
                     <span className="mt-0.5 block truncate text-[10px] text-neutral-500">
-                      {t("Tags: {join}", { join: target.tags.join("、") })}
+                      {t("Tags: {join}", { join: joinNames(target.tags) })}
                     </span>
                   )}
                 </span>

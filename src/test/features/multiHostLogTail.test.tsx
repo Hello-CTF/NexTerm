@@ -237,11 +237,11 @@ describe("MultiHostLogTail", () => {
     await flushUntil(() => logText().includes("before"));
     vi.useFakeTimers();
     clickMore("Save log");
-    await flushUntil(() => panel().container.textContent?.includes("Saved 1 lines of merged logs") === true);
+    await flushUntil(() => panel().container.textContent?.includes("Saved 1 line of merged logs") === true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_600);
     });
-    expect(panel().container.textContent).not.toContain("Saved 1 lines of merged logs");
+    expect(panel().container.textContent).not.toContain("Saved 1 line of merged logs");
   });
 
   it("cancels all sources on unmount even while the start RPC is pending", async () => {

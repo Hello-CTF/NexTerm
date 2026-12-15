@@ -54,8 +54,12 @@ export function TerminalLinkPanel({ links, onOpen, onClose }: TerminalLinkPanelP
           openInApp(plan.url);
           onClose();
         } else {
-          const why = plan.kind === "blocked" ? `（${plan.reason}）` : "";
-          useUi.getState().pushToast("info", t("Only http/https links can be opened in NexTerm{why}", { why }));
+          useUi.getState().pushToast(
+            "info",
+            plan.kind === "blocked"
+              ? t("Only http/https links can be opened in NexTerm ({reason})", { reason: plan.reason })
+              : t("Only http/https links can be opened in NexTerm"),
+          );
         }
       }
     } else if (e.key === "Enter") {
@@ -103,7 +107,9 @@ export function TerminalLinkPanel({ links, onOpen, onClose }: TerminalLinkPanelP
         )}
       </div>
       <div className="nx-term-link-footer">
-        {t("↑↓ select · Enter open · C copy{value} · Esc close", { value: openInApp ? t(" · Shift+Enter opens in NexTerm") : "" })}
+        {openInApp
+          ? t("↑↓ select · Enter open · C copy · Shift+Enter opens in NexTerm · Esc close")
+          : t("↑↓ select · Enter open · C copy · Esc close")}
       </div>
     </div>
   );

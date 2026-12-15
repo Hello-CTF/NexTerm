@@ -186,7 +186,7 @@ describe("remote layout preserves exited terminal state", () => {
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "detach", "s");
     expect(mocks.closeTab).not.toHaveBeenCalledWith("kernel-terminal", "kill", "s");
-    expect(toastText()).toContain("was moved to the background; take it over in Background Sessions");
+    expect(toastText()).toContain("was moved to the background; take it over in Background sessions");
   });
 
   it("close paths resync the session list from the backend and apply the result", async () => {
@@ -261,7 +261,7 @@ describe("remote layout preserves exited terminal state", () => {
 
     // An exit without proof (the layout carries no exit status) may still run on the host, so it detaches and
     // the confirmation says so; only the live-and-attached tab closes without a question.
-    if (currentExited) expect(mocks.ask.mock.calls[0]?.[0]).toContain("may still be running on the host; they will be moved to the background");
+    if (currentExited) expect(mocks.ask.mock.calls[0]?.[0]).toContain("may still be running on the host; it will be moved to the background");
     else expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-x1", "detach", "s");
@@ -325,7 +325,7 @@ describe("remote layout preserves exited terminal state", () => {
 
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-new", "detach", "s");
-    expect(toastText()).toContain("was moved to the background; take it over in Background Sessions");
+    expect(toastText()).toContain("was moved to the background; take it over in Background sessions");
   });
 
   it("workspace close after a reconnect detaches the new process instead of cleanup kill", async () => {

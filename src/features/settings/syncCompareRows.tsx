@@ -28,7 +28,7 @@ export interface CompareRowView {
 export type UndecryptableAction = "retry" | "restore-local" | "clear-cloud";
 
 export const COMPARE_KIND_LABELS: Record<string, string> = {
-  group: t("Group"),
+  group: t("Groups"),
   asset: t("Assets"),
   snippet: t("Snippets"),
   credential: t("Credentials"),

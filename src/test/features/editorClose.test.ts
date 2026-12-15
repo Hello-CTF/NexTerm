@@ -103,9 +103,9 @@ describe("workspace close mixed summary", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0] as [string, { title: string }];
-    expect(message).toContain("1 files are unsaved");
+    expect(message).toContain("1 file is unsaved");
     expect(message).toContain("a.txt");
-    expect(message).toContain("1 Other terminals cannot be moved to the background");
+    expect(message).toContain("1 terminal cannot be moved to the background (Other); its process will end");
     expect(message).toContain("Continue anyway?");
     expect(options.title).toBe("Close \"workspace\"");
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);

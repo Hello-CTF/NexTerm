@@ -6,19 +6,24 @@ import { aiTabBusyIds, clearAiTabRun, getAiTabBusyVersion, setAiTabBusy, subscri
 describe("user message references", () => {
   it("round-trips the reference prefix", () => {
     const text = composeUserMessage("为什么报错", [{ label: "web\n01", detail: "prod · 工作区" }]);
-    expect(splitUserRefs(text)).toEqual({ refs: ["web 01（prod · 工作区）"], body: "为什么报错" });
+    expect(text.split("\n")[0]).toBe("[Reference]");
+    expect(splitUserRefs(text)).toEqual({ refs: ["web 01 (prod · 工作区)"], body: "为什么报错" });
+  });
+
+  it("reads messages stored with the earlier Chinese header", () => {
+    expect(splitUserRefs("[引用]\n- web-01（工作区 的终端）\n\n为什么报错")).toEqual({ refs: ["web-01（工作区 的终端）"], body: "为什么报错" });
   });
 
   it("keeps text without a well-formed prefix as body", () => {
-    expect(splitUserRefs("[引用] 是什么")).toEqual({ refs: [], body: "[引用] 是什么" });
-    expect(splitUserRefs("[引用]\nplain")).toEqual({ refs: [], body: "[引用]\nplain" });
+    expect(splitUserRefs("[Reference] 是什么")).toEqual({ refs: [], body: "[Reference] 是什么" });
+    expect(splitUserRefs("[Reference]\nplain")).toEqual({ refs: [], body: "[Reference]\nplain" });
     expect(composeUserMessage("hi", [])).toBe("hi");
   });
 
   it("searches the visible text, not the prefix header", () => {
     const text = composeUserMessage("View logs", [{ label: "build", detail: "ci" }]);
     const searchable = searchableTextOf({ id: "u", role: "user", text, attempt: null } as never);
-    expect(searchable).toContain("build（ci）");
+    expect(searchable).toContain("build (ci)");
     expect(searchable).toContain("View logs");
     expect(searchable).not.toContain("[Reference]");
   });

@@ -96,6 +96,7 @@ import {
 } from "../../ui/icons";
 import { t } from "../../i18n";
 import { subscribeFsChanged, useFsWatch, type FsWatchStatus } from "./fsWatch";
+import { joinClauses, withNote } from "../../ui/listText";
 
 // localeCompare with locale options builds a collator per comparison, which costs hundreds of milliseconds on
 // directories with thousands of entries; one shared collator gives the same order.
@@ -1125,14 +1126,14 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
           await fsApi.delete(sessionId, item.path, item.kind === "dir");
           deleted.push(item.path);
         } catch (e) {
-          failed.push(`${item.name}（${describeError(e)}）`);
+          failed.push(withNote(item.name, describeError(e)));
         }
       }
       multi.drop(deleted);
       setExpanded((prev) => prev.filter((p) => !deleted.includes(p)));
       refresh();
       if (failed.length === 0) pushToast("success", t("Deleted {length} items", { length: deleted.length }));
-      else pushToast("error", t("Deleted {length} items, {length2} failed: {join}", { length: deleted.length, length2: failed.length, join: failed.join("；") }));
+      else pushToast("error", t("Deleted {length} items, {length2} failed: {join}", { length: deleted.length, length2: failed.length, join: joinClauses(failed) }));
     } finally {
       batchBusy.current = false;
     }

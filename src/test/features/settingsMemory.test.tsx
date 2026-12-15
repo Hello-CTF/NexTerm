@@ -123,7 +123,7 @@ describe("MemoryCard", () => {
     expect(text).toContain("AI long-term memory");
     expect(text).toContain("operations");
     expect(text).toContain("m-1");
-    expect(text).toContain("1 entries");
+    expect(text).toContain("1 entry");
     expect(text).toContain("Memory is stored on this NexTerm instance");
     expect(mocks.settings).toHaveBeenCalledWith();
     expect(mocks.index).toHaveBeenCalledWith();

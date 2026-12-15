@@ -4,7 +4,7 @@ import { fsApi } from "../../ipc/commands";
 import { cachedFsRoots } from "../../ipc/fsRootsCache";
 import { ask, askChoice, promptText } from "../../ui/dialogs";
 import { useUi, type AppTab } from "../../app/store";
-import { describeError } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import type { FileEntryDto } from "../../ipc/types";
 import { fsPathStyle, joinPath, parentOf } from "./pathUtils";
 import {
@@ -64,10 +64,11 @@ function editorTabsOf(
 
 const DEFINITE_RENAME_CODES = new Set(["forbidden", "not_found", "conflict", "already_exists"]);
 const UNKNOWN_RENAME_CODES = new Set(["disconnected", "timeout"]);
+// Message patterns in English, the backend's language, and in the Chinese older backends wrote.
 const UNKNOWN_RENAME_MESSAGE =
-  /\beof\b|unexpected\s+eof|fetch|http\s*\d{3}|network|connection (?:was )?(?:interrupted|reset|closed|lost)|disconnected|broken pipe|socket|transport|stream/i;
+  /\beof\b|unexpected\s+eof|fetch|http\s*\d{3}|network|connection (?:was )?(?:interrupted|reset|closed|lost)|disconnected|response|broken pipe|socket|transport|stream|网络|连接(?:中断|重置|关闭|丢失)|断开|断流|响应/i;
 const DEFINITE_RENAME_MESSAGE =
-  /permission denied|access denied|not permitted|no such file|not found|does not exist|already exists|file exists|target exists|permission|conflict/i;
+  /permission denied|access denied|not permitted|insufficient permissions?|(?:do not|don't) have permission|no such file|not found|does not exist|already exists|file exists|target exists|\bconflicts?\b|权限不足|没有权限|拒绝访问|不存在|已存在|冲突/i;
 
 function renameResultUnknown(error: unknown): boolean {
   const code =
@@ -76,7 +77,7 @@ function renameResultUnknown(error: unknown): boolean {
       : "";
   if (UNKNOWN_RENAME_CODES.has(code)) return true;
   if (DEFINITE_RENAME_CODES.has(code)) return false;
-  const message = describeError(error);
+  const message = errorSearchText(error);
   if (UNKNOWN_RENAME_MESSAGE.test(message)) return true;
   if (DEFINITE_RENAME_MESSAGE.test(message)) return false;
   return true;
@@ -303,7 +304,10 @@ export function useFileOps(sessionId: string) {
       const cur = current ? parseOctalMode(current) : null;
       const curMode = cur && cur.ok ? cur.mode : null;
       const danger = curMode !== null && losesOwnerAccess(curMode, next);
-      const confirmText = tr("Change permissions of {path} from {value} to {value2}?{value3}", { path: entry.path, value: curMode !== null ? formatMode(curMode) : (entry.mode || tr("Unknown")), value2: formatMode(next), value3: danger ? tr("\n\nThe new permissions remove the owner's read or write access, so you may no longer be able to open or save it afterward") : "" });
+      const from = curMode !== null ? formatMode(curMode) : (entry.mode || tr("Unknown"));
+      const confirmText = danger
+        ? tr("Change permissions of {path} from {from} to {to}?\n\nThe new permissions remove the owner's read or write access, so you may no longer be able to open or save it afterward", { path: entry.path, from, to: formatMode(next) })
+        : tr("Change permissions of {path} from {from} to {to}?", { path: entry.path, from, to: formatMode(next) });
       const go = await ask(confirmText, { title: tr("Permissions"), kind: danger ? "warning" : "info" });
       if (!go || !alive(seq)) return;
       await fsApi.chmod(sessionId, entry.path, next);

@@ -61,7 +61,7 @@ describe("AI privacy settings", () => {
     const toggle = mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(toggle.checked).toBe(false);
     expect(toggle.disabled).toBe(true);
-    expect(mounted.container.textContent).toContain("This NexTerm server");
+    expect(mounted.container.textContent).toContain("on this NexTerm server");
     click(button("Download model"));
     expect(document.body.textContent).toContain("Download AstrLink Guard v0.1.3");
     expect(document.body.textContent).toContain("The model is downloaded from the official source and is not shipped with the installer.");

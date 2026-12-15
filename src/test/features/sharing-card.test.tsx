@@ -366,10 +366,10 @@ describe("ShareCard lists and states", () => {
     expect(document.body.textContent).toContain('"Preview link"');
     mounted.unmount();
 
-    route(() => ({ status: 500, payload: { error: { code: "internal", message: "database error" } } }));
+    route(() => ({ status: 500, payload: { error: { code: "internal", message: "Database error: disk I/O error" } } }));
     mounted = mountWithClient(createElement(ShareCard));
     await flushUntil(() => document.body.textContent?.includes("Could not load share data") ?? false);
-    expect(document.body.textContent).toContain("database error");
+    expect(document.body.textContent).toContain("Database error: disk I/O error");
     mounted.unmount();
 
     mocks.fetch.mockRejectedValue(new Error("connect ECONNREFUSED"));

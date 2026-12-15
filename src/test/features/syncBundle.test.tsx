@@ -244,8 +244,8 @@ describe("SyncBundleCard import", () => {
     clickButton(mounted!.container, "Confirm import of 2 assets");
     await flushUntil(() => text().includes("Import results"));
     expect(mocks.importBundle).toHaveBeenCalledWith(BUNDLE, false);
-    expect(text()).toContain("Assets: 1 created / 1 updated");
-    expect(text()).toMatch(/credentials: 0 created \/ +1 updated/);
+    expect(text()).toContain("Assets: 1 created, 1 updated");
+    expect(text()).toMatch(/Credentials: 0 created, 1 updated/);
     expect(text()).toContain("reference was cleared");
   });
 
@@ -260,8 +260,8 @@ describe("SyncBundleCard import", () => {
     clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("Confirm import"));
 
-    expect(text()).toContain("1 assets reference credentials that are not in the bundle");
-    expect(text()).toContain("If this machine has none with the same IDs, the references are cleared");
+    expect(text()).toContain("1 asset references a credential that is not in the bundle");
+    expect(text()).toContain("If this machine has none with the same ID, the reference is cleared");
     expect(text()).not.toContain("these references are cleared after import");
   });
 
@@ -323,8 +323,8 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("Confirm import of 1 assets"));
-    clickButton(mounted!.container, "Confirm import of 1 assets");
+    await flushUntil(() => text().includes("Confirm import of 1 asset"));
+    clickButton(mounted!.container, "Confirm import of 1 asset");
     await flushUntil(() => text().includes("Import results"));
     const successToast = mocks.toast.mock.calls.find(
       (c) => c[0] === "success" && String(c[1]).includes("Import complete"),
@@ -346,8 +346,8 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("deleted records"));
-    expect(text()).toContain("the matching assets on this machine will be marked as deleted after import");
+    await flushUntil(() => text().includes("deleted record"));
+    expect(text()).toContain("the matching asset on this machine will be marked as deleted after import");
   });
 });
 

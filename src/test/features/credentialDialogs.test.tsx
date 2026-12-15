@@ -164,7 +164,7 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
     clickButton(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("1 assets are using it");
+    expect(modal.textContent).toContain("1 asset is using it");
     await closeModal(modal, "Cancel");
     expect(mocks.deleteCredential).not.toHaveBeenCalled();
 

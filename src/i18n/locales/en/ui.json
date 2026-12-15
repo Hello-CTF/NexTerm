@@ -1,11 +1,23 @@
 {
-  " ({count} similar notifications)": {
-    "one": " ({count} similar notification)",
-    "other": " ({count} similar notifications)"
+  "\n\n{skippedContainers} other containers are not stopped yet and will not be deleted. Stop them first.": {
+    "one": "\n\n{skippedContainers} other container is not stopped yet and will not be deleted. Stop it first.",
+    "other": "\n\n{skippedContainers} other containers are not stopped yet and will not be deleted. Stop them first."
   },
-  "({messages} messages)": {
-    "one": "({messages} message)",
-    "other": "({messages} messages)"
+  "\n... ({length} lines in total)": {
+    "one": "\n... ({length} line in total)",
+    "other": "\n... ({length} lines in total)"
+  },
+  "\n... ({lineCount} lines in total)": {
+    "one": "\n... ({lineCount} line in total)",
+    "other": "\n... ({lineCount} lines in total)"
+  },
+  "\n... {value} more lines (copy to get the full content)": {
+    "one": "\n... {value} more line (copy to get the full content)",
+    "other": "\n... {value} more lines (copy to get the full content)"
+  },
+  " · Used by {length} assets": {
+    "one": " · Used by {length} asset",
+    "other": " · Used by {length} assets"
   },
   ". Skipped {count} conversations that are still running": {
     "one": ". Skipped {count} conversation that is still running",
@@ -27,9 +39,29 @@
     "one": ". {count} still recording, exported only up to when the export started",
     "other": ". {count} still recording, exported only up to when the export started"
   },
+  "/ {pages} pages": {
+    "one": "/ {pages} page",
+    "other": "/ {pages} pages"
+  },
+  "A template can have at most {panes} panes": {
+    "one": "A template can have at most {panes} pane",
+    "other": "A template can have at most {panes} panes"
+  },
   "AI assistant: {count} items awaiting your confirmation or reply": {
     "one": "AI assistant: {count} item awaiting your confirmation or reply",
     "other": "AI assistant: {count} items awaiting your confirmation or reply"
+  },
+  "About to paste {length} lines of text into the terminal. {MULTILINE_PASTE_WARNING}\n\n{join}{suffix}": {
+    "one": "About to paste {length} line of text into the terminal. {MULTILINE_PASTE_WARNING}\n\n{join}{suffix}",
+    "other": "About to paste {length} lines of text into the terminal. {MULTILINE_PASTE_WARNING}\n\n{join}{suffix}"
+  },
+  "Added {queued} downloads to {root}": {
+    "one": "Added {queued} download to {root}",
+    "other": "Added {queued} downloads to {root}"
+  },
+  "Added {queued} downloads to {root}; {skipped} items skipped": {
+    "one": "Added {queued} download to {root}; {skipped} items skipped",
+    "other": "Added {queued} downloads to {root}; {skipped} items skipped"
   },
   "After saving, the {length} assets that use it will pick up the change on their next connection; no need to edit them one by one.": {
     "one": "After saving, the {length} asset that uses it will pick up the change on its next connection; no need to edit it individually.",
@@ -43,13 +75,37 @@
     "one": "Back to bottom · {linesBelow} line",
     "other": "Back to bottom · {linesBelow} lines"
   },
+  "Back to bottom, {linesBelow} more lines below": {
+    "one": "Back to bottom, {linesBelow} more line below",
+    "other": "Back to bottom, {linesBelow} more lines below"
+  },
+  "Binary output of {length} characters; grouping only.": {
+    "one": "Binary output of {length} character; grouping only.",
+    "other": "Binary output of {length} characters; grouping only."
+  },
+  "Bottom {count} lines": {
+    "one": "Bottom {count} line",
+    "other": "Bottom {count} lines"
+  },
   "Broadcast is on: input from this source terminal is sent to {length} targets{value}": {
     "one": "Broadcast is on: input from this source terminal is sent to {length} target{value}",
     "other": "Broadcast is on: input from this source terminal is sent to {length} targets{value}"
   },
+  "CPU ({count} cores)": {
+    "one": "CPU ({count} core)",
+    "other": "CPU ({count} cores)"
+  },
   "Caught up on {count} output lines missed while disconnected": {
     "one": "Caught up on {count} output line missed while disconnected",
     "other": "Caught up on {count} output lines missed while disconnected"
+  },
+  "Chat {runs} runs · input {value} · output {value2}{value3} (all conversations)": {
+    "one": "Chat {runs} run · input {value} · output {value2}{value3} (all conversations)",
+    "other": "Chat {runs} runs · input {value} · output {value2}{value3} (all conversations)"
+  },
+  "Choose at most {count} hosts": {
+    "one": "Choose at most {count} host",
+    "other": "Choose at most {count} hosts"
   },
   "Close {length} tabs": {
     "one": "Close {length} tab",
@@ -59,13 +115,97 @@
     "one": "Close {length} workspace",
     "other": "Close {length} workspaces"
   },
+  "Closing the device connection did not finish within {value} seconds": {
+    "one": "Closing the device connection did not finish within {value} second",
+    "other": "Closing the device connection did not finish within {value} seconds"
+  },
+  "Command broadcast is on ({broadcastCount} terminals); read-only terminals are skipped. Click to turn it off": {
+    "one": "Command broadcast is on ({broadcastCount} terminal); read-only terminals are skipped. Click to turn it off",
+    "other": "Command broadcast is on ({broadcastCount} terminals); read-only terminals are skipped. Click to turn it off"
+  },
   "Command broadcast sends every input from the source terminal (including Enter, paste and control keys) to {count} terminals at once.": {
     "one": "Command broadcast sends every input from the source terminal (including Enter, paste and control keys) to {count} terminal at once.",
     "other": "Command broadcast sends every input from the source terminal (including Enter, paste and control keys) to {count} terminals at once."
   },
+  "Compressed {messages} messages into a summary": {
+    "one": "Compressed {messages} message into a summary",
+    "other": "Compressed {messages} messages into a summary"
+  },
+  "Confirm import of {length} assets": {
+    "one": "Confirm import of {length} asset",
+    "other": "Confirm import of {length} assets"
+  },
+  "Connect to at most {value} hosts at a time": {
+    "one": "Connect to at most {value} host at a time",
+    "other": "Connect to at most {value} hosts at a time"
+  },
+  "Context compressed ({messages} messages); later replies are based on the summary below": {
+    "one": "Context compressed ({messages} message); later replies are based on the summary below",
+    "other": "Context compressed ({messages} messages); later replies are based on the summary below"
+  },
+  "Copied {length} characters": {
+    "one": "Copied {length} character",
+    "other": "Copied {length} characters"
+  },
+  "Delete the {count} selected containers?\n\n{consequence}{skippedNote}": {
+    "one": "Delete the {count} selected container?\n\n{consequence}{skippedNote}",
+    "other": "Delete the {count} selected containers?\n\n{consequence}{skippedNote}"
+  },
+  "Delete the {count} selected images?\n\n{consequence}": {
+    "one": "Delete the {count} selected image?\n\n{consequence}",
+    "other": "Delete the {count} selected images?\n\n{consequence}"
+  },
+  "Delete the {length} selected items? {tip}": {
+    "one": "Delete the {length} selected item? {tip}",
+    "other": "Delete the {length} selected items? {tip}"
+  },
+  "Delete {length} items...": {
+    "one": "Delete {length} item...",
+    "other": "Delete {length} items..."
+  },
+  "Deleted {count} containers": {
+    "one": "Deleted {count} container",
+    "other": "Deleted {count} containers"
+  },
+  "Deleted {count} images": {
+    "one": "Deleted {count} image",
+    "other": "Deleted {count} images"
+  },
+  "Deleted {length} items": {
+    "one": "Deleted {length} item",
+    "other": "Deleted {length} items"
+  },
+  "Deleted {length} items, {length2} failed: {join}": {
+    "one": "Deleted {length} item, {length2} failed: {join}",
+    "other": "Deleted {length} items, {length2} failed: {join}"
+  },
+  "Description can be at most {descriptionChars} characters": {
+    "one": "Description can be at most {descriptionChars} character",
+    "other": "Description can be at most {descriptionChars} characters"
+  },
+  "Download {length} files": {
+    "one": "Download {length} file",
+    "other": "Download {length} files"
+  },
+  "Each shell argument can be at most {count} bytes": {
+    "one": "Each shell argument can be at most {count} byte",
+    "other": "Each shell argument can be at most {count} bytes"
+  },
+  "Editing does not keep the {length} references of the original message; add them again with @": {
+    "one": "Editing does not keep the {length} reference of the original message; add it again with @",
+    "other": "Editing does not keep the {length} references of the original message; add them again with @"
+  },
   "End the processes of {length} terminals in \"{title}\"?\n\nThe processes will be terminated and cannot be recovered.": {
     "one": "End the process of {length} terminal in \"{title}\"?\n\nThe process will be terminated and cannot be recovered.",
     "other": "End the processes of {length} terminals in \"{title}\"?\n\nThe processes will be terminated and cannot be recovered."
+  },
+  "Ended {length} terminal processes": {
+    "one": "Ended {length} terminal process",
+    "other": "Ended {length} terminal processes"
+  },
+  "Enrollment code expires in {minutes} minutes": {
+    "one": "Enrollment code expires in {minutes} minute",
+    "other": "Enrollment code expires in {minutes} minutes"
   },
   "Exported {count} conversations to {where}": {
     "one": "Exported {count} conversation to {where}",
@@ -74,6 +214,22 @@
   "Exported {count} records to {where}": {
     "one": "Exported {count} record to {where}",
     "other": "Exported {count} records to {where}"
+  },
+  "Exported {length} assets (.nxbm container)": {
+    "one": "Exported {length} asset (.nxbm container)",
+    "other": "Exported {length} assets (.nxbm container)"
+  },
+  "Exported {length} assets with encryption (.nxbm container)": {
+    "one": "Exported {length} asset with encryption (.nxbm container)",
+    "other": "Exported {length} assets with encryption (.nxbm container)"
+  },
+  "Folders nested deeper than {count} levels; receiving stopped": {
+    "one": "Folders nested deeper than {count} level; receiving stopped",
+    "other": "Folders nested deeper than {count} levels; receiving stopped"
+  },
+  "Import complete · {assetsCreated} hosts / {credentialsCreated} keys added": {
+    "one": "Import complete · {assetsCreated} host / {credentialsCreated} keys added",
+    "other": "Import complete · {assetsCreated} hosts / {credentialsCreated} keys added"
   },
   "Inbox: {count} items need attention": {
     "one": "Inbox: {count} item needs attention",
@@ -99,9 +255,37 @@
     "one": "Listener: {value} · {length} match",
     "other": "Listener: {value} · {length} matches"
   },
-  "Loaded {count} workspaces from your account{value}": {
-    "one": "Loaded {count} workspace from your account{value}",
-    "other": "Loaded {count} workspaces from your account{value}"
+  "Loaded {count} workspaces from your account": {
+    "one": "Loaded {count} workspace from your account",
+    "other": "Loaded {count} workspaces from your account"
+  },
+  "Loaded {count} workspaces from your account, not connected yet": {
+    "one": "Loaded {count} workspace from your account, not connected yet",
+    "other": "Loaded {count} workspaces from your account, not connected yet"
+  },
+  "Merged logs · {length} containers · keeping only the latest {MERGED_LOG_LINE_LIMIT} lines": {
+    "one": "Merged logs · {length} container · keeping only the latest {MERGED_LOG_LINE_LIMIT} lines",
+    "other": "Merged logs · {length} containers · keeping only the latest {MERGED_LOG_LINE_LIMIT} lines"
+  },
+  "More than {count} files; receiving stopped": {
+    "one": "More than {count} file; receiving stopped",
+    "other": "More than {count} files; receiving stopped"
+  },
+  "Name can be at most {labelChars} characters": {
+    "one": "Name can be at most {labelChars} character",
+    "other": "Name can be at most {labelChars} characters"
+  },
+  "Name can be at most {nameChars} characters": {
+    "one": "Name can be at most {nameChars} character",
+    "other": "Name can be at most {nameChars} characters"
+  },
+  "NexTerm locks after {minutes} idle minutes": {
+    "one": "NexTerm locks after {minutes} idle minute",
+    "other": "NexTerm locks after {minutes} idle minutes"
+  },
+  "Offline for {minutes} minutes": {
+    "one": "Offline for {minutes} minute",
+    "other": "Offline for {minutes} minutes"
   },
   "Offline for {minutes} minutes during quiet hours, recovered": {
     "one": "Offline for {minutes} minute during quiet hours, recovered",
@@ -110,6 +294,34 @@
   "Output ({length} characters)": {
     "one": "Output ({length} character)",
     "other": "Output ({length} characters)"
+  },
+  "Output {floor} days ago": {
+    "one": "Output {floor} day ago",
+    "other": "Output {floor} days ago"
+  },
+  "Querying {length} hosts…": {
+    "one": "Querying {length} host…",
+    "other": "Querying {length} hosts…"
+  },
+  "Reasoning ({length} characters)": {
+    "one": "Reasoning ({length} character)",
+    "other": "Reasoning ({length} characters)"
+  },
+  "Reasoning ({length} characters) · In progress": {
+    "one": "Reasoning ({length} character) · In progress",
+    "other": "Reasoning ({length} characters) · In progress"
+  },
+  "Records up to {seconds} seconds with the browser's built-in recognition; the result is not inserted anywhere.": {
+    "one": "Records up to {seconds} second with the browser's built-in recognition; the result is not inserted anywhere.",
+    "other": "Records up to {seconds} seconds with the browser's built-in recognition; the result is not inserted anywhere."
+  },
+  "Records up to {seconds} seconds with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere.": {
+    "one": "Records up to {seconds} second with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere.",
+    "other": "Records up to {seconds} seconds with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere."
+  },
+  "Recovered after {minutes} minutes offline": {
+    "one": "Recovered after {minutes} minute offline",
+    "other": "Recovered after {minutes} minutes offline"
   },
   "Refreshes every 3 seconds · stops when you leave this page · {length} running containers": {
     "one": "Refreshes every 3 seconds · stops when you leave this page · {length} running container",
@@ -123,13 +335,101 @@
     "one": "Saved layout template \"{name}\" · {paneCount} pane",
     "other": "Saved layout template \"{name}\" · {paneCount} panes"
   },
+  "Saved {count} remote files": {
+    "one": "Saved {count} remote file",
+    "other": "Saved {count} remote files"
+  },
+  "Saved {count} remote files to {dir}": {
+    "one": "Saved {count} remote file to {dir}",
+    "other": "Saved {count} remote files to {dir}"
+  },
+  "Saved {length} lines of merged logs": {
+    "one": "Saved {length} line of merged logs",
+    "other": "Saved {length} lines of merged logs"
+  },
+  "Saved · the {length} assets that use it ({join}) take effect on the next connection": {
+    "one": "Saved · the {length} asset that uses it ({join}) takes effect on the next connection",
+    "other": "Saved · the {length} assets that use it ({join}) take effect on the next connection"
+  },
+  "Scanned {scannedSessions} sessions / {value}. Results were truncated; narrow the time range.": {
+    "one": "Scanned {scannedSessions} session / {value}. Results were truncated; narrow the time range.",
+    "other": "Scanned {scannedSessions} sessions / {value}. Results were truncated; narrow the time range."
+  },
+  "Scheduled jobs {runs} runs · input {value} · output {value2}{value3} (all conversations)": {
+    "one": "Scheduled jobs {runs} run · input {value} · output {value2}{value3} (all conversations)",
+    "other": "Scheduled jobs {runs} runs · input {value} · output {value2}{value3} (all conversations)"
+  },
+  "Search limit reached: only the first {count} matches are shown, the rest was not searched": {
+    "one": "Search limit reached: only the first {count} match is shown, the rest was not searched",
+    "other": "Search limit reached: only the first {count} matches are shown, the rest was not searched"
+  },
+  "Show the other {count} hosts": {
+    "one": "Show the other {count} host",
+    "other": "Show the other {count} hosts"
+  },
+  "Skipped {count} sessions whose recordings cannot be read (an early version's format or corrupted data)": {
+    "one": "Skipped {count} session whose recording cannot be read (an early version's format or corrupted data)",
+    "other": "Skipped {count} sessions whose recordings cannot be read (an early version's format or corrupted data)"
+  },
+  "Splits can be nested at most {depth} levels": {
+    "one": "Splits can be nested at most {depth} level",
+    "other": "Splits can be nested at most {depth} levels"
+  },
+  "Sub-tasks {runs} runs · input {value} · output {value2}{value3} (all conversations)": {
+    "one": "Sub-tasks {runs} run · input {value} · output {value2}{value3} (all conversations)",
+    "other": "Sub-tasks {runs} runs · input {value} · output {value2}{value3} (all conversations)"
+  },
+  "Terminal output is not reaching this window in time ({inflightBytes} bytes queued); the display may lag": {
+    "one": "Terminal output is not reaching this window in time ({inflightBytes} byte queued); the display may lag",
+    "other": "Terminal output is not reaching this window in time ({inflightBytes} bytes queued); the display may lag"
+  },
+  "Terminal rendering cannot keep up with the output ({pendingBytes} bytes waiting to be shown); the display may lag": {
+    "one": "Terminal rendering cannot keep up with the output ({pendingBytes} byte waiting to be shown); the display may lag",
+    "other": "Terminal rendering cannot keep up with the output ({pendingBytes} bytes waiting to be shown); the display may lag"
+  },
   "The account has {length} workspaces. Check their targets before restoring:\n\n{join}\n\nRestoring keeps the workspaces and their tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually.": {
     "one": "The account has {length} workspace. Check its targets before restoring:\n\n{join}\n\nRestoring keeps the workspace and its tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually.",
     "other": "The account has {length} workspaces. Check their targets before restoring:\n\n{join}\n\nRestoring keeps the workspaces and their tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually."
   },
+  "The match cannot exceed {bytes} bytes": {
+    "one": "The match cannot exceed {bytes} byte",
+    "other": "The match cannot exceed {bytes} bytes"
+  },
+  "The problem details are long; the AI only sees the first {limit} characters": {
+    "one": "The problem details are long; the AI only sees the first {limit} character",
+    "other": "The problem details are long; the AI only sees the first {limit} characters"
+  },
+  "The query returned no data ({length} columns, 0 rows), took {durationMs}ms": {
+    "one": "The query returned no data ({length} column, 0 rows), took {durationMs}ms",
+    "other": "The query returned no data ({length} columns, 0 rows), took {durationMs}ms"
+  },
+  "The remote desktop copied {count} files. Choose \"Fetch remote clipboard to local\" in the toolbar to save them": {
+    "one": "The remote desktop copied {count} file. Choose \"Fetch remote clipboard to local\" in the toolbar to save it",
+    "other": "The remote desktop copied {count} files. Choose \"Fetch remote clipboard to local\" in the toolbar to save them"
+  },
+  "The selection has more than {limit} items; download it in smaller batches": {
+    "one": "The selection has more than {limit} item; download it in smaller batches",
+    "other": "The selection has more than {limit} items; download it in smaller batches"
+  },
+  "The selection is long; the AI only sees its last {limit} characters": {
+    "one": "The selection is long; the AI only sees its last {limit} character",
+    "other": "The selection is long; the AI only sees its last {limit} characters"
+  },
+  "The selection is long; the AI only sees the first {limit} characters": {
+    "one": "The selection is long; the AI only sees the first {limit} character",
+    "other": "The selection is long; the AI only sees the first {limit} characters"
+  },
+  "This conversation: {runs} replies · retryable errors {retries} ({value}) · failures {failures} ({value2})": {
+    "one": "This conversation: {runs} reply · retryable errors {retries} ({value}) · failures {failures} ({value2})",
+    "other": "This conversation: {runs} replies · retryable errors {retries} ({value}) · failures {failures} ({value2})"
+  },
   "This host has {backgroundCount} background sessions": {
     "one": "This host has {backgroundCount} background session",
     "other": "This host has {backgroundCount} background sessions"
+  },
+  "Titles {runs} runs · input {value} · output {value2}{value3} (counted separately)": {
+    "one": "Titles {runs} run · input {value} · output {value2}{value3} (counted separately)",
+    "other": "Titles {runs} runs · input {value} · output {value2}{value3} (counted separately)"
   },
   "Up to {count} quick commands can be saved": {
     "one": "Up to {count} quick command can be saved",
@@ -139,13 +439,37 @@
     "one": "Up to {count} quick command can be saved.",
     "other": "Up to {count} quick commands can be saved."
   },
+  "Uploaded {length} files to {terminalDir} on this host and inserted the links": {
+    "one": "Uploaded {length} file to {terminalDir} on this host and inserted the links",
+    "other": "Uploaded {length} files to {terminalDir} on this host and inserted the links"
+  },
+  "Uploaded {length} files to {terminalDir} on this host and inserted the links; {skippedNote}": {
+    "one": "Uploaded {length} file to {terminalDir} on this host and inserted the links; {skippedNote}",
+    "other": "Uploaded {length} files to {terminalDir} on this host and inserted the links; {skippedNote}"
+  },
+  "Uploading {length} files to {terminalDir} on this host…": {
+    "one": "Uploading {length} file to {terminalDir} on this host…",
+    "other": "Uploading {length} files to {terminalDir} on this host…"
+  },
+  "Uploading {length} files to {terminalDir} on this host… {percent}%": {
+    "one": "Uploading {length} file to {terminalDir} on this host… {percent}%",
+    "other": "Uploading {length} files to {terminalDir} on this host… {percent}%"
+  },
   "Use the {length} SSH assets selected above": {
     "one": "Use the {length} SSH asset selected above",
     "other": "Use the {length} SSH assets selected above"
   },
+  "Used by {assets} assets": {
+    "one": "Used by {assets} asset",
+    "other": "Used by {assets} assets"
+  },
   "Used by {length} assets": {
     "one": "Used by {length} asset",
     "other": "Used by {length} assets"
+  },
+  "You are about to paste {lineCount} lines of text into the terminal. {MULTILINE_PASTE_WARNING}": {
+    "one": "You are about to paste {lineCount} line of text into the terminal. {MULTILINE_PASTE_WARNING}",
+    "other": "You are about to paste {lineCount} lines of text into the terminal. {MULTILINE_PASTE_WARNING}"
   },
   "called {count} tools": {
     "one": "called {count} tool",
@@ -154,6 +478,14 @@
   "changed {count} files": {
     "one": "changed {count} file",
     "other": "changed {count} files"
+  },
+  "docker prune · {length} items · {value}": {
+    "one": "docker prune · {length} item · {value}",
+    "other": "docker prune · {length} items · {value}"
+  },
+  "for {value} minutes": {
+    "one": "for {value} minute",
+    "other": "for {value} minutes"
   },
   "listed {count} directories": {
     "one": "listed {count} directory",
@@ -195,9 +527,17 @@
     "one": "{attempt} reconnect attempt",
     "other": "{attempt} reconnect attempts"
   },
+  "{bits} bits": {
+    "one": "{bits} bit",
+    "other": "{bits} bits"
+  },
   "{compareRemote} items on the server": {
     "one": "{compareRemote} item on the server",
     "other": "{compareRemote} items on the server"
+  },
+  "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": {
+    "one": "{conflicts} item already exists in the local folder (for example \"{sample}\"). How should this download handle it?",
+    "other": "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?"
   },
   "{consecutiveFailures} consecutive failures": {
     "one": "{consecutiveFailures} consecutive failure",
@@ -227,6 +567,22 @@
     "one": "{count} guest",
     "other": "{count} guests"
   },
+  "{count} items": {
+    "one": "{count} item",
+    "other": "{count} items"
+  },
+  "{count} items not imported": {
+    "one": "{count} item not imported",
+    "other": "{count} items not imported"
+  },
+  "{count} items on the server": {
+    "one": "{count} item on the server",
+    "other": "{count} items on the server"
+  },
+  "{count} matches": {
+    "one": "{count} match",
+    "other": "{count} matches"
+  },
   "{count} more in \"Background sessions\"": {
     "one": "{count} more in \"Background sessions\"",
     "other": "{count} more in \"Background sessions\""
@@ -250,6 +606,18 @@
   "{count} retries": {
     "one": "{count} retry",
     "other": "{count} retries"
+  },
+  "{count} sessions": {
+    "one": "{count} session",
+    "other": "{count} sessions"
+  },
+  "{count} similar notifications": {
+    "one": "{count} similar notification",
+    "other": "{count} similar notifications"
+  },
+  "{count} steps": {
+    "one": "{count} step",
+    "other": "{count} steps"
   },
   "{count} still recording; exported up to when the export started": {
     "one": "{count} still recording; exported up to when the export started",
@@ -275,6 +643,18 @@
     "one": "{danglingCredAssets} asset references a credential that is not in the bundle. If this machine has none with the same ID, the reference is cleared and must be relinked.",
     "other": "{danglingCredAssets} assets reference credentials that are not in the bundle. If this machine has none with the same IDs, the references are cleared and must be relinked."
   },
+  "{days} days": {
+    "one": "{days} day",
+    "other": "{days} days"
+  },
+  "{detached} terminals moved to the background; take them over in Background sessions": {
+    "one": "{detached} terminal moved to the background; take it over in Background sessions",
+    "other": "{detached} terminals moved to the background; take them over in Background sessions"
+  },
+  "{diff} differences": {
+    "one": "{diff} difference",
+    "other": "{diff} differences"
+  },
   "{entryCount} entries": {
     "one": "{entryCount} entry",
     "other": "{entryCount} entries"
@@ -287,17 +667,89 @@
     "one": "{failed} failed target will run again in the original order; production targets need to be confirmed again",
     "other": "{failed} failed targets will run again in the original order; production targets need to be confirmed again"
   },
+  "{failed} tabs could not be closed; they were kept and the reason is shown on each tab": {
+    "one": "{failed} tab could not be closed; it was kept and the reason is shown on the tab",
+    "other": "{failed} tabs could not be closed; they were kept and the reason is shown on each tab"
+  },
+  "{failed} terminals could not be taken over again: {value}": {
+    "one": "{failed} terminal could not be taken over again: {value}",
+    "other": "{failed} terminals could not be taken over again: {value}"
+  },
+  "{floor} days": {
+    "one": "{floor} day",
+    "other": "{floor} days"
+  },
+  "{floor} days ago": {
+    "one": "{floor} day ago",
+    "other": "{floor} days ago"
+  },
   "{hiddenRevokedCount} devices with revoked enrollment are hidden (choose the \"Revoked\" filter to see them)": {
     "one": "{hiddenRevokedCount} device with revoked enrollment is hidden (choose the \"Revoked\" filter to see it)",
     "other": "{hiddenRevokedCount} devices with revoked enrollment are hidden (choose the \"Revoked\" filter to see them)"
+  },
+  "{hosts} hosts selected · {keys} keys": {
+    "one": "{hosts} host selected · {keys} keys",
+    "other": "{hosts} hosts selected · {keys} keys"
   },
   "{imageCount} images": {
     "one": "{imageCount} image",
     "other": "{imageCount} images"
   },
+  "{killUnreachable} terminals are on hosts that are disconnected or unreachable, so the remote processes could not be ended. They remain in Background sessions; reconnect to take them over or end them": {
+    "one": "{killUnreachable} terminal is on a host that is disconnected or unreachable, so its remote process could not be ended. It remains in Background sessions; reconnect to take it over or end it",
+    "other": "{killUnreachable} terminals are on hosts that are disconnected or unreachable, so the remote processes could not be ended. They remain in Background sessions; reconnect to take them over or end them"
+  },
+  "{killed} processes ended": {
+    "one": "{killed} process ended",
+    "other": "{killed} processes ended"
+  },
+  "{length} Windows services": {
+    "one": "{length} Windows service",
+    "other": "{length} Windows services"
+  },
+  "{length} addresses · {url} etc. · Tried in order; the first reachable address is the current endpoint": {
+    "one": "{length} address · {url} etc. · Tried in order; the first reachable address is the current endpoint",
+    "other": "{length} addresses · {url} etc. · Tried in order; the first reachable address is the current endpoint"
+  },
+  "{length} addresses · {url} · Tried in order; the first reachable address is the current endpoint": {
+    "one": "{length} address · {url} · Tried in order; the first reachable address is the current endpoint",
+    "other": "{length} addresses · {url} · Tried in order; the first reachable address is the current endpoint"
+  },
+  "{length} assets are using it: {join}\nAfter deletion their references will be cleared and the assets kept. Delete?": {
+    "one": "{length} asset is using it: {join}\nAfter deletion its reference will be cleared and the asset kept. Delete?",
+    "other": "{length} assets are using it: {join}\nAfter deletion their references will be cleared and the assets kept. Delete?"
+  },
+  "{length} assets have the host {host}; the first one was opened: {name}": {
+    "one": "{length} asset has the host {host}; the first one was opened: {name}",
+    "other": "{length} assets have the host {host}; the first one was opened: {name}"
+  },
+  "{length} assets in use": {
+    "one": "{length} asset in use",
+    "other": "{length} assets in use"
+  },
+  "{length} background sessions are using this asset.": {
+    "one": "{length} background session is using this asset.",
+    "other": "{length} background sessions are using this asset."
+  },
+  "{length} characters · {length2} tools": {
+    "one": "{length} character · {length2} tools",
+    "other": "{length} characters · {length2} tools"
+  },
   "{length} conflicts: {join}. When shortcuts match, the action listed first wins.": {
     "one": "{length} conflict: {join}. When shortcuts match, the action listed first wins.",
     "other": "{length} conflicts: {join}. When shortcuts match, the action listed first wins."
+  },
+  "{length} entries": {
+    "one": "{length} entry",
+    "other": "{length} entries"
+  },
+  "{length} files have unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?": {
+    "one": "{length} file has unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?",
+    "other": "{length} files have unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?"
+  },
+  "{length} groups · {length2} failed targets": {
+    "one": "{length} group · {length2} failed targets",
+    "other": "{length} groups · {length2} failed targets"
   },
   "{length} host shares": {
     "one": "{length} host share",
@@ -306,6 +758,18 @@
   "{length} hosts": {
     "one": "{length} host",
     "other": "{length} hosts"
+  },
+  "{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)": {
+    "one": "{length} host ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)",
+    "other": "{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)"
+  },
+  "{length} hosts are not connected. Connect them to view.": {
+    "one": "{length} host is not connected. Connect it to view.",
+    "other": "{length} hosts are not connected. Connect them to view."
+  },
+  "{length} items": {
+    "one": "{length} item",
+    "other": "{length} items"
   },
   "{length} items processed · successful items freed {value}": {
     "one": "{length} item processed · successful items freed {value}",
@@ -323,36 +787,144 @@
     "one": "{length} matching line",
     "other": "{length} matching lines"
   },
+  "{length} references in the original message could not be restored; add them again with @": {
+    "one": "{length} reference in the original message could not be restored; add it again with @",
+    "other": "{length} references in the original message could not be restored; add them again with @"
+  },
+  "{length} results": {
+    "one": "{length} result",
+    "other": "{length} results"
+  },
   "{length} rows, took {durationMs}ms": {
     "one": "{length} row, took {durationMs}ms",
     "other": "{length} rows, took {durationMs}ms"
+  },
+  "{length} sessions could not be marked as read: {value}": {
+    "one": "{length} session could not be marked as read: {value}",
+    "other": "{length} sessions could not be marked as read: {value}"
+  },
+  "{length} steps · {text}": {
+    "one": "{length} step · {text}",
+    "other": "{length} steps · {text}"
+  },
+  "{length} tabs": {
+    "one": "{length} tab",
+    "other": "{length} tabs"
   },
   "{length} terminal connections were lost; processes on the host may still be running": {
     "one": "{length} terminal connection was lost; processes on the host may still be running",
     "other": "{length} terminal connections were lost; processes on the host may still be running"
   },
+  "{length} terminals have running processes.\nIf you move them to the background, you can take them over any time in Background sessions; closing them directly ends the processes.": {
+    "one": "{length} terminal has running processes.\nIf you move it to the background, you can take it over any time in Background sessions; closing it directly ends the processes.",
+    "other": "{length} terminals have running processes.\nIf you move them to the background, you can take them over any time in Background sessions; closing them directly ends the processes."
+  },
+  "{length} workspaces are using this asset.": {
+    "one": "{length} workspace is using this asset.",
+    "other": "{length} workspaces are using this asset."
+  },
   "{lines} lines": {
     "one": "{lines} line",
     "other": "{lines} lines"
+  },
+  "{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s": {
+    "one": "{localCount} local forward · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s",
+    "other": "{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s"
+  },
+  "{malformed} items in the model list were not recognized and were ignored": {
+    "one": "{malformed} item in the model list was not recognized and was ignored",
+    "other": "{malformed} items in the model list were not recognized and were ignored"
   },
   "{matchCount} matches": {
     "one": "{matchCount} match",
     "other": "{matchCount} matches"
   },
+  "{matched} conversations match, {exported} will be exported": {
+    "one": "{matched} conversation matches, {exported} will be exported",
+    "other": "{matched} conversations match, {exported} will be exported"
+  },
+  "{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)": {
+    "one": "{matched} record matches, {exported} will be exported (recordings about {size}; the exported size will differ)",
+    "other": "{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)"
+  },
   "{reduce} terminals": {
     "one": "{reduce} terminal",
     "other": "{reduce} terminals"
+  },
+  "{rowsAffected} rows affected": {
+    "one": "{rowsAffected} row affected",
+    "other": "{rowsAffected} rows affected"
   },
   "{rowsAffected} rows affected, took {durationMs}ms": {
     "one": "{rowsAffected} row affected, took {durationMs}ms",
     "other": "{rowsAffected} rows affected, took {durationMs}ms"
   },
+  "{ruleCount} rules": {
+    "one": "{ruleCount} rule",
+    "other": "{ruleCount} rules"
+  },
+  "{seconds} seconds left before the maximum recording length; recording will then end and be recognized automatically.": {
+    "one": "{seconds} second left before the maximum recording length; recording will then end and be recognized automatically.",
+    "other": "{seconds} seconds left before the maximum recording length; recording will then end and be recognized automatically."
+  },
+  "{sessions} sessions": {
+    "one": "{sessions} session",
+    "other": "{sessions} sessions"
+  },
   "{skippedRows} lines could not be parsed and were skipped.": {
     "one": "{skippedRows} line could not be parsed and was skipped.",
     "other": "{skippedRows} lines could not be parsed and were skipped."
   },
-  "{total} matches found{value}": {
-    "one": "{total} match found{value}",
-    "other": "{total} matches found{value}"
+  "{tabCount} tabs": {
+    "one": "{tabCount} tab",
+    "other": "{tabCount} tabs"
+  },
+  "{total} matches found": {
+    "one": "{total} match found",
+    "other": "{total} matches found"
+  },
+  "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": {
+    "one": "{total} match found, showing only the first {returned}. Enter a more specific keyword.",
+    "other": "{total} matches found, showing only the first {returned}. Enter a more specific keyword."
+  },
+  "{total} sessions · {size} · {starred} starred": {
+    "one": "{total} session · {size} · {starred} starred",
+    "other": "{total} sessions · {size} · {starred} starred"
+  },
+  "{value} more containers; view them in container management.": {
+    "one": "{value} more container; view it in container management.",
+    "other": "{value} more containers; view them in container management."
+  },
+  "· {length} files are unsaved and changes will be lost on close: {join}": {
+    "one": "· {length} file is unsaved and changes will be lost on close: {join}",
+    "other": "· {length} files are unsaved and changes will be lost on close: {join}"
+  },
+  "· {length} remote desktops are still connected; the sessions end when disconnected": {
+    "one": "· {length} remote desktop is still connected; the session ends when disconnected",
+    "other": "· {length} remote desktops are still connected; the sessions end when disconnected"
+  },
+  "· {length} running terminals will be moved to the background": {
+    "one": "· {length} running terminal will be moved to the background",
+    "other": "· {length} running terminals will be moved to the background"
+  },
+  "· {length} running terminals will have their processes ended": {
+    "one": "· {length} running terminal will have its processes ended",
+    "other": "· {length} running terminals will have their processes ended"
+  },
+  "· {length} terminals cannot be moved to the background ({blockedKinds}); their processes will end": {
+    "one": "· {length} terminal cannot be moved to the background ({blockedKinds}); its process will end",
+    "other": "· {length} terminals cannot be moved to the background ({blockedKinds}); their processes will end"
+  },
+  "· {unconfirmed} terminals could not be confirmed and may still be running on the host; they will be moved to the background": {
+    "one": "· {unconfirmed} terminal could not be confirmed and may still be running on the host; it will be moved to the background",
+    "other": "· {unconfirmed} terminals could not be confirmed and may still be running on the host; they will be moved to the background"
+  },
+  "• {value} more workspaces": {
+    "one": "• {value} more workspace",
+    "other": "• {value} more workspaces"
+  },
+  "… {droppedBytes} bytes omitted in the middle …": {
+    "one": "… {droppedBytes} byte omitted in the middle …",
+    "other": "… {droppedBytes} bytes omitted in the middle …"
   }
 }

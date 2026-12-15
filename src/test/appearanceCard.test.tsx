@@ -290,11 +290,11 @@ describe("AppearanceCard appearance preferences", () => {
 
     click(groupButton(c, "Terminal and editor theme", "Follow interface"));
     expect(document.documentElement.dataset.nxTermTheme).toBe("light");
-    expect(c.textContent).toContain("Current Light");
+    expect(c.textContent).toContain("Currently light");
 
     act(() => useUi.getState().setThemeMode("dark"));
     expect(document.documentElement.dataset.nxTermTheme).toBe("dark");
-    expect(c.textContent).toContain("Current Dark");
+    expect(c.textContent).toContain("Currently dark");
   });
 
   it("clickButton helper still finds the reset control by its visible label", () => {

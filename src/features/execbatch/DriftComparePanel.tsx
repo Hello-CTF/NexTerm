@@ -268,7 +268,7 @@ export function DriftComparePanel({
             <span className="nx-hint">
               {t("{length} groups · {length2} failed targets", { length: groups.length, length2: analysis.failures.length })}
             </span>
-            {baselineResult && <span className="nx-badge nx-badge-blue">baseline：{resultName(baselineResult)}</span>}
+            {baselineResult && <span className="nx-badge nx-badge-blue">{t("Baseline: {name}", { name: resultName(baselineResult) })}</span>}
           </div>
           {groups.length === 0 && <div className="text-[11px] text-neutral-500">{t("No successful output available to compare.")}</div>}
           <div className="flex flex-col gap-2">

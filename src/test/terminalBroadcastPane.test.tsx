@@ -261,7 +261,7 @@ function broadcastChallengeError() {
 }
 
 function broadcastProductionDialog(): HTMLElement {
-  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Broadcast"]');
+  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production broadcast"]');
   if (!dialog) throw new Error("broadcast production dialog not found");
   return dialog;
 }
@@ -436,7 +436,7 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --safe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') !== null);
 
     const dialog = broadcastProductionDialog();
     expect(dialog.textContent).toContain("one.production.internal");
@@ -449,7 +449,7 @@ describe("terminal command broadcast", () => {
     const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name one.production.internal"]');
     const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name two.production.internal"]');
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Confirm Broadcast (2)",
+      (button) => button.textContent?.trim() === "Confirm broadcast (2)",
     );
     if (!firstEnvironment || !secondEnvironment || !confirm) throw new Error("broadcast confirmation controls not found");
     expect(confirm.disabled).toBe(true);
@@ -459,7 +459,7 @@ describe("terminal command broadcast", () => {
     click(confirm);
     await flushUntil(
       () => harness.write.mock.calls.length === 2 &&
-        document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') === null,
+        document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') === null,
     );
 
     const productionConfirmation = {
@@ -481,14 +481,14 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --unsafe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') !== null);
 
     const cancel = [...broadcastProductionDialog().querySelectorAll<HTMLButtonElement>("button")].find(
       (button) => button.textContent?.trim() === "Cancel",
     );
     if (!cancel) throw new Error("broadcast cancel button not found");
     click(cancel);
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') === null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') === null);
     expect(harness.write).not.toHaveBeenCalled();
     expect(toastTexts()).toContain("Production broadcast canceled; the pending input was not sent");
 
@@ -512,13 +512,13 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --safe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]') !== null);
 
     const dialog = broadcastProductionDialog();
     const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name one.production.internal"]');
     const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name two.production.internal"]');
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Confirm Broadcast (2)",
+      (button) => button.textContent?.trim() === "Confirm broadcast (2)",
     );
     if (!firstEnvironment || !secondEnvironment || !confirm) throw new Error("broadcast confirmation controls not found");
     setInputValue(firstEnvironment, "production");
@@ -534,7 +534,7 @@ describe("terminal command broadcast", () => {
     await flush();
 
     expect(harness.write).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production broadcast"]')).toBeNull();
   });
 });
 

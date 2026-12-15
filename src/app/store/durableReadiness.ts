@@ -5,6 +5,7 @@ import { WEB } from "../../ipc/env";
 import { describeError } from "../../ui/errorText";
 import { getTerminalPrefs, waitAccountPreferences } from "../preferences";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 // Reasons shown on a terminal tab that opened as a regular terminal although durable terminals are preferred.
 export const DURABLE_PREPARING_REASON = t("Preparing persistent terminal component");
@@ -132,7 +133,7 @@ function reasonFor(readiness: DurableReadiness): string | undefined {
     case "preparing":
       return DURABLE_PREPARING_REASON;
     default:
-      return `${DURABLE_UNAVAILABLE_PREFIX}：${readiness.reason || t("Reason unknown")}`;
+      return labeled(DURABLE_UNAVAILABLE_PREFIX, readiness.reason || t("Reason unknown"));
   }
 }
 
@@ -163,7 +164,7 @@ export async function regularTerminalReason(session: ReadinessSession): Promise<
   try {
     return reasonFor(await readinessWithin(session.id, READINESS_QUERY_TIMEOUT_MS, session.kind));
   } catch (error) {
-    return `${DURABLE_UNAVAILABLE_PREFIX}：${describeError(error)}`;
+    return labeled(DURABLE_UNAVAILABLE_PREFIX, describeError(error));
   }
 }
 
@@ -182,7 +183,7 @@ export async function fallbackTerminalReason(
   try {
     readiness = await readinessWithin(sessionId, READINESS_QUERY_TIMEOUT_MS, options.kind);
   } catch (error) {
-    return `${DURABLE_UNAVAILABLE_PREFIX}：${describeError(error)}`;
+    return labeled(DURABLE_UNAVAILABLE_PREFIX, describeError(error));
   }
   if (readiness.state === "disabled") return undefined;
   if (readiness.state === "ready") return fallbackNotice ? DURABLE_FALLBACK_REASON : DURABLE_NOT_READY_AT_OPEN_REASON;

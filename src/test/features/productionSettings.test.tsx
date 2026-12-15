@@ -288,9 +288,9 @@ describe("ProductionSettingsPanel", () => {
   it("saves the whole environment list on every add and remove", async () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    await flushUntil(() => mounted!.container.querySelector('input[aria-label="Add production environment name"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('input[aria-label="New production environment name"]') !== null);
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Add production environment name"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="New production environment name"]');
     if (!input) throw new Error("name input not found");
     setInputValue(input, "live");
     await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
@@ -313,7 +313,7 @@ describe("ProductionSettingsPanel", () => {
     await flush();
     await flushUntil(() => probeText(mounted!) === "staging:false");
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Add production environment name"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="New production environment name"]');
     if (!input) throw new Error("name input not found");
     setInputValue(input, "staging");
     await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);

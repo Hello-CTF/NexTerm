@@ -287,7 +287,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
           // A skipped kill leaves a process running: the notice stays until the user dismisses it.
           get().pushToast(
             "error",
-            tr("\"{title}\" was closed locally, but the host is disconnected or unreachable and the remote process could not be ended; it remains in Background Sessions, and you can take it over or end it after reconnecting", { title: target.title }),
+            tr("\"{title}\" was closed locally, but the host is disconnected or unreachable and the remote process could not be ended; it remains in Background sessions, and you can take it over or end it after reconnecting", { title: target.title }),
             undefined,
             { persistent: true, group: REMOTE_KILL_SKIPPED_TOAST },
           );

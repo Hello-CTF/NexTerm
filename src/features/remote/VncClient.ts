@@ -12,6 +12,7 @@ import {
 import { drawThumbnail } from "./thumbnail";
 import { copyText, isNativeWebKit, readText } from "../../ui/clipboard";
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
 
 type RfbCtor = typeof import("@novnc/novnc").default;
 type RfbInstance = InstanceType<RfbCtor>;
@@ -97,7 +98,7 @@ export class VncClient implements RemoteClient {
         this.rfb = null;
         if (!settled) {
           settled = true;
-          reject(new RemoteEngineError({ protocol: "vnc", stage: "closed", clean, wasConnected: false, message: t("Connection closed") }));
+          reject(new RemoteEngineError({ protocol: "vnc", stage: "closed", clean, wasConnected: false, message: ownText(t("Connection closed")) }));
           return;
         }
         // A session that never reached the connected state was already reported by the rejected connect().
@@ -109,7 +110,7 @@ export class VncClient implements RemoteClient {
             // client did not ask for is a drop, so it is retried.
             clean: false,
             wasConnected: this.connected,
-            message: t("The connection to the remote desktop was interrupted"),
+            message: ownText(t("The connection to the remote desktop was interrupted")),
           });
         }
       });

@@ -34,6 +34,7 @@ import {
   useBulkMaintenanceRun,
 } from "./bulkMaintenanceRunStore";
 import { t, translateMessage } from "../../i18n";
+import { withNote } from "../../ui/listText";
 
 const MAX_TARGETS = 64;
 // Per-asset requests are issued by a small worker pool so a cancel can stop queueing between assets.
@@ -162,7 +163,9 @@ export function describeLoginResult(
     if (result.kind === "port_only" || (assetKind !== "ssh" && assetKind !== "docker" && assetKind !== "local" && !database)) {
       return {
         ...base, tone: "partial", status: t("Port reachable only"), retryable: false,
-        detail: `${result.error ? translateMessage(result.error) : t("Only confirms that the port is reachable; the account and password are not verified")}（${result.durationMs} ms）`,
+        detail: result.error
+          ? withNote(translateMessage(result.error), t("{durationMs} ms", { durationMs: result.durationMs }))
+          : t("Only confirms that the port is reachable; the account and password are not verified ({durationMs} ms)", { durationMs: result.durationMs }),
       };
     }
     if (assetKind === "local") {
@@ -558,7 +561,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
               <Select ariaLabel={t("Bulk edit jump hosts")} value={jumpChoice} onChange={setJumpChoice} options={[
                 { value: "keep", label: t("Do not change") }, { value: "clear", label: t("No jump host") },
                 ...assets.filter((asset) => asset.kind === "ssh" || asset.kind === "docker").map((asset) => ({
-                  value: `id:${asset.id}`, label: `${asset.name}（${asset.host ?? asset.id}）`,
+                  value: `id:${asset.id}`, label: withNote(asset.name, asset.host ?? asset.id),
                 })),
               ]} />
             </div>
@@ -566,7 +569,7 @@ export function BulkMaintenancePanel({ sessions, onClose }: { sessions: SessionI
               <Select ariaLabel={t("Bulk edit credentials")} value={credentialChoice} onChange={setCredentialChoice} options={[
                 { value: "keep", label: t("Do not change") }, { value: "clear", label: t("Clear credential binding") },
                 ...(credentialsQuery.data ?? []).map((credential) => ({
-                  value: `id:${credential.id}`, label: `${credential.name}（${credential.kind} · ${credential.id}）`,
+                  value: `id:${credential.id}`, label: withNote(credential.name, `${credential.kind} · ${credential.id}`),
                 })),
               ]} />
             </div>

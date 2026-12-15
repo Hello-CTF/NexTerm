@@ -1,5 +1,6 @@
 import { clientId } from "./env";
 import { t } from "../i18n";
+import { appError } from "../ui/errorText";
 
 const CHANNEL_TOPIC_PREFIX = "channel://";
 const DESKTOP_BINARY_TYPE = "nexterm.desktop-binary";
@@ -68,7 +69,7 @@ export async function callDesktop<T>(cmd: string, args?: Record<string, unknown>
   const { Call } = await bindings();
   const response = (await Call(request(cmd, args))) as WailsResponse | null;
   if (!response || response.ok !== true) {
-    throw response?.error ?? { code: "internal", message: t("The app returned an invalid response") };
+    throw response?.error ?? appError("internal", t("The app returned an invalid response"));
   }
   return response.data as T;
 }

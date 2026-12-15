@@ -278,7 +278,7 @@ describe("desktop account card regular user", () => {
 
   it("shows password-change failures as-is", async () => {
     seedUser();
-    mocks.changePassword.mockRejectedValue({ code: "invalid_credentials", message: "The current password is incorrect" });
+    mocks.changePassword.mockRejectedValue({ code: "invalid_credentials", message: "Incorrect current password" });
     mountCards("auth");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("Change password"));
 
@@ -290,7 +290,7 @@ describe("desktop account card regular user", () => {
     await flush();
     clickButton(mounted!.container, "Confirm change");
 
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("The current password is incorrect"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Incorrect current password"));
   });
 
   it("confirms before revoking a device, then revokes through the proxy and refreshes the list", async () => {

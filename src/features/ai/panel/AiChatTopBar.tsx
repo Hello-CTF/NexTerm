@@ -4,6 +4,7 @@ import { ConversationArchiveDialog } from "../workbench/ConversationArchiveDialo
 import type { AiChatCtx } from "./aiChatCtx";
 import { t } from "../../../i18n";
 import { isImeEnter } from "../../../ui/imeEnter";
+import { labeled } from "../../../ui/listText";
 
 export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
   const { searchOpen, setSearchOpen, backgroundTaskTotal, tasksOpen, setTasksOpen, historyOpen, toggleHistory, searchQuery, setSearchQuery, jumpToMatch, searchMatches, matchCursor, historyStatus, historyError, loadConversations, conversations, openConversation, runStatusByConv, deleteConversation } = ctx;
@@ -120,7 +121,7 @@ export function AiChatTopBar({ ctx }: { ctx: AiChatCtx }) {
             <div className="nx-hint px-2 py-3 text-center text-[11.5px]">{t("Loading terminal history…")}</div>
           ) : historyStatus === "error" ? (
             <div className="px-2 py-3 text-center">
-              <div className="nx-hint text-red-300">{t("Failed to load terminal history:")}{historyError}</div>
+              <div className="nx-hint text-red-300">{labeled(t("Failed to load terminal history"), historyError ?? "")}</div>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5"
                 onClick={() => void loadConversations()}

@@ -88,7 +88,7 @@ describe("split pane actions", () => {
     setHeight(320);
     expect(useUi.getState().splitPane("down")).toBeNull();
     expect(current().panes).toHaveLength(1);
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("Window height is too small");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("The window is too short to split the pane downward");
 
     setWidth(1_000_000);
     for (let level = 0; level < SPLIT_TREE_MAX_DEPTH; level += 1) {
@@ -106,7 +106,7 @@ describe("split pane actions", () => {
     expect(right).not.toBeNull();
     // Each half of the 300px-wide new pane would be narrower than 20 columns.
     expect(useUi.getState().splitPane("right", right)).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split right /i);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split to the right /i);
 
     // A laid-out pane is measured directly: 300px tall halves to less than 8 rows below a tab strip.
     const element = document.createElement("div");
@@ -114,7 +114,7 @@ describe("split pane actions", () => {
     element.getBoundingClientRect = () => ({ width: 600, height: 300 }) as DOMRect;
     document.body.append(element);
     expect(useUi.getState().splitPane("down", "p1")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split down /i);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split downward /i);
     element.getBoundingClientRect = () => ({ width: 600, height: 500 }) as DOMRect;
     expect(useUi.getState().splitPane("down", "p1")).not.toBeNull();
   });
@@ -320,15 +320,15 @@ describe("split a pane with a dragged tab", () => {
     document.body.append(element);
     const small = useUi.getState().workspaces;
     expect(useUi.getState().splitPaneWithTab("a", "p1", "left")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split left /i);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split to the left /i);
     expect(useUi.getState().splitPaneWithTab("a", "p1", "top")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split up /i);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split upward /i);
     expect(useUi.getState().workspaces).toBe(small);
     element.remove();
 
     setHeight(320);
     expect(useUi.getState().splitPaneWithTab("a", "p1", "bottom")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/Window height is too small to split down/i);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The window is too short to split the pane downward/i);
     setHeight(900);
 
     setWidth(1_000_000);

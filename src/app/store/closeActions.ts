@@ -11,12 +11,13 @@ import { useRemoteStatus } from "../../features/remote/remoteStatus";
 import type { AppTab, CloseTabReport, SqlDraft, Workspace, WorkspaceKind } from "./types";
 import { useUi } from "./useUi";
 import { t as tr } from "../../i18n";
+import { joinClauses, joinNames, labeled } from "../../ui/listText";
 
 export async function confirmDirtyEditors(tabs: AppTab[], title: string): Promise<boolean> {
   const dirty = dirtyFileEditors(tabs, useUi.getState().sessions);
   if (dirty.length === 0) return true;
   const { ask } = await import("../../ui/dialogs");
-  const names = dirty.map((tab) => tab.title).join("、");
+  const names = joinNames(dirty.map((tab) => tab.title));
   return ask(tr("{length} files have unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?", { length: dirty.length, names }), {
     title,
     kind: "warning",
@@ -100,7 +101,7 @@ export interface WorkspaceCloseSummary extends ClosePreferencePlan {
   tabs: AppTab[];
   dirty: AppTab[];
   blocked: AppTab[];
-  blockedKinds: string;
+  blockedKinds: string[];
   cleanup: AppTab[];
   // Exited durable terminals with no proof the process ended: they may still run on the host, so they are detached.
   unconfirmed: AppTab[];
@@ -154,8 +155,7 @@ export function collectWorkspaceClose(
         .filter((b): b is Exclude<DetachBlock, "unattached"> => endsOnClose(b)),
     ),
   ]
-    .map(detachBlockLabel)
-    .join("、");
+    .map(detachBlockLabel);
   const runningAiTabs = getRunningAiTabs(workspaceKind, workspaceId);
   const aiBoardKey = aiBoardKeyForWorkspace(workspaceKind, workspaceId);
   return {
@@ -194,7 +194,7 @@ export function mergeWorkspaceCloseSummaries(summaries: WorkspaceCloseSummary[])
     preferredKills: all((s) => s.preferredKills),
     confirmBlocked: false,
     blocked: all((s) => s.blocked),
-    blockedKinds: [...new Set(all((s) => (s.blockedKinds ? s.blockedKinds.split("、") : [])))].join("、"),
+    blockedKinds: [...new Set(all((s) => s.blockedKinds))],
     cleanup: all((s) => s.cleanup),
     unconfirmed: all((s) => s.unconfirmed),
     dbConnIds: [...new Set(all((s) => s.dbConnIds))],
@@ -268,7 +268,7 @@ export async function confirmWorkspaceClose(
   const destructive = summary.dirty.length > 0 || confirmBlocked || summary.hasSqlDraft || summary.runningAiTabs.length > 0 || summary.liveRemote.length > 0;
   if (choose) {
     const { askChoiceRemember } = await import("../../ui/dialogs");
-    const question = tr("{length} terminals have running processes.\nIf you move them to the background, you can take them over any time in Background Sessions; closing them directly ends the processes.", { length: summary.detachable.length });
+    const question = tr("{length} terminals have running processes.\nIf you move them to the background, you can take them over any time in Background sessions; closing them directly ends the processes.", { length: summary.detachable.length });
     const result = await askChoiceRemember(lines.length > 0 ? `${question}\n\n${lines.join("\n")}` : question, {
       title: dialogTitle,
       choices: offerDisconnect ? WORKSPACE_CLOSE_CHOICE_OPTIONS : CLOSE_CHOICE_OPTIONS,
@@ -301,7 +301,7 @@ function workspaceCloseLines(summary: WorkspaceCloseSummary, withDecision: boole
   const lines: string[] = [];
   if (summary.dirty.length > 0) {
     lines.push(
-      tr("· {length} files are unsaved and changes will be lost on close: {join}", { length: summary.dirty.length, join: summary.dirty.map((t) => t.title).join("、") }),
+      tr("· {length} files are unsaved and changes will be lost on close: {join}", { length: summary.dirty.length, join: joinNames(summary.dirty.map((t) => t.title)) }),
     );
   }
   if (summary.hasSqlDraft) {
@@ -311,10 +311,10 @@ function workspaceCloseLines(summary: WorkspaceCloseSummary, withDecision: boole
     lines.push(tr("· {length} remote desktops are still connected; the sessions end when disconnected", { length: summary.liveRemote.length }));
   }
   if (summary.runningAiTabs.length > 0) {
-    lines.push(tr("· {length} AI tabs are still running: {join}", { length: summary.runningAiTabs.length, join: summary.runningAiTabs.map((tab) => tab.title).join("、") }));
+    lines.push(tr("· {length} AI tabs are still running: {join}", { length: summary.runningAiTabs.length, join: joinNames(summary.runningAiTabs.map((tab) => tab.title)) }));
   }
   if (confirmBlocked) {
-    lines.push(tr("· {length} {blockedKinds} terminals cannot be moved to the background; their processes will end", { length: summary.blocked.length, blockedKinds: summary.blockedKinds }));
+    lines.push(tr("· {length} terminals cannot be moved to the background ({blockedKinds}); their processes will end", { length: summary.blocked.length, blockedKinds: joinNames(summary.blockedKinds) }));
   }
   if (withDecision && summary.preferredKills.length > 0) {
     lines.push(tr("· {length} running terminals will have their processes ended", { length: summary.preferredKills.length }));
@@ -370,7 +370,7 @@ export async function executeWorkspaceClose(summary: WorkspaceCloseSummary): Pro
 export function pushWorkspaceCloseToast(title: string, outcome: WorkspaceCloseOutcome, deleted: boolean): void {
   const { pushToast } = useUi.getState();
   const parts: string[] = [];
-  if (outcome.detached > 0) parts.push(tr("{detached} terminals moved to the background; take them over in Background Sessions", { detached: outcome.detached }));
+  if (outcome.detached > 0) parts.push(tr("{detached} terminals moved to the background; take them over in Background sessions", { detached: outcome.detached }));
   if (outcome.killed > 0) parts.push(tr("{killed} processes ended", { killed: outcome.killed }));
   if (outcome.failed > 0) {
     pushToast("error", tr("Close \"{title}\": {failed} terminal operations failed: {failureText}", { title, failed: outcome.failed, failureText: outcome.failureText }));
@@ -379,14 +379,19 @@ export function pushWorkspaceCloseToast(title: string, outcome: WorkspaceCloseOu
   if (outcome.killUnreachable > 0) {
     // The kill was skipped, not performed: say so as a warning, never inside the success summary.
     parts.push(
-      tr("{killUnreachable} terminals are on hosts that are disconnected or unreachable, so the remote processes could not be ended. They remain in Background Sessions; reconnect to take them over or end them", { killUnreachable: outcome.killUnreachable }),
+      tr("{killUnreachable} terminals are on hosts that are disconnected or unreachable, so the remote processes could not be ended. They remain in Background sessions; reconnect to take them over or end them", { killUnreachable: outcome.killUnreachable }),
     );
     // A process left running stays on screen until the user dismisses the notice.
-    pushToast("error", `${deleted ? tr("Closed \"{title}\"", { title }) : tr("Closed some tabs of \"{title}\"", { title })}：${parts.join("，")}`, undefined, { persistent: true, group: REMOTE_KILL_SKIPPED_TOAST });
+    pushToast("error", closedSummary(title, deleted, parts), undefined, { persistent: true, group: REMOTE_KILL_SKIPPED_TOAST });
     return;
   }
   if (parts.length === 0) return;
-  pushToast("info", `${deleted ? tr("Closed \"{title}\"", { title }) : tr("Closed some tabs of \"{title}\"", { title })}：${parts.join("，")}`);
+  pushToast("info", closedSummary(title, deleted, parts));
+}
+
+function closedSummary(title: string, deleted: boolean, parts: string[]): string {
+  const summary = joinClauses(parts);
+  return deleted ? tr("Closed \"{title}\": {summary}", { title, summary }) : tr("Closed some tabs of \"{title}\": {summary}", { title, summary });
 }
 
 export function closeActionHint(t: AppTab): string | undefined {
@@ -408,8 +413,16 @@ export function closeTabHint(t: AppTab): string {
   if (t.kind !== "terminal" || !t.tabId || t.dead) return tr("Close tab");
   if (isUnconfirmedDurableExit(t)) return tr("Close tab (move to background)");
   if (t.exited) return tr("Close tab (process ended)");
-  const action = closeActionHint(t);
-  return action ? tr("Close tab ({action})", { action }) : tr("Close tab");
+  const block = detachBlockOf(t, useUi.getState().sessions, assetKindForTab(t));
+  if (block === "exec") return tr("Close tab (end the command process in the container)");
+  if (block === "winrm") return tr("Close tab (end the WinRM command)");
+  if (block === "local") return tr("Close tab (end the local process)");
+  if (block === "unattached") return tr("Close tab (the terminal is not connected; only the tab will be closed)");
+  if (block === "regular" || block === "unknown") return tr("Close tab (end the process)");
+  const action = getTerminalPrefs().closeAction;
+  if (action === "kill") return tr("Close tab (end the process)");
+  if (action === "detach" || action === "detach-disconnect") return tr("Close tab (move to background)");
+  return tr("Close tab (move to background or end the process)");
 }
 
 const CLOSE_CHOICE_OPTIONS: ChoiceOption[] = [
@@ -492,7 +505,7 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
   if (prefs.closeAction === "ask") {
     const { askChoiceRemember } = await import("../../ui/dialogs");
     const result = await askChoiceRemember(
-      tr("Processes in \"{title}\" are running.\nIf you move them to the background, you can take them over any time in Background Sessions; closing directly ends the processes.", { title: target.title }),
+      tr("Processes in \"{title}\" are running.\nIf you move them to the background, you can take them over any time in Background sessions; closing directly ends the processes.", { title: target.title }),
       {
         title: tr("Close \"{title}\"", { title: target.title }),
         rememberLabel: tr("Always use this choice"),
@@ -517,7 +530,7 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
     return;
   }
   if (await st.closeTab(id, "detach")) {
-    st.pushToast("info", tr("\"{title}\" was moved to the background; take it over in Background Sessions", { title: target.title }));
+    st.pushToast("info", tr("\"{title}\" was moved to the background; take it over in Background sessions", { title: target.title }));
   }
 }
 
@@ -645,7 +658,7 @@ export async function requestCloseTabs(ids: string[]): Promise<void> {
   const failed = ids.filter((id) => findTab(id)?.tab.closeError).length;
   if (failed > 0) {
     const text = tr("{failed} tabs could not be closed; they were kept and the reason is shown on each tab", { failed });
-    useUi.getState().pushToast("error", outcome.failureText ? `${text}：${outcome.failureText}` : text);
+    useUi.getState().pushToast("error", outcome.failureText ? labeled(text, outcome.failureText) : text);
   }
 }
 

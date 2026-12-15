@@ -288,7 +288,9 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
             <span className="nx-card-title">{t("Account")}</span>
           </div>
           <p className="nx-hint mb-3">
-            {t("This server has no accounts yet{value}. Initializing creates a super administrator, and assets, groups and snippets sync to that account encrypted. You can also keep using local features anonymously.", { value: status.auth === "loopback" ? t(", and anonymous use is currently allowed") : "" })}
+            {status.auth === "loopback"
+              ? t("This server has no accounts yet, and anonymous use is currently allowed. Initializing creates a super administrator, and assets, groups and snippets sync to that account encrypted. You can also keep using local features anonymously.")
+              : t("This server has no accounts yet. Initializing creates a super administrator, and assets, groups and snippets sync to that account encrypted. You can also keep using local features anonymously.")}
           </p>
           <button
             className="nx-btn nx-btn-primary nx-btn-sm"
@@ -307,7 +309,9 @@ export function AuthCard({ sync }: { sync?: ReactNode } = {}) {
           <span className="nx-card-title">{t("Account")}</span>
         </div>
         <p className="nx-hint mb-3">
-          {t("Not signed in{value}. After sign-in, data syncs automatically between this machine and the server. Local use works without signing in.", { value: status?.auth === "loopback" ? t("(this server allows anonymous use)") : "" })}
+          {status?.auth === "loopback"
+            ? t("Not signed in (this server allows anonymous use). After sign-in, data syncs automatically between this machine and the server. Local use works without signing in.")
+            : t("Not signed in. After sign-in, data syncs automatically between this machine and the server. Local use works without signing in.")}
         </p>
         <button
           className="nx-btn nx-btn-primary nx-btn-sm"

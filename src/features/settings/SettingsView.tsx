@@ -577,7 +577,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
             <button
               type="button"
               className="nx-icon-btn nx-icon-btn-sm self-end"
-              aria-label={navOpen ? t("Collapse settings index") : t("Expand settings contents")}
+              aria-label={navOpen ? t("Collapse settings index") : t("Expand settings index")}
               aria-expanded={navOpen}
               title={navOpen ? t("Collapse contents") : t("Expand contents")}
               onClick={() => setNavOpen(!navOpen)}

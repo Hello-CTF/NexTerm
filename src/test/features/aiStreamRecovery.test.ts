@@ -525,7 +525,7 @@ describe("AiSidebar stream recovery", () => {
     }
     await flushReplay();
 
-    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
+    expect(textOf(view!)).toContain("Caught up on 1 output line missed while disconnected");
     act(runFrames);
     expect(textOf(view!)).toContain("一二三");
     expect(useUi.getState().aiBusy).toBe(true);
@@ -555,7 +555,7 @@ describe("AiSidebar stream recovery", () => {
     mocks.runEvents.mockResolvedValue([{ type: "delta", text: "二", seq: 2 }]);
     clickButton(view!.container, "Fill in again");
     await flushReplay();
-    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
+    expect(textOf(view!)).toContain("Caught up on 1 output line missed while disconnected");
     act(runFrames);
     expect(textOf(view!)).toContain("一二三");
   });
@@ -626,7 +626,7 @@ describe("AiSidebar stream recovery", () => {
     });
     await flushReplay();
     expect(mocks.runEvents).toHaveBeenCalledTimes(3);
-    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
+    expect(textOf(view!)).toContain("Caught up on 1 output line missed while disconnected");
   });
 
   it("dismisses the new run's synced banner on schedule when a stale run's late replay succeeds", async () => {
@@ -657,7 +657,7 @@ describe("AiSidebar stream recovery", () => {
     act(runFrames);
     emit({ type: "delta", text: "三", seq: 3 }, 1);
     await flushReplay();
-    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
+    expect(textOf(view!)).toContain("Caught up on 1 output line missed while disconnected");
 
     resolveRun1Replay([{ type: "done", answer: "一", seq: 3 }]);
     await flushReplay();
@@ -665,7 +665,7 @@ describe("AiSidebar stream recovery", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AI_SYNC_NOTICE_DISMISS_MS - 1);
     });
-    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
+    expect(textOf(view!)).toContain("Caught up on 1 output line missed while disconnected");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });

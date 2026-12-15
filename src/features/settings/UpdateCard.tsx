@@ -103,7 +103,10 @@ export function UpdateCard() {
       </div>
 
       <p className="nx-hint mb-3">
-        {t("Current version {value}{value2}{value3}", { value: status?.currentVersion ? `v${status.currentVersion}` : "…", value2: verdict === "uptodate" ? t(" · Already up to date") : "", value3: " · " })}
+        {verdict === "uptodate"
+          ? t("Current version {version} · Already up to date", { version: status?.currentVersion ? `v${status.currentVersion}` : "…" })
+          : t("Current version {version}", { version: status?.currentVersion ? `v${status.currentVersion}` : "…" })}
+        {" · "}
         <a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noreferrer" className="underline">{t("Third-party licenses")}</a>
       </p>
 
@@ -144,7 +147,9 @@ export function UpdateCard() {
 
       {verdict === "available" && status && (
         <p className="mb-2 text-[12.5px] text-neutral-200">
-          {t("New version v{version} available{value}{value2}", { version: status.version, value: status.assetSize > 0 ? t(" · Installer {value}", { value: formatBytes(status.assetSize) }) : "", value2: status.prerelease ? t(" · RC candidate") : "" })}
+          {t("New version v{version} available", { version: status.version })}
+          {status.assetSize > 0 && <> · {t("Installer {size}", { size: formatBytes(status.assetSize) })}</>}
+          {status.prerelease && <> · {t("RC candidate")}</>}
         </p>
       )}
       {hasUpdate && (

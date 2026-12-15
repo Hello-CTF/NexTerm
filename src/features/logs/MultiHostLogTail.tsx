@@ -738,7 +738,9 @@ export function MultiHostLogTail({
       {runSources.length > 0 && (
         <details className="shrink-0 border-t border-neutral-800/70 px-3 py-1" open={failedSources > 0}>
           <summary className="flex cursor-pointer select-none items-center text-[11px] text-neutral-400 pointer-coarse:min-h-10">
-            {t("Source status ({length}{value})", { length: runSources.length, value: failedSources > 0 ? t(", {failedSources} failed", { failedSources }) : "" })}</summary>
+            {failedSources > 0
+              ? t("Source status ({length}, {failedSources} failed)", { length: runSources.length, failedSources })
+              : t("Source status ({length})", { length: runSources.length })}</summary>
           <div className="mt-1 grid max-h-32 grid-cols-1 gap-1 overflow-y-auto xl:grid-cols-2">
             {runSources.map((source) => {
               const state = statuses[source.sourceId] ?? { status: "idle" as const };

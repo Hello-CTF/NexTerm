@@ -375,7 +375,7 @@ describe("GrantPanel rules", () => {
     mocks.grantList.mockResolvedValue([{ deviceId: "asset-4", kinds: ["session_exec", "terminal_write"], updatedAt: 1 }]);
     mocks.ruleList.mockResolvedValue([{ id: "r1", deviceId: "asset-4", action: "edit_file", path: "/etc/**", expiresAt: 0, createdAt: 1 }]);
     await mountPanel();
-    expect(text()).toContain("Run commands, Terminal input, 1 rules");
+    expect(text()).toContain("Run commands, Terminal input, 1 rule");
     clickButton(view!.container, "Revoke");
     await flush();
     await flush();

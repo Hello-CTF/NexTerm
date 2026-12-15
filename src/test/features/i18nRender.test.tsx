@@ -8,9 +8,9 @@ let mounted: MountedView | undefined;
 afterEach(async () => {
   mounted?.unmount();
   mounted = undefined;
-  const i18n = await import("../../i18n");
-  i18n.applyLocale("en", {}, {});
   vi.resetModules();
+  const { applyEnglish } = await import("../english");
+  applyEnglish();
 });
 
 describe("interface language", () => {

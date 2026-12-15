@@ -1152,7 +1152,9 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           className="shrink-0"
           triggerClassName="nx-btn nx-btn-ghost nx-btn-xs font-mono"
           ariaLabel={t("Decoding")}
-          title={t("Decoding: {value}{value2}", { value: ENC_LABEL[enc], value2: meta && enc === "auto" ? t("(detected as {toUpperCase})", { toUpperCase: meta.encoding.toUpperCase() }) : "" })}
+          title={meta && enc === "auto"
+            ? t("Decoding: {encoding} (detected as {detected})", { encoding: ENC_LABEL[enc], detected: meta.encoding.toUpperCase() })
+            : t("Decoding: {encoding}", { encoding: ENC_LABEL[enc] })}
           value={enc}
           disabled={saving}
           options={(Object.keys(ENC_LABEL) as EncChoice[]).map((k) =>

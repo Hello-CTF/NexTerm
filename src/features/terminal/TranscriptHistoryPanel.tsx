@@ -44,6 +44,7 @@ import { ContextMenu, type ContextMenuState } from "../../ui/ContextMenu";
 import { useTranscriptFocus } from "./transcriptFocus";
 import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
+import { withNote } from "../../ui/listText";
 
 const POLL_MS = 5000;
 const TRANSCRIPT_LIST_WIDTH = { min: 200, max: 520, default: 300 };
@@ -65,8 +66,7 @@ interface HostOption {
 }
 
 function hostLabel(host: HostOption): string {
-  const suffix = host.deleted ? t("(deleted)") : "";
-  return `${host.name}${suffix}`;
+  return host.deleted ? withNote(host.name, t("deleted")) : host.name;
 }
 
 function badgeClass(summary: TranscriptSummary): string {

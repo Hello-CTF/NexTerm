@@ -45,6 +45,7 @@ import { UpdateBanner } from "../app/UpdateBanner";
 import { acquireProgressListener, updateVerdict, useUpdateStore } from "../app/useUpdate";
 import { useUi } from "../app/store";
 import { applyLocale } from "../i18n";
+import { applyEnglish } from "./english";
 
 function makeStatus(patch: Partial<UpdateStatusDto> = {}): UpdateStatusDto {
   return {
@@ -527,7 +528,7 @@ describe("UpdateCard release details", () => {
       mounted = mount(createElement(UpdateCard));
       expect(mounted.container.textContent).toContain("当前平台没有安装包");
     } finally {
-      applyLocale("en", {}, {});
+      applyEnglish();
     }
   });
 });

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Asset, SessionInfo } from "../../ipc/commands";
 import { createRunbookId, runbookApi, type RunbookConfirmationPolicy, type RunbookRunState } from "../../ipc/runbookApi";
-import { describeError } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import { beginSnippetRun, type SnippetRunHandle } from "./snippetRuns";
 import { renderSnippetForTargets, type SnippetVariableValues } from "./snippetVariables";
 import { t } from "../../i18n";
@@ -137,7 +137,7 @@ function markLost(slot: Slot) {
 
 function isNotFound(cause: unknown): boolean {
   const code = (cause as { code?: unknown } | null)?.code;
-  return code === "not_found" || /not[ _]?found/i.test(describeError(cause));
+  return code === "not_found" || /not[ _]?found/i.test(errorSearchText(cause));
 }
 
 function noteLost(slot: Slot, epoch: number) {

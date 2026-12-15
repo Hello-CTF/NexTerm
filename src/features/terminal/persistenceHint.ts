@@ -6,6 +6,7 @@ import {
 } from "../../app/store";
 import type { DurableReadiness, LocalHelperStatus } from "../../ipc/commands";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 export type PersistenceHint =
   | { kind: "ready" }
@@ -71,7 +72,7 @@ export function persistenceHint(input: PersistenceHintInput): PersistenceHint | 
     case "preparing":
       return { kind: "preparing" };
     case "unavailable":
-      return { kind: "regular", reason: `${DURABLE_UNAVAILABLE_PREFIX}：${live.reason || t("Reason unknown")}`, failure: true };
+      return { kind: "regular", reason: labeled(DURABLE_UNAVAILABLE_PREFIX, live.reason || t("Reason unknown")), failure: true };
   }
   if (reason === DURABLE_PREPARING_REASON) return { kind: "preparing" };
   return { kind: "regular", reason, failure: reason !== DURABLE_NOT_READY_AT_OPEN_REASON };
@@ -120,7 +121,9 @@ export function persistenceHintNote(hint: PersistenceHint): string {
 export function persistenceHintMessage(hint: PersistenceHint, local: boolean): string {
   switch (hint.kind) {
     case "ready":
-      return t("The persistent terminal for {value} is ready. {REGULAR_TAIL}", { value: local ? t("This computer") : t("this host"), REGULAR_TAIL });
+      return local
+        ? t("The persistent terminal for this computer is ready. {REGULAR_TAIL}", { REGULAR_TAIL })
+        : t("The persistent terminal for this host is ready. {REGULAR_TAIL}", { REGULAR_TAIL });
     case "preparing":
       return t("Preparing persistent terminal component. {REGULAR_TAIL}", { REGULAR_TAIL });
     case "attention":

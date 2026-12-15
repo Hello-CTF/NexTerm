@@ -1102,8 +1102,7 @@ function KeyResults({ results }: { results: SshImportKeyResultDto[] }) {
               <span className="ml-1.5 text-green-300">· {t("Copied to the credential vault")}</span>
             ) : (
               <span className="ml-1.5 break-words text-amber-300">
-                · {t("Not copied")}
-                {result.reason ? `：${translateMessage(result.reason)}` : ""}
+                · {result.reason ? t("Not copied: {reason}", { reason: translateMessage(result.reason) }) : t("Not copied")}
               </span>
             )}
           </div>

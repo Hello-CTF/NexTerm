@@ -124,7 +124,9 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
   const referenceTime = Date.now();
   const age = referenceTime - latest.ts;
   const stale = age > gapThreshold;
-  const staleText = t("{value} data not updated for {value2}", { value: online ? "" : t("Device offline, "), value2: formatAge(age) });
+  const staleText = online
+    ? t("Data not updated for {age}", { age: formatAge(age) })
+    : t("Device offline, data not updated for {age}", { age: formatAge(age) });
   const hasTrend = !data?.seriesError && samples.length > 0;
   const metricBlocks: { kind: MetricKind; label: string; value: string }[] = [
     { kind: "cpu", label: "CPU", value: `${latest.cpu_pct.toFixed(1)}%` },

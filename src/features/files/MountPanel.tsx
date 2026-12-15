@@ -9,6 +9,7 @@ import { mountUnavailableReason } from "../../app/capabilities";
 import { DeviceSessionNotice } from "./DeviceSessionNotice";
 import { IconArrowLeft, IconChevronRight, IconDrive, IconRefresh, IconTrash } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 const FIELD_IDLE_VALIDATION_MS = 500;
 
@@ -47,7 +48,9 @@ function MountUnavailable({ reason }: { reason: string }) {
           <div className="text-[13px] font-semibold text-neutral-200">{tr("Disk mounting is not supported on this platform yet")}</div>
           <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">{reason}</p>
           <p className="mt-2.5 text-[12px] leading-relaxed text-neutral-500">
-            {tr("To read and write remote files, use the")}<span className="text-neutral-300">{tr("\"Files\"")}</span>{tr("button (no extra software needs to be installed on this computer).")}
+            {rich(tr("To read and write remote files, use the {files} button in the sidebar (no extra software needs to be installed on this computer)."), {
+              files: <span className="text-neutral-300">{tr("\"Files\"")}</span>,
+            })}
           </p>
         </div>
       </div>
@@ -318,10 +321,16 @@ function MountPanelInner({ sessionId }: { sessionId?: string }) {
       <div className="shrink-0 border-t border-neutral-800/60 bg-neutral-950/40 p-3">
         <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[11px] text-neutral-500">
           <IconArrowLeft size={12} />
-          {tr("New mount{value} · Windows uses {value2}", { value: asset.data?.name ? tr(" · Default target is the current asset \"{name}\"", { name: asset.data.name }) : "", value2: ' ' })}
-          <span className="nx-code">\\host\share</span> → <span className="nx-code">Z:</span>{tr("; Linux uses {value}", { value: ' ' })}
-          <span className="nx-code">user@host:/path</span> →{' '}
-          <span className="nx-code">/mnt/point</span>{tr("(requires sshfs)")}
+          {asset.data?.name ? tr("New mount · Default target is the current asset \"{name}\"", { name: asset.data.name }) : tr("New mount")}
+          <span>·</span>
+          <span>
+            {rich(tr("Windows uses {windowsSource} → {windowsTarget}; Linux uses {linuxSource} → {linuxTarget} (requires sshfs)"), {
+              windowsSource: <span className="nx-code">\\host\share</span>,
+              windowsTarget: <span className="nx-code">Z:</span>,
+              linuxSource: <span className="nx-code">user@host:/path</span>,
+              linuxTarget: <span className="nx-code">/mnt/point</span>,
+            })}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-[110px] shrink-0">

@@ -2,6 +2,8 @@ import { useSessionSummary } from "../store";
 import { IconLock, IconNetwork, IconServer } from "../../ui/icons";
 import { type SyncStatusSummary, type VaultStatusSummary } from "./useStatusBarState";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
+import { rich } from "../../ui/richText";
 
 export interface StatusBarProps {
   vaultStatus: VaultStatusSummary;
@@ -25,7 +27,7 @@ export function StatusBar({ vaultStatus, sync, onOpenVaultProtection, onOpenSync
       <div className="nx-statusbar-info">
         <span className="flex items-center gap-1.5" title={detail || undefined}>
           <IconServer size={11} />
-          <strong className="font-medium text-neutral-300">{sessionCount}</strong> {t("sessions")}
+          {rich(t("{sessions} sessions", { count: sessionCount }), { sessions: <strong className="font-medium text-neutral-300">{sessionCount}</strong> })}
           <span className="text-neutral-700">·</span>
           <span
             className={
@@ -35,13 +37,13 @@ export function StatusBar({ vaultStatus, sync, onOpenVaultProtection, onOpenSync
             }
           >
             <span className="nx-dot" />
-            <strong className="font-medium">{connectedSessions}</strong> {t("Connected")}
+            {rich(t("{connected} connected", { count: connectedSessions }), { connected: <strong className="font-medium">{connectedSessions}</strong> })}
             {otherNotes.length > 0 ? (
               <span
                 className="text-neutral-500"
                 title={t("Idle: no open terminals, disconnects automatically after 30 minutes; Background: background sessions are still running")}
               >
-                {t(" ({join} more)", { join: otherNotes.join("、") })}</span>
+                {" "}{t("(also {join})", { join: joinNames(otherNotes) })}</span>
             ) : null}
           </span>
         </span>

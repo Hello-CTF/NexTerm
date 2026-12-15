@@ -57,6 +57,7 @@ import {
   IconTrash,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 const POLL_MS = 5000;
 const COLUMN_COUNT = 5;
@@ -91,7 +92,7 @@ function summaryCopy(count: number): string {
 }
 
 function ago(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 1000) return tr("Just now");
+  if (!Number.isFinite(ms) || ms < 1000) return tr("just now");
   const s = Math.floor(ms / 1000);
   if (s < 60) return tr("{s} sec ago", { s });
   const m = Math.floor(s / 60);
@@ -237,14 +238,13 @@ function moment(at: number | undefined, msAgo: number | undefined, fetchedAt: nu
 }
 
 function timeView(tab: BackgroundTab, now: number): TimeView {
-  const createdLabel = tab.createdOnHost ? tr("Created (host time)") : tr("Create");
-  const created = tab.createdAt && tab.createdAt > 0 ? `${createdLabel}：${absoluteTime(tab.createdAt)}` : null;
+  const createdLabel = tab.createdOnHost ? tr("Created (host time)") : tr("Created");
+  const created = tab.createdAt && tab.createdAt > 0 ? labeled(createdLabel, absoluteTime(tab.createdAt)) : null;
   const noActivity =
     tab.lastOutputAt === undefined && tab.lastOutputMsAgo === undefined && !tab.attachedElsewhere &&
     tab.detachedAt === undefined && tab.detachedMsAgo === undefined;
   if (noActivity) return { output: "—", detached: "—", tooltip: created ?? "" };
   const fetchedAt = tab.fetchedAt ?? now;
-  const clock = tab.hostClock ? tr("(host time)") : "";
   const lines: string[] = [];
   let output: string;
   if (tab.lastOutputAt !== undefined && tab.lastOutputAt <= 0) {
@@ -252,8 +252,14 @@ function timeView(tab: BackgroundTab, now: number): TimeView {
     lines.push(tr("Latest output: none yet"));
   } else {
     const last = moment(tab.lastOutputAt, tab.lastOutputMsAgo, fetchedAt, now);
-    output = tr("Output {value}", { value: ago(last?.age ?? 0) });
-    if (last) lines.push(tr("Latest output{clock}: {value}", { clock, value: absoluteTime(last.at) }));
+    output = tr("Output {ago}", { ago: ago(last?.age ?? 0) });
+    if (last) {
+      lines.push(
+        tab.hostClock
+          ? tr("Latest output (host time): {time}", { time: absoluteTime(last.at) })
+          : tr("Latest output: {time}", { time: absoluteTime(last.at) }),
+      );
+    }
   }
   let detached: string;
   const left = moment(tab.detachedAt, tab.detachedAt ? tab.detachedMsAgo : undefined, fetchedAt, now);
@@ -261,11 +267,15 @@ function timeView(tab: BackgroundTab, now: number): TimeView {
     detached = tr("Devices are still connected");
     lines.push(tr("Moved to background: a device is still connected to this terminal"));
   } else if (left && tab.detachedSinceOpen) {
-    detached = tr("Moved to the background {value} or earlier", { value: ago(left.age) });
+    detached = tr("Moved to the background {ago} or earlier", { ago: ago(left.age) });
     lines.push(tr("Moved to background: no later than {value} (since this app reopened the terminal)", { value: absoluteTime(left.at) }));
   } else if (left) {
-    detached = tr("{value} moved to the background", { value: ago(left.age) });
-    lines.push(tr("Moved to background{clock}: {value}", { clock, value: absoluteTime(left.at) }));
+    detached = tr("Moved to the background {ago}", { ago: ago(left.age) });
+    lines.push(
+      tab.hostClock
+        ? tr("Moved to background (host time): {time}", { time: absoluteTime(left.at) })
+        : tr("Moved to background: {time}", { time: absoluteTime(left.at) }),
+    );
   } else {
     detached = "—";
     lines.push(tr("Moved to background: time unknown"));

@@ -8,6 +8,7 @@ import { httpUrl } from "./env";
 import type { AppError } from "./commands";
 import { advanceAuthSessionEpoch, currentAuthSessionEpoch } from "./authSessionEpoch";
 import { t } from "../i18n";
+import { ownText } from "../ui/errorText";
 
 export type AccountRole = "superadmin" | "user";
 export type AccountState = "active" | "disabled" | "reset_required";
@@ -195,7 +196,7 @@ function browserClientKind(): "browser" | "mobile" {
 
 function ensureAuthEpoch(startedEpoch: number): void {
   if (currentAuthSessionEpoch() !== startedEpoch) {
-    throw new AuthApiError("account_changed", t("The account was switched and the old request was canceled"), 0);
+    throw new AuthApiError("account_changed", ownText(t("The account was switched and the old request was canceled")), 0);
   }
 }
 
@@ -214,7 +215,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     });
   } catch (e) {
     ensureAuthEpoch(startedEpoch);
-    throw new AuthApiError("disconnected", t("Cannot connect to the server: {value}", { value: e instanceof Error ? e.message : String(e) }), 0);
+    throw new AuthApiError("disconnected", ownText(t("Cannot connect to the server: {value}", { value: e instanceof Error ? e.message : String(e) })), 0);
   }
   ensureAuthEpoch(startedEpoch);
   const text = await response.text();
@@ -230,7 +231,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   if (!response.ok) {
     const failure = payload as { error?: { code?: string; message?: string } } | null;
     const code = failure?.error?.code ?? "internal";
-    const message = failure?.error?.message ?? t("The request did not succeed. Try again later.");
+    const message = failure?.error?.message ?? ownText(t("The request did not succeed. Try again later."));
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     }

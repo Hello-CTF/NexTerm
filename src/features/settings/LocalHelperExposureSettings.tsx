@@ -21,7 +21,7 @@ const STATE_TEXT: Record<string, string> = {
 const EXPOSE_CONFIRM = [
   t("Once exposed, this is equivalent to handing the current user's command-line access on this computer to the synced server account: the server's operators or administrators, and anyone who can control the server or that account, can run arbitrary commands on this computer as the current user, including through that account's AI assistant (including scheduled tasks) and batch runs."),
   t("\"Cannot be shared with other accounts\" only means the sharing feature is unavailable; it does not restrict the people listed above."),
-  t("Terminals opened remotely keep running after you turn off exposure and must be ended in \"Background Sessions\"; locking the credential vault does not stop exposure. The device also periodically reports CPU, memory, disk and uptime to the server."),
+  t("Terminals opened remotely keep running after you turn off exposure and must be ended in \"Background sessions\"; locking the credential vault does not stop exposure. The device also periodically reports CPU, memory, disk and uptime to the server."),
   t("Are you sure you want to expose it?"),
 ].join("\n");
 
@@ -82,7 +82,7 @@ export function LocalHelperExposureSettings() {
     try {
       setStatus(await localHelperApi.setExposure(enabling));
     } catch (error) {
-      pushToast("error", t("{value} local terminal failed: {value2}", { value: enabling ? t("Expose") : t("Close"), value2: describeError(error) }));
+      pushToast("error", enabling ? t("Failed to expose the local terminal: {error}", { error: describeError(error) }) : t("Failed to stop exposing the local terminal: {error}", { error: describeError(error) }));
       try {
         setStatus(await localHelperApi.getExposure());
       } catch {

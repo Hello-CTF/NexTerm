@@ -19,6 +19,7 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t } from "../../i18n";
+import { withNote } from "../../ui/listText";
 
 type RegisterDraft = {
   name: string;
@@ -413,7 +414,7 @@ export function CronPanel({
       );
       pushToast("success", updated.enabled ? t("Job enabled") : t("Job disabled"));
     } catch (e) {
-      pushToast("error", t("Failed to {value} task: {value2}", { value: job.enabled ? t("Disable") : t("Enable"), value2: describeError(e) }));
+      pushToast("error", job.enabled ? t("Failed to disable the task: {error}", { error: describeError(e) }) : t("Failed to enable the task: {error}", { error: describeError(e) }));
       if (aliveRef.current) await reload();
     } finally {
       if (aliveRef.current) setActionBusy(null);
@@ -507,7 +508,7 @@ export function CronPanel({
                   : []),
                 ...(profilesView?.profiles ?? []).map((p) => ({
                   value: p.id,
-                  label: `${p.name} · ${p.model}${profileKeyMasked(p) ? t("(key saved)") : ""}`,
+                  label: profileKeyMasked(p) ? withNote(`${p.name} · ${p.model}`, t("key saved")) : `${p.name} · ${p.model}`,
                 })),
               ]}
             />
@@ -595,7 +596,9 @@ export function CronPanel({
             </button>
           </div>
           <p className="nx-hint text-[11px]">
-            {t("cron has 5 fields (minute hour day month weekday); default UTC, 60 s timeout. Runs missed while disabled are skipped.{value}", { value: editingJob ? t(" Saving recreates the task; past run records are not kept.") : "" })}
+            {editingJob
+              ? t("cron has 5 fields (minute hour day month weekday); default UTC, 60 s timeout. Runs missed while disabled are skipped. Saving recreates the task; past run records are not kept.")
+              : t("cron has 5 fields (minute hour day month weekday); default UTC, 60 s timeout. Runs missed while disabled are skipped.")}
           </p>
           {registerError && (
             <div className="nx-alert nx-alert-danger flex items-start gap-2 text-[12px]" role="alert">
@@ -692,8 +695,11 @@ export function CronPanel({
                     </div>
                     <div className="nx-hint mt-0.5 text-[11px]">
                       <span className="font-mono">
-                        {job.schedule}（{job.timezone}）
-                      </span>{t("{value}· timeout {round}s ·{value2}", { value: " ", round: Math.round(cronTimeoutMs(job) / 1000), value2: " " })}
+                        {withNote(job.schedule, job.timezone)}
+                      </span>
+                      {" · "}
+                      {t("Timeout {round}s", { round: Math.round(cronTimeoutMs(job) / 1000) })}
+                      {" · "}
                       {jobProfile ? (
                         <>{t("Profile \"{name}\"", { name: jobProfile.name })}</>
                       ) : jobProfileId ? (

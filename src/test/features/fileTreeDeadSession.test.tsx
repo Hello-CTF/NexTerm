@@ -512,11 +512,11 @@ describe("FileTree deleted session", () => {
 describe("FileTree transient file errors", () => {
   it("preserves the real error and retry action, leaves the toolbar enabled, recovers after a successful retry, and does not suggest reconnecting", async () => {
     seedWorkspace({ assetId: "asset-1" });
-    mocks.list.mockRejectedValueOnce({ code: "sftp", message: "SFTP: Connection reset by peer" });
+    mocks.list.mockRejectedValueOnce({ code: "sftp", message: "The host did not respond within the time limit" });
     mocks.list.mockResolvedValue(ENTRIES.map((e) => ({ ...e })));
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Connection reset by peer"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The host did not respond within the time limit"));
     expect(button("Retry")).toBeDefined();
     expect(button("Reconnect to this host")).toBeUndefined();
     for (const ariaLabel of ["Refresh file list", "Upload to current directory"]) {
@@ -796,19 +796,19 @@ describe("FileTree roots errors", () => {
   it("loads Windows roots after the initial roots request fails and manual retry succeeds", async () => {
     seedWorkspace({ assetId: "asset-1" });
     mocks.roots
-      .mockRejectedValueOnce({ code: "sftp", message: "Root information is temporarily unavailable" })
+      .mockRejectedValueOnce({ code: "sftp", message: "Too many directories are watched" })
       .mockResolvedValue(WINDOWS_ROOTS);
     mocks.list.mockResolvedValue([]);
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Root information is temporarily unavailable"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Too many directories are watched"));
     clickButton(mounted.container, "Retry");
 
     await waitForRendered(() => expect(treeItem("C:/")).toBeDefined());
     expect(treeItem("D:/")).toBeDefined();
     expect(mocks.roots).toHaveBeenCalledTimes(2);
     expect(mocks.connect).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).not.toContain("Root information is temporarily unavailable");
+    expect(mounted.container.textContent).not.toContain("Too many directories are watched");
   });
 });
 

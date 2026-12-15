@@ -94,7 +94,7 @@ describe("DriftComparePanel", () => {
     const pin = mounted.container.querySelector<HTMLButtonElement>('button[title="Pin host-c as baseline"]');
     if (!pin) throw new Error("baseline pin not found");
     click(pin);
-    expect(mounted.container.textContent).toContain("baseline：host-c");
+    expect(mounted.container.textContent).toContain("Baseline: host-c");
     expect(diff()).toContain("- different");
     expect(diff()).toContain("+ same");
   });
@@ -124,13 +124,13 @@ describe("DriftComparePanel", () => {
     mounted = mount(createElement(DriftComparePanel, { targets }));
     click(mounted.container.querySelector('input[type="checkbox"]')!);
     clickButton(mounted.container, "Run comparison");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]')!;
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name host-a"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
+      (candidate) => candidate.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);

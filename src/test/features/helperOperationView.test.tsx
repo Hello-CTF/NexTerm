@@ -146,18 +146,18 @@ describe("HelperOperationView", () => {
 
     const local = sectionByLabel(view.container, "Built-in version on this computer");
     expect(definition(local, "Release version")).toBe("v1.4.0");
-    expect(definition(local, "Submit")).toBe("local-commit");
+    expect(definition(local, "Commit")).toBe("local-commit");
     expect(definition(local, "Protocol")).toBe("7");
     expect(definition(local, "SHA-256")).toBe(LOCAL_SHA);
 
     const running = sectionByLabel(view.container, "Version running on the host");
     expect(definition(running, "Release version")).toBe("v1.3.9");
-    expect(definition(running, "Submit")).toBe("running-commit");
+    expect(definition(running, "Commit")).toBe("running-commit");
     expect(definition(running, "Protocol")).toBe("7");
     expect(definition(running, "SHA-256")).toBe(RUNNING_SHA);
     for (const section of [local, running]) {
       expect(differs(section, "Release version")).toBe(true);
-      expect(differs(section, "Submit")).toBe(true);
+      expect(differs(section, "Commit")).toBe(true);
       expect(differs(section, "SHA-256")).toBe(true);
       expect(differs(section, "Protocol")).toBe(false);
     }
@@ -196,10 +196,10 @@ describe("HelperOperationView", () => {
     expect(local.querySelectorAll("button")).toHaveLength(2);
     expect(running.querySelectorAll("button")).toHaveLength(2);
 
-    click(buttonByLabel(local, "Copy Submit of Built-in version on this computer"));
+    click(buttonByLabel(local, "Copy Commit of Built-in version on this computer"));
     await flush();
     expect(clipboard.copyText).toHaveBeenCalledWith("local-commit");
-    expect(liveText(local)).toContain("Copied Submit of Built-in version on this computer");
+    expect(liveText(local)).toContain("Copied Commit of Built-in version on this computer");
 
     click(buttonByLabel(running, "Copy SHA-256 of Version running on the host"));
     await flush();
@@ -213,22 +213,22 @@ describe("HelperOperationView", () => {
     clipboard.copyText.mockReset().mockResolvedValue(undefined);
     const view = renderView({ stage: "ready", localVersion: IDENTICAL, runningVersion: IDENTICAL, compatibility: "compatible" });
     const version = sectionByLabel(view.container, "Component version");
-    const copyCommit = buttonByLabel(version, "Copy Submit");
+    const copyCommit = buttonByLabel(version, "Copy Commit");
 
     click(copyCommit);
     await flush();
-    expect(liveText(version)).toContain("Copied Submit");
+    expect(liveText(version)).toContain("Copied Commit");
 
     click(copyCommit);
-    expect(liveText(version)).not.toContain("Copied Submit");
+    expect(liveText(version)).not.toContain("Copied Commit");
     await flush();
-    expect(liveText(version)).toContain("Copied Submit");
+    expect(liveText(version)).toContain("Copied Commit");
     expect(clipboard.copyText).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_000);
     });
-    expect(liveText(version)).not.toContain("Copied Submit");
+    expect(liveText(version)).not.toContain("Copied Commit");
     expect(copyCommit.textContent).toBe("Copy");
     vi.useRealTimers();
   });
@@ -250,9 +250,9 @@ describe("HelperOperationView", () => {
     expect(view.container.textContent).not.toContain("different release version");
     const full = version.querySelector("details");
     expect(full?.open).toBe(false);
-    expect(definition(version, "Submit")).toBe(IDENTICAL.commit);
+    expect(definition(version, "Commit")).toBe(IDENTICAL.commit);
     expect(definition(version, "SHA-256")).toBe(IDENTICAL.sha256);
-    expect(buttonByText(version, "Copy").getAttribute("aria-label")).toBe("Copy Submit");
+    expect(buttonByText(version, "Copy").getAttribute("aria-label")).toBe("Copy Commit");
   });
 
   it("keeps a ready, up-to-date helper to one status line without unknown placeholders", () => {
@@ -340,7 +340,7 @@ describe("HelperOperationView", () => {
       compatibility: "compatible",
       update: { status: "available" },
     });
-    expect(view.container.textContent).toContain("Protocol compatible; you can keep using it; an update is available.");
+    expect(view.container.textContent).toContain("Protocol compatible; you can keep using it, and an update is available.");
     expect(differs(sectionByLabel(view.container, "Built-in version on this computer"), "Release version")).toBe(true);
     expect(statusText(view.container)).toBe("Persistent terminal ready");
     expect(sectionByLabel(view.container, "Persistent terminal component update").textContent).toContain("An update is available");
@@ -368,7 +368,7 @@ describe("HelperOperationView", () => {
 
     expect(statusText(view.container)).toBe("vendor_specific_stage");
     expect(differs(sectionByLabel(view.container, "Built-in version on this computer"), "Protocol")).toBe(true);
-    expect(view.container.textContent).toContain("Protocol incompatible(local 3, host 2)");
+    expect(view.container.textContent).toContain("Protocol incompatible (local 3, host 2)");
     expect(view.container.textContent).toContain("persistent terminals are unavailable for now");
     expect(view.container.textContent).toContain("will not replace it automatically");
     expect(view.container.textContent).toContain("You can manually end the old persistent terminal component process on the host (terminal sessions running in it end with it), then reconnect");

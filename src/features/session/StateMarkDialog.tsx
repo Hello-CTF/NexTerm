@@ -67,7 +67,9 @@ export function StateMarkDialog({ request, onClose }: { request: StateMarkReques
         if (draft) {
           setForm(formFromDraft(draft, request.assetId));
           setDraftNote(
-            t("The draft quotes the last line of text on the screen. You can have the AI draft a more general rule, or edit it directly. {value}", { value: draft.redacted ? t("({STATE_RULE_REDACTED_NOTE}; check the match pattern.)", { STATE_RULE_REDACTED_NOTE }) : "" }),
+            draft.redacted
+              ? t("The draft quotes the last line of text on the screen. You can have the AI draft a more general rule, or edit it directly. ({STATE_RULE_REDACTED_NOTE}; check the match pattern.)", { STATE_RULE_REDACTED_NOTE })
+              : t("The draft quotes the last line of text on the screen. You can have the AI draft a more general rule, or edit it directly."),
           );
         } else {
           setForm((previous) => ({ ...previous, scope: request.assetId ? "host" : "global", assetId: request.assetId ?? "" }));
@@ -97,7 +99,7 @@ export function StateMarkDialog({ request, onClose }: { request: StateMarkReques
         keys: previous.keys,
         enabled: previous.enabled,
       }));
-      const note = draft.explanation ? `AI：${draft.explanation}` : t("Rule drafted by the AI. Review it before saving.");
+      const note = draft.explanation ? t("AI: {explanation}", { explanation: draft.explanation }) : t("Rule drafted by the AI. Review it before saving.");
       setDraftNote(draft.redacted ? t("{note} ({STATE_RULE_REDACTED_NOTE} before sending.)", { note, STATE_RULE_REDACTED_NOTE }) : note);
       setAiState({ busy: false, error: null });
     } catch (cause) {

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import {
   click,
@@ -49,12 +49,8 @@ vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
 
 import { CronPanel } from "../../features/ai/CronPanel";
 import { useUi } from "../../app/store";
-import { applyLocale } from "../../i18n";
-import enUi from "../../i18n/locales/en/ui.json";
 
 // English plural forms come from the en catalog, which the shared test setup does not load.
-beforeAll(() => applyLocale("en", enUi as Parameters<typeof applyLocale>[1], {}));
-afterAll(() => applyLocale("en", {}, {}));
 
 const CONV_ID = "c-1";
 
@@ -293,7 +289,7 @@ describe("CronPanel", () => {
     clickRowButton(mounted.container, "磁盘巡检", "Disable");
     await flush();
     expect(mocks.setEnabled).toHaveBeenCalledWith(CONV_ID, "j-1", false);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to disable task: "));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to disable the task: "));
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(mounted.container.textContent).toContain("磁盘巡检");
   });

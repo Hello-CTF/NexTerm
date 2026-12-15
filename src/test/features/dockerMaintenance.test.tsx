@@ -127,7 +127,7 @@ function mountWithClient(node: ReactNode): MountedView {
 async function typeEnvironmentNameAndConfirm() {
   const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
   if (!input) throw new Error("environment input not found");
-  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm Run"));
+  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm run"));
   if (!confirm) throw new Error("production confirm not found");
   expect(confirm.disabled).toBe(true);
   setInputValue(input, "production");
@@ -337,7 +337,7 @@ describe("Compose edit and redeploy", () => {
   });
 
   it("asks to reopen the editor and refreshes stacks when the stack changed", async () => {
-    mocks.composePrepare.mockRejectedValueOnce({ code: "bad_param", message: "The stack configuration has changed. Confirm again." });
+    mocks.composePrepare.mockRejectedValueOnce({ code: "compose_changed", message: "The stack configuration has changed. Confirm again." });
     const onChanged = vi.fn();
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, upCommand: "old" }, onClose: vi.fn(), onChanged }));
     clickButton(document.body, "trigger-save");
@@ -350,7 +350,7 @@ describe("Compose edit and redeploy", () => {
   });
 
   it("reports a saved file when attach finds the stack changed", async () => {
-    mocks.composeAttach.mockRejectedValueOnce({ code: "bad_param", message: "The stack configuration has changed. Confirm again." });
+    mocks.composeAttach.mockRejectedValueOnce({ code: "compose_changed", message: "The stack configuration has changed. Confirm again." });
     const onChanged = vi.fn();
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged }));
     clickButton(document.body, "trigger-save");
@@ -466,7 +466,7 @@ describe("Compose edit and redeploy", () => {
     const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     expect(input?.value).toBe("");
     const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.includes("Confirm Run"),
+      (button) => button.textContent?.includes("Confirm run"),
     );
     expect(confirm?.disabled).toBe(true);
 
@@ -540,7 +540,7 @@ describe("Docker disk prune", () => {
     await waitFor(() => expect(mounted.container.textContent).toContain("orphan"));
     clickButton(mounted.container, "Generate exact preview");
     await waitFor(() => expect(mocks.prunePreview).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mounted.container.textContent).toContain("1 items will be deleted"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("1 item will be deleted"));
     expect(mounted.container.textContent).toContain("old-web");
     expect(mocks.prune).not.toHaveBeenCalled();
     await waitFor(() => {
@@ -588,7 +588,7 @@ describe("Docker disk prune", () => {
     await waitFor(() => expect(mounted.container.textContent).toContain("orphan"));
     clickButton(mounted.container, "Generate exact preview");
     await waitFor(() => expect(mocks.prunePreview).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mounted.container.textContent).toContain("1 items will be deleted"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("1 item will be deleted"));
     clickButton(mounted.container, "Confirm deleting previewed items");
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());

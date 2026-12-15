@@ -736,7 +736,7 @@ describe("ForwardPanel env status, polling, and browser wording", () => {
     mountForward();
     await flush();
     clickButton(mounted!.container, "Remote forwarding");
-    expect(mounted!.container.textContent).toContain("The host running NexTerm");
+    expect(mounted!.container.textContent).toContain("the host running NexTerm");
     expect(mounted!.container.textContent).not.toContain("This computer");
     expect(mounted!.container.textContent).not.toContain("Local service");
     expect(inputBy('input[aria-label="Target host"]').placeholder).toContain("machine running NexTerm");
@@ -746,7 +746,7 @@ describe("ForwardPanel env status, polling, and browser wording", () => {
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith(
       "success",
-      "Forward ready → 127.0.0.1:13306 (only reachable from The host running NexTerm)",
+      "Forward ready → 127.0.0.1:13306 (only reachable from the host running NexTerm)",
     );
   });
 });

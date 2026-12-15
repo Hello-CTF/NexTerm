@@ -841,7 +841,7 @@ describe("RemoteDesktopPane", () => {
         input.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "a\u{1F600}", bubbles: true }));
       });
       expect(client.sendText).toHaveBeenCalledWith("a\u{1F600}");
-      expect(pane().querySelector("[data-testid='remote-clipboard-notice']")?.textContent).toBe("1 characters could not be sent to the remote desktop and were skipped");
+      expect(pane().querySelector("[data-testid='remote-clipboard-notice']")?.textContent).toBe("1 character could not be sent to the remote desktop and was skipped");
     });
 
     it("the keyboard button opens the soft keyboard and a second tap dismisses it", async () => {

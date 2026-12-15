@@ -207,7 +207,7 @@ describe("snippet insert and execute actions", () => {
     await flush();
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("Do you still want to Insert?"),
+      expect.stringContaining("Do you still want to insert it?"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.write).not.toHaveBeenCalled();
@@ -226,7 +226,7 @@ describe("snippet insert and execute actions", () => {
     await flush();
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("Do you still want to Run?"),
+      expect.stringContaining("Do you still want to run it?"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(writtenText()).toBe("docker ps\t\r");
@@ -273,7 +273,7 @@ describe("snippet insert and execute actions", () => {
 
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("Run failed"),
+      expect.stringContaining("Failed to run the snippet"),
     );
     expect(onClosed).not.toHaveBeenCalled();
   });

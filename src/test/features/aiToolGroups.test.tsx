@@ -1,18 +1,14 @@
 /** @vitest-environment jsdom */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { click, mount, type MountedView } from "./reactTestUtils";
 import type { ChatItem, ToolItem } from "../../features/ai/conversation";
 import { groupToolRuns, toolGroupSummary, toolGroupFailedText } from "../../features/ai/toolGroups";
 import { AiChatMessageStream } from "../../features/ai/panel/AiChatMessageStream";
 import type { AiChatCtx } from "../../features/ai/panel/aiChatCtx";
-import { applyLocale, type Catalog } from "../../i18n";
-import enUi from "../../i18n/locales/en/ui.json";
 
 // The summaries take counts, so the English plural forms are installed to check the text users read.
-beforeAll(() => applyLocale("en", enUi as Catalog, {}));
-afterAll(() => applyLocale("en", {}, {}));
 
 let seq = 0;
 

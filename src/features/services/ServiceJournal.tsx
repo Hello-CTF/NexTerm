@@ -120,7 +120,7 @@ export function ServiceJournal({
   return (
     <section className="flex min-h-[320px] flex-1 flex-col border-t border-neutral-800/70" aria-label={t("Service journal {unit}", { unit })}>
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800/70 px-3 py-2">
-        <strong className="min-w-0 truncate text-[12px] text-neutral-200" title={unit}>journal：{unit}</strong>
+        <strong className="min-w-0 truncate text-[12px] text-neutral-200" title={unit}>{t("Journal: {unit}", { unit })}</strong>
         <span className={`text-[11px] ${status === "failed" ? "text-red-300" : "text-neutral-500"}`}>{LOG_STATUS_LABELS[status]}</span>
         <span className="nx-spacer" />
         <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close journal")} title={t("Close journal")} onClick={onClose}>

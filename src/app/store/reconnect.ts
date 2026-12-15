@@ -1,5 +1,5 @@
 import { sessionApi, type SessionInfo } from "../../ipc/commands";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownText } from "../../ui/errorText";
 import { confirmHostKeyIfNeeded } from "../hostKeys";
 import { captureConnectionAttempt, currentConnectionEpoch, settleWorkspaceConnectionOutcome } from "./connection";
 import { sessionStatusEvidence, sessionStatusText } from "./sessionStatus";
@@ -62,7 +62,7 @@ export function reconnectSessionAndWait(
 function reconnectPollingError(
   session: Pick<SessionRuntimeInfo, "status" | "error" | "errorCode" | "attempt" | "nextRetryAt">,
 ): SessionReconnectError {
-  const error = new Error(session.error || t("Session {value}", { value: sessionStatusText(session.status) })) as SessionReconnectError;
+  const error = new Error(session.error || ownText(t("Session status: {status}", { status: sessionStatusText(session.status) }))) as SessionReconnectError;
   if (session.errorCode) error.code = session.errorCode;
   if (session.attempt !== undefined) error.attempt = session.attempt;
   if (session.nextRetryAt !== undefined) error.nextRetryAt = session.nextRetryAt;

@@ -25,6 +25,8 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
+import { rich } from "../../ui/richText";
 
 const REVEAL_SECONDS = 15;
 
@@ -283,9 +285,8 @@ function CredentialDetail({
       pushToast(
         "success",
         patch.secret && cred.usedBy.length > 0
-          ? t("Saved · the {length} assets that use it ({join}) take effect on the next connection", { length: cred.usedBy.length, join: cred.usedBy
-              .map((u) => u.name)
-              .join("、") })
+          ? t("Saved · the {length} assets that use it ({join}) take effect on the next connection", { length: cred.usedBy.length, join: joinNames(cred.usedBy
+              .map((u) => u.name)) })
           : t("Saved"),
       );
       setNewSecret("");
@@ -317,9 +318,8 @@ function CredentialDetail({
   const del = async () => {
     const ok = await ask(
       cred.usedBy.length > 0
-        ? t("{length} assets are using it: {join}\nAfter deletion their references will be cleared and the assets kept. Delete?", { length: cred.usedBy.length, join: cred.usedBy
-            .map((u) => u.name)
-            .join("、") })
+        ? t("{length} assets are using it: {join}\nAfter deletion their references will be cleared and the assets kept. Delete?", { length: cred.usedBy.length, join: joinNames(cred.usedBy
+            .map((u) => u.name)) })
         : t("Not referenced, so deleting has no effect. Delete \"{name}\"?", { name: cred.name }),
       { kind: "warning" },
     );
@@ -365,7 +365,9 @@ function CredentialDetail({
               {isKey && !locked && cred.hasPassphrase && <span className="nx-badge">{t("Has passphrase")}</span>}
               {cred.usedBy.length > 0 ? (
                 <span>
-                  {t("Used by")} <span className="text-neutral-300">{cred.usedBy.length}</span> {t("assets use it")}
+                  {rich(t("Used by {assets} assets", { count: cred.usedBy.length }), {
+                    assets: <span className="text-neutral-300">{cred.usedBy.length}</span>,
+                  })}
                 </span>
               ) : (
                 <span className="text-[var(--nx-fg-warning)]">{t("Not referenced · safe to delete")}</span>

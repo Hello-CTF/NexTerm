@@ -13,6 +13,7 @@ import {
 } from "./splitTree";
 import type { Workspace } from "./store";
 import { t } from "../i18n";
+import { labeled, quoted } from "../ui/listText";
 
 // A layout template is a named split tree for one host: every pane opens a terminal on the template's asset and may
 // run a snippet once that terminal is ready. Templates reference the asset and snippets by id, never live sessions.
@@ -98,7 +99,7 @@ export function layoutTemplateListError(templates: readonly LayoutTemplate[]): s
   const ids = new Set<string>();
   for (const template of templates) {
     const error = layoutTemplateError(template);
-    if (error) return `「${template.name}」：${error}`;
+    if (error) return labeled(quoted(template.name), error);
     if (ids.has(template.id)) return t("Duplicate template ID");
     ids.add(template.id);
   }

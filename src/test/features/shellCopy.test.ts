@@ -228,12 +228,12 @@ describe("closeWorkspace batch close", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const message = mocks.ask.mock.calls[0][0] as string;
-    expect(message).toContain("files are unsaved and changes will be lost on close");
+    expect(message).toContain("1 file is unsaved and changes will be lost on close");
     expect(message).toContain("notes.txt");
     expect(message).toContain("WinRM non-interactive");
     expect(useUi.getState().workspaces).toHaveLength(0);
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
-    expect(toasts[0].text).toContain("1 processes ended");
+    expect(toasts[0].text).toContain("1 process ended");
   });
 });

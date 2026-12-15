@@ -266,7 +266,7 @@ describe("dragging a tab onto a pane", () => {
     fire(dropTarget("p1")!, "drop", transfer, POINTS.left);
     render();
     expect(useUi.getState().workspaces).toBe(before);
-    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split left /i);
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split to the left /i);
     expect(view!.container.querySelector("[data-tab-drop-pane]")).toBeNull();
     expectStillMounted(["t1"]);
   });

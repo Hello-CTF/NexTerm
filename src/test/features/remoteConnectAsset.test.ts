@@ -102,7 +102,7 @@ describe("closing remote desktops", () => {
     expect(summary.liveRemote).toHaveLength(1);
     expect(await confirmWorkspaceClose(summary, workspace.title)).toBe(true);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(String(mocks.ask.mock.calls[0][0])).toContain("the sessions end when disconnected");
+    expect(String(mocks.ask.mock.calls[0][0])).toContain("the session ends when disconnected");
   });
 
   it("returns false when the user keeps the connection", async () => {

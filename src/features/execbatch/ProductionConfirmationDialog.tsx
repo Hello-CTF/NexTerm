@@ -13,6 +13,7 @@ import {
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { IconAlert, IconClose } from "../../ui/icons";
 import { t } from "../../i18n";
+import { joinNames, labeled, quoted } from "../../ui/listText";
 
 export { MANAGED_DEVICE_ENVIRONMENT };
 
@@ -65,8 +66,8 @@ function TypedEnvironmentConfirmationDialog({
   variant: "execute" | "broadcast";
 }) {
   const [typedByTarget, setTypedByTarget] = useState<Record<string, string>>({});
-  const action = variant === "broadcast" ? t("Broadcast") : t("Run");
-  const contentLabel = variant === "broadcast" ? t("Input") : t("Commands");
+  const broadcast = variant === "broadcast";
+  const title = broadcast ? t("Confirm production broadcast") : t("Confirm production run");
   const modalRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const layer = useOverlayFocus(true, modalRef, { initialFocus: () => cancelButtonRef.current });
@@ -115,7 +116,7 @@ function TypedEnvironmentConfirmationDialog({
         className="nx-modal nx-modal-md"
         role="dialog"
         aria-modal="true"
-        aria-label={t("Confirm production environment {action}", { action })}
+        aria-label={title}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={onModalKeyDown}
@@ -123,7 +124,7 @@ function TypedEnvironmentConfirmationDialog({
         <div className="nx-modal-header">
           <span className="flex items-center gap-1.5 truncate">
             <IconAlert size={14} className="text-amber-300" />
-            {t("Confirm production environment {action}", { action })}
+            {title}
           </span>
           <div className="nx-spacer" />
           <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close production confirmation")} onClick={onCancel}>
@@ -160,7 +161,7 @@ function TypedEnvironmentConfirmationDialog({
                   <span className="nx-badge nx-badge-amber shrink-0">{environmentDisplayLabel(target.environment)}</span>
                 </div>
                 {target.hostname && target.sessionName !== target.hostname && (
-                  <div className="mt-1 truncate text-[11px] text-neutral-400">{t("Session:")}{target.sessionName}</div>
+                  <div className="mt-1 truncate text-[11px] text-neutral-400">{labeled(t("Session"), target.sessionName)}</div>
                 )}
                 <label className="mt-1.5 flex items-center gap-2 text-[11px] text-neutral-400">
                   <span className="shrink-0">{t("Enter the environment name")}</span>
@@ -178,7 +179,7 @@ function TypedEnvironmentConfirmationDialog({
           </ul>
           {state.extraInputs.length > 0 && (
             <div role="alert" className="mb-3 rounded border border-red-900/60 bg-red-950/20 px-2.5 py-2 text-[11px] text-red-300">
-              {t("Some inputs are not part of the current target set; confirm they are locked: {join}", { join: state.extraInputs.map((extra) => `「${extra.key}」`).join("、") })}
+              {t("Some inputs are not part of the current target set; confirm they are locked: {join}", { join: joinNames(state.extraInputs.map((extra) => quoted(extra.key))) })}
               <button
                 type="button"
                 className="nx-btn nx-btn-ghost nx-btn-xs ml-2"
@@ -191,8 +192,12 @@ function TypedEnvironmentConfirmationDialog({
           )}
           <div className="mb-1 text-[11px] text-neutral-500">{variant === "broadcast" ? t("Pending broadcast input") : t("Command to run")}</div>
           <pre className="nx-pre mb-3 max-h-28 overflow-auto whitespace-pre-wrap break-all text-[11px]">{command}</pre>
-          <div className="mb-3 text-[10px] text-neutral-500" title={t("Target set {targetSetHash}; {contentLabel} {contentHash}", { targetSetHash: challenge.targetSetHash, contentLabel, contentHash })}>
-            {t("Confirmation is bound to the current target set and the {contentLabel} digest; any change requires confirming again. The authorization is not remembered for this session.", { contentLabel })}
+          <div className="mb-3 text-[10px] text-neutral-500" title={broadcast
+            ? t("Target set {targetSetHash}; input {contentHash}", { targetSetHash: challenge.targetSetHash, contentHash })
+            : t("Target set {targetSetHash}; commands {contentHash}", { targetSetHash: challenge.targetSetHash, contentHash })}>
+            {broadcast
+              ? t("Confirmation is bound to the current target set and the input digest; any change requires confirming again. The authorization is not remembered for this session.")
+              : t("Confirmation is bound to the current target set and the command digest; any change requires confirming again. The authorization is not remembered for this session.")}
           </div>
         </div>
         <div className="nx-modal-footer">
@@ -205,7 +210,9 @@ function TypedEnvironmentConfirmationDialog({
             disabled={missingEnvironmentNames || !state.canConfirm}
             onClick={() => onConfirm(state.submittedNames)}
           >
-            {t("Confirm {action} ({length})", { action, length: challenge.productionTargets.length })}</button>
+            {broadcast
+              ? t("Confirm broadcast ({length})", { length: challenge.productionTargets.length })
+              : t("Confirm run ({length})", { length: challenge.productionTargets.length })}</button>
         </div>
       </div>
     </div>,

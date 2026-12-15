@@ -1518,12 +1518,12 @@ describe("closing a local terminal follows explicit capability and preference", 
     const tab = { ...terminal(), retainable: true };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }], "local");
     expect(closeActionHint(tab)).toBe("Move to background");
-    expect(closeTabHint(tab)).toBe("Close tab (Move to background)");
+    expect(closeTabHint(tab)).toBe("Close tab (move to background)");
 
     const unknown = { ...terminal("unknown"), retainable: undefined };
     seed([{ id: "p", tabs: [unknown], activeTabId: unknown.id }], "local");
     expect(closeActionHint(unknown)).toBe("The terminal is not connected; only the tab will be closed");
-    expect(closeTabHint(unknown)).toBe("Close tab (The terminal is not connected; only the tab will be closed)");
+    expect(closeTabHint(unknown)).toBe("Close tab (the terminal is not connected; only the tab will be closed)");
 
     const regular = { ...terminal("regular"), retainable: false };
     seed([{ id: "p", tabs: [regular], activeTabId: regular.id }], "local");

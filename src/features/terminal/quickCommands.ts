@@ -3,6 +3,7 @@ import { createSyncedPreference } from "../../app/syncedPreference";
 import { ask } from "../../ui/dialogs";
 import { multilinePasteLines } from "./terminalPaste";
 import { t } from "../../i18n";
+import { labeled, quoted } from "../../ui/listText";
 
 export { quickCommandBytes } from "./terminalPaste";
 
@@ -45,7 +46,7 @@ export function quickCommandListError(commands: readonly QuickCommand[]): string
   if (commands.length > QUICK_COMMAND_LIMITS.count) return t("Up to {count} quick commands can be saved", { count: QUICK_COMMAND_LIMITS.count });
   for (const command of commands) {
     const error = quickCommandError(command);
-    if (error) return `「${command.label}」：${error}`;
+    if (error) return labeled(quoted(command.label), error);
   }
   if (encoder.encode(JSON.stringify(commands)).length > QUICK_COMMAND_LIMITS.totalBytes) {
     return t("The total size of quick commands exceeds 48 KiB. Remove some content");

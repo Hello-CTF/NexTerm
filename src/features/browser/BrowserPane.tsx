@@ -140,12 +140,12 @@ export function BrowserPane({ url }: { url: string }) {
       )}
       {notice?.kind === "blocked" && (
         <div className="px-3 py-3 text-sm text-neutral-400" role="status">
-          {BLOCKED_TOAST}。
+          {BLOCKED_TOAST}
         </div>
       )}
       {notice?.kind === "unreachable" && (
         <div className="px-3 py-3 text-sm text-neutral-400" role="status">
-          {t("Unable to connect to this address{value}", { value: notice.reason ? `：${notice.reason}` : "" })}
+          {notice.reason ? t("Unable to connect to this address: {reason}", { reason: notice.reason }) : t("Unable to connect to this address")}
         </div>
       )}
       {notice?.kind === "timeout" && (

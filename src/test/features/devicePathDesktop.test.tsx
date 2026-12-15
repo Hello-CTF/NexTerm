@@ -240,7 +240,7 @@ describe("tab menu and tooltip of a device workspace", () => {
   });
 
   it("keeps the old selection and shows an error toast when setting fails", async () => {
-    mocks.setMode.mockRejectedValue({ code: "internal", message: "Failed to write asset options" });
+    mocks.setMode.mockRejectedValue({ code: "internal", message: "Settings storage is unavailable" });
     renderPane(DEVICE_WS);
     await flush();
 
@@ -254,7 +254,7 @@ describe("tab menu and tooltip of a device workspace", () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.kind).toBe("error");
     expect(toasts[0]?.text).toContain("Could not set the connection method");
-    expect(toasts[0]?.text).toContain("Failed to write asset options");
+    expect(toasts[0]?.text).toContain("Settings storage is unavailable");
 
     rightClick(tabElement(DEVICE_WS));
     expect(checkedLabel(openModeSubmenu())).toBe("Auto");
@@ -263,17 +263,17 @@ describe("tab menu and tooltip of a device workspace", () => {
   it("keeps the tooltip line live from fleet://device-path without any toast", async () => {
     renderPane(DEVICE_WS);
     await flushUntil(() => tabElement(DEVICE_WS).title.includes("Via relay"));
-    expect(tabElement(DEVICE_WS).title).toBe("终端 1（Via relay）");
+    expect(tabElement(DEVICE_WS).title).toBe("终端 1 (Via relay)");
 
     act(() => {
       for (const handler of mocks.pathHandlers) handler(pathStatus({ path: "direct", since: NOW }));
     });
-    expect(tabElement(DEVICE_WS).title).toBe("终端 1（Direct）");
+    expect(tabElement(DEVICE_WS).title).toBe("终端 1 (Direct)");
 
     act(() => {
       for (const handler of mocks.pathHandlers) handler(pathStatus({ mode: "direct", path: "relay", reason: "unstable", since: NOW + 1 }));
     });
-    expect(tabElement(DEVICE_WS).title).toBe("终端 1（Direct connection unavailable, using the relay (Direct connection unstable)）");
+    expect(tabElement(DEVICE_WS).title).toBe("终端 1 (Direct connection unavailable, using the relay (Direct connection unstable))");
     // A late event about an older change does not roll the line back.
     act(() => {
       for (const handler of mocks.pathHandlers) handler(pathStatus({ path: "direct", since: NOW - 5000 }));
@@ -519,7 +519,7 @@ describe("Connection diagnostics", () => {
     mounted = mount(createElement(DeviceDiagnosticsSection, { deviceId: "d-1", visible: true }));
     await flushUntil(() => verdict() !== undefined && mocks.pathHandlers.length > 0);
 
-    mocks.diagnostics.mockRejectedValue({ code: "internal", message: "The device did not respond" });
+    mocks.diagnostics.mockRejectedValue({ code: "internal", message: "The device agent is offline" });
     act(() => {
       for (const handler of mocks.pathHandlers) handler(pathStatus({ deviceId: "d-other", since: NOW }));
     });
@@ -530,7 +530,7 @@ describe("Connection diagnostics", () => {
       for (const handler of mocks.pathHandlers) handler(pathStatus({ path: "direct", since: NOW }));
     });
     await flushUntil(() => card().textContent?.includes("Could not read") ?? false);
-    expect(card().textContent).toContain("The device did not respond");
+    expect(card().textContent).toContain("The device agent is offline");
     expect(useUi.getState().toasts).toEqual([]);
   });
 

@@ -1,3 +1,4 @@
+import { ownText } from "../../ui/errorText";
 import { describe, expect, it } from "vitest";
 import { classifyFailure } from "../../features/remote/connectFlow";
 import { describeRdpFailure, describeVncFailure, parseNstatus, stripBuildPaths } from "../../features/remote/rdpFailure";
@@ -86,13 +87,17 @@ describe("describeRdpFailure", () => {
     expect(text.detail).toContain("lib.rs:405");
   });
 
-  it("falls back to a generic message for unknown English text and keeps Chinese app messages", () => {
+  it("falls back to a generic message for engine text and keeps the app's own messages", () => {
     const unknown = describeRdpFailure(rdp({ message: "weird engine thing" }));
     expect(unknown.title).toBe("RDP connection failed");
     expect(unknown.advice).not.toContain("weird");
     expect(unknown.detail).toContain("weird engine thing");
-    const known = describeRdpFailure(rdp({ message: "Loading the remote desktop component timed out" }));
-    expect(known.advice).toBe("Loading the remote desktop component timed out");
+    const own = describeRdpFailure(rdp({ message: ownText("Loading the remote desktop component timed out") }));
+    expect(own.advice).toBe("Loading the remote desktop component timed out");
+    const backend = describeRdpFailure(rdp({ message: "Unable to connect to the remote desktop" }));
+    expect(backend.advice).toBe("Unable to connect to the remote desktop");
+    const legacy = describeRdpFailure(rdp({ message: "远程桌面连接失败" }));
+    expect(legacy.advice).toBe("远程桌面连接失败");
     expect(describeRdpFailure(rdp({ message: "", wasConnected: true })).title).toContain("interrupted");
   });
 });

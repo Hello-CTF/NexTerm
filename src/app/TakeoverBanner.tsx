@@ -42,7 +42,8 @@ export function registerTakeoverResumeHandler(jobId: string, handler: () => Prom
 }
 
 function alreadyEnded(message: string): boolean {
-  return message.includes("The takeover token has expired") || message.includes("The takeover task does not exist or has ended");
+  // Older backends wrote these messages in Chinese.
+  return /The takeover token has expired|The takeover task does not exist or has ended|接管令牌已过期|接管任务不存在或已结束/.test(message);
 }
 
 function endedOutside(takeover: TakeoverState) {

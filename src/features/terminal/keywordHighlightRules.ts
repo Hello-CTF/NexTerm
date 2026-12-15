@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { createSyncedPreference, type SyncedPreference } from "../../app/syncedPreference";
 import { t } from "../../i18n";
+import { labeled, quoted } from "../../ui/listText";
 
 // Keyword highlight rules: the stored settings, the built-in presets, validation and matching. The renderer that
 // applies them to a terminal is keywordHighlight.ts. internal/terminal/highlight validates the same settings.
@@ -186,7 +187,7 @@ export function highlightSettingsError(engine: RegexEngine, settings: KeywordHig
   }
   for (const rule of settings.rules) {
     const error = highlightRuleError(engine, rule);
-    if (error) return `「${rule.pattern}」：${error}`;
+    if (error) return labeled(quoted(rule.pattern), error);
   }
   if (encoder.encode(JSON.stringify(settings)).length > KEYWORD_HIGHLIGHT_LIMITS.totalBytes) {
     return t("Highlight rules exceed 48 KiB in total; remove some rules");

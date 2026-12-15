@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entryProblems, goMessageKeys } from "./i18n.mjs";
+import { countedNoun, entryProblems, goMessageKeys } from "./i18n.mjs";
 
 test("validates placeholders and plural forms of a translation", () => {
   assert.deepEqual(entryProblems("ui", "{count} hosts", { one: "{count} 台主机", other: "{count} 台主机" }), []);
@@ -38,4 +38,14 @@ test("reports a msg call whose first argument is not one literal", () => {
   const { keys, problems } = goMessageKeys(['_ = msg.T(text)', '_ = msg.T("a" + b)', '_ = msg.Errorf(format, x)'].join("\n"));
   assert.deepEqual(keys, []);
   assert.deepEqual(problems.map((problem) => problem.call), ["T", "T", "Errorf"]);
+});
+
+test("finds the ui keys that count something and need English plural forms", () => {
+  assert.deepEqual(countedNoun("Deleted {count} files"), { name: "count", noun: "files" });
+  assert.deepEqual(countedNoun("{length} running terminals will be moved"), { name: "length", noun: "terminals" });
+  assert.equal(countedNoun("Connected to {name} hosts"), null);
+  assert.equal(countedNoun("The value {value} exceeds the limit"), null);
+  assert.equal(countedNoun("Each side needs {SPLIT_MIN_COLS} columns"), null);
+  assert.equal(countedNoun("{done} of {total} files"), null);
+  assert.equal(countedNoun("Took {durationMs} ms"), null);
 });

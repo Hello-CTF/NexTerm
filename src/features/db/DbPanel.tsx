@@ -43,6 +43,7 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 export function DbPanel({
   connId,
@@ -79,7 +80,7 @@ function isUnknownSqlExecutionError(error: unknown): boolean {
 
 function unknownSqlResultText(error: unknown): string {
   const detail = describeError(error);
-  return detail.includes(UNKNOWN_SQL_RESULT) ? detail : `${UNKNOWN_SQL_RESULT}：${detail}`;
+  return detail.includes(UNKNOWN_SQL_RESULT) ? detail : labeled(UNKNOWN_SQL_RESULT, detail);
 }
 
 function SqlView({
@@ -499,7 +500,9 @@ function SqlView({
     if (incomplete || replacing) {
       const replace = await ask(
         incomplete
-          ? tr("This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL. {value}\n\nCancel: keep the current draft\nOK: load the incomplete copy", { value: replacing ? tr("\n\nThe current SQL draft will also be overwritten.") : "" })
+          ? replacing
+            ? tr("This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nThe current SQL draft will also be overwritten.\n\nCancel: keep the current draft\nOK: load the incomplete copy")
+            : tr("This historical SQL was truncated. What gets loaded is an incomplete copy, not the original full SQL.\n\nCancel: keep the current draft\nOK: load the incomplete copy")
           : tr("The current SQL draft will be overwritten.\n\nCancel: keep the draft and cancel\nOK: replace the query"),
         { title: incomplete ? tr("Load an incomplete copy of the SQL?") : tr("Replace the SQL draft?"), kind: "warning" },
       );
@@ -712,7 +715,7 @@ function SqlView({
           {schemasStatus === "error" ? (
             <>
               <span className="nx-hint shrink-0 text-red-300">
-                {dialect === "postgres" ? tr("Failed to load schema list") : tr("Failed to load database list")}：{schemasError}
+                {labeled(dialect === "postgres" ? tr("Failed to load schema list") : tr("Failed to load database list"), schemasError ?? "")}
               </span>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
@@ -726,7 +729,7 @@ function SqlView({
             <span className="nx-hint shrink-0">{tr("Loading table list…")}</span>
           ) : tablesStatus === "error" ? (
             <>
-              <span className="nx-hint shrink-0 text-red-300">{tr("Failed to load table list:")}{tablesError}</span>
+              <span className="nx-hint shrink-0 text-red-300">{labeled(tr("Failed to load table list"), tablesError)}</span>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
                 onClick={() => void loadTables(schema)}
@@ -1207,7 +1210,7 @@ function RedisView({ connId }: { connId: string }) {
             <div className="nx-hint p-3">{tr("Loading key list…")}</div>
           ) : scanStatus === "error" ? (
             <div className="p-3">
-              <div className="nx-hint text-red-300">{tr("Failed to load key list:")}{scanError}</div>
+              <div className="nx-hint text-red-300">{labeled(tr("Failed to load key list"), scanError)}</div>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5"
                 onClick={() => void doScan(0)}

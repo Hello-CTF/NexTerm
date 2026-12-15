@@ -165,12 +165,12 @@ describe("DeviceAlertsCard", () => {
   it("explains a fast device clock", async () => {
     mocks.getSettings.mockResolvedValue({ ...settings, clock_skew_ms: 180_000 });
     await open();
-    expect(view!.container.textContent).toContain("The device clock is off by about 3 min (ahead); metrics are recorded by the time the server received them");
+    expect(view!.container.textContent).toContain("The device clock is about 3 min ahead; metrics are recorded by the time the server received them");
   });
 
   it("explains a slow device clock", async () => {
     mocks.getSettings.mockResolvedValue({ ...settings, clock_skew_ms: -7_200_000 });
     await open();
-    expect(view!.container.textContent).toContain("The device clock is off by about 2 hr (behind)");
+    expect(view!.container.textContent).toContain("The device clock is about 2 hr behind");
   });
 });

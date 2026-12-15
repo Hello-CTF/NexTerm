@@ -1,4 +1,4 @@
-import { describeError } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import { t } from "../../i18n";
 
 const DOCKER_UNAVAILABLE_HINTS: { pattern: RegExp; hint: string }[] = [
@@ -39,8 +39,9 @@ export function describeDockerError(e: unknown): string {
     if (typeof message === "string" && message) return message;
   }
   const raw = describeError(e);
+  const search = errorSearchText(e);
   for (const { pattern, hint } of DOCKER_UNAVAILABLE_HINTS) {
-    if (pattern.test(raw)) return `${raw} · ${hint}`;
+    if (pattern.test(search)) return `${raw} · ${hint}`;
   }
   return raw;
 }

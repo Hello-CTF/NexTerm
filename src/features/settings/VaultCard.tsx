@@ -232,6 +232,7 @@ export function VaultCard() {
                 submitLabel={vaultPasswordless ? t("Set password") : t("Confirm change")}
                 allowEmpty={!vaultPasswordless}
                 emptyLabel={t("Turn off password protection")}
+                emptyHint={t("If both new password fields are left empty, this will turn off password protection.")}
                 onSubmit={changeVaultPassword}
                 onCancel={() => setVaultPasswordOpen(false)}
               />

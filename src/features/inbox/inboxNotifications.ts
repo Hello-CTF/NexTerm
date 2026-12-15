@@ -14,6 +14,7 @@ import {
   type SystemNotifier,
 } from "./systemNotifications";
 import { t as tr } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 // A state is notified only after it held this long. Every device receives the same state; a device whose user is
 // at the session marks it seen within this window, and the others then drop it instead of popping a notification
@@ -150,7 +151,7 @@ function deliver(tabId: string, waited = false): void {
   const title = `${place} · ${awareness.state === "needs_me" ? tr("Needs attention") : tr("Command finished")}`;
   const detail = attentionDetail(awareness);
   const active = deps;
-  const fallbackToast = () => active.toast(`${title}：${detail}`, { label: tr("View"), onSelect: () => openInboxTab(tabId) });
+  const fallbackToast = () => active.toast(labeled(title, detail), { label: tr("View"), onSelect: () => openInboxTab(tabId) });
   void (async () => {
     const usable = prefs.system && (await systemUsable(active.notifier));
     // The state may have been seen or replaced while the status was read.

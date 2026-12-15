@@ -29,7 +29,7 @@ describe("compareSummary summary statistics", () => {
   it("covers loading, empty, different, and fully synchronized states", () => {
     expect(compareSummary(null)).toBe("Reading…");
     expect(compareSummary([])).toBe("Neither this device nor the server has anything to sync");
-    expect(compareSummary(ROWS)).toBe("Assets 1 · Group 1 · Credentials 1 · Unrecognized data 1 — 3 differences");
+    expect(compareSummary(ROWS)).toBe("Assets 1 · Groups 1 · Credentials 1 · Unrecognized data 1 — 3 differences");
     expect(compareSummary([{ id: "x", kind: "asset", name: "a", state: "same" }])).toBe("Assets 1 — All identical");
   });
 
@@ -47,7 +47,7 @@ describe("compareSummary summary statistics", () => {
 
   it("describes a differing tombstone plainly", () => {
     const summary = compareSummary([{ id: "t1", kind: "tombstone", name: "t1", state: "remote-deleted" }]);
-    expect(summary).toBe("Deleted items 1 — 1 differences");
+    expect(summary).toBe("Deleted items 1 — 1 difference");
   });
 });
 

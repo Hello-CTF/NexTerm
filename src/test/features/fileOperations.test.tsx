@@ -687,9 +687,9 @@ describe("rename (FileTree)", () => {
   });
 
   it("presents backend rejection verbatim and allows retrying with the same input", async () => {
-    mocks.rename.mockRejectedValueOnce({ code: "internal", message: "SFTP: target already exists" });
+    mocks.rename.mockRejectedValueOnce({ code: "conflict", message: "A file or directory with that name already exists; nothing was created or changed: ~/c.txt" });
     await triggerRename("c.txt");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("SFTP: target already exists"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("A file or directory with that name already exists; nothing was created or changed: ~/c.txt"));
     await triggerRename("c.txt");
     expect(mocks.rename).toHaveBeenCalledTimes(2);
   });

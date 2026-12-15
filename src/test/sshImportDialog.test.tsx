@@ -363,7 +363,7 @@ describe("quick import from the SSH ~/.ssh directory", () => {
     expect(text).toContain("Import SSH hosts and keys");
     expect(text).toContain("3 hosts (1 can be added)");
     expect(text).toContain("2 keys (2 can be added)");
-    expect(text).toContain("1 hosts selected · 2 keys");
+    expect(text).toContain("1 host selected · 2 keys");
     const bastionBox = mounted.container.querySelector<HTMLInputElement>(
       'input[aria-label="Import host bastion"]',
     )!;
@@ -379,7 +379,7 @@ describe("quick import from the SSH ~/.ssh directory", () => {
     await flush();
     chooseSelectOption(mounted.container, "Conflict handling for host nat-01", "Overwrite items with the same name");
     await flush();
-    expect(mounted.container.textContent).toContain("1 hosts selected · 1 keys");
+    expect(mounted.container.textContent).toContain("1 host selected · 1 keys");
     expect(mounted.container.textContent).toContain("1 of them overwrite existing items");
     expect(mounted.container.textContent).not.toContain("Import the checked new items");
 

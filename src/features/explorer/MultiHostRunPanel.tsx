@@ -38,6 +38,7 @@ import {
   terminalRun,
   useMultiHostRun,
 } from "./multiHostRunStore";
+import { joinNames, quoted } from "../../ui/listText";
 
 const MAX_TARGETS = 64;
 
@@ -244,7 +245,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
         return;
       }
       if (analysis.unknownVariables.length > 0) {
-        setLocalError(t("Unknown variables: {join}", { join: analysis.unknownVariables.map((variable) => `「${variable}」`).join("、") }));
+        setLocalError(t("Unknown variables: {join}", { join: joinNames(analysis.unknownVariables.map((variable) => quoted(variable))) }));
         return;
       }
       setMultiHostRenderContext(snippet.id, renderContext);

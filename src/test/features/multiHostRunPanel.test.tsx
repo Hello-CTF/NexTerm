@@ -404,16 +404,16 @@ describe("MultiHostRunPanel", () => {
     click(targetCheckbox("s1"));
     clickButton(panel().container, "Start run");
     await fillVariablesAndContinue();
-    await flushUntil(() => document.body.querySelector('[aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[aria-label="Confirm production run"]') !== null);
 
     expect(mocks.advance).toHaveBeenCalledWith(expect.objectContaining({ stepNumber: 1, confirmed: false }));
     expect(text()).not.toContain("Confirm and run step 1");
-    const dialog = document.body.querySelector<HTMLElement>('[aria-label="Confirm production environment Run"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[aria-label="Confirm production run"]')!;
     expect(dialog.textContent).toContain("echo api-a one");
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name ssh-s1"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     setInputValue(environmentInput, "production");
-    clickButton(dialog, "Confirm Run (1)");
+    clickButton(dialog, "Confirm run (1)");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.advance).toHaveBeenCalledTimes(2);
     expect(mocks.advance.mock.calls[1][0]).toMatchObject({
@@ -446,20 +446,20 @@ describe("MultiHostRunPanel", () => {
     click(targetCheckbox("s1"));
     clickButton(panel().container, "Start run");
     await fillVariablesAndContinue();
-    await flushUntil(() => document.body.querySelector('[aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[aria-label="Confirm production run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[aria-label="Confirm production environment Run"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[aria-label="Confirm production run"]')!;
     expect(dialog.textContent).toContain("echo api-a one");
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name ssh-s1"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
+      (candidate) => candidate.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("production confirm button not found");
     expect(confirm.disabled).toBe(true);
     setInputValue(environmentInput, "production");
     expect(confirm.disabled).toBe(false);
-    clickButton(dialog, "Confirm Run (1)");
+    clickButton(dialog, "Confirm run (1)");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.advance).toHaveBeenCalledTimes(2);
     expect(mocks.advance.mock.calls[1][0]).toMatchObject({

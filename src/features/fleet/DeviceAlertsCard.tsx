@@ -187,7 +187,9 @@ export function DeviceAlertsCard({ device }: { device: FleetDevice }) {
         <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t("Active alerts")}>
           {active.map((alert) => (
             <li key={`${alert.rule}`} className="text-[12px] text-amber-300" data-testid="device-active-alert">
-              {t("{value} alert · since {value2}{value3}", { value: ruleName(alert.rule), value2: formatTime(alert.since), value3: alert.value !== undefined && alert.rule !== "offline" ? t(" · Current {value}%", { value: Math.round(alert.value * 10) / 10 }) : "" })}
+              {alert.value !== undefined && alert.rule !== "offline"
+                ? t("{rule} alert · since {since} · Current {value}%", { rule: ruleName(alert.rule), since: formatTime(alert.since), value: Math.round(alert.value * 10) / 10 })
+                : t("{rule} alert · since {since}", { rule: ruleName(alert.rule), since: formatTime(alert.since) })}
             </li>
           ))}
         </ul>

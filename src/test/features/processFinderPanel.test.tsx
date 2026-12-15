@@ -209,17 +209,17 @@ describe("ProcessFinderPanel", () => {
     await act(async () => {
       await flush();
     });
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.kill).toHaveBeenCalledTimes(1);
     expect(mocks.kill.mock.calls[0][0]).toMatchObject({ batchId: "batch-2", sessionId: "s1", pid: 1201, sudo: true });
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]');
     if (!dialog) throw new Error("production dialog not found");
     expect(dialog.textContent).toContain("kill -TERM -- 1201");
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name web-one"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     setInputValue(environmentInput, "prod");
-    clickButton(dialog, "Confirm Run (1)");
+    clickButton(dialog, "Confirm run (1)");
     await act(async () => {
       await flush();
     });
@@ -254,13 +254,13 @@ describe("ProcessFinderPanel", () => {
     }).mockResolvedValueOnce(failure);
     await mountAndFind();
     clickButton(matchRow(), "kill");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]')!;
     const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name web-one"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
+      (candidate) => candidate.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);

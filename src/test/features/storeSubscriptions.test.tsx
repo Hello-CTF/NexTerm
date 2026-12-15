@@ -182,7 +182,7 @@ describe("render counts for session-bound views", () => {
     patchSession("s-7", { status: "disconnected" });
     expect(probe.commits()).toBe(1);
     expect(mounted.container.textContent).toContain(`${WORKSPACES} sessions`);
-    expect(mounted.container.textContent).toContain(`${WORKSPACES - 1} Connected`);
+    expect(mounted.container.textContent).toContain(`${WORKSPACES - 1} connected`);
   });
 
   it("counts the sessions of the open workspaces and lists the rest apart", () => {
@@ -196,18 +196,18 @@ describe("render counts for session-bound views", () => {
     const text = () => mounted!.container.textContent ?? "";
     // Sessions without a workspace but with a terminal are background connections.
     expect(text()).toContain(`${WORKSPACES} sessions`);
-    expect(text()).toContain(`${WORKSPACES} Connected`);
-    expect(text()).toContain(`(${SESSIONS - WORKSPACES} in background more)`);
+    expect(text()).toContain(`${WORKSPACES} connected`);
+    expect(text()).toContain(`(also ${SESSIONS - WORKSPACES} in background)`);
     expect(text()).not.toContain("Idle");
     // The tooltip names the sessions under each count so the numbers can be checked.
     const tooltip = () => mounted!.container.querySelector("[title^='In use']")?.getAttribute("title") ?? "";
-    expect(tooltip()).toContain("In use: host-0、host-1");
+    expect(tooltip()).toContain("In use: host-0, host-1");
     expect(tooltip()).toContain(`Background: host-${WORKSPACES}`);
 
     // A connected session that lost its terminals and has no workspace is idle; a failed one is not listed.
     patchSession("s-30", { tabs: [] });
     patchSession("s-31", { status: "failed" });
-    expect(text()).toContain(`(1 idle、${SESSIONS - WORKSPACES - 2} in background more)`);
+    expect(text()).toContain(`(also 1 idle, ${SESSIONS - WORKSPACES - 2} in background)`);
     expect(tooltip()).toContain("Idle: host-30");
     expect(tooltip()).not.toContain("host-31");
     expect(text()).toContain(`${WORKSPACES} sessions`);
@@ -215,7 +215,7 @@ describe("render counts for session-bound views", () => {
     // Closing a workspace moves its session out of the total.
     act(() => useUi.setState({ workspaces: workspaces.slice(1) }));
     expect(text()).toContain(`${WORKSPACES - 1} sessions`);
-    expect(text()).toContain(`${WORKSPACES - 1} Connected`);
+    expect(text()).toContain(`${WORKSPACES - 1} connected`);
     expect(text()).toContain(`${SESSIONS - WORKSPACES - 1} in background`);
   });
 

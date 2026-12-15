@@ -403,7 +403,7 @@ describe("Forward settings", () => {
     await waitFor(() => {
       const text = settingsMounted!.container.textContent ?? "";
       expect(text).toContain("Skipped 2");
-      expect(text).toContain("database、cache (asset-1) — Production assets do not take part in startup recovery");
+      expect(text).toContain("database, cache (asset-1) — Production assets do not take part in startup recovery");
       expect(text).toContain("asset-2 — not configured");
     });
   });

@@ -21,11 +21,12 @@ import { ask } from "../../ui/dialogs";
 import { IconClose, IconCommand, IconEdit, IconRefresh } from "../../ui/icons";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { t } from "../../i18n";
+import { joinClauses, joinNames, withNote } from "../../ui/listText";
 
 function describeWithheldInput(conflict: TerminalShortcutConflict): string {
   if (conflict.bytes === null) return conflict.meaning ?? t("None (the terminal sends nothing by default)");
   const bytes = formatKeySequence(conflict.bytes);
-  return conflict.meaning ? `${bytes}（${conflict.meaning}）` : bytes;
+  return conflict.meaning ? withNote(bytes, conflict.meaning) : bytes;
 }
 
 export function ShortcutsCard() {
@@ -40,15 +41,11 @@ export function ShortcutsCard() {
     const [first, second] = conflict.actions;
     conflictPeers.set(
       first.id,
-      [conflictPeers.get(first.id), `${second.label}（${formatBinding(conflict.bindings[1])}）`]
-        .filter(Boolean)
-        .join("、"),
+      joinNames([conflictPeers.get(first.id), withNote(second.label, formatBinding(conflict.bindings[1]))].filter((name): name is string => Boolean(name))),
     );
     conflictPeers.set(
       second.id,
-      [conflictPeers.get(second.id), `${first.label}（${formatBinding(conflict.bindings[0])}）`]
-        .filter(Boolean)
-        .join("、"),
+      joinNames([conflictPeers.get(second.id), withNote(first.label, formatBinding(conflict.bindings[0]))].filter((name): name is string => Boolean(name))),
     );
   }
 
@@ -181,12 +178,11 @@ export function ShortcutsCard() {
       </div>
       {conflicts.length > 0 && (
         <p className="mt-2 text-[11px] text-amber-300">
-          {t("{length} conflicts: {join}. When shortcuts match, the action listed first wins.", { length: conflicts.length, join: conflicts
+          {t("{length} conflicts: {join}. When shortcuts match, the action listed first wins.", { length: conflicts.length, join: joinClauses(conflicts
             .map(
               (conflict) =>
                 t("{label} ({value}) overlaps {label2} ({value2})", { label: conflict.actions[0].label, value: formatBinding(conflict.bindings[0]), label2: conflict.actions[1].label, value2: formatBinding(conflict.bindings[1]) }),
-            )
-            .join("；") })}
+            )) })}{" "}
           {t("Custom shortcuts take priority over built-in defaults.")}
         </p>
       )}
