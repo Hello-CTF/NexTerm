@@ -204,6 +204,21 @@ describe("adminApi production contract", () => {
     expect(calls[2]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
     expect(calls[4]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
   });
+
+  it("switches MCP for the server and lists and revokes any account's MCP token", async () => {
+    const calls = capture();
+    vi.stubGlobal("fetch", mocks.fetch);
+    setCsrfToken("csrf-9", "tag-9");
+
+    await adminApi.settingsPut({ registrationOpen: false, mcpEnabled: false });
+    await adminApi.mcpTokens();
+    await adminApi.mcpTokenRevoke("t/1");
+
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["PUT /admin/settings", "GET /admin/mcp/tokens", "DELETE /admin/mcp/tokens/t%2F1"]);
+    expect(calls[0]?.body).toEqual({ registration_open: false, mcp_enabled: false });
+    expect(calls[1]?.headers["X-NexTerm-CSRF"]).toBeUndefined();
+    expect(calls[2]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
+  });
 });
 
 describe("syncV2Api production contract", () => {

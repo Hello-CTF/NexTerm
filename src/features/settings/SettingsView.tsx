@@ -54,6 +54,7 @@ import { AiRulesCard } from "./AiRulesCard";
 import { AiRunSettingsCard } from "./AiRunSettingsCard";
 import { VoiceInputCard } from "./VoiceInputCard";
 import { McpServerCard } from "./McpServerCard";
+import { McpAdminCard } from "./McpAdminCard";
 import { VaultCard } from "./VaultCard";
 import { AppLockCard } from "./AppLockCard";
 import { AppearanceCard } from "./AppearanceCard";
@@ -1146,7 +1147,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           <VoiceInputCard />
         </div>
 
-        <McpServerCard />
+        {DESKTOP && <McpServerCard />}
 
         <div id="settings-ai-skills" className="nx-settings-half scroll-mt-12">
           <SkillsCard api={productionSkillsApi} />
@@ -1175,6 +1176,8 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         <div id="settings-account" className="flex scroll-mt-12 flex-col gap-4">
           <SyncCard />
           <LocalHelperExposureSettings />
+          {!DESKTOP && <McpServerCard />}
+          {!DESKTOP && <McpAdminCard />}
         </div>
 
         <div id="settings-history" className="nx-settings-half scroll-mt-12">
