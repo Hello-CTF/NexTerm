@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -173,8 +172,9 @@ func groupChain(byID map[string]AssetGroupRow, groupID string) ([]AssetGroupRow,
 	return chain, nil
 }
 
-func groupError(group AssetGroupRow, format string, args ...any) error {
-	return badParam(msg.Errorf("%s of group \"%s\"", group.Name, fmt.Sprintf(format, args...)))
+// groupError names the group whose connection defaults cannot be used in front of the reason.
+func groupError(group AssetGroupRow, reason error) error {
+	return badParam(msg.Errorf("Group \"%s\": %w", group.Name, reason))
 }
 
 // resolveInheritance is the single decision procedure for group defaults.
@@ -269,7 +269,7 @@ func (s *Store) groupCredential(ctx context.Context, group AssetGroupRow, credID
 	credential := s.q.CredentialRow
 	row, err := credential.WithContext(ctx).Where(credential.ID.Eq(credID)).First()
 	if isNoRows(err) {
-		return CredentialRow{}, groupError(group, "%s", msg.T("The default credential does not exist. Select one again in the group connection defaults."))
+		return CredentialRow{}, groupError(group, msg.New("The default credential does not exist. Select one again in the group connection defaults."))
 	}
 	if err != nil {
 		return CredentialRow{}, dbError(err)
@@ -363,7 +363,7 @@ func (s *Store) applyGroupJump(ctx context.Context, draft InheritanceDraft, grou
 	asset := s.q.AssetRow
 	jump, err := asset.WithContext(ctx).Where(asset.ID.Eq(jumpID)).First()
 	if isNoRows(err) {
-		return groupError(group, "%s", msg.T("The default jump host does not exist. Select one again in the group connection defaults."))
+		return groupError(group, msg.New("The default jump host does not exist. Select one again in the group connection defaults."))
 	}
 	if err != nil {
 		return dbError(err)
@@ -372,10 +372,10 @@ func (s *Store) applyGroupJump(ctx context.Context, draft InheritanceDraft, grou
 		return ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The default jump host of group \"%s\" does not belong to the group's owner; use refused", group.Name))
 	}
 	if jump.DeletedAt != nil {
-		return groupError(group, msg.T("The default jump host \"%s\" has been deleted. Select one again in the group connection defaults."), jump.Name)
+		return groupError(group, msg.Errorf("The default jump host \"%s\" has been deleted. Select one again in the group connection defaults.", jump.Name))
 	}
 	if jump.Kind != assetKindSSH && jump.Kind != assetKindDocker {
-		return groupError(group, msg.T("The default jump host \"%s\" is not an SSH asset"), jump.Name)
+		return groupError(group, msg.Errorf("The default jump host \"%s\" is not an SSH asset", jump.Name))
 	}
 	item.Value = jump.Name
 	switch {

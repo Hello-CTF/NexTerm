@@ -86,7 +86,7 @@ func validateAssetPasteOptions(raw string) error {
 		}
 		normalized, err := normalizePasteDir(value)
 		if err != nil {
-			return badParam(errString(pasteOptionLabel(key) + err.Error()))
+			return badParam(pasteOptionError(key, err))
 		}
 		values[key] = normalized
 	}
@@ -96,9 +96,9 @@ func validateAssetPasteOptions(raw string) error {
 	return nil
 }
 
-func pasteOptionLabel(key string) string {
+func pasteOptionError(key string, err error) error {
 	if key == AssetOptionPasteTerminalDir {
-		return msg.T("The corresponding path in the terminal is invalid: ")
+		return msg.Errorf("The corresponding path in the terminal is invalid: %w", err)
 	}
-	return msg.T("The paste upload directory is invalid: ")
+	return msg.Errorf("The paste upload directory is invalid: %w", err)
 }

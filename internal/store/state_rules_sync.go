@@ -56,9 +56,9 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 	if err := EnsureID(input.ID); err != nil {
 		return StateRuleRow{}, err
 	}
-	normalized, err := normalizeStateRuleInput(input, "")
+	normalized, err := normalizeStateRuleInput(input)
 	if err != nil {
-		return StateRuleRow{}, err
+		return StateRuleRow{}, badParam(err)
 	}
 	var row StateRuleRow
 	err = retryStateRulePosition(func() error {

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -68,9 +67,9 @@ var stateRuleFieldMessages = map[string]string{
 	"state": msg.T("Target status"), "keys": msg.T("Key sequence"), "rules": msg.T("Rule count"),
 }
 
-// stateRuleError turns a validation error into a visible parameter error.
-// prefix names the rule in a batch.
-func stateRuleError(prefix string, err error) error {
+// stateRuleError turns a validation error into a message for users, without
+// the parameter error code: callers wrap it once, naming the rule in a batch.
+func stateRuleError(err error) error {
 	var typed *staterule.Error
 	if errors.As(err, &typed) {
 		field := stateRuleFieldMessages[typed.Field]
@@ -78,36 +77,37 @@ func stateRuleError(prefix string, err error) error {
 			field = typed.Field
 		}
 		if errors.Is(err, staterule.ErrLimit) {
-			return badParam(msg.Errorf("%s%s exceeds the limit of %d: %v", prefix, field, typed.Limit, typed.Err))
+			return msg.Errorf("The rule's %s exceeds the limit of %d: %v", field, typed.Limit, typed.Err)
 		}
-		return badParam(msg.Errorf("%s%s is invalid: %v", prefix, field, typed.Err))
+		return msg.Errorf("The rule's %s is invalid: %v", field, typed.Err)
 	}
-	return badParam(fmt.Errorf("%s%v", prefix, err))
+	return err
 }
 
-// normalizeStateRuleInput validates a rule. The ID must already be set.
-func normalizeStateRuleInput(input StateRuleInput, prefix string) (StateRuleInput, error) {
+// normalizeStateRuleInput validates a rule. The ID must already be set. Its
+// errors are messages without the parameter error code (see stateRuleError).
+func normalizeStateRuleInput(input StateRuleInput) (StateRuleInput, error) {
 	input.Name = strings.TrimSpace(input.Name)
 	input.AssetID = strings.TrimSpace(input.AssetID)
 	if utf8.RuneCountInString(input.Name) > MaxStateRuleNameRunes {
-		return StateRuleInput{}, badParam(msg.Errorf("%s name cannot exceed %d characters", prefix, MaxStateRuleNameRunes))
+		return StateRuleInput{}, msg.Errorf("The rule name cannot exceed %d characters", MaxStateRuleNameRunes)
 	}
 	switch input.Scope {
 	case StateRuleScopeGlobal:
 		input.AssetID = ""
 	case StateRuleScopeHost:
 		if input.AssetID == "" {
-			return StateRuleInput{}, badParam(msg.Errorf("%s rules scoped to hosts require a host to be selected", prefix))
+			return StateRuleInput{}, msg.New("Rules scoped to hosts require a host to be selected")
 		}
 	default:
-		return StateRuleInput{}, badParam(msg.Errorf("%s scope is invalid: %q", prefix, input.Scope))
+		return StateRuleInput{}, msg.Errorf("The rule scope is invalid: %q", input.Scope)
 	}
 	rule := staterule.Normalize(staterule.Rule{
 		ID: input.ID, Region: input.Region, Lines: int(input.Lines),
 		Pattern: input.Pattern, State: input.State, Keys: input.Keys,
 	})
 	if _, err := staterule.Validate(rule); err != nil {
-		return StateRuleInput{}, stateRuleError(prefix, err)
+		return StateRuleInput{}, stateRuleError(err)
 	}
 	input.Lines = int32(rule.Lines)
 	if input.Name == "" {
@@ -126,7 +126,11 @@ func ValidateStateRuleInput(input StateRuleInput) (StateRuleInput, error) {
 	} else if err := EnsureID(input.ID); err != nil {
 		return StateRuleInput{}, err
 	}
-	return normalizeStateRuleInput(input, "")
+	normalized, err := normalizeStateRuleInput(input)
+	if err != nil {
+		return StateRuleInput{}, badParam(err)
+	}
+	return normalized, nil
 }
 
 func clipRunes(text string, limit int) string {
@@ -169,17 +173,19 @@ func (s *Store) StateRuleSave(ctx context.Context, input StateRuleInput) (StateR
 	} else if err := EnsureID(input.ID); err != nil {
 		return StateRuleRow{}, err
 	}
-	normalized, err := normalizeStateRuleInput(input, "")
+	normalized, err := normalizeStateRuleInput(input)
 	if err != nil {
-		return StateRuleRow{}, err
+		return StateRuleRow{}, badParam(err)
 	}
 	now := ids.NowMS()
 	var row StateRuleRow
 	err = retryStateRulePosition(func() error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			rule := s.q.StateRuleRow
-			if err := s.stateRuleAssetAvailable(ctx, tx, normalized, ""); err != nil {
+			if problem, err := s.stateRuleHostProblem(ctx, tx, normalized); err != nil {
 				return err
+			} else if problem != nil {
+				return badParam(problem)
 			}
 			if err := s.checkStateRuleLimits(ctx, tx, []StateRuleInput{normalized}); err != nil {
 				return err
@@ -265,11 +271,11 @@ func (s *Store) nextStateRulePosition(ctx context.Context, tx *gorm.DB) (int64, 
 	return last.Position + 1, nil
 }
 
-// stateRuleAssetAvailable rejects a host-scoped rule whose host is not an
-// asset of the owner.
-func (s *Store) stateRuleAssetAvailable(ctx context.Context, tx *gorm.DB, input StateRuleInput, prefix string) error {
+// stateRuleHostProblem checks the host of a host-scoped rule: problem says
+// why a missing or deleted host rejects the rule, err reports a failed query.
+func (s *Store) stateRuleHostProblem(ctx context.Context, tx *gorm.DB, input StateRuleInput) (problem, err error) {
 	if input.Scope != StateRuleScopeHost {
-		return nil
+		return nil, nil
 	}
 	asset := s.q.AssetRow
 	row, err := s.queryOn(tx, asset.WithContext(ctx)).
@@ -277,15 +283,15 @@ func (s *Store) stateRuleAssetAvailable(ctx context.Context, tx *gorm.DB, input 
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
 	if isNoRows(err) {
-		return badParam(msg.Errorf("The host of the %s rule does not exist or does not belong to the current user", prefix))
+		return msg.New("The host of the rule does not exist or does not belong to the current user"), nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if row.DeletedAt != nil {
-		return badParam(msg.Errorf("The host of the %s rule has been deleted", prefix))
+		return msg.New("The host of the rule has been deleted"), nil
 	}
-	return nil
+	return nil, nil
 }
 
 // importedStateRuleID is the ID a rule another owner holds is imported
@@ -331,7 +337,7 @@ func (s *Store) checkStateRuleLimits(ctx context.Context, tx *gorm.DB, changes [
 		if errors.As(err, &typed) && typed.Field == "rules" {
 			return badParam(msg.Errorf("The match patterns of the status rules are too complex overall (limit %d)", typed.Limit))
 		}
-		return stateRuleError(msg.T("Saved rules: "), err)
+		return badParam(msg.Errorf("Saved rules: %w", stateRuleError(err)))
 	}
 	return nil
 }
@@ -432,6 +438,12 @@ func (s *Store) StateRuleDelete(ctx context.Context, id string) error {
 	return nil
 }
 
+// importedRuleError names the rule at index of an import in front of its
+// validation message.
+func importedRuleError(index int, err error) error {
+	return badParam(msg.Errorf("Rule #%d: %w", index+1, err))
+}
+
 // StateRuleImport adds or updates rules by ID. Every rule is validated
 // first and any invalid one rejects the whole import, naming the rule. A rule
 // whose ID the owner already has replaces it only when its UpdatedAt is
@@ -447,23 +459,22 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 	normalized := make([]StateRuleInput, len(inputs))
 	seen := make(map[string]struct{}, len(inputs))
 	for i, input := range inputs {
-		prefix := msg.Sprintf("Rule #%d: ", i+1)
 		input.ID = strings.TrimSpace(input.ID)
 		if input.ID == "" {
 			input.ID = ids.New()
 		} else if !ids.Valid(input.ID) {
-			return StateRuleImportResult{}, badParam(msg.Errorf("%s ID has an invalid format", prefix))
+			return StateRuleImportResult{}, importedRuleError(i, msg.New("ID has an invalid format"))
 		}
 		if _, dup := seen[input.ID]; dup {
-			return StateRuleImportResult{}, badParam(msg.Errorf("%s ID is duplicated", prefix))
+			return StateRuleImportResult{}, importedRuleError(i, msg.New("ID is duplicated"))
 		}
 		seen[input.ID] = struct{}{}
 		if input.UpdatedAt <= 0 || input.UpdatedAt > now {
 			input.UpdatedAt = now
 		}
-		value, err := normalizeStateRuleInput(input, prefix)
+		value, err := normalizeStateRuleInput(input)
 		if err != nil {
-			return StateRuleImportResult{}, err
+			return StateRuleImportResult{}, importedRuleError(i, err)
 		}
 		normalized[i] = value
 	}
@@ -490,8 +501,10 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 				return row, err
 			}
 			for i, input := range normalized {
-				if err := s.stateRuleAssetAvailable(ctx, tx, input, msg.Sprintf("Rule #%d: ", i+1)); err != nil {
+				if problem, err := s.stateRuleHostProblem(ctx, tx, input); err != nil {
 					return err
+				} else if problem != nil {
+					return importedRuleError(i, problem)
 				}
 				existing, err := owned(input.ID)
 				if err != nil {

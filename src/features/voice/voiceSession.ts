@@ -4,6 +4,7 @@
 // lost. One append is in flight at a time and captured audio is merged while it waits, so requests never reorder.
 
 import { toAppError } from "../../ipc/commands";
+import { messageText } from "../../ui/errorText";
 import {
   createMicrophoneCapture,
   microphoneAvailable,
@@ -260,10 +261,13 @@ function captureKind(kind: string): VoiceErrorKind {
   return "provider";
 }
 
-function remoteError(cause: unknown): VoiceError {
+// voiceRemoteError reads a failed speech recognition call. The detail is the backend's message in the interface
+// language where a catalog knows it; the panel shows it after its own "Speech recognition failed" label.
+export function voiceRemoteError(cause: unknown): VoiceError {
   const error = toAppError(cause);
-  if (error.code === "unsupported") return { kind: "not-configured", detail: error.message };
-  return { kind: "provider", detail: error.message };
+  const detail = messageText(error);
+  if (error.code === "unsupported") return { kind: "not-configured", detail };
+  return { kind: "provider", detail };
 }
 
 export class VoiceController {
@@ -365,7 +369,7 @@ export class VoiceController {
       settings = await this.deps.api.settings();
     } catch (cause) {
       this.dispatch({ type: "start", engine: "remote", style: "prompt" });
-      this.fail(generation, remoteError(cause));
+      this.fail(generation, voiceRemoteError(cause));
       return;
     }
     if (generation !== this.generation) return;
@@ -476,7 +480,7 @@ export class VoiceController {
       return;
     }
     if (!result.ok) {
-      this.fail(generation, remoteError(result.cause));
+      this.fail(generation, voiceRemoteError(result.cause));
       return;
     }
     this.sessionId = result.started.sessionId;
@@ -536,7 +540,7 @@ export class VoiceController {
             return;
           }
         } catch (cause) {
-          this.fail(generation, remoteError(cause));
+          this.fail(generation, voiceRemoteError(cause));
           const id = this.sessionId;
           this.sessionId = null;
           if (id) void this.deps.api.cancel(id).catch(() => undefined);
@@ -630,7 +634,7 @@ export class VoiceController {
       try {
         raw = (await this.deps.api.stop(id)).text;
       } catch (cause) {
-        this.fail(generation, remoteError(cause));
+        this.fail(generation, voiceRemoteError(cause));
         return;
       } finally {
         if (this.sessionId === id) this.sessionId = null;

@@ -144,6 +144,15 @@ func TestFinderUsesNetstatAndReportsMissingTools(t *testing.T) {
 	}
 }
 
+// A tool that fails without output is reported as a whole sentence that starts with literal text, so the interface
+// recognizes and translates it whatever the tool is called.
+func TestFinderReportsASilentToolFailureWithItsExitCode(t *testing.T) {
+	t.Parallel()
+	if got := probeSectionError("", "", 1, "ps"); got != "Command ps failed (exit code 1)" {
+		t.Fatalf("probeSectionError = %q", got)
+	}
+}
+
 func TestFinderRejectsInvalidQueriesBeforeExecution(t *testing.T) {
 	t.Parallel()
 	for _, query := range []FinderQuery{

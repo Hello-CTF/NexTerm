@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -301,7 +302,9 @@ func TestResolveAssetSelfJumpAndMissingReferencesDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := f.db.ResolveAsset(ctx, member)
-		if err == nil || !strings.Contains(err.Error(), "needs-jump") {
+		var appErr *ipc.Error
+		want := `Argument error: Group "needs-jump": The default jump host "gone" has been deleted. Select one again in the group connection defaults.`
+		if !errors.As(err, &appErr) || appErr.Message != want {
 			t.Fatalf("error = %v", err)
 		}
 		if _, err := f.db.ResolveAsset(ctx, other); err != nil {
@@ -317,7 +320,9 @@ func TestResolveAssetSelfJumpAndMissingReferencesDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := f.db.ResolveAsset(ctx, member)
-		if err == nil || !strings.Contains(err.Error(), "has-cred") {
+		var appErr *ipc.Error
+		want := `Argument error: Group "has-cred": The default credential does not exist. Select one again in the group connection defaults.`
+		if !errors.As(err, &appErr) || appErr.Message != want {
 			t.Fatalf("error = %v", err)
 		}
 	})

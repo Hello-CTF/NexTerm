@@ -27,7 +27,7 @@ import {
   parseLocalListenPort,
 } from "./model";
 import { useExecOperation } from "./useExecOperation";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 const MAX_TARGETS = 64;
 
@@ -287,8 +287,8 @@ export function ProcessFinderPanel({
                     {host.result.truncated && <span className="nx-badge nx-badge-amber">{t("Output truncated: results for this host are incomplete")}</span>}
                     <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void openTerminal(host.result.sessionId)}><IconTerminal size={11} />{t("Terminal")}</button>
                   </div>
-                  {host.listenerError && <div role="alert" className="whitespace-pre-wrap break-all px-3 py-1 text-[11px] text-red-300">{t("Listener query failed: {listenerError}", { listenerError: host.listenerError })}</div>}
-                  {host.processError && <div role="alert" className="whitespace-pre-wrap break-all px-3 py-1 text-[11px] text-red-300">{t("Process query failed: {processError}", { processError: host.processError })}</div>}
+                  {host.listenerError && <div role="alert" className="whitespace-pre-wrap break-all px-3 py-1 text-[11px] text-red-300">{t("Listener query failed: {listenerError}", { listenerError: translateMessage(host.listenerError) })}</div>}
+                  {host.processError && <div role="alert" className="whitespace-pre-wrap break-all px-3 py-1 text-[11px] text-red-300">{t("Process query failed: {processError}", { processError: translateMessage(host.processError) })}</div>}
                   {host.result.status !== "success" && !host.listenerError && !host.processError && (
                     <div role="alert" className="px-3 py-1 text-[11px] text-red-300">{host.result.error || host.result.stderr || host.result.status}</div>
                   )}

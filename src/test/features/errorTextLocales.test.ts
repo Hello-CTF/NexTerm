@@ -118,6 +118,56 @@ describe.each(LOCALES)("error text in $locale", (setup) => {
     }
   });
 
+  it("translates a rejected rule, path or group default whose subject the backend names in a label", async () => {
+    const { errorText, server } = await load(setup);
+    const rule = { code: "bad_param", message: "Argument error: Rule #3: The rule name cannot exceed 128 characters" };
+    expect(errorText.describeError(rule)).toBe(
+      fill(server("Argument error: %s"), fill(server("Rule #%d: %w"), 3, fill(server("The rule name cannot exceed %d characters"), 128))),
+    );
+    const reason = "The path must be an absolute path starting with /";
+    const paste = { code: "bad_param", message: `Argument error: The paste upload directory is invalid: ${reason}` };
+    expect(errorText.describeError(paste)).toBe(fill(server("Argument error: %s"), fill(server("The paste upload directory is invalid: %w"), server(reason))));
+    const missing = "The default credential does not exist. Select one again in the group connection defaults.";
+    const group = { code: "bad_param", message: `Argument error: Group "prod": ${missing}` };
+    expect(errorText.describeError(group)).toBe(fill(server("Argument error: %s"), fill(server('Group "%s": %w'), "prod", server(missing))));
+  });
+
+  it("names a failed target command instead of an internal app error", async () => {
+    const { errorText, server, ui } = await load(setup);
+    const message = "Running the command on the target failed: docker-context target action failed: dial unix /var/run/docker.sock: connect: no such file or directory";
+    const shown = errorText.describeError({ code: "internal", message });
+    expect(shown).toBe(fill(server("Running the command on the target failed: %s"), ui("The operation did not succeed. Try again later; if it still fails, check the details")));
+    expect(errorText.describeErrorDetail({ code: "internal", message })).toContain("docker.sock");
+  });
+
+  it("translates a speech recognition failure the backend wrote", async () => {
+    const { server } = await load(setup);
+    const { voiceRemoteError } = await import("../../features/voice/voiceSession");
+    expect(voiceRemoteError({ code: "timeout", message: "Speech recognition timed out" })).toEqual({ kind: "provider", detail: server("Speech recognition timed out") });
+    expect(voiceRemoteError({ code: "internal", message: "read tcp: connection reset by peer" })).toEqual({ kind: "provider", detail: "read tcp: connection reset by peer" });
+  });
+
+  it("recognizes a subject that is a single lowercase word unless the template is shaped like a library error", async () => {
+    const { i18n, server } = await load(setup);
+    expect(i18n.translateMessage("Command ps failed (exit code 1)")).toBe(fill(server("Command %s failed (exit code %d)"), "ps", 1));
+    expect(i18n.knownMessage("ids cannot be empty")).toBe(true);
+    expect(i18n.translateMessage("ids cannot be empty")).toBe(fill(server("%s cannot be empty"), "ids"));
+    expect(i18n.translateMessage("bash runs code from standard input")).toBe(fill(server("%s runs code from standard input"), "bash"));
+    for (const raw of ["file does not exist", "read failed: connection reset by peer", "file is empty"]) {
+      expect(i18n.knownMessage(raw)).toBe(false);
+      expect(i18n.translateMessage(raw)).toBe(raw);
+    }
+  });
+
+  it("prefers an operation label to a template that opens with a wrapped error", async () => {
+    const { i18n, server } = await load(setup);
+    const message = "Failed to read SSH sessions: SHA256SUMS is missing a checksum for nexterm.zip";
+    expect(i18n.operationLabel(message, "EXPLANATION")).toBe(fill(server("Failed to read %s sessions: %s"), "SSH", "EXPLANATION"));
+    expect(i18n.translateMessage(message)).toBe(
+      fill(server("Failed to read %s sessions: %s"), "SSH", fill(server("%s is missing a checksum for %s"), "SHA256SUMS", "nexterm.zip")),
+    );
+  });
+
   it("translates the advice of a remote desktop failure the backend wrote", async () => {
     const { server } = await load(setup);
     const { describeRdpFailure, describeVncFailure } = await import("../../features/remote/rdpFailure");

@@ -306,7 +306,7 @@ func probeSectionError(marker, output string, code int, tool string) string {
 	if marker != "" {
 		return marker
 	}
-	return msg.Sprintf("%s failed (exit code %d)", tool, code)
+	return msg.Sprintf("Command %s failed (exit code %d)", tool, code)
 }
 
 func resultFailure(result execbatch.Result, fallback string) string {

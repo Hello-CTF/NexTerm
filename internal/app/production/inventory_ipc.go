@@ -726,7 +726,9 @@ func inventoryTargetExecError(execErr error) error {
 		errors.Is(execErr, fleetinventory.ErrInvalidTarget):
 		return ipc.NewError(ipc.CodeBadParam, execErr.Error())
 	default:
-		return ipc.NewError(ipc.CodeInternal, execErr.Error())
+		// A transport or runtime failure: the label says what failed, so the interface can show it with the
+		// raw error under Details.
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Running the command on the target failed: %s", execErr.Error()), execErr)
 	}
 }
 

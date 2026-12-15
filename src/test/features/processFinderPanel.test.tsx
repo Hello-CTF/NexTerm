@@ -48,6 +48,8 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 vi.mock("../../app/store", () => ({ openTerminalTab: mocks.openTerminal }));
 
 import { ProcessFinderPanel } from "../../features/services/ProcessFinderPanel";
+import type { Catalog } from "../../i18n";
+import { applyEnglish } from "../english";
 import { resetOperationStoreForTests } from "../../features/services/execOperationStore";
 
 const sessions: SessionInfo[] = [
@@ -157,6 +159,25 @@ describe("ProcessFinderPanel", () => {
     expect(panel().container.textContent).toContain("ss and netstat are missing");
     expect(panel().container.textContent).toContain("sudo: a password is required");
     expect(panel().container.textContent).toContain("nginx: master process");
+  });
+
+  it("shows the tool failures the backend wrote in the interface language", async () => {
+    const i18n = await import("../../i18n");
+    const zhServer = (await import("../../i18n/locales/zh-CN/server.json")).default as Catalog;
+    // English interface text keeps the controls findable; the server catalog translates the backend's messages.
+    i18n.applyLocale("zh-CN", i18n.ENGLISH_UI, zhServer);
+    try {
+      mocks.find.mockResolvedValue({
+        ...finderBatch,
+        hosts: [finderBatch.hosts[0], { ...finderBatch.hosts[1], processError: "Command ps failed (exit code 1)" }],
+      });
+      await mountAndFind();
+      const text = hostSection("s2").textContent ?? "";
+      expect(text).toContain(zhServer["ss and netstat are missing, so listening ports cannot be queried"] as string);
+      expect(text).toContain("命令 ps 执行失败（退出码 1）");
+    } finally {
+      applyEnglish();
+    }
   });
 
   it("opens a terminal on the match host and saves a P-35 rule to the listener port", async () => {
