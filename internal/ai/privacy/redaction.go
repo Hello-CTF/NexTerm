@@ -350,3 +350,52 @@ func (r *Restorer) Push(text string, final bool) string {
 	}
 	return restored
 }
+
+// Inherit makes the values an earlier exchange of the same scope replaced known to this one: their placeholders
+// restore here, and literal propagation replaces them wherever they appear again, even where the detector would not
+// find them out of context. Both exchanges must use the same scope key.
+func (e *Exchange) Inherit(from *Exchange) error {
+	if from == nil {
+		return nil
+	}
+	if from.allocator.key != e.allocator.key {
+		return errors.New("privacy exchanges of different scopes cannot share placeholders")
+	}
+	for placeholder, identity := range from.allocator.used {
+		if _, used := e.allocator.used[placeholder]; !used {
+			e.allocator.used[placeholder] = identity
+		}
+	}
+	for identity, placeholder := range from.allocator.assigned {
+		if _, assigned := e.allocator.assigned[identity]; !assigned {
+			e.allocator.assigned[identity] = placeholder
+		}
+	}
+	for placeholder, value := range from.values {
+		if _, exists := e.values[placeholder]; !exists {
+			e.values[placeholder] = value
+		}
+	}
+	for value, placeholder := range from.markers {
+		if _, exists := e.markers[value]; !exists {
+			e.markers[value] = placeholder
+		}
+	}
+	if from.numberAllocator != nil {
+		if e.numberAllocator == nil {
+			e.numberAllocator = newPlaceholderAllocator(from.numberAllocator.key)
+			e.numberAllocator.used = e.allocator.used
+			e.numbers = make(map[string]json.Number)
+		}
+		for identity, placeholder := range from.numberAllocator.assigned {
+			if _, assigned := e.numberAllocator.assigned[identity]; !assigned {
+				e.numberAllocator.assigned[identity] = placeholder
+			}
+		}
+		for placeholder, number := range from.numbers {
+			e.numbers[placeholder] = number
+		}
+	}
+	e.known, e.restorer = nil, nil
+	return nil
+}

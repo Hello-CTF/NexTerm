@@ -395,3 +395,92 @@ func TestDetectionCacheReusesFindingsWithinScopeOnly(t *testing.T) {
 		t.Fatal("detection cache is not bounded")
 	}
 }
+
+// afterPassword finds a secret only after PASSWORD=, the way a context-sensitive model does.
+var afterPassword = detectorFunc(func(_ context.Context, text string) ([]Span, error) {
+	var spans []Span
+	for offset := 0; ; {
+		at := strings.Index(text[offset:], "PASSWORD=")
+		if at < 0 {
+			return spans, nil
+		}
+		start := offset + at + len("PASSWORD=")
+		end := start
+		for end < len(text) && text[end] != ' ' && text[end] != '"' && text[end] != '\n' {
+			end++
+		}
+		if end > start {
+			spans = append(spans, Span{Start: start, End: end, Label: string(KindCommonSecret)})
+		}
+		offset = end
+	}
+})
+
+func TestInheritedValuesAreMaskedOutOfContext(t *testing.T) {
+	key := [32]byte{5}
+	first, err := NewScopedExchange(afterPassword, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masked, err := first.Protect(context.Background(), "PASSWORD=hunter22secret")
+	if err != nil || strings.Contains(masked, "hunter22secret") {
+		t.Fatalf("first = %q, %v", masked, err)
+	}
+	placeholder := strings.TrimPrefix(masked, "PASSWORD=")
+	second, err := NewScopedExchange(afterPassword, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Inherit(first); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := second.RestoreJSON(`{"container_id":"` + placeholder + `"}`); err != nil || restored != `{"container_id":"hunter22secret"}` {
+		t.Fatalf("restore = %q, %v", restored, err)
+	}
+	// The echo of the restored value carries no PASSWORD= context, yet it is masked again with the same placeholder.
+	echoed, err := second.Protect(context.Background(), "container hunter22secret not found")
+	if err != nil || echoed != "container "+placeholder+" not found" {
+		t.Fatalf("echo = %q, %v", echoed, err)
+	}
+	other, _ := NewScopedExchange(afterPassword, [32]byte{6})
+	if err := other.Inherit(first); err == nil {
+		t.Fatal("inherited across scopes")
+	}
+}
+
+func TestEscapedSecretsRoundTripThroughJSON(t *testing.T) {
+	secret := "line1\nsay \"hi\"\\tab"
+	detector := detectorFunc(func(_ context.Context, text string) ([]Span, error) {
+		at := strings.Index(text, secret)
+		if at < 0 {
+			return nil, nil
+		}
+		return []Span{{Start: at, End: at + len(secret), Label: string(KindCommonSecret)}}, nil
+	})
+	key := [32]byte{9}
+	first, _ := NewScopedExchange(detector, key)
+	masked, err := first.Protect(context.Background(), "value: "+secret)
+	if err != nil || strings.Contains(masked, "line1") {
+		t.Fatalf("masked = %q, %v", masked, err)
+	}
+	placeholder := strings.TrimPrefix(masked, "value: ")
+	second, _ := NewScopedExchange(detector, key)
+	if err := second.Inherit(first); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]string{"input": "x " + placeholder + " y"})
+	restored, err := second.RestoreJSON(string(args))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(restored), &decoded); err != nil || decoded["input"] != "x "+secret+" y" {
+		t.Fatalf("restored = %q (%v)", restored, err)
+	}
+	// The JSON-escaped echo of the value in a tool result is masked too.
+	result, _ := json.Marshal(map[string]string{"text": "echo " + secret})
+	echoed, err := TransformJSON(string(result), func(value string) (string, error) { return second.Protect(context.Background(), value) })
+	if err != nil || strings.Contains(echoed, "line1") || strings.Contains(echoed, `say \"hi\"`) {
+		t.Fatalf("escaped echo = %q, %v", echoed, err)
+	}
+}
