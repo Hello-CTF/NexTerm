@@ -509,7 +509,7 @@ jobs:
           minisign -S -W -s "$SECRET_KEY" -m target/release-work/candidate/SHA256SUMS -x target/release-work/candidate/SHA256SUMS.minisig -t "NexTerm ${NEXTERM_RELEASE_VERSION} SHA256SUMS"
           minisign -V -H -p "$PUBLIC_KEY" -m target/release-work/candidate/SHA256SUMS -x target/release-work/candidate/SHA256SUMS.minisig
           cp "$PUBLIC_KEY" target/release-work/candidate/SHA256SUMS.minisign.pub
-          printf '`SHA256SUMS` 附带 `SHA256SUMS.minisig` 与 `SHA256SUMS.minisign.pub`；可运行 `minisign -V -H -p SHA256SUMS.minisign.pub -m SHA256SUMS` 验证。\n' > target/release-work/candidate/release-signing.md
+          printf '`SHA256SUMS` ships with `SHA256SUMS.minisig` and `SHA256SUMS.minisign.pub`; verify it with `minisign -V -H -p SHA256SUMS.minisign.pub -m SHA256SUMS`.\n' > target/release-work/candidate/release-signing.md
       - name: Attest build provenance for the checksum manifest
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
@@ -521,12 +521,12 @@ jobs:
           {
             node .github/scripts/release-notes.mjs "$GITHUB_REF_NAME"
             cat .github/release-template.md
-            printf '\n### 验证说明\n\n本 Release 附带 `SHA256SUMS`（文件校验和），其 GitHub build provenance 已生成。\n'
+            printf '\n### Verification\n\nThis release includes `SHA256SUMS` (file checksums); its GitHub build provenance has been generated.\n'
             cat target/release-work/candidate/release-signing.md
           } > target/release-work/candidate/release-body.md
           previous="$(node .github/scripts/release-notes.mjs --prev-tag "$GITHUB_REF_NAME")"
           if [ -n "$previous" ]; then
-            printf '\n完整对比：[%s...%s](https://github.com/%s/compare/%s...%s)\n' "$previous" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$previous" "$GITHUB_REF_NAME" >> target/release-work/candidate/release-body.md
+            printf '\nFull comparison: [%s...%s](https://github.com/%s/compare/%s...%s)\n' "$previous" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$previous" "$GITHUB_REF_NAME" >> target/release-work/candidate/release-body.md
           fi
       - name: Create or update the draft release
         env:
