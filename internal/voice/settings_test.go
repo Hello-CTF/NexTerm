@@ -88,6 +88,36 @@ func TestSettingsRetryAttemptsDefaultAndClamp(t *testing.T) {
 	}
 }
 
+func TestSettingsSilenceDefaultsAndClamp(t *testing.T) {
+	defaults := DefaultSettings()
+	if defaults.SilenceThresholdDB != -50 || defaults.AutoStopSeconds() != 6 {
+		t.Fatalf("defaults = %d dB, %d s", defaults.SilenceThresholdDB, defaults.AutoStopSeconds())
+	}
+	kv := &memoryKV{values: map[string]string{SettingKeyForUser(""): `{"provider":"openai"}`}}
+	legacy, err := NewSettingsStore(kv, protector).Load(context.Background(), "")
+	if err != nil || legacy.SilenceThresholdDB != -50 || legacy.AutoStopSeconds() != 6 {
+		t.Fatalf("legacy = %+v, %v", legacy, err)
+	}
+	for input, want := range map[int]int{0: -50, -90: -70, -10: -20, -42: -42} {
+		if got := (Settings{SilenceThresholdDB: input}).Normalized().SilenceThresholdDB; got != want {
+			t.Errorf("threshold %d normalized to %d, want %d", input, got, want)
+		}
+	}
+	for input, want := range map[int]int{0: 0, -1: 0, 15: 15, 600: 60} {
+		if got := (Settings{SilenceAutoStopSeconds: intPointer(input)}).Normalized().AutoStopSeconds(); got != want {
+			t.Errorf("auto-stop %d normalized to %d, want %d", input, got, want)
+		}
+	}
+	// An explicit 0 (off) survives a save and a load.
+	store := NewSettingsStore(&memoryKV{}, protector)
+	if _, err := store.Save(context.Background(), "", Settings{Provider: ProviderOpenAI, SilenceAutoStopSeconds: intPointer(0)}); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, _ := store.Load(context.Background(), ""); loaded.AutoStopSeconds() != 0 {
+		t.Fatalf("off auto-stop loaded as %d", loaded.AutoStopSeconds())
+	}
+}
+
 func TestSettingsKeyEncryptedMaskedAndKept(t *testing.T) {
 	kv := &memoryKV{}
 	settings := NewSettingsStore(kv, protector)

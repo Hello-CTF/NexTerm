@@ -27,6 +27,8 @@ export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
       return t("浏览器自带的语音识别不可用或无法联网。可以在设置中改用其他语音识别服务。");
     case "empty":
       return t("没有识别到语音。");
+    case "no-speech":
+      return t("没有听到声音，录音未发送识别。请检查麦克风，或在设置中调低静音阈值。");
     case "provider":
       return error.detail ? t("语音识别失败：{detail}", { detail: error.detail }) : t("语音识别失败。");
   }

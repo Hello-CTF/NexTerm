@@ -48,21 +48,44 @@ type Settings struct {
 	// RetryAttempts is how many times a one-shot upload is tried in total when it times out, cannot connect or the
 	// service answers 429 or 5xx.
 	RetryAttempts int `json:"retryAttempts,omitempty"`
+
+	// SilenceThresholdDB is the RMS level in dBFS above which captured audio counts as sound. A recording that never
+	// rises above it is not sent for transcription.
+	SilenceThresholdDB int `json:"silenceThresholdDb,omitempty"`
+	// SilenceAutoStopSeconds ends a recording after this long without sound; 0 turns it off. It is a pointer so a
+	// value stored before the setting existed (absent) is told apart from an explicit 0.
+	SilenceAutoStopSeconds *int `json:"silenceAutoStopSeconds,omitempty"`
 }
 
 const (
-	DefaultRetryAttempts = 3
-	MaxRetryAttempts     = 5
+	DefaultRetryAttempts          = 3
+	MaxRetryAttempts              = 5
+	DefaultSilenceThresholdDB     = -50
+	MinSilenceThresholdDB         = -70
+	MaxSilenceThresholdDB         = -20
+	DefaultSilenceAutoStopSeconds = 6
+	MaxSilenceAutoStopSeconds     = 60
 )
+
+// AutoStopSeconds is the effective silence auto-stop, 0 when off.
+func (s Settings) AutoStopSeconds() int {
+	if s.SilenceAutoStopSeconds == nil {
+		return DefaultSilenceAutoStopSeconds
+	}
+	return max(0, min(MaxSilenceAutoStopSeconds, *s.SilenceAutoStopSeconds))
+}
 
 // DefaultSettings is the configuration before the user chooses anything: the browser's own recognition where it
 // exists, cleanup on request.
 func DefaultSettings() Settings {
 	return Settings{
 		Provider: ProviderBrowser, Cleanup: CleanupAsk, ChatStyle: StylePrompt, TerminalStyle: StylePrompt,
-		RetryAttempts: DefaultRetryAttempts,
+		RetryAttempts: DefaultRetryAttempts, SilenceThresholdDB: DefaultSilenceThresholdDB,
+		SilenceAutoStopSeconds: intPointer(DefaultSilenceAutoStopSeconds),
 	}
 }
+
+func intPointer(value int) *int { return &value }
 
 // clampInt keeps value within [low, high]; zero, the value of a setting stored before it existed, means fallback.
 func clampInt(value, fallback, low, high int) int {
@@ -103,6 +126,8 @@ func (s Settings) Normalized() Settings {
 		s.TerminalStyle = StylePrompt
 	}
 	s.RetryAttempts = clampInt(s.RetryAttempts, defaults.RetryAttempts, 1, MaxRetryAttempts)
+	s.SilenceThresholdDB = clampInt(s.SilenceThresholdDB, defaults.SilenceThresholdDB, MinSilenceThresholdDB, MaxSilenceThresholdDB)
+	s.SilenceAutoStopSeconds = intPointer(s.AutoStopSeconds())
 	return s
 }
 

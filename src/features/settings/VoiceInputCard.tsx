@@ -73,21 +73,28 @@ function Row({ label, setting, hint, children }: { label: string; setting: strin
   );
 }
 
+// A whole-number field that accepts partial input while typing and clamps to its range when it loses focus.
 function NumberField({
   label,
   value,
   min,
   max,
-  step = 1,
   onChange,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
-  step?: number;
   onChange: (value: number) => void;
 }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = (raw: string) => {
+    const parsed = Number.parseInt(raw, 10);
+    const next = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : value;
+    setText(String(next));
+    if (next !== value) onChange(next);
+  };
   return (
     <input
       className="nx-input nx-input-sm w-28"
@@ -96,12 +103,14 @@ function NumberField({
       aria-label={label}
       min={min}
       max={max}
-      step={step}
-      value={value}
+      step={1}
+      value={text}
       onChange={(event) => {
-        const next = Number.parseInt(event.target.value, 10);
-        if (Number.isFinite(next)) onChange(Math.max(min, Math.min(max, next)));
+        setText(event.target.value);
+        const parsed = Number.parseInt(event.target.value, 10);
+        if (Number.isFinite(parsed) && parsed >= min && parsed <= max && parsed !== value) onChange(parsed);
       }}
+      onBlur={(event) => commit(event.target.value)}
     />
   );
 }
@@ -373,6 +382,27 @@ export function VoiceInputCard() {
           <Row label={t("识别语言")} setting="voice-language">
             <Select ariaLabel={t("识别语言")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
           </Row>
+
+          <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
+            <Row label={t("静音阈值（dBFS）")} setting="voice-silence-threshold" hint={t("音量低于此值视为无声；整段录音都无声时不发送识别。环境嘈杂时调高。")}>
+              <NumberField
+                label={t("静音阈值（dBFS）")}
+                value={draft.silenceThresholdDb}
+                min={-70}
+                max={-20}
+                onChange={(silenceThresholdDb) => update({ silenceThresholdDb })}
+              />
+            </Row>
+            <Row label={t("无声自动结束（秒）")} setting="voice-silence-stop" hint={t("持续这么久没有声音就自动结束录音；0 表示不自动结束。")}>
+              <NumberField
+                label={t("无声自动结束（秒）")}
+                value={draft.silenceAutoStopSeconds}
+                min={0}
+                max={60}
+                onChange={(silenceAutoStopSeconds) => update({ silenceAutoStopSeconds })}
+              />
+            </Row>
+          </div>
 
           <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
             <Row label={t("AI 整理")} setting="voice-cleanup" hint={t("去掉口头语、重复和说错的部分，补全标点，保留原意和语言。")}>

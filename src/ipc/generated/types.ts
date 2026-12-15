@@ -4032,6 +4032,8 @@ export type VoiceSettingsDTO = {
   terminalStyle: string;
   terminalEnter: boolean;
   retryAttempts: number;
+  silenceThresholdDb: number;
+  silenceAutoStopSeconds: number;
 };
 
 export type VoiceStartDTO = {

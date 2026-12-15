@@ -31,6 +31,8 @@ export function defaultVoiceSettings(): VoiceSettings {
     terminalStyle: "prompt",
     terminalEnter: false,
     retryAttempts: 3,
+    silenceThresholdDb: -50,
+    silenceAutoStopSeconds: 6,
   };
 }
 

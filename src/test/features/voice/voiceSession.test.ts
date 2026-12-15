@@ -4,6 +4,7 @@ import type { BrowserRecognizer } from "../../../features/voice/browserSpeech";
 import { defaultVoiceSettings, type VoiceApi, type VoiceSettings } from "../../../features/voice/voiceApi";
 import {
   INITIAL_VOICE_STATE,
+  pcmDbfs,
   VoiceController,
   voiceReducer,
   voiceText,
@@ -17,6 +18,8 @@ const SETTINGS: VoiceSettings = {
   apiKey: "",
   language: "zh",
   cleanup: "off",
+  // The tiny sample values these tests push count as sound; the silence gate has tests of its own.
+  silenceThresholdDb: -120,
 };
 
 function deferred<T>() {
@@ -167,12 +170,15 @@ describe("voice state machine", () => {
   });
 
   it("tidies automatically and switches between raw and tidied text", async () => {
-    const { controller, capture, started, phases, api } = setup({ cleanup: "auto" }, "terminal");
+    const { controller, capture, started, phases, api, appends } = setup({ cleanup: "auto" }, "terminal");
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(phases).toEqual(["starting", "recording", "transcribing", "cleaning", "done"]);
     expect(api.cleanup).toHaveBeenCalledWith("hello world", "terminal", "prompt");
@@ -184,13 +190,16 @@ describe("voice state machine", () => {
   });
 
   it("keeps the raw text and says why when the tidied answer is rejected", async () => {
-    const { controller, capture, started, api } = setup({ cleanup: "auto" });
+    const { controller, capture, started, api, appends } = setup({ cleanup: "auto" });
     api.cleanup.mockResolvedValueOnce({ text: "", applied: false, reason: "added_content" } as never);
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(controller.state.cleaned).toBeNull();
     expect(controller.state.cleanupNote).toBe("added_content");
@@ -198,12 +207,15 @@ describe("voice state machine", () => {
   });
 
   it("tidies on request in ask mode", async () => {
-    const { controller, capture, started, api } = setup({ cleanup: "ask" });
+    const { controller, capture, started, api, appends } = setup({ cleanup: "ask" });
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(api.cleanup).not.toHaveBeenCalled();
     const first = controller.state.resultId;
@@ -290,14 +302,17 @@ describe("voice state machine", () => {
     expect(api.stop).not.toHaveBeenCalled();
   });
 
-  it("reports silence as an empty result", async () => {
-    const { controller, capture, started, api } = setup();
+  it("reports an empty transcript of audible audio as empty", async () => {
+    const { controller, capture, started, api, appends } = setup();
     api.stop.mockResolvedValueOnce({ text: "   " });
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(controller.state.error?.kind).toBe("empty");
   });
@@ -321,5 +336,113 @@ describe("voiceReducer", () => {
   it("does not offer a tidied version that does not exist", () => {
     const state = { ...INITIAL_VOICE_STATE, phase: "done" as const, raw: "x" };
     expect(voiceReducer(state, { type: "show", version: "cleaned" })).toBe(state);
+  });
+});
+
+describe("silence gate", () => {
+  const second = (value: number) => new Array<number>(16000).fill(value);
+  async function recording(settings: Partial<VoiceSettings>) {
+    const context = setup({ silenceThresholdDb: -50, ...settings });
+    void context.controller.start();
+    await settle();
+    context.capture.opened.resolve();
+    context.started.resolve({ sessionId: "s1", provider: "openai", streaming: false });
+    await settle();
+    return context;
+  }
+
+  it("measures RMS level in dBFS", () => {
+    expect(pcmDbfs(new Int16Array(4))).toBe(-Infinity);
+    expect(pcmDbfs(Int16Array.from([0x4000, -0x4000]))).toBeCloseTo(-6.02, 1);
+    expect(pcmDbfs(new Int16Array(0))).toBe(-Infinity);
+  });
+
+  it("never sends a recording that stayed below the threshold", async () => {
+    const { controller, capture, api, appends } = await recording({ silenceAutoStopSeconds: 0 });
+    capture.push([5, -5, 3]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    await controller.stop();
+    expect(controller.state.phase).toBe("error");
+    expect(controller.state.error?.kind).toBe("no-speech");
+    expect(api.stop).not.toHaveBeenCalled();
+    expect(api.cancel).toHaveBeenCalledWith("s1");
+  });
+
+  it("stops by itself when nothing is heard from the start", async () => {
+    const { controller, capture, api } = await recording({ silenceAutoStopSeconds: 2 });
+    capture.push(second(0));
+    await settle();
+    expect(controller.state.phase).toBe("recording");
+    capture.push(second(0));
+    await settle(10);
+    expect(controller.state.error?.kind).toBe("no-speech");
+    expect(controller.state.silenceStopped).toBe(true);
+    expect(api.stop).not.toHaveBeenCalled();
+  });
+
+  it("stops after a long pause mid-recording and transcribes what was said", async () => {
+    const { controller, capture, api, appends } = await recording({ silenceAutoStopSeconds: 1 });
+    capture.push(second(8000));
+    await settle();
+    appends[0].reply.resolve({ partial: "", limit: false });
+    await settle();
+    capture.push(second(2));
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    await settle(20);
+    expect(api.stop).toHaveBeenCalledWith("s1");
+    expect(controller.state.phase).toBe("done");
+    expect(controller.state.silenceStopped).toBe(true);
+    expect(controller.state.raw).toBe("hello world");
+  });
+
+  it("keeps recording through silence when the auto-stop is off", async () => {
+    const { controller, capture, appends } = await recording({ silenceAutoStopSeconds: 0 });
+    for (let i = 0; i < 10; i += 1) {
+      capture.push(second(0));
+      await settle();
+      for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    }
+    expect(controller.state.phase).toBe("recording");
+  });
+
+  it("ends a browser recording when the transcript stops changing and reports no speech when nothing came", async () => {
+    const { controller, recognizer } = setup({ provider: "browser", silenceAutoStopSeconds: 3 });
+    const deps = (controller as unknown as { deps: VoiceDeps }).deps;
+    deps.browserSpeechAvailable = () => true;
+    const timers: { callback: () => void; ms: number }[] = [];
+    deps.setTimeout = (callback, ms) => {
+      timers.push({ callback, ms });
+      return timers.length;
+    };
+    deps.clearTimeout = () => undefined;
+    vi.mocked(recognizer.stop).mockResolvedValueOnce("");
+    await controller.start();
+    const silence = timers.find((timer) => timer.ms === 3000)!;
+    silence.callback();
+    await settle();
+    expect(controller.state.silenceStopped).toBe(true);
+    expect(controller.state.error?.kind).toBe("no-speech");
+  });
+
+  it("re-arms the browser silence timer on every partial and keeps an empty-but-heard result as empty", async () => {
+    const { controller, recognizer } = setup({ provider: "browser", silenceAutoStopSeconds: 3 });
+    const deps = (controller as unknown as { deps: VoiceDeps }).deps;
+    deps.browserSpeechAvailable = () => true;
+    let armed = 0;
+    deps.setTimeout = (_callback, ms) => {
+      if (ms === 3000) armed += 1;
+      return armed;
+    };
+    deps.clearTimeout = () => undefined;
+    vi.mocked(recognizer.stop).mockResolvedValueOnce("");
+    await controller.start();
+    const onPartial = vi.mocked(recognizer.start).mock.calls[0][1];
+    onPartial("hi");
+    onPartial("hi there");
+    expect(armed).toBe(3);
+    await controller.stop();
+    expect(controller.state.error?.kind).toBe("empty");
   });
 });

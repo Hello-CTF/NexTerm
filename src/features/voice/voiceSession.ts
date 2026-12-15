@@ -26,6 +26,7 @@ export type VoiceErrorKind =
   | "not-configured"
   | "network"
   | "empty"
+  | "no-speech"
   | "provider";
 
 export interface VoiceError {
@@ -53,6 +54,8 @@ export interface VoiceState {
   error: VoiceError | null;
   /** Recording reached its maximum length and stopped by itself. */
   limited: boolean;
+  /** Recording stopped by itself after a long silence. */
+  silenceStopped: boolean;
   /** Increases every time a recording reaches done, so a consumer acts once per result. */
   resultId: number;
 }
@@ -70,6 +73,7 @@ export const INITIAL_VOICE_STATE: VoiceState = {
   cleanupNote: null,
   error: null,
   limited: false,
+  silenceStopped: false,
   resultId: 0,
 };
 
@@ -80,6 +84,7 @@ export type VoiceAction =
   | { type: "level"; level: number }
   | { type: "partial"; text: string }
   | { type: "limit" }
+  | { type: "silence" }
   | { type: "transcribing" }
   | { type: "cleaning"; raw: string }
   | { type: "done"; raw: string; cleaned: string | null; cleanupNote: string | null }
@@ -110,6 +115,8 @@ export function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState
         : state;
     case "limit":
       return { ...state, limited: true };
+    case "silence":
+      return { ...state, silenceStopped: true };
     case "transcribing":
       return state.phase === "recording" || state.phase === "starting" ? { ...state, phase: "transcribing", level: 0 } : state;
     case "cleaning":
@@ -171,6 +178,30 @@ export const MAX_RECORDING_MS = 5 * 60 * 1000;
 const MAX_APPEND_SAMPLES = 2 * VOICE_SAMPLE_RATE;
 /** Audio kept while the provider connects: ten seconds. */
 const MAX_EARLY_SAMPLES = 10 * VOICE_SAMPLE_RATE;
+export const DEFAULT_SILENCE_THRESHOLD_DB = -50;
+export const DEFAULT_SILENCE_AUTO_STOP_SECONDS = 6;
+
+/** Root mean square level of 16-bit PCM in dBFS; digital silence is -Infinity. */
+export function pcmDbfs(pcm: Int16Array): number {
+  if (pcm.length === 0) return -Infinity;
+  let sum = 0;
+  for (let i = 0; i < pcm.length; i += 1) {
+    const sample = pcm[i] / 0x8000;
+    sum += sample * sample;
+  }
+  return 10 * Math.log10(sum / pcm.length);
+}
+
+function silenceThreshold(settings: VoiceSettings | null): number {
+  const value = settings?.silenceThresholdDb;
+  return typeof value === "number" && value < 0 ? value : DEFAULT_SILENCE_THRESHOLD_DB;
+}
+
+/** Seconds of silence that end a recording; 0 is off. A missing value (older settings) is the default. */
+function silenceAutoStop(settings: VoiceSettings | null): number {
+  const value = settings?.silenceAutoStopSeconds;
+  return typeof value === "number" && value >= 0 ? value : DEFAULT_SILENCE_AUTO_STOP_SECONDS;
+}
 
 function styleFor(target: VoiceTarget, settings: VoiceSettings): VoiceStyle {
   const style = target === "terminal" ? settings.terminalStyle : settings.chatStyle;
@@ -207,7 +238,7 @@ function captureKind(kind: string): VoiceErrorKind {
     case "network":
       return kind;
     case "no-speech":
-      return "empty";
+      return "no-speech";
   }
   return "provider";
 }
@@ -233,6 +264,11 @@ export class VoiceController {
   private pumping: Promise<void> | null = null;
   private failed = false;
   private limitTimer: unknown = null;
+  // Energy gate: whether any captured audio rose above the silence threshold, and the samples since it last did.
+  private heard = false;
+  private silentSamples = 0;
+  // The browser engine reports no audio: its silence is measured as time since the transcript last changed.
+  private browserSilenceTimer: unknown = null;
 
   constructor(
     readonly target: VoiceTarget,
@@ -269,9 +305,15 @@ export class VoiceController {
     this.dispatch({ type: "error", error });
   }
 
-  private release(): void {
+  private clearTimers(): void {
     if (this.limitTimer !== null) this.deps.clearTimeout(this.limitTimer);
     this.limitTimer = null;
+    if (this.browserSilenceTimer !== null) this.deps.clearTimeout(this.browserSilenceTimer);
+    this.browserSilenceTimer = null;
+  }
+
+  private release(): void {
+    this.clearTimers();
     this.capture?.stop();
     this.capture = null;
     this.recognizer?.abort();
@@ -288,6 +330,8 @@ export class VoiceController {
     this.pendingSamples = 0;
     this.pumping = null;
     this.failed = false;
+    this.heard = false;
+    this.silentSamples = 0;
     let settings: VoiceSettings;
     try {
       settings = await this.deps.api.settings();
@@ -323,7 +367,10 @@ export class VoiceController {
       recognizer.start(
         settings.language || this.deps.defaultLanguage(),
         (text) => {
-          if (generation === this.generation) this.dispatch({ type: "partial", text });
+          if (generation !== this.generation) return;
+          if (text.trim()) this.heard = true;
+          this.dispatch({ type: "partial", text });
+          this.armBrowserSilence(generation);
         },
         (error) => this.fail(generation, { kind: captureKind(error.kind) }),
       );
@@ -333,6 +380,21 @@ export class VoiceController {
     }
     this.dispatch({ type: "recording", streaming: true });
     this.limitTimer = this.deps.setTimeout(() => this.onLimit(generation), MAX_RECORDING_MS);
+    this.armBrowserSilence(generation);
+  }
+
+  private armBrowserSilence(generation: number): void {
+    if (this.browserSilenceTimer !== null) this.deps.clearTimeout(this.browserSilenceTimer);
+    this.browserSilenceTimer = null;
+    const seconds = silenceAutoStop(this.settings);
+    if (seconds <= 0 || this.current.phase !== "recording") return;
+    this.browserSilenceTimer = this.deps.setTimeout(() => this.onSilence(generation), seconds * 1000);
+  }
+
+  private onSilence(generation: number): void {
+    if (generation !== this.generation || this.current.phase !== "recording") return;
+    this.dispatch({ type: "silence" });
+    void this.stop();
   }
 
   private async startRemote(generation: number): Promise<void> {
@@ -384,6 +446,7 @@ export class VoiceController {
 
   private onChunk(generation: number, pcm: Int16Array): void {
     if (generation !== this.generation || this.failed || pcm.length === 0) return;
+    this.gate(generation, pcm);
     this.pending.push(pcm);
     this.pendingSamples += pcm.length;
     if (this.sessionId === null) {
@@ -394,6 +457,18 @@ export class VoiceController {
       return;
     }
     this.pump(generation);
+  }
+
+  /** Tracks whether sound was heard, and stops after the configured stretch of silence, counted in audio time. */
+  private gate(generation: number, pcm: Int16Array): void {
+    if (pcmDbfs(pcm) > silenceThreshold(this.settings)) {
+      this.heard = true;
+      this.silentSamples = 0;
+      return;
+    }
+    this.silentSamples += pcm.length;
+    const seconds = silenceAutoStop(this.settings);
+    if (seconds > 0 && this.silentSamples >= seconds * VOICE_SAMPLE_RATE) this.onSilence(generation);
   }
 
   private pump(generation: number): void {
@@ -439,8 +514,7 @@ export class VoiceController {
     const phase = this.current.phase;
     if (phase !== "recording" && phase !== "starting") return;
     const generation = this.generation;
-    if (this.limitTimer !== null) this.deps.clearTimeout(this.limitTimer);
-    this.limitTimer = null;
+    this.clearTimers();
     this.dispatch({ type: "transcribing" });
     let raw = "";
     if (this.current.engine === "browser") {
@@ -450,6 +524,11 @@ export class VoiceController {
     } else {
       this.capture?.stop();
       this.capture = null;
+      if (!this.heard) {
+        // Nothing rose above the silence threshold: sending it would only invite a made-up transcript.
+        this.discardSilent(generation);
+        return;
+      }
       // Wait for the session (it may still be connecting) and for the audio queued behind the append in flight.
       while (generation === this.generation && !this.failed && this.sessionId === null && this.current.phase === "transcribing") {
         await new Promise((resolve) => this.deps.setTimeout(() => resolve(undefined), 50));
@@ -473,7 +552,7 @@ export class VoiceController {
     if (generation !== this.generation || this.failed) return;
     raw = raw.trim();
     if (!raw) {
-      this.fail(generation, { kind: "empty" });
+      this.fail(generation, { kind: this.current.engine === "browser" && !this.heard ? "no-speech" : "empty" });
       return;
     }
     if (this.settings?.cleanup === "auto") {
@@ -481,6 +560,16 @@ export class VoiceController {
       return;
     }
     this.dispatch({ type: "done", raw, cleaned: null, cleanupNote: null });
+  }
+
+  private discardSilent(generation: number): void {
+    const id = this.sessionId;
+    this.sessionId = null;
+    this.pending = [];
+    this.pendingSamples = 0;
+    this.fail(generation, { kind: "no-speech" });
+    if (id) void this.deps.api.cancel(id).catch(() => undefined);
+    // A session still connecting is cancelled when it arrives, because the recording has failed.
   }
 
   private async runCleanup(generation: number, raw: string): Promise<void> {

@@ -76,6 +76,7 @@ export function VoicePanel({
       <span className="min-w-0 flex-1">
         {text ? <span className="nx-voice-partial">{text}</span> : <span className="text-[var(--nx-fg-tertiary)]">{status}</span>}
         {state.limited && <span className="block text-amber-300">{t("已达到单次录音时长上限，已自动结束。")}</span>}
+        {state.silenceStopped && <span className="block text-amber-300">{t("长时间没有声音，已自动结束录音。")}</span>}
       </span>
       {(recording || state.phase === "starting") && (
         <button type="button" className="nx-btn nx-btn-primary nx-btn-xs shrink-0" onPointerDown={(event) => event.preventDefault()} onClick={() => void controller.stop()}>

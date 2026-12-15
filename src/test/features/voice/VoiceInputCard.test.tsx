@@ -141,11 +141,25 @@ describe("voice input settings card", () => {
     choose("识别服务", "openai");
     expect(input("上传失败时的尝试次数")?.value).toBe("3");
     setInputValue(input("上传失败时的尝试次数")!, "9");
+    act(() => {
+      input("上传失败时的尝试次数")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
     expect(input("上传失败时的尝试次数")?.value).toBe("5");
     setInputValue(input("上传失败时的尝试次数")!, "1");
     await act(async () => saveButton().click());
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ provider: "openai", retryAttempts: 1 }));
+  });
+
+  it("edits the silence gate and keeps 0 as auto-stop off", async () => {
+    await open();
+    expect(input("静音阈值（dBFS）")?.value).toBe("-50");
+    expect(input("无声自动结束（秒）")?.value).toBe("6");
+    setInputValue(input("静音阈值（dBFS）")!, "-35");
+    setInputValue(input("无声自动结束（秒）")!, "0");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0 }));
   });
 
   it("clears a stored key on request and keeps it when the field is left empty", async () => {

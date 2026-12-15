@@ -37,6 +37,9 @@ type voiceSettingsDTO struct {
 	TerminalStyle    string `json:"terminalStyle"`
 	TerminalEnter    bool   `json:"terminalEnter"`
 	RetryAttempts    int    `json:"retryAttempts"`
+	// SilenceThresholdDB is in dBFS; SilenceAutoStopSeconds 0 turns the auto-stop off.
+	SilenceThresholdDB     int `json:"silenceThresholdDb"`
+	SilenceAutoStopSeconds int `json:"silenceAutoStopSeconds"`
 }
 
 type voiceStartRequest struct {
@@ -394,7 +397,8 @@ func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
 		ResourceID: settings.ResourceID, Language: settings.Language, Cleanup: string(settings.Cleanup),
 		CleanupProfileID: settings.CleanupProfileID, ChatStyle: string(settings.ChatStyle),
 		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
-		RetryAttempts: settings.RetryAttempts,
+		RetryAttempts: settings.RetryAttempts, SilenceThresholdDB: settings.SilenceThresholdDB,
+		SilenceAutoStopSeconds: settings.AutoStopSeconds(),
 	}
 }
 
@@ -405,6 +409,7 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		ResourceID: input.ResourceID, Language: input.Language, Cleanup: voice.CleanupMode(input.Cleanup),
 		CleanupProfileID: input.CleanupProfileID, ChatStyle: voice.Style(input.ChatStyle),
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
-		RetryAttempts: input.RetryAttempts,
+		RetryAttempts: input.RetryAttempts, SilenceThresholdDB: input.SilenceThresholdDB,
+		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds,
 	}
 }
