@@ -33,6 +33,7 @@ export function defaultVoiceSettings(): VoiceSettings {
     retryAttempts: 3,
     silenceThresholdDb: -50,
     silenceAutoStopSeconds: 6,
+    maxRecordingSeconds: 0,
   };
 }
 

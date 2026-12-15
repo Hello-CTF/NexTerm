@@ -118,6 +118,17 @@ func TestSettingsSilenceDefaultsAndClamp(t *testing.T) {
 	}
 }
 
+func TestSettingsMaxRecordingClamp(t *testing.T) {
+	if DefaultSettings().MaxRecordingSeconds != 0 {
+		t.Fatal("default cap is not the provider limit")
+	}
+	for input, want := range map[int]int{0: 0, -5: 0, 45: 45, 99999: 3600} {
+		if got := (Settings{MaxRecordingSeconds: input}).Normalized().MaxRecordingSeconds; got != want {
+			t.Errorf("cap %d normalized to %d, want %d", input, got, want)
+		}
+	}
+}
+
 func TestSettingsKeyEncryptedMaskedAndKept(t *testing.T) {
 	kv := &memoryKV{}
 	settings := NewSettingsStore(kv, protector)

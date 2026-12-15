@@ -56,6 +56,8 @@ export interface VoiceState {
   limited: boolean;
   /** Recording stopped by itself after a long silence. */
   silenceStopped: boolean;
+  /** Seconds left before the length limit, set during the last minute of a recording. */
+  remaining: number | null;
   /** Increases every time a recording reaches done, so a consumer acts once per result. */
   resultId: number;
 }
@@ -74,6 +76,7 @@ export const INITIAL_VOICE_STATE: VoiceState = {
   error: null,
   limited: false,
   silenceStopped: false,
+  remaining: null,
   resultId: 0,
 };
 
@@ -85,6 +88,7 @@ export type VoiceAction =
   | { type: "partial"; text: string }
   | { type: "limit" }
   | { type: "silence" }
+  | { type: "countdown"; remaining: number }
   | { type: "transcribing" }
   | { type: "cleaning"; raw: string }
   | { type: "done"; raw: string; cleaned: string | null; cleanupNote: string | null }
@@ -117,8 +121,10 @@ export function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState
       return { ...state, limited: true };
     case "silence":
       return { ...state, silenceStopped: true };
+    case "countdown":
+      return state.phase === "recording" ? { ...state, remaining: action.remaining } : state;
     case "transcribing":
-      return state.phase === "recording" || state.phase === "starting" ? { ...state, phase: "transcribing", level: 0 } : state;
+      return state.phase === "recording" || state.phase === "starting" ? { ...state, phase: "transcribing", level: 0, remaining: null } : state;
     case "cleaning":
       return state.phase === "transcribing" || state.phase === "done" ? { ...state, phase: "cleaning", raw: action.raw } : state;
     case "done":
@@ -159,6 +165,8 @@ export interface VoiceDeps {
   defaultLanguage: () => string;
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
+  /** Milliseconds clock for the recording-length countdown; Date.now when absent. */
+  now?: () => number;
 }
 
 export const defaultVoiceDeps: VoiceDeps = {
@@ -170,10 +178,15 @@ export const defaultVoiceDeps: VoiceDeps = {
   defaultLanguage: () => (typeof navigator !== "undefined" ? navigator.language : "zh-CN"),
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+  now: () => Date.now(),
 };
 
-/** The longest recording, matched to the backend limit. */
-export const MAX_RECORDING_MS = 5 * 60 * 1000;
+/** The longest browser-engine recording when the user set no cap. */
+export const BROWSER_RECORDING_MS = 5 * 60 * 1000;
+/** The limit assumed for a remote recording until the backend reports the provider's own. */
+const PROVISIONAL_REMOTE_MS = 10 * 60 * 1000;
+/** The countdown shows during the last minute; it warns again in the last ten seconds. */
+export const COUNTDOWN_MS = 60 * 1000;
 /** Two seconds of audio, the backend's limit for one append. */
 const MAX_APPEND_SAMPLES = 2 * VOICE_SAMPLE_RATE;
 /** Audio kept while the provider connects: ten seconds. */
@@ -269,6 +282,9 @@ export class VoiceController {
   private silentSamples = 0;
   // The browser engine reports no audio: its silence is measured as time since the transcript last changed.
   private browserSilenceTimer: unknown = null;
+  // Recording length: when it began and how long it may run.
+  private recordingStartedAt = 0;
+  private limitMs = 0;
 
   constructor(
     readonly target: VoiceTarget,
@@ -379,7 +395,8 @@ export class VoiceController {
       return;
     }
     this.dispatch({ type: "recording", streaming: true });
-    this.limitTimer = this.deps.setTimeout(() => this.onLimit(generation), MAX_RECORDING_MS);
+    const cap = settings.maxRecordingSeconds ?? 0;
+    this.beginLimit(generation, cap > 0 ? cap * 1000 : BROWSER_RECORDING_MS);
     this.armBrowserSilence(generation);
   }
 
@@ -425,7 +442,8 @@ export class VoiceController {
     }
     if (this.current.phase === "starting") {
       this.dispatch({ type: "recording", streaming: false });
-      this.limitTimer = this.deps.setTimeout(() => this.onLimit(generation), MAX_RECORDING_MS);
+      const cap = this.settings?.maxRecordingSeconds ?? 0;
+      this.beginLimit(generation, cap > 0 ? Math.min(cap * 1000, PROVISIONAL_REMOTE_MS) : PROVISIONAL_REMOTE_MS);
     } else {
       // Stopped while the microphone prompt was open: nothing more to capture.
       capture.stop();
@@ -441,6 +459,11 @@ export class VoiceController {
     }
     this.sessionId = result.started.sessionId;
     this.dispatch({ type: "streaming", streaming: result.started.streaming });
+    // The backend knows the provider's limit; recording time already spent counts against it.
+    if (result.started.maxSeconds > 0 && this.current.phase === "recording") {
+      this.limitMs = result.started.maxSeconds * 1000;
+      this.scheduleLimit(generation);
+    }
     this.pump(generation);
   }
 
@@ -501,6 +524,40 @@ export class VoiceController {
     })().finally(() => {
       this.pumping = null;
     });
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  private beginLimit(generation: number, limitMs: number): void {
+    this.recordingStartedAt = this.now();
+    this.limitMs = limitMs;
+    this.scheduleLimit(generation);
+  }
+
+  /** Waits until the last minute, then counts down each second and stops the recording at the limit. */
+  private scheduleLimit(generation: number): void {
+    if (this.limitTimer !== null) this.deps.clearTimeout(this.limitTimer);
+    this.limitTimer = null;
+    const left = this.limitMs - (this.now() - this.recordingStartedAt);
+    if (left > COUNTDOWN_MS) {
+      this.limitTimer = this.deps.setTimeout(() => this.tickLimit(generation), left - COUNTDOWN_MS);
+      return;
+    }
+    this.tickLimit(generation);
+  }
+
+  private tickLimit(generation: number): void {
+    this.limitTimer = null;
+    if (generation !== this.generation || this.current.phase !== "recording") return;
+    const left = this.limitMs - (this.now() - this.recordingStartedAt);
+    if (left <= 0) {
+      this.onLimit(generation);
+      return;
+    }
+    this.dispatch({ type: "countdown", remaining: Math.ceil(left / 1000) });
+    this.limitTimer = this.deps.setTimeout(() => this.tickLimit(generation), Math.min(1000, left));
   }
 
   private onLimit(generation: number): void {

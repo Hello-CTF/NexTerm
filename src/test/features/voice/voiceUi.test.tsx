@@ -163,6 +163,15 @@ describe("VoicePanel", () => {
     expect([...cleaning.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["取消"]);
   });
 
+  it("counts down to the length limit and says when silence ended the recording", () => {
+    const controller = fakeController();
+    const minute = show(controller, state({ phase: "recording", remaining: 42 }));
+    expect(minute.textContent).toContain("还剩 42 秒");
+    expect(minute.querySelector(".text-amber-300")).not.toBeNull();
+    expect(show(controller, state({ phase: "recording", remaining: 8 })).querySelector(".text-red-300")?.textContent).toContain("还剩 8 秒");
+    expect(show(controller, state({ phase: "transcribing", silenceStopped: true })).textContent).toContain("长时间没有声音");
+  });
+
   it("shows an error with a link to the voice settings", () => {
     const controller = fakeController();
     const sections: string[] = [];
@@ -186,7 +195,7 @@ describe("VoicePanel", () => {
 
 describe("voice messages", () => {
   it("explains every error kind, pointing mobile users to keyboard dictation", () => {
-    const kinds = ["denied", "insecure", "unsupported", "no-device", "busy", "not-configured", "network", "empty", "provider"] as const;
+    const kinds = ["denied", "insecure", "unsupported", "no-device", "busy", "not-configured", "network", "empty", "no-speech", "provider"] as const;
     for (const kind of kinds) {
       expect(voiceErrorMessage({ kind }, false)).not.toBe("");
     }
@@ -197,6 +206,7 @@ describe("voice messages", () => {
     expect(voiceErrorMessage({ kind: "not-configured", detail: "后端说明" }, true)).toBe("后端说明");
     expect(voiceErrorMessage({ kind: "provider", detail: "HTTP 401" }, false)).toContain("HTTP 401");
     expect(voiceErrorMessage({ kind: "provider" }, false)).toBe("语音识别失败。");
+    expect(voiceErrorMessage({ kind: "no-speech" }, false)).not.toBe(voiceErrorMessage({ kind: "empty" }, false));
   });
 
   it("links to settings only for errors fixed there", () => {

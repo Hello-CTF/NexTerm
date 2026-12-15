@@ -60,12 +60,12 @@ function decode(audio: string): number[] {
 
 function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal" = "chat") {
   const capture = new FakeCapture();
-  const started = deferred<{ sessionId: string; provider: string; streaming: boolean }>();
+  const started = deferred<{ sessionId: string; provider: string; streaming: boolean; maxSeconds?: number }>();
   const appends: { seq: number; samples: number[]; reply: ReturnType<typeof deferred<{ partial: string; limit: boolean }>> }[] = [];
   const api = {
     settings: vi.fn(async () => ({ ...SETTINGS, ...settings })),
     saveSettings: vi.fn(),
-    start: vi.fn(() => started.promise),
+    start: vi.fn(() => started.promise.then((value) => ({ maxSeconds: 0, ...value }))),
     append: vi.fn((_id: string, seq: number, audio: string) => {
       const reply = deferred<{ partial: string; limit: boolean }>();
       appends.push({ seq, samples: decode(audio), reply });
@@ -444,5 +444,74 @@ describe("silence gate", () => {
     expect(armed).toBe(3);
     await controller.stop();
     expect(controller.state.error?.kind).toBe("empty");
+  });
+});
+
+describe("recording length limit", () => {
+  function clocked(settings: Partial<VoiceSettings> = {}) {
+    const context = setup(settings);
+    const deps = (context.controller as unknown as { deps: VoiceDeps }).deps;
+    let now = 0;
+    const timers: { at: number; callback: () => void; handle: number }[] = [];
+    let next = 0;
+    deps.now = () => now;
+    deps.setTimeout = (callback, ms) => {
+      next += 1;
+      timers.push({ at: now + ms, callback, handle: next });
+      return next;
+    };
+    deps.clearTimeout = (handle) => {
+      const index = timers.findIndex((timer) => timer.handle === handle);
+      if (index >= 0) timers.splice(index, 1);
+    };
+    // Runs every timer due by the target time, in order, as the clock reaches it.
+    const advance = (ms: number) => {
+      const target = now + ms;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        const due = timers[0];
+        if (!due || due.at > target) break;
+        timers.shift();
+        now = due.at;
+        due.callback();
+      }
+      now = target;
+    };
+    return { ...context, advance };
+  }
+
+  it("counts down the last minute from the provider limit and stops at it, transcribing what was said", async () => {
+    const { controller, capture, started, appends, api, advance } = clocked();
+    void controller.start();
+    await settle();
+    capture.opened.resolve();
+    started.resolve({ sessionId: "s1", provider: "openai", streaming: false, maxSeconds: 90 });
+    await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    advance(29_000);
+    expect(controller.state.remaining).toBeNull();
+    advance(1_000);
+    expect(controller.state.remaining).toBe(60);
+    advance(50_000);
+    expect(controller.state.remaining).toBe(10);
+    advance(10_000);
+    await settle(10);
+    expect(controller.state.limited).toBe(true);
+    expect(api.stop).toHaveBeenCalledWith("s1");
+    expect(controller.state.phase).toBe("done");
+    expect(controller.state.remaining).toBeNull();
+  });
+
+  it("applies the user's cap to the browser engine", async () => {
+    const { controller, recognizer, advance } = clocked({ provider: "browser", maxRecordingSeconds: 20, silenceAutoStopSeconds: 0 });
+    (controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    await controller.start();
+    expect(controller.state.remaining).toBe(20);
+    advance(20_000);
+    await settle();
+    expect(recognizer.stop).toHaveBeenCalled();
+    expect(controller.state.limited).toBe(true);
   });
 });

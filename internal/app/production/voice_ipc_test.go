@@ -158,8 +158,20 @@ func TestVoiceSettingsMaskKey(t *testing.T) {
 	if got := <-h.opened; got.APIKey != "vk-secret" || got.Provider != voice.ProviderVolcengine {
 		t.Fatalf("credentials = %+v", got)
 	}
-	if !started.Streaming || started.Provider != "volcengine" {
+	if !started.Streaming || started.Provider != "volcengine" || started.MaxSeconds != 3600 {
 		t.Fatalf("started = %+v", started)
+	}
+	// The user's cap shortens the provider's limit.
+	loaded.MaxRecordingSeconds = 45
+	if err := h.call(t, ctx, "voice_settings_set", loaded, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	<-h.opened
+	if started.MaxSeconds != 45 {
+		t.Fatalf("capped limit = %d s", started.MaxSeconds)
 	}
 }
 
@@ -180,6 +192,9 @@ func TestVoiceSessionFlowIsPerAccount(t *testing.T) {
 	}
 	if started.Streaming {
 		t.Fatal("OpenAI-compatible transcription reported as streaming")
+	}
+	if started.MaxSeconds != 600 {
+		t.Fatalf("upload limit = %d s, want 600", started.MaxSeconds)
 	}
 	audio := base64.StdEncoding.EncodeToString(make([]byte, 3200))
 	if err := h.call(t, bob, "voice_append", voiceAppendRequest{SessionID: started.SessionID, Seq: 0, Audio: audio}, nil); err == nil || err.Code != ipc.CodeNotFound {

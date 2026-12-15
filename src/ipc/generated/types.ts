@@ -4034,12 +4034,14 @@ export type VoiceSettingsDTO = {
   retryAttempts: number;
   silenceThresholdDb: number;
   silenceAutoStopSeconds: number;
+  maxRecordingSeconds: number;
 };
 
 export type VoiceStartDTO = {
   sessionId: string;
   provider: string;
   streaming: boolean;
+  maxSeconds: number;
 };
 
 export type VoiceStartRequest = {

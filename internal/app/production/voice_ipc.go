@@ -40,6 +40,8 @@ type voiceSettingsDTO struct {
 	// SilenceThresholdDB is in dBFS; SilenceAutoStopSeconds 0 turns the auto-stop off.
 	SilenceThresholdDB     int `json:"silenceThresholdDb"`
 	SilenceAutoStopSeconds int `json:"silenceAutoStopSeconds"`
+	// MaxRecordingSeconds caps a recording below the provider's limit; 0 uses the provider's limit.
+	MaxRecordingSeconds int `json:"maxRecordingSeconds"`
 }
 
 type voiceStartRequest struct {
@@ -52,6 +54,8 @@ type voiceStartDTO struct {
 	Provider  string `json:"provider"`
 	// Streaming is set when partial text arrives while recording.
 	Streaming bool `json:"streaming"`
+	// MaxSeconds is the longest this recording may run: the provider's limit or the user's shorter cap.
+	MaxSeconds int `json:"maxSeconds"`
 }
 
 type voiceAppendRequest struct {
@@ -269,13 +273,18 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	if language := strings.TrimSpace(input.Language); language != "" {
 		options.Language = language
 	}
-	id, err := r.service.Start(ctx, ownerID, func(sessionCtx context.Context) (voice.Stream, error) {
+	limit := voice.RecordingLimit(credentials, settings.MaxRecordingSeconds)
+	config := voice.SessionConfig{Limit: limit, Upload: !settings.Provider.Streaming()}
+	id, err := r.service.Start(ctx, ownerID, config, func(sessionCtx context.Context) (voice.Stream, error) {
 		return r.open(sessionCtx, credentials, options)
 	})
 	if err != nil {
 		return voiceStartDTO{}, voiceIPCError(err)
 	}
-	return voiceStartDTO{SessionID: id, Provider: string(settings.Provider), Streaming: settings.Provider.Streaming()}, nil
+	return voiceStartDTO{
+		SessionID: id, Provider: string(settings.Provider), Streaming: settings.Provider.Streaming(),
+		MaxSeconds: int(limit / time.Second),
+	}, nil
 }
 
 func (r *voiceRuntime) append(ctx context.Context, input voiceAppendRequest) (voiceAppendDTO, error) {
@@ -398,7 +407,7 @@ func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
 		CleanupProfileID: settings.CleanupProfileID, ChatStyle: string(settings.ChatStyle),
 		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
 		RetryAttempts: settings.RetryAttempts, SilenceThresholdDB: settings.SilenceThresholdDB,
-		SilenceAutoStopSeconds: settings.AutoStopSeconds(),
+		SilenceAutoStopSeconds: settings.AutoStopSeconds(), MaxRecordingSeconds: settings.MaxRecordingSeconds,
 	}
 }
 
@@ -410,6 +419,6 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		CleanupProfileID: input.CleanupProfileID, ChatStyle: voice.Style(input.ChatStyle),
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
 		RetryAttempts: input.RetryAttempts, SilenceThresholdDB: input.SilenceThresholdDB,
-		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds,
+		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds, MaxRecordingSeconds: input.MaxRecordingSeconds,
 	}
 }

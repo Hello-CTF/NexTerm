@@ -55,6 +55,8 @@ type Settings struct {
 	// SilenceAutoStopSeconds ends a recording after this long without sound; 0 turns it off. It is a pointer so a
 	// value stored before the setting existed (absent) is told apart from an explicit 0.
 	SilenceAutoStopSeconds *int `json:"silenceAutoStopSeconds,omitempty"`
+	// MaxRecordingSeconds caps one recording below the provider's own limit; 0 uses the provider's limit.
+	MaxRecordingSeconds int `json:"maxRecordingSeconds,omitempty"`
 }
 
 const (
@@ -128,6 +130,7 @@ func (s Settings) Normalized() Settings {
 	s.RetryAttempts = clampInt(s.RetryAttempts, defaults.RetryAttempts, 1, MaxRetryAttempts)
 	s.SilenceThresholdDB = clampInt(s.SilenceThresholdDB, defaults.SilenceThresholdDB, MinSilenceThresholdDB, MaxSilenceThresholdDB)
 	s.SilenceAutoStopSeconds = intPointer(s.AutoStopSeconds())
+	s.MaxRecordingSeconds = max(0, min(MaxRecordingSeconds, s.MaxRecordingSeconds))
 	return s
 }
 

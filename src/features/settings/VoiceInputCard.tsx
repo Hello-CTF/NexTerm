@@ -393,6 +393,19 @@ export function VoiceInputCard() {
                 onChange={(silenceThresholdDb) => update({ silenceThresholdDb })}
               />
             </Row>
+            <Row
+              label={t("单次录音上限（秒）")}
+              setting="voice-max-recording"
+              hint={t("0 表示使用服务自身的上限：智谱 GLM-ASR 30 秒，其他上传识别 10 分钟，实时识别 60 分钟。")}
+            >
+              <NumberField
+                label={t("单次录音上限（秒）")}
+                value={draft.maxRecordingSeconds}
+                min={0}
+                max={3600}
+                onChange={(maxRecordingSeconds) => update({ maxRecordingSeconds })}
+              />
+            </Row>
             <Row label={t("无声自动结束（秒）")} setting="voice-silence-stop" hint={t("持续这么久没有声音就自动结束录音；0 表示不自动结束。")}>
               <NumberField
                 label={t("无声自动结束（秒）")}

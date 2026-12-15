@@ -76,6 +76,11 @@ export function VoicePanel({
       <span className="min-w-0 flex-1">
         {text ? <span className="nx-voice-partial">{text}</span> : <span className="text-[var(--nx-fg-tertiary)]">{status}</span>}
         {state.limited && <span className="block text-amber-300">{t("已达到单次录音时长上限，已自动结束。")}</span>}
+        {recording && state.remaining !== null && (
+          <span className={`block ${state.remaining <= 10 ? "text-red-300" : "text-amber-300"}`}>
+            {t("还剩 {seconds} 秒达到单次录音时长上限，到时会自动结束并识别。", { seconds: state.remaining })}
+          </span>
+        )}
         {state.silenceStopped && <span className="block text-amber-300">{t("长时间没有声音，已自动结束录音。")}</span>}
       </span>
       {(recording || state.phase === "starting") && (
