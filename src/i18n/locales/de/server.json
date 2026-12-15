@@ -2718,6 +2718,7 @@
   "等待结束，未观察到新命令开始": "Warten beendet, es wurde kein neuer Befehlsstart beobachtet.",
   "等待结束，未观察到新命令开始（终端可能不支持 OSC 133，结果未验证）": "Warten beendet, es wurde kein neuer Befehlsstart beobachtet (das Terminal unterstützt möglicherweise OSC 133, das Ergebnis ist nicht verifiziert).",
   "等待结束，未观察到新命令开始（若仅发送文本未回车，属预期）": "Warten beendet, es wurde kein neuer Befehlsstart beobachtet (erwartet, wenn nur Text ohne Eingabetaste gesendet wurde).",
+  "等待超时前未完成一次完整的安静状态读取": "Zeitüberschreitung, bevor der Ruhezustand einmal vollständig gelesen wurde",
   "等待超时，%d/%d 个标签页满足条件": "Zeitüberschreitung beim Warten: %d/%d Tabs erfüllen die Bedingung",
   "等待超时，仅 %d/%d 个标签页满足条件": "Zeitüberschreitung beim Warten: nur %d/%d Tabs erfüllen die Bedingung",
   "等待超时，最近输出：\n": "Zeitüberschreitung beim Warten, letzte Ausgabe:\n",

@@ -16,6 +16,9 @@ const (
 	waitStateReadTimeout = 2 * time.Second
 )
 
+// waitNoCompleteRound is the quiet state a tab reports when the wait timed out before one complete read of it.
+const waitNoCompleteRound = "等待超时前未完成一次完整的安静状态读取"
+
 // waitTarget is the per-tab scan state of an anchored multi-tab wait_for
 // call. The anchor is the exact output sequence the wait started from, so
 // already-visible content can never false-match and the reported anchors let
@@ -35,9 +38,11 @@ type waitTarget struct {
 	latest         uint64
 	idleMS         int64
 	idleErr        string
-	cols           int
-	rows           int
-	note           string
+	// setupIdle is the idle reading taken when the wait started, reported until the quiet state is evaluated.
+	setupIdle int64
+	cols      int
+	rows      int
+	note      string
 }
 
 // waitForTabs waits across multiple tabs for a pattern, a new-line count,
@@ -70,7 +75,14 @@ func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope 
 			continue
 		}
 		seen[tabID] = true
-		targets = append(targets, &waitTarget{tabID: tabID})
+		target := &waitTarget{tabID: tabID}
+		if quietMS > 0 {
+			// Until a complete round reads it, a tab's quiet state is unknown;
+			// a timeout before then must say so rather than report idle 0.
+			target.idleMS = -1
+			target.idleErr = waitNoCompleteRound
+		}
+		targets = append(targets, target)
 	}
 	for _, target := range targets {
 		screen, err := r.waitSnapshot(waitContext, target.tabID, quietMS > 0)
@@ -80,7 +92,11 @@ func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope 
 			}
 			return Fail(err)
 		}
-		target.cols, target.rows, target.idleMS = screen.Cols, screen.Rows, screen.IdleMS
+		target.cols, target.rows = screen.Cols, screen.Rows
+		target.setupIdle = screen.IdleMS
+		if quietMS == 0 {
+			target.idleMS = screen.IdleMS
+		}
 		_, _, latest, err := r.waitOutputSince(waitContext, target.tabID, 0, 1)
 		if err != nil {
 			if waitContext.Err() == context.DeadlineExceeded {
@@ -140,23 +156,36 @@ func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope 
 		// Past the deadline the reads are cut off, so the timeout output
 		// reports the last complete round instead of a partial one.
 		satisfied := 0
+		var previous []waitTarget
 		if waitContext.Err() == nil {
-			previous := make([]waitTarget, len(targets))
+			previous = make([]waitTarget, len(targets))
 			for i, target := range targets {
 				previous[i] = *target
 			}
 			satisfied = evaluate(true)
-			if waitContext.Err() != nil {
-				// The deadline cut this round short, so some tabs may carry a
-				// fresh verdict that was never verified as a group: roll back
-				// to the last complete round, including its recorded failures.
-				for i, target := range targets {
-					*target = previous[i]
-				}
-				satisfied = 0
-			}
 		}
 		ready := waitContext.Err() == nil && ((mode == "any" && satisfied > 0) || (mode == "all" && satisfied == len(targets)))
+		if previous != nil && waitContext.Err() != nil {
+			// The deadline passed during or right after this round, before
+			// its verdict could be verified as a group and returned: roll
+			// back to the last complete round, including its recorded
+			// failures, so the timeout output never reports an unverified
+			// fresh verdict.
+			for i, target := range targets {
+				*target = previous[i]
+			}
+			ready = false
+		} else if previous != nil {
+			// A complete round has now read every tab; a tab whose quiet
+			// state is not evaluated yet (its pattern has not matched) reports
+			// its starting idle reading instead of the no-complete-read note.
+			for _, target := range targets {
+				if target.idleErr == waitNoCompleteRound {
+					target.idleErr = ""
+					target.idleMS = target.setupIdle
+				}
+			}
+		}
 		if ready {
 			if quietMS > 0 {
 				// The success return and its headline/metadata must come

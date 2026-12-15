@@ -2718,6 +2718,7 @@
   "等待结束，未观察到新命令开始": "Wait ended; no new command start was observed",
   "等待结束，未观察到新命令开始（终端可能不支持 OSC 133，结果未验证）": "Wait ended; no new command start was observed (the terminal may not support OSC 133, so the result is unverified)",
   "等待结束，未观察到新命令开始（若仅发送文本未回车，属预期）": "Wait ended; no new command start was observed (expected if the text was sent without pressing Enter)",
+  "等待超时前未完成一次完整的安静状态读取": "Timed out before one complete read of the quiet state",
   "等待超时，%d/%d 个标签页满足条件": "Wait timed out; %d/%d tabs met the condition",
   "等待超时，仅 %d/%d 个标签页满足条件": "Wait timed out; only %d/%d tabs met the condition",
   "等待超时，最近输出：\n": "Wait timed out. Recent output:\n",

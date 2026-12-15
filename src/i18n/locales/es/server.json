@@ -2718,6 +2718,7 @@
   "等待结束，未观察到新命令开始": "La espera terminó; no se observó el inicio de ningún comando nuevo",
   "等待结束，未观察到新命令开始（终端可能不支持 OSC 133，结果未验证）": "La espera terminó; no se observó el inicio de ningún comando nuevo (puede que el terminal no admita OSC 133; resultado no verificado)",
   "等待结束，未观察到新命令开始（若仅发送文本未回车，属预期）": "La espera terminó; no se observó el inicio de ningún comando nuevo (es lo esperado si solo se envió texto sin Intro)",
+  "等待超时前未完成一次完整的安静状态读取": "Se agotó el tiempo antes de una lectura completa del estado de inactividad",
   "等待超时，%d/%d 个标签页满足条件": "Tiempo de espera agotado; %d/%d pestañas cumplen la condición",
   "等待超时，仅 %d/%d 个标签页满足条件": "Tiempo de espera agotado; solo %d/%d pestañas cumplen la condición",
   "等待超时，最近输出：\n": "Tiempo de espera agotado; salida más reciente:\n",

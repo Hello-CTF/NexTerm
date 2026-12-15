@@ -2718,6 +2718,7 @@
   "等待结束，未观察到新命令开始": "Attente terminée, aucune nouvelle commande n'a été observée",
   "等待结束，未观察到新命令开始（终端可能不支持 OSC 133，结果未验证）": "Attente terminée, aucune nouvelle commande n'a été observée (le terminal ne prend peut-être pas en charge OSC 133, le résultat n'est pas vérifié)",
   "等待结束，未观察到新命令开始（若仅发送文本未回车，属预期）": "Attente terminée, aucune nouvelle commande n'a été observée (normal si seul du texte a été envoyé sans Entrée)",
+  "等待超时前未完成一次完整的安静状态读取": "Délai dépassé avant une lecture complète de l'état de repos",
   "等待超时，%d/%d 个标签页满足条件": "Délai d'attente dépassé, %d/%d onglets remplissent la condition",
   "等待超时，仅 %d/%d 个标签页满足条件": "Délai d'attente dépassé, seulement %d/%d onglets remplissent la condition",
   "等待超时，最近输出：\n": "Délai d'attente dépassé, sortie la plus récente :\n",
