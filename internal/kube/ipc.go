@@ -8,6 +8,11 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
+type kubeExecPluginApproveRequest struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+}
+
 type kubeKubeconfigParseRequest struct {
 	Kubeconfig string `json:"kubeconfig"`
 }
@@ -147,6 +152,11 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
+			return ipc.Register(dispatcher, "kube_exec_plugin_approve", func(ctx context.Context, _ *ipc.Call, input kubeExecPluginApproveRequest) (KubeExecPlugin, error) {
+				return s.ApproveExecPlugin(ctx, input.Command, input.Args)
+			})
+		},
+		func() error {
 			return ipc.Register(dispatcher, "kube_info", func(ctx context.Context, _ *ipc.Call, input kubeAssetRequest) (KubeClusterInfo, error) {
 				return s.Info(ctx, input.AssetID, input.Refresh)
 			})
@@ -196,6 +206,11 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "kube_scale", func(ctx context.Context, _ *ipc.Call, input kubeScaleRequest) (any, error) {
 				return nil, s.Scale(ctx, input.AssetID, input.Resource, input.Namespace, input.Name, input.Replicas, input.ProductionConfirmation)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_replicas", func(ctx context.Context, _ *ipc.Call, input kubeObjectRequest) (int32, error) {
+				return s.Replicas(ctx, input.AssetID, input.Resource, input.Namespace, input.Name)
 			})
 		},
 		func() error {

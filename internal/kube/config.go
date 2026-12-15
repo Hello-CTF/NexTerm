@@ -17,13 +17,16 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
-const defaultPort = 6443
+// DefaultPort is the API server port of a cluster asset without one.
+const DefaultPort = 6443
 
 // Policy says which credentials this process may use.
 type Policy struct {
 	// LocalKubeconfig allows kubeconfig credentials, which may run exec plugins and read local files. Only the
 	// desktop app on a computer sets it; the multi-user server and mobile apps use tokens and certificates.
 	LocalKubeconfig bool
+	// Approvals holds the exec plugins the user allowed on this machine; without it every plugin is refused.
+	Approvals ExecApprovals
 }
 
 func (p Policy) allowsKubeconfig(ctx context.Context) bool {
@@ -46,7 +49,7 @@ func ServerURL(asset Asset) (string, error) {
 	}
 	port := asset.Port
 	if port == 0 {
-		port = defaultPort
+		port = DefaultPort
 	}
 	if port < 0 || port > 65535 {
 		return "", ipc.NewError(ipc.CodeBadParam, msg.T("The API server port is out of range"))
@@ -103,6 +106,11 @@ func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContex
 		config, err = clientcmd.NewNonInteractiveClientConfig(*document, asset.Options.Context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
 		if err != nil {
 			return nil, ipc.BadParam(msg.Errorf("The kubeconfig context cannot be used: %w", err))
+		}
+		if config.ExecProvider != nil {
+			if err := policy.checkExecPlugin(ctx, NewExecPlugin(config.ExecProvider.Command, config.ExecProvider.Args)); err != nil {
+				return nil, err
+			}
 		}
 	default:
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Choose how the Kubernetes cluster authenticates: token, client certificate or kubeconfig"))

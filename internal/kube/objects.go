@@ -165,6 +165,20 @@ func (c *client) scale(ctx context.Context, resource KubeResource, namespace, na
 	return c.patch(ctx, resource, namespace, name, "scale", map[string]any{"spec": map[string]any{"replicas": replicas}})
 }
 
+// replicas reads the desired replica count from the scale subresource.
+func (c *client) replicas(ctx context.Context, resource KubeResource, namespace, name string) (int32, error) {
+	if !Scalable(resource.ref()) {
+		return 0, ipc.NewError(ipc.CodeBadParam, msg.T("Only deployments, stateful sets and replica sets can be scaled"))
+	}
+	var scale struct {
+		Spec struct {
+			Replicas int32 `json:"replicas"`
+		} `json:"spec"`
+	}
+	err := c.getJSON(ctx, resourcePath(resource.ref(), resource.Namespaced, namespace, name, "scale"), nil, &scale)
+	return scale.Spec.Replicas, err
+}
+
 func (c *client) restart(ctx context.Context, resource KubeResource, namespace, name string, now time.Time) error {
 	if !Restartable(resource.ref()) {
 		return ipc.NewError(ipc.CodeBadParam, msg.T("Only deployments, stateful sets and daemon sets can be restarted"))

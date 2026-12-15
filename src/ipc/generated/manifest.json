@@ -1311,6 +1311,12 @@
       "channel": false,
       "stream": "none"
     },
+    "kube_exec_plugin_approve": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "kube_exec_resize": {
       "scope": "kube",
       "nested": false,
@@ -1348,6 +1354,12 @@
       "stream": "json"
     },
     "kube_namespaces": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_replicas": {
       "scope": "kube",
       "nested": false,
       "channel": false,

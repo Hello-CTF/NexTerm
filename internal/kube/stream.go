@@ -201,13 +201,15 @@ func (s *execSession) CloseInput(ctx context.Context) error {
 	return s.send(ctx, channelClose, []byte{channelStdin})
 }
 
-// Run copies output to send until the command ends and returns its exit code.
+// Run copies output to send until the command ends and returns its exit code, or -1 when the server closed the
+// stream without reporting one.
 func (s *execSession) Run(ctx context.Context, send func([]byte) error) (int, error) {
 	for {
 		kind, frame, err := s.conn.Read(ctx)
 		if err != nil {
+			// A close without a status frame says nothing about how the command ended.
 			if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
-				return 0, nil
+				return -1, nil
 			}
 			return -1, err
 		}

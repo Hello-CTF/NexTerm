@@ -1670,6 +1670,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeExecInputRequest", ts: "KubeExecInputRequest" },
       output: { go: "any", ts: "unknown" },
     },
+    "kube_exec_plugin_approve": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeExecPluginApproveRequest", ts: "KubeExecPluginApproveRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeExecPlugin", ts: "KubeExecPlugin" },
+    },
     "kube_exec_resize": {
       scope: "kube",
       nested: false,
@@ -1726,6 +1734,14 @@ export const ipcContractManifest = {
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeAssetRequest", ts: "KubeAssetRequest" },
       output: { go: "[]string", ts: "string[]" },
+    },
+    "kube_replicas": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
+      output: { go: "int32", ts: "number" },
     },
     "kube_restart": {
       scope: "kube",
@@ -4513,6 +4529,10 @@ export interface IPCCommandTypeMap {
     input: contractTypes.KubeExecInputRequest;
     output: unknown;
   };
+  "kube_exec_plugin_approve": {
+    input: contractTypes.KubeExecPluginApproveRequest;
+    output: contractTypes.KubeExecPlugin;
+  };
   "kube_exec_resize": {
     input: contractTypes.KubeExecResizeRequest;
     output: unknown;
@@ -4540,6 +4560,10 @@ export interface IPCCommandTypeMap {
   "kube_namespaces": {
     input: contractTypes.KubeAssetRequest;
     output: string[];
+  };
+  "kube_replicas": {
+    input: contractTypes.KubeObjectRequest;
+    output: number;
   };
   "kube_restart": {
     input: contractTypes.KubeObjectRequest;

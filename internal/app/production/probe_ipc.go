@@ -2,10 +2,12 @@ package production
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -248,6 +250,12 @@ func (s *terminalCommandService) resolveAssetProbeTarget(ctx context.Context, as
 			target.viaAssetID = parsed.ViaAssetID
 		}
 	}
+	if row.Kind == kube.AssetKind {
+		var parsed kube.Options
+		if json.Unmarshal([]byte(row.OptionsJSON), &parsed) == nil {
+			target.viaAssetID = strings.TrimSpace(parsed.ViaAssetID)
+		}
+	}
 	return target
 }
 
@@ -262,9 +270,13 @@ func (s *terminalCommandService) probeViaJump(ctx context.Context, target assetP
 	}
 	port := target.options.Port
 	if port == 0 {
-		port = remotedesktop.DefaultRDPPort
-		if target.kind == session.KindVNC {
+		switch target.kind {
+		case kube.AssetKind:
+			port = kube.DefaultPort
+		case session.KindVNC:
 			port = remotedesktop.DefaultVNCPort
+		default:
+			port = remotedesktop.DefaultRDPPort
 		}
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -380,7 +392,7 @@ func (s *terminalCommandService) probeSSHReachability(ctx context.Context, targe
 		case "redis":
 			port = 6379
 		case kube.AssetKind:
-			port = 6443
+			port = kube.DefaultPort
 		}
 	}
 	return ssh.ProbeReachability(ctx, ssh.Config{

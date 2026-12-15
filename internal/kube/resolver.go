@@ -22,6 +22,11 @@ type StoreResolver struct {
 	decryptor CredentialDecryptor
 }
 
+// CredentialKind is the vault credential kind that holds the secret of an authentication method.
+func CredentialKind(authKind string) string {
+	return "kube_" + authKind
+}
+
 func NewStoreResolver(database *store.Store, decryptor CredentialDecryptor) *StoreResolver {
 	return &StoreResolver{store: database, decryptor: decryptor}
 }
@@ -57,6 +62,10 @@ func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset,
 		credential, err := r.store.CredentialGetRow(ctx, *row.CredID)
 		if err != nil {
 			return Asset{}, err
+		}
+		// A credential saved for another purpose (an SSH password or key) must never reach the cluster as a token.
+		if credential.Kind != CredentialKind(asset.AuthKind) {
+			return Asset{}, ipc.BadParam(msg.New("The credential of this Kubernetes cluster is not a Kubernetes credential of the selected authentication method; edit the asset and enter the credential again"))
 		}
 		asset.Secret, err = r.decryptor.DecryptCredentialString(ctx, credential)
 		if err != nil {

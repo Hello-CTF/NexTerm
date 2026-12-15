@@ -2,8 +2,10 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,6 +104,51 @@ func TestParseKubeconfigOnDesktopInlinesFilesAndKeepsExecContexts(t *testing.T) 
 	if exec.AuthKind != AuthKubeconfig || exec.Error != "" || !strings.Contains(exec.Secret, "command: aws") || strings.Contains(exec.Secret, "token-user") {
 		t.Fatalf("exec context = %+v", exec)
 	}
+	if exec.ExecPlugin == nil || exec.ExecPlugin.Command != "aws" || strings.Join(exec.ExecPlugin.Args, " ") != "eks get-token" || exec.ExecPlugin.Hash == "" {
+		t.Fatalf("exec plugin = %+v", exec.ExecPlugin)
+	}
+}
+
+type memoryApprovals struct{ hashes []string }
+
+func (m *memoryApprovals) ExecPluginApproved(_ context.Context, hash string) (bool, error) {
+	return slices.Contains(m.hashes, hash), nil
+}
+
+func (m *memoryApprovals) ApproveExecPlugin(_ context.Context, hash string) error {
+	m.hashes = append(m.hashes, hash)
+	return nil
+}
+
+func TestExecPluginNeedsApprovalOnThisMachine(t *testing.T) {
+	asset := Asset{Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: sampleKubeconfig, Options: Options{Context: "exec-ctx"}}
+	approvals := &memoryApprovals{}
+	policy := Policy{LocalKubeconfig: true, Approvals: approvals}
+	_, err := restConfig(context.Background(), asset, policy, nil)
+	var ipcErr *ipc.Error
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeNeedsConfirm {
+		t.Fatalf("unapproved err = %v", err)
+	}
+	detail, ok := ipcErr.Detail.(execPluginApprovalDetail)
+	if !ok || detail.Kind != ExecPluginApprovalKind || detail.Plugin.Command != "aws" || strings.Join(detail.Plugin.Args, " ") != "eks get-token" {
+		t.Fatalf("detail = %#v", ipcErr.Detail)
+	}
+	// Approving another command line does not approve this one.
+	_ = approvals.ApproveExecPlugin(context.Background(), NewExecPlugin("aws", []string{"eks", "get-token", "--role", "x"}).Hash)
+	if _, err := restConfig(context.Background(), asset, policy, nil); ipcCode(err) != ipc.CodeNeedsConfirm {
+		t.Fatalf("other plugin approved this one: %v", err)
+	}
+	service := NewService(newResolver(asset), WithPolicy(policy))
+	if _, err := service.ApproveExecPlugin(ipc.WithUserID(context.Background(), "alice"), "aws", []string{"eks", "get-token"}); ipcCode(err) != ipc.CodeUnsupported {
+		t.Fatalf("server account approval err = %v", err)
+	}
+	if _, err := service.ApproveExecPlugin(context.Background(), "aws", []string{"eks", "get-token"}); err != nil {
+		t.Fatal(err)
+	}
+	config, err := restConfig(context.Background(), asset, policy, nil)
+	if err != nil || config.ExecProvider == nil {
+		t.Fatalf("approved config = %+v, %v", config, err)
+	}
 }
 
 func TestKubeconfigAssetsAreRefusedOutsideTheDesktop(t *testing.T) {
@@ -117,7 +164,8 @@ func TestKubeconfigAssetsAreRefusedOutsideTheDesktop(t *testing.T) {
 			t.Fatalf("%s: err = %v", name, err)
 		}
 	}
-	config, err := restConfig(context.Background(), asset, Policy{LocalKubeconfig: true}, nil)
+	approved := &memoryApprovals{hashes: []string{NewExecPlugin("aws", []string{"eks", "get-token"}).Hash}}
+	config, err := restConfig(context.Background(), asset, Policy{LocalKubeconfig: true, Approvals: approved}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

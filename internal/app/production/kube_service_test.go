@@ -14,9 +14,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
+	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
@@ -183,5 +185,89 @@ func TestKubeconfigCredentialsAreDesktopOnly(t *testing.T) {
 	var ipcErr *ipc.Error
 	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeUnsupported {
 		t.Fatalf("server kubeconfig err = %v", err)
+	}
+}
+
+func TestProbeKubeAssetGoesThroughJumpSessionOnTheDefaultPort(t *testing.T) {
+	database := newDBTunnelTestStore(t)
+	owner := ipc.WithUserID(t.Context(), "owner-a")
+	via, err := database.AssetCreate(owner, store.AssetInput{Kind: session.KindSSH, Name: "jump", OptionsJSON: `{}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := "10.9.9.10"
+	row, err := database.AssetCreate(owner, store.AssetInput{Kind: kube.AssetKind, Name: "cluster", Host: &host, OptionsJSON: `{"viaAssetId":"` + via.ID + `"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, transport := connectedViaManager(t, owner, via.ID, session.KindSSH)
+	service := &terminalCommandService{database: database, sessions: manager}
+	target := service.resolveAssetProbeTarget(owner, row.ID)
+	if target.viaAssetID != via.ID {
+		t.Fatalf("viaAssetID = %q", target.viaAssetID)
+	}
+	if err := service.probeReachability(owner, target, time.Second); !errors.Is(err, errDBTunnelTestDial) {
+		t.Fatalf("probe err = %v", err)
+	}
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
+	if len(transport.addresses) != 1 || transport.addresses[0] != "10.9.9.10:6443" {
+		t.Fatalf("jump dial addresses = %v", transport.addresses)
+	}
+}
+
+func TestKubeResolverRefusesACredentialOfAnotherKind(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	initTestVault(t, ctx, database)
+	credentialVault := vault.Load(ctx, database)
+	if err := credentialVault.UnlockMaster(ctx, "test-password"); err != nil {
+		t.Fatal(err)
+	}
+	// An SSH password left on an asset whose kind was changed to a cluster.
+	credID, err := putProductionCredential(ctx, credentialVault, database, "", "ssh", "password", "ssh-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, authKind := "10.0.0.1", "token"
+	row, err := database.AssetCreate(ctx, store.AssetInput{Kind: kube.AssetKind, Name: "c", Host: &host, AuthKind: &authKind, CredID: &credID, OptionsJSON: `{}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = kube.NewStoreResolver(database, credentialVault).ResolveKubeAsset(ctx, row.ID)
+	var ipcErr *ipc.Error
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeBadParam {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestKubeExecApprovalsStayOnThisMachine(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	approvals := &kubeExecApprovals{database: database}
+	plugin := kube.NewExecPlugin("aws", []string{"eks", "get-token"})
+	if ok, err := approvals.ExecPluginApproved(ctx, plugin.Hash); err != nil || ok {
+		t.Fatalf("approved before approval: %t %v", ok, err)
+	}
+	for range 2 {
+		if err := approvals.ApproveExecPlugin(ctx, plugin.Hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopened := &kubeExecApprovals{database: database}
+	if ok, err := reopened.ExecPluginApproved(ctx, plugin.Hash); err != nil || !ok {
+		t.Fatalf("approval not stored: %t %v", ok, err)
+	}
+	raw, _, _ := database.SettingGet(ctx, kubeExecApprovalsSettingKey)
+	if raw != `["`+plugin.Hash+`"]` {
+		t.Fatalf("stored = %s", raw)
 	}
 }

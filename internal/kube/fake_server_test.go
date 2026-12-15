@@ -163,6 +163,8 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"type": "Normal", "reason": "Pulled", "message": "pulled", "count": 2, "lastTimestamp": "2026-01-01T00:00:00Z", "source": map[string]any{"component": "kubelet"}},
 			map[string]any{"type": "Warning", "reason": "BackOff", "message": "back-off", "lastTimestamp": "2026-01-02T00:00:00Z"},
 		}})
+	case path == "/apis/apps/v1/namespaces/default/deployments/web/scale" && r.Method == http.MethodGet:
+		writeJSON(w, map[string]any{"kind": "Scale", "spec": map[string]any{"replicas": 4}})
 	case path == "/apis/apps/v1/namespaces/default/deployments/web/scale" && r.Method == http.MethodPatch,
 		path == "/apis/apps/v1/namespaces/default/deployments/web" && r.Method == http.MethodPatch:
 		if r.Header.Get("Content-Type") != mergePatch {
@@ -227,7 +229,7 @@ func (f *fakeCluster) serveLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveExec speaks the v5 channel protocol: stdin is echoed on stdout, "big" answers with a frame larger than
-// the default WebSocket read limit, "exit" ends the command with exit code 3.
+// the default WebSocket read limit, "exit" ends the command with exit code 3 and "quit" closes without a status.
 func (f *fakeCluster) serveExec(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{protocolV5}})
 	if err != nil {
@@ -252,6 +254,10 @@ func (f *fakeCluster) serveExec(w http.ResponseWriter, r *http.Request) {
 		case channelStdin:
 			input := strings.TrimSpace(string(frame[1:]))
 			switch input {
+			case "quit":
+				// Ends the stream without a status frame.
+				_ = conn.Close(websocket.StatusNormalClosure, "")
+				return
 			case "big":
 				_ = send(channelStdout, []byte(strings.Repeat("x", 40<<10)))
 			case "exit":

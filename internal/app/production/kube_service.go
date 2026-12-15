@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net"
 	"runtime"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
@@ -25,11 +27,53 @@ func kubeLocalKubeconfig(desktop bool, goos string) bool {
 	return desktop && goos != "android" && goos != "ios"
 }
 
+// kubeExecApprovalsSettingKey holds the hashes of the kubeconfig exec plugins allowed on this machine. It lives in
+// the local Setting table, which only syncs named preference keys, so an approval never leaves the machine.
+const kubeExecApprovalsSettingKey = "kube.exec-plugin-approvals"
+
+type kubeExecApprovals struct {
+	database *store.Store
+	mu       sync.Mutex
+}
+
+func (a *kubeExecApprovals) load(ctx context.Context) ([]string, error) {
+	raw, found, err := a.database.SettingGet(ctx, kubeExecApprovalsSettingKey)
+	if err != nil || !found {
+		return nil, err
+	}
+	var hashes []string
+	if err := json.Unmarshal([]byte(raw), &hashes); err != nil {
+		return nil, nil
+	}
+	return hashes, nil
+}
+
+func (a *kubeExecApprovals) ExecPluginApproved(ctx context.Context, hash string) (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	hashes, err := a.load(ctx)
+	return slices.Contains(hashes, hash), err
+}
+
+func (a *kubeExecApprovals) ApproveExecPlugin(ctx context.Context, hash string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	hashes, err := a.load(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(hashes, hash) {
+		return nil
+	}
+	data, _ := json.Marshal(append(hashes, hash))
+	return a.database.SettingSet(ctx, kubeExecApprovalsSettingKey, string(data))
+}
+
 func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool) *kube.Service {
 	jump := newSessionAssetDialer(database, sessions, false)
 	return kube.NewService(
 		kube.NewStoreResolver(database, decryptor),
-		kube.WithPolicy(kube.Policy{LocalKubeconfig: kubeLocalKubeconfig(desktop, runtime.GOOS)}),
+		kube.WithPolicy(kube.Policy{LocalKubeconfig: kubeLocalKubeconfig(desktop, runtime.GOOS), Approvals: &kubeExecApprovals{database: database}}),
 		kube.WithDialerFactory(func(ctx context.Context, viaAssetID string) (kube.DialContextFunc, error) {
 			dial, err := jump(ctx, viaAssetID)
 			if err != nil {

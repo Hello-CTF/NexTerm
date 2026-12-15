@@ -337,6 +337,16 @@ func (s *Service) Scale(ctx context.Context, assetID string, ref KubeResourceRef
 	return s.mutate(ctx, asset, operation, confirmation, func() error { return c.scale(ctx, resource, namespace, name, replicas) })
 }
 
+// Replicas is the desired replica count of a scalable object.
+func (s *Service) Replicas(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (int32, error) {
+	_, c, resource, err := s.resource(ctx, assetID, ref)
+	if err != nil {
+		return 0, err
+	}
+	replicas, err := c.replicas(ctx, resource, namespace, name)
+	return replicas, IPCError(err)
+}
+
 func (s *Service) Restart(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
@@ -441,8 +451,9 @@ func (s *Service) Exec(ctx context.Context, assetID, namespace, pod string, opti
 	dialCtx, cancelDial := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
 	session, err := c.exec(dialCtx, namespace, pod, options)
 	cancelDial()
-	s.audit(ctx, asset, operation, err)
 	if err != nil {
+		// A refused or failed exec is audited too, so the record shows the attempt.
+		s.audit(ctx, asset, operation, err)
 		return "", IPCError(err)
 	}
 	id, err := s.register(ctx, sink, session, func(streamCtx context.Context) KubeStreamEvent {
@@ -457,6 +468,8 @@ func (s *Service) Exec(ctx context.Context, assetID, namespace, pod string, opti
 	if err != nil {
 		session.Close()
 	}
+	// The exec is audited once it either runs as a stream or fails to become one.
+	s.audit(ctx, asset, operation, err)
 	return id, err
 }
 

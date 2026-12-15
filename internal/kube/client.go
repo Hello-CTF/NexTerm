@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -130,14 +131,30 @@ func (c *client) open(ctx context.Context, r request) (*http.Response, error) {
 	}
 	defer response.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
-	apiErr := &APIError{Code: response.StatusCode}
+	return nil, responseError(response.StatusCode, data)
+}
+
+// maxErrorBody bounds the text kept from an error response that is not a Kubernetes Status. The address may point at
+// any HTTPS service, so its pages are not echoed back to the user.
+const maxErrorBody = 200
+
+func responseError(code int, data []byte) *APIError {
+	apiErr := &APIError{Code: code}
 	var status metav1.Status
 	if json.Unmarshal(data, &status) == nil && status.Kind == "Status" {
 		apiErr.Reason, apiErr.Message = string(status.Reason), status.Message
-	} else {
-		apiErr.Message = strings.TrimSpace(string(data))
+		return apiErr
 	}
-	return nil, apiErr
+	text := strings.ToValidUTF8(strings.TrimSpace(string(data)), "")
+	if len(text) > maxErrorBody {
+		cut := maxErrorBody
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + "…"
+	}
+	apiErr.Message = strings.TrimSpace(fmt.Sprintf("HTTP %d %s", code, text))
+	return apiErr
 }
 
 // do sends a request and reads its body.

@@ -2028,6 +2028,17 @@ export type KubeExecInputRequest = {
   data: string | number[];
 };
 
+export type KubeExecPlugin = {
+  command: string;
+  args: string[];
+  hash: string;
+};
+
+export type KubeExecPluginApproveRequest = {
+  command: string;
+  args: string[];
+};
+
 export type KubeExecRequest = {
   assetId: string;
   namespace: string;
@@ -2155,6 +2166,7 @@ export type KubeconfigContext = {
   insecureSkipVerify?: boolean;
   authKind?: string;
   secret?: string;
+  execPlugin?: KubeExecPlugin | null;
   error?: string;
 };
 

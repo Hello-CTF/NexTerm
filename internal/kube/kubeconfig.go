@@ -33,7 +33,9 @@ type KubeconfigContext struct {
 	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
 	AuthKind           string `json:"authKind,omitempty"`
 	Secret             string `json:"secret,omitempty"`
-	Error              string `json:"error,omitempty"`
+	// ExecPlugin is the program the context runs to sign in, shown before the context is imported.
+	ExecPlugin *KubeExecPlugin `json:"execPlugin,omitempty"`
+	Error      string          `json:"error,omitempty"`
 }
 
 // ParseKubeconfig lists the contexts of a kubeconfig document. Token and client-certificate users become
@@ -101,6 +103,10 @@ func parseContext(document *clientcmdapi.Config, name string, local bool) Kubeco
 	case needsLocal && !local:
 		item.Error = msg.T("This context uses an exec plugin, an auth provider or local files, which only the desktop app on a computer can use")
 	case user.Exec != nil || user.AuthProvider != nil:
+		if user.Exec != nil {
+			plugin := NewExecPlugin(user.Exec.Command, user.Exec.Args)
+			item.ExecPlugin = &plugin
+		}
 		item.AuthKind = AuthKubeconfig
 		item.Secret, item.Error = minimalKubeconfig(document, name)
 	case user.Token != "" || user.TokenFile != "":

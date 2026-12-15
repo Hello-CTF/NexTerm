@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -34,6 +35,32 @@ func (c *client) list(ctx context.Context, resource KubeResource, namespace, lab
 	if err != nil {
 		return KubeTable{}, err
 	}
+	return decodeList(data, time.Now())
+}
+
+// tableHead reads the kind of a list response: a Table when the server honours the Table Accept header, otherwise
+// the plain List some aggregated APIs return.
+type tableHead struct {
+	Kind     string `json:"kind"`
+	Metadata struct {
+		ResourceVersion string `json:"resourceVersion"`
+		Continue        string `json:"continue"`
+	} `json:"metadata"`
+	Items []json.RawMessage `json:"items"`
+}
+
+func decodeList(data []byte, now time.Time) (KubeTable, error) {
+	var head tableHead
+	if err := json.Unmarshal(data, &head); err != nil {
+		return KubeTable{}, err
+	}
+	if head.Kind != "Table" {
+		rows := make([]KubeRow, 0, len(head.Items))
+		for _, item := range head.Items {
+			rows = append(rows, objectRow(item, now))
+		}
+		return KubeTable{Columns: fallbackColumns(), Rows: rows, ResourceVersion: head.Metadata.ResourceVersion, Truncated: head.Metadata.Continue != ""}, nil
+	}
 	var table metav1.Table
 	if err := json.Unmarshal(data, &table); err != nil {
 		return KubeTable{}, err
@@ -52,12 +79,54 @@ func (c *client) list(ctx context.Context, resource KubeResource, namespace, lab
 	return result, nil
 }
 
+// fallbackColumns are the columns of a resource whose server does not print tables: its name and age.
+func fallbackColumns() []KubeColumn {
+	return []KubeColumn{
+		{Name: "Name", Type: "string", Format: "name"},
+		{Name: "Age", Type: "string"},
+	}
+}
+
+func objectRow(raw json.RawMessage, now time.Time) KubeRow {
+	var object rowObject
+	_ = json.Unmarshal(raw, &object)
+	age := ""
+	if !object.Metadata.CreationTimestamp.IsZero() {
+		age = shortDuration(now.Sub(object.Metadata.CreationTimestamp.Time))
+	}
+	return KubeRow{UID: rowUID(object), Name: object.Metadata.Name, Namespace: object.Metadata.Namespace, Cells: []any{object.Metadata.Name, age}}
+}
+
+// shortDuration prints an age the way kubectl does in its largest unit: 45s, 12m, 5h, 3d.
+func shortDuration(d time.Duration) string {
+	switch {
+	case d < 0:
+		return "0s"
+	case d < time.Minute:
+		return strconv.Itoa(int(d/time.Second)) + "s"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m"
+	case d < 48*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	default:
+		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+	}
+}
+
 type rowObject struct {
 	Metadata struct {
-		Name      string `json:"name"`
-		Namespace string `json:"namespace"`
-		UID       string `json:"uid"`
+		Name              string      `json:"name"`
+		Namespace         string      `json:"namespace"`
+		UID               string      `json:"uid"`
+		CreationTimestamp metav1.Time `json:"creationTimestamp"`
 	} `json:"metadata"`
+}
+
+func rowUID(object rowObject) string {
+	if object.Metadata.UID != "" {
+		return object.Metadata.UID
+	}
+	return object.Metadata.Namespace + "/" + object.Metadata.Name
 }
 
 func tableRows(rows []metav1.TableRow) []KubeRow {
@@ -71,11 +140,7 @@ func tableRows(rows []metav1.TableRow) []KubeRow {
 		if cells == nil {
 			cells = []any{}
 		}
-		uid := object.Metadata.UID
-		if uid == "" {
-			uid = object.Metadata.Namespace + "/" + object.Metadata.Name
-		}
-		result = append(result, KubeRow{UID: uid, Name: object.Metadata.Name, Namespace: object.Metadata.Namespace, Cells: cells})
+		result = append(result, KubeRow{UID: rowUID(object), Name: object.Metadata.Name, Namespace: object.Metadata.Namespace, Cells: cells})
 	}
 	return result
 }
@@ -114,11 +179,11 @@ func (c *client) watch(ctx context.Context, resource KubeResource, namespace, la
 		}
 		switch frame.Type {
 		case "ADDED", "MODIFIED", "DELETED":
-			var table metav1.Table
-			if err := json.Unmarshal(frame.Object, &table); err != nil {
+			rows, err := watchRows(frame.Object, time.Now())
+			if err != nil {
 				return err
 			}
-			if err := send(KubeWatchEvent{Type: frame.Type, Rows: tableRows(table.Rows)}); err != nil {
+			if err := send(KubeWatchEvent{Type: frame.Type, Rows: rows}); err != nil {
 				return err
 			}
 		case "ERROR":
@@ -127,4 +192,21 @@ func (c *client) watch(ctx context.Context, resource KubeResource, namespace, la
 			return &APIError{Code: int(status.Code), Reason: string(status.Reason), Message: status.Message}
 		}
 	}
+}
+
+// watchRows reads the object of a watch event: a Table of the changed rows, or the plain object itself when the
+// server does not print tables for the resource.
+func watchRows(raw json.RawMessage, now time.Time) ([]KubeRow, error) {
+	var head tableHead
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil, err
+	}
+	if head.Kind != "Table" {
+		return []KubeRow{objectRow(raw, now)}, nil
+	}
+	var table metav1.Table
+	if err := json.Unmarshal(raw, &table); err != nil {
+		return nil, err
+	}
+	return tableRows(table.Rows), nil
 }
