@@ -59,3 +59,18 @@ func unattendedReason(ruling Ruling) string {
 	}
 	return prefix + ": " + ruling.Reason
 }
+
+type alwaysAskKey struct{}
+
+// WithAlwaysAsk marks a call whose confirmations are never answered by anything standing: path and command rules,
+// device grants and session approvals the user made for the assistant do not authorize it, so every operation that
+// needs confirmation is asked. External clients with an operate token run this way.
+func WithAlwaysAsk(ctx context.Context) context.Context {
+	return context.WithValue(ctx, alwaysAskKey{}, true)
+}
+
+// AlwaysAskFrom reports whether WithAlwaysAsk marked ctx.
+func AlwaysAskFrom(ctx context.Context) bool {
+	marked, _ := ctx.Value(alwaysAskKey{}).(bool)
+	return marked
+}

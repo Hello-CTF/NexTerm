@@ -336,3 +336,27 @@ func TestGrantRuleRevokeRecordsSyncTombstone(t *testing.T) {
 		t.Fatalf("tombstones = %v", settings.tombstones)
 	}
 }
+
+func TestAlwaysAskIgnoresGrantsRulesAndSessionApprovals(t *testing.T) {
+	grants, _ := newTestGrants(t, nil)
+	if _, err := grants.Grant(context.Background(), "device-a", []GrantKind{GrantKindTerminalWrite}); err != nil {
+		t.Fatal(err)
+	}
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
+	memory := NewMemory()
+	memory.Remember(ruling)
+	ctx := WithAlwaysAsk(context.Background())
+	if decision := grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, ruling, memory, "device-a", "send_keys", "run-1", Resource{}); decision.Action != ActionAsk {
+		t.Fatalf("always-ask with a device grant = %+v", decision)
+	}
+	if decision := grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, ruling, memory, "", "send_keys", "run-1", Resource{}); decision.Action != ActionAsk {
+		t.Fatalf("always-ask with a session approval = %+v", decision)
+	}
+	if decision := grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, Allow(), memory, "device-a", "read_screen", "run-1", Resource{}); decision.Action != ActionAllow {
+		t.Fatalf("always-ask on a safe call = %+v", decision)
+	}
+	// Without the marker the same grant answers, as for the assistant.
+	if decision := grants.EvaluateResource(context.Background(), Config{Mode: ReadWrite}, ruling, memory, "device-a", "send_keys", "run-1", Resource{}); decision.Action != ActionAllow {
+		t.Fatalf("assistant decision = %+v", decision)
+	}
+}
