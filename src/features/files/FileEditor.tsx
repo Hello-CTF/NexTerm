@@ -57,7 +57,7 @@ import {
   fileLanguageLabel,
   type FileLanguageChoice,
 } from "./fileLanguages";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { diffLineText, simpleDiff } from "../ai/diff";
 import { subscribeFsChanged, useFsWatch } from "./fsWatch";
 import { baseName, parentOf } from "./pathUtils";
@@ -95,7 +95,7 @@ export async function loadFileEditorSaveChange({
   const current = await fsApi.read(sessionId, path);
   const currentText = decodeContent(bytesFromBase64(current.contentBase64), encoding).text;
   if (currentText !== editorBase) {
-    throw new Error(t("The file was modified externally after it was opened. Reload it and merge the changes before saving."));
+    throw ownError(t("The file was modified externally after it was opened. Reload it and merge the changes before saving."));
   }
   return { sessionId, path, previous: currentText, baseContentBase64: current.contentBase64, content };
 }

@@ -171,10 +171,10 @@ func (r *stateRulesRuntime) draft(ctx context.Context, request stateRuleDraftReq
 		if errors.Is(err, context.DeadlineExceeded) {
 			return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI drafting timed out"), err)
 		}
-		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("AI drafting failed: %s", err.Error()), err)
+		return stateRuleDraftDTO{}, aiCallError(msg.Sprintf("AI drafting failed: %s", aiCallReason(err)), err)
 	}
 	if response == nil {
-		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeIO, msg.T("AI drafting returned an empty response"))
+		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeInternal, msg.T("AI drafting returned an empty response"))
 	}
 	draft, err := parseStateRuleDraft(response.Content, targets)
 	if err != nil {

@@ -1,6 +1,7 @@
 import type { ExecBatchResult } from "../../ipc/execBatchApi";
 import { diffLineText, type DiffLine } from "../ai/diff";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 export interface DriftGroup {
   id: string;
@@ -108,7 +109,7 @@ export function shellSingleQuote(value: string): string {
 export function driftFileCommand(path: string): string {
   const trimmed = path.trim();
   if (!trimmed || trimmed === "~" || trimmed === "~/" || /[\r\n\0]/.test(trimmed)) {
-    throw new Error(t("Enter a valid single-line file path"));
+    throw ownError(t("Enter a valid single-line file path"));
   }
   let expression: string;
   if (trimmed.startsWith("~/") && trimmed.length > 2) {

@@ -102,3 +102,19 @@ export function toolLabel(tool: string): string {
       return tool;
   }
 }
+
+// The backend's refusal text exactly as internal/ai/tools/eino.go and internal/ai/takeover/run.go write it, in the
+// English source, then as older backends stored it in Chinese. Tool output is not translated, so these are compared
+// untranslated; they are not display copy.
+const POLICY_DENIED_PREFIXES = ["Denied by permission policy: ", "权限策略已拒绝: "];
+const USER_DENIED_TEXTS = new Set(["The user rejected this operation", "用户拒绝了此操作"]);
+
+// blockedOutcome recognizes the two refusals the backend reports as tool
+// failures, so the card shows them as interceptions rather than errors.
+export function blockedOutcome(text: string): { by: "policy" | "user"; reason: string } | null {
+  const trimmed = text.trim();
+  const prefix = POLICY_DENIED_PREFIXES.find((candidate) => trimmed.startsWith(candidate));
+  if (prefix) return { by: "policy", reason: translateMessage(trimmed.slice(prefix.length)) };
+  if (USER_DENIED_TEXTS.has(trimmed)) return { by: "user", reason: "" };
+  return null;
+}

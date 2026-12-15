@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyEnglish } from "./english";
 import { applyLocale, formatDateTime, formatNumber, getLocale, initI18n, setLocale, t, translateMessage } from "../i18n";
-import { compileServerCatalog, translateServer } from "../i18n/server";
+import englishServer from "../i18n/locales/en/server.json";
+import { compileServerCatalog, matchServer, translateServer } from "../i18n/server";
 import { matchLocale, resolveLocale, systemLocale } from "../i18n/locales";
 
 afterEach(() => applyEnglish());
@@ -169,6 +170,41 @@ describe("loading and choosing a language", () => {
   it("formats dates for the interface language", () => {
     applyLocale("en", {}, {});
     expect(formatDateTime(Date.UTC(2026, 0, 2), { timeZone: "UTC", month: "long" })).toBe("January");
+  });
+});
+
+describe("plural forms", () => {
+  it("count with the placeholder in front of the counted noun, whichever parameter comes first", () => {
+    applyEnglish();
+    expect(t("Reconnecting (attempt {attempt}, retrying in {seconds} seconds)", { attempt: 3, seconds: 1 })).toBe("Reconnecting (attempt 3, retrying in 1 second)");
+    expect(t("Reconnecting (attempt {attempt}, retrying in {seconds} seconds)", { attempt: 1, seconds: 4 })).toBe("Reconnecting (attempt 1, retrying in 4 seconds)");
+    expect(t("{done} / {total} records", { done: 0, total: 1 })).toBe("0 / 1 record");
+  });
+});
+
+describe("server catalog matching", () => {
+  const VERB = /%(?:\[\d+\])?[-+# 0]*\d*(?:\.\d+)?[sdvqwxXfgtT]/g;
+  const english = compileServerCatalog(englishServer as Record<string, string>);
+
+  it("matches every backend message to its own template rather than a more general one", () => {
+    // %s, %v and %w print a string or an error the same way, so templates that differ only there are one message.
+    const same = (key: string) => key.replace(/%[vw]/g, "%s");
+    const wrong: string[] = [];
+    for (const key of Object.keys(englishServer)) {
+      if (!VERB.test(key)) continue;
+      VERB.lastIndex = 0;
+      let next = 0;
+      const text = key.replace(VERB, (verb) => (verb.endsWith("d") ? String(7 + next++) : `alpha (beta) gamma${next++}`)).replaceAll("%%", "%");
+      const found = matchServer(english, text);
+      if (found && "template" in found && same(found.template.target) !== same(key)) wrong.push(`${key} => ${found.template.target}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("does not read a library error chain as the subject of a backend message", () => {
+    expect(matchServer(english, "ssh: handshake failed: ssh: unable to authenticate")).toBeNull();
+    expect(matchServer(english, "open /x: file does not exist")).toBeNull();
+    expect(matchServer(english, "Credential does not exist")).not.toBeNull();
   });
 });
 

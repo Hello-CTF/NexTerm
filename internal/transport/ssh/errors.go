@@ -87,7 +87,7 @@ func (e *ConnectError) UserMessage() string {
 	}
 	var exitErr *proxyCommandExitError
 	if errors.As(e, &exitErr) {
-		return msg.Sprintf("SSH connection to %s failed: %s %s", route, userGuidanceForKind(e.Kind), exitErr.userDetail())
+		return msg.Sprintf("SSH connection to %s failed: %s (%s)", route, userGuidanceForKind(e.Kind), exitErr.userDetail())
 	}
 	return msg.Sprintf("SSH connection to %s failed: %s", route, userGuidanceForKind(e.Kind))
 }

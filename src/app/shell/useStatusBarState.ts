@@ -4,7 +4,7 @@ import { useUi } from "../store";
 import { vaultApi } from "../../ipc/commands";
 import { useDesktopSyncHealth } from "../../features/auth/syncStatusAccess";
 import { WEB } from "../../ipc/env";
-import { describeError, describeErrorSource } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
 import { trackWebSyncRequests, WEB_SYNC_ERROR_EVENT, WEB_SYNC_RESULT_EVENT } from "../syncEvents";
 import { t } from "../../i18n";
@@ -87,7 +87,7 @@ function syncPauseReason(error: unknown): SyncPauseReason | null {
     if (code === "vault_locked") return "locked";
     if (code === "vault_not_init") return "uninitialized";
   }
-  const message = describeErrorSource(error);
+  const message = errorSearchText(error);
   // Older backends wrote these messages in Chinese.
   if (/The credential vault is locked|凭据库已锁定/.test(message)) return "locked";
   if (/The credential vault (?:has not been|is not) initialized|凭据库尚未初始化|凭据库未初始化/.test(message)) return "uninitialized";

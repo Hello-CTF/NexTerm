@@ -38,7 +38,7 @@ func setClipboardPNG(ctx context.Context, data []byte) error {
 		if detail == "" {
 			detail = err.Error()
 		}
-		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The image could not be written to the system clipboard: %s", detail), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("The image could not be written to the system clipboard: %s", detail), err)
 	}
 	return nil
 }

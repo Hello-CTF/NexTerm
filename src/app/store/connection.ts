@@ -1,5 +1,5 @@
 import { assetApi, dbApi, sessionApi, vaultApi, type Asset, type SessionInfo, type VaultStatus } from "../../ipc/commands";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { useConnectHistory } from "../../features/explorer/connectHistory";
 import { connectWithHostKeyConfirm } from "../hostKeys";
 import { formatQuickConnectTarget, type QuickConnectTarget } from "../quickConnectTarget";
@@ -782,7 +782,7 @@ export async function reconnectDeadHost(
     }
   };
   if (!isCurrent()) return null;
-  if (ws.deletedTarget) throw new Error(t("The asset for \"{title}\" has been deleted; choose another asset or close the workspace", { title: ws.title }));
+  if (ws.deletedTarget) throw ownError(t("The asset for \"{title}\" has been deleted; choose another asset or close the workspace", { title: ws.title }));
   if (ws.assetKind === "device" && ws.assetId) {
     return finish(sessionApi.connectDevice(ws.assetId.slice("device/".length), ws.title));
   }
@@ -794,7 +794,7 @@ export async function reconnectDeadHost(
       : "";
     if (!isCurrent()) return null;
     if (password === null) return null;
-    if (target.authKind === "password" && !password) throw new Error(t("This quick connection needs the password entered again"));
+    if (target.authKind === "password" && !password) throw ownError(t("This quick connection needs the password entered again"));
     return finish(connectWithHostKeyConfirm(() => sessionApi.connectQuick({
       host: target.host,
       port: target.port,
@@ -804,5 +804,5 @@ export async function reconnectDeadHost(
     }), isCurrent));
   }
   if (ws.assetKind === "local") return finish(sessionApi.connectLocal());
-  throw new Error(t("\"{title}\" has no recoverable host target; reconnect from the asset tree", { title: ws.title }));
+  throw ownError(t("\"{title}\" has no recoverable host target; reconnect from the asset tree", { title: ws.title }));
 }

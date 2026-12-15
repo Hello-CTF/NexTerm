@@ -3,7 +3,7 @@ import { consumeRestoredTakeover, useUi, type TakeoverState } from "./store";
 import { formatBinding, formatBindingAria, getKeybinding, matchKeybinding, useKeybindings } from "./keybindings";
 import { aiApi, type TakeoverStatus } from "../ipc/commands";
 import { IconAlert, IconGamepad, IconPlay, IconShield } from "../ui/icons";
-import { describeError, describeErrorSource } from "../ui/errorText";
+import { describeError, errorSearchText } from "../ui/errorText";
 import { hasActiveOverlay, isImeKeyEvent } from "../ui/DialogHost";
 import { t as tr } from "../i18n";
 
@@ -68,7 +68,7 @@ export async function pauseTakeover() {
     updateSame(takeover, (current) => (current.control === "pausing" ? withControl(current, undefined) : current));
     if (phase === "confirm") pushToast("info", tr("The AI is waiting for you to confirm an action; there is no step to pause right now"));
   } catch (e) {
-    if (alreadyEnded(describeErrorSource(e))) {
+    if (alreadyEnded(errorSearchText(e))) {
       endedOutside(takeover);
       return;
     }
@@ -88,7 +88,7 @@ export async function resumeTakeover() {
     await handler();
     updateSame(takeover, (current) => withTakeoverPaused(current, false));
   } catch (e) {
-    if (alreadyEnded(describeErrorSource(e))) {
+    if (alreadyEnded(errorSearchText(e))) {
       endedOutside(takeover);
       return;
     }
@@ -119,7 +119,7 @@ export async function stealBack(reason = tr("The user took back control")) {
     updateSame(takeover, () => null);
     pushToast("info", tr("Terminal control returned to you and the AI has stopped"));
   } catch (e) {
-    if (alreadyEnded(describeErrorSource(e))) {
+    if (alreadyEnded(errorSearchText(e))) {
       // The ownership is gone; stop a job that might still outlive it.
       if (takeover.jobId) await aiApi.takeoverCancel(takeover.jobId).catch(() => undefined);
       updateSame(takeover, () => null);

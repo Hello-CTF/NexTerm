@@ -10,7 +10,7 @@ import { apiBase, httpUrl, WEB } from "../../ipc/env";
 import { t } from "../../i18n";
 import { decodeBase64 } from "../terminal/transcriptText";
 import { encryptReplay, ShareFormatError, type ShareRecord } from "./transcriptShareFormat";
-import { ownText } from "../../ui/errorText";
+import { ownError, ownText } from "../../ui/errorText";
 
 export interface TranscriptLinkView {
   id: string;
@@ -89,7 +89,7 @@ async function uploadWeb(transcriptId: string, ttlMs: number, envelope: Uint8Arr
 export async function createTranscriptLink(summary: TranscriptSummary, ttlMs: number): Promise<string> {
   if (!WEB) {
     const created = await call("remote_share_transcript_create", { args: { transcriptId: summary.id, ttlMs } });
-    if (!created?.url) throw new Error(t("Could not build the shared content"));
+    if (!created?.url) throw ownError(t("Could not build the shared content"));
     return created.url;
   }
   let encrypted: { envelope: Uint8Array; key: string };

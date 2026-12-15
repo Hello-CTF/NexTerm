@@ -4,7 +4,9 @@
 //
 // Without a script to tell source text from other text, a template must say enough to be recognized: one whose
 // literal text has fewer than MIN_TEMPLATE_LETTERS letters ("%s: %v", "%s (%s)") would match arbitrary text, so it
-// is not used for matching.
+// is not used for matching. A template that opens with an argument ("%s failed: %s", "%s does not exist") names its
+// subject there; a library error chain ("ssh: handshake failed: ...", "open /x: file does not exist") would fit it
+// too, so such an argument may not itself be an error chain.
 
 type Entry = string | { other: string };
 
@@ -14,8 +16,13 @@ interface Template {
   verbs: string[];
   // The longest literal part, which a message must contain for the template to be tried.
   anchor: string;
-  // Whether the template is a short failure label whose last argument, at its end, is a wrapped error.
-  label: boolean;
+  // Literal text length, which orders the templates: the more a template spells out, the more specific it is.
+  literal: number;
+  // Whether the first argument opens the template, as its subject.
+  subject: boolean;
+  // A failure label whose last argument, at its end, is a wrapped error: "operation" names what failed ("Failed to
+  // read the file: %w", "SSH connection to %s failed: %s"), "category" only the kind of error ("Database error: %s").
+  label: "operation" | "category" | null;
 }
 
 export interface ServerCatalog {
@@ -29,6 +36,10 @@ const MIN_TEMPLATE_LETTERS = 4;
 const MAX_DEPTH = 3;
 // A failure label: "Failed to read the file: ", "Database error: ", "Asset reachability probe failed: ".
 const LABEL = /^(?:Failed to [^:]{1,60}|[^:]{1,60} (?:error|failed|failure)): $/i;
+const CATEGORY = /^[^:]{1,60} error: $/i;
+// The ": " that joins the layers of an error chain, or a line break.
+const ERROR_CHAIN = /: |\n/;
+const MESSAGE_VERB = /[svwq]$/;
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -62,12 +73,23 @@ export function compileServerCatalog(catalog: Record<string, Entry>): ServerCata
       pattern += verbPattern(verb) + escapeRegExp(parts[index + 1]);
     });
     const anchor = parts.reduce((longest, part) => (part.length > longest.length ? part : longest), "");
-    const label = parts.at(-1) === "" && LABEL.test(parts[0]);
-    templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs, anchor, label });
+    const literal = parts.join("").length;
+    const subject = parts[0] === "" && MESSAGE_VERB.test(verbs[0] ?? "");
+    templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs, anchor, literal, subject, label: labelKind(parts, verbs) });
   }
-  // Longer literal text first, so a specific template wins over a general one.
-  templates.sort((a, b) => b.matcher.source.length - a.matcher.source.length);
+  // More literal text first, so a specific template ("Restart failed: %s") wins over a general one ("%s failed: %s");
+  // with as much text, fewer arguments are more specific.
+  templates.sort((a, b) => b.literal - a.literal || a.verbs.length - b.verbs.length);
   return { exact, templates };
+}
+
+// labelKind tells a failure label ending in a wrapped error ("Failed to read %s: %w", "%s tunnel dial failed: %w",
+// "Internal error: %s: %v") from a template whose last argument is a value ("Unknown argument %s").
+function labelKind(parts: string[], verbs: string[]): Template["label"] {
+  if (parts.at(-1) !== "" || !MESSAGE_VERB.test(verbs.at(-1) ?? "")) return null;
+  const lead = parts.slice(0, -1).join("x");
+  if (!LABEL.test(parts[0]) && !LABEL.test(lead)) return null;
+  return CATEGORY.test(parts[0]) || CATEGORY.test(lead) ? "category" : "operation";
 }
 
 function fill(target: string, args: string[]): string {
@@ -93,7 +115,7 @@ export function matchServer(catalog: ServerCatalog, text: string): ServerMatch |
   for (const template of catalog.templates) {
     if (!text.includes(template.anchor)) continue;
     const match = template.matcher.exec(text);
-    if (match) return { template, args: match.slice(1) };
+    if (match && !(template.subject && ERROR_CHAIN.test(match[1]))) return { template, args: match.slice(1) };
   }
   return null;
 }
@@ -104,6 +126,19 @@ export function matchServer(catalog: ServerCatalog, text: string): ServerMatch |
 export function labelArgument(found: ServerMatch): string | null {
   if (!("template" in found)) return null;
   return found.template.label ? (found.args.at(-1) ?? null) : null;
+}
+
+// relabel fills an operation label with an explanation in place of its wrapped error, in the catalog's language:
+// "Failed to listen on the forwarding port: <explanation>". Other matches return null.
+export function relabel(catalog: ServerCatalog, found: ServerMatch, explanation: string): string | null {
+  if (!("template" in found) || found.template.label !== "operation") return null;
+  const { template } = found;
+  const args = found.args.map((arg, index) => {
+    if (index === found.args.length - 1) return explanation;
+    const kind = template.verbs[index]?.at(-1);
+    return kind === "s" || kind === "v" || kind === "w" || kind === "q" ? translateServer(catalog, arg, 1) : arg;
+  });
+  return fill(template.target, args);
 }
 
 export function translateServer(catalog: ServerCatalog, text: string, depth = 0): string {

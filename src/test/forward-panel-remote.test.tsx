@@ -236,7 +236,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     expect(row?.textContent).toContain("Remote forwarding");
     expect(row?.textContent).toContain("127.0.0.1:18080");
     expect(row?.textContent).toContain("The host running NexTerm");
-    expect(mounted!.container.textContent).toContain("0 local forwards · 1 remote forwards · 0 SOCKS5 proxies");
+    expect(mounted!.container.textContent).toContain("0 local forwards · 1 remote forward · 0 SOCKS5 proxies");
   });
 
   it("reports stop failures without claiming success", async () => {

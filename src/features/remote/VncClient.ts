@@ -52,7 +52,7 @@ export class VncClient implements RemoteClient {
     });
     if (this.closed) {
       channel.close();
-      throw new RemoteEngineError({ protocol: "vnc", stage: "closed", clean: true, message: t("Canceled") });
+      throw new RemoteEngineError({ protocol: "vnc", stage: "closed", clean: true, message: ownText(t("Canceled")) });
     }
     this.channel = channel;
     return new Promise<void>((resolve, reject) => {
@@ -85,7 +85,7 @@ export class VncClient implements RemoteClient {
       });
       rfb.addEventListener("securityfailure", (event) => {
         const detail = (event as CustomEvent<{ reason?: string; status?: number }>).detail;
-        const failure: EngineFailure = { protocol: "vnc", stage: "security", message: detail?.reason ?? t("VNC security negotiation failed") };
+        const failure: EngineFailure = { protocol: "vnc", stage: "security", message: detail?.reason ?? ownText(t("VNC security negotiation failed")) };
         if (!settled) {
           settled = true;
           reject(new RemoteEngineError(failure));

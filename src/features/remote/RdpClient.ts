@@ -176,7 +176,7 @@ export function engineFailureOf(error: unknown, secrets: readonly string[] = [])
   return {
     protocol: "rdp",
     stage: "connect",
-    message: (first || t("RDP connection failed")).slice(0, 200),
+    message: (first || ownText(t("RDP connection failed"))).slice(0, 200),
     detail: detail.slice(0, 2000),
     rdpKind,
     httpStatus,
@@ -264,11 +264,11 @@ export class RdpClient implements RemoteClient {
       await import("@devolutions/iron-remote-desktop");
       const rdp = await import("@devolutions/iron-remote-desktop-rdp");
       await rdp.init("WARN");
-      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: t("Canceled") });
+      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: ownText(t("Canceled")) });
       this.releasePermissionPatch = patchClipboardPermission();
       const ui = await this.mount(this.wrapBackend(rdp));
       this.ui = ui;
-      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: t("Canceled") });
+      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: ownText(t("Canceled")) });
       ui.setVisibility(true);
       ui.setScale(3);
       ui.setEnableClipboard(this.options.clipboard);
@@ -315,7 +315,7 @@ export class RdpClient implements RemoteClient {
         this.releasePermissionPatch?.();
         this.releasePermissionPatch = null;
       }
-      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: t("Canceled") });
+      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: ownText(t("Canceled")) });
       // The handshake is over: the password is no longer held; the ticket stays for later reports.
       this.redact = this.redact.slice(1);
       this.connected = true;
@@ -339,7 +339,7 @@ export class RdpClient implements RemoteClient {
         .then((info) => {
           if (this.closed) return;
           this.connected = false;
-          this.callbacks.onDisconnected({ protocol: "rdp", stage: "closed", clean: true, wasConnected: true, message: redactSecrets(info.reason(), this.redact) || t("The remote desktop is disconnected") });
+          this.callbacks.onDisconnected({ protocol: "rdp", stage: "closed", clean: true, wasConnected: true, message: redactSecrets(info.reason(), this.redact) || ownText(t("The remote desktop is disconnected")) });
         })
         .catch((error: unknown) => {
           if (this.closed) return;

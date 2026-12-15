@@ -327,7 +327,6 @@
   "Added rule: {name} {scope}": "Regel hinzugefügt: {name} {scope}",
   "Added {created}": "Neu {created}",
   "Added {queued} downloads to {root}": "{queued} Downloads nach {root} hinzugefügt",
-  "Added {queued} downloads to {root}; {skipped} items skipped": "{queued} Downloads nach {root} hinzugefügt; {skipped} Einträge übersprungen",
   "Adding instructions is not supported during a terminal takeover": "Während der Terminal-Übernahme können keine zusätzlichen Anweisungen gesendet werden",
   "Additions, edits and deletions in the source sync to the selected group, and hosts deleted from the source are removed here too. Manually added hosts are not affected.": "Hinzufügungen, Löschungen und Änderungen in der Quelle werden in die gewählte Gruppe übernommen; in der Quelle gelöschte Hosts werden auch hier entfernt. Manuell hinzugefügte Hosts bleiben unberührt.",
   "Address": "Adresse",
@@ -1725,7 +1724,6 @@
   "Deletion markers were not read completely; try again": "Löschmarkierungen wurden unvollständig gelesen, bitte erneut versuchen",
   "Delivery delay": "Übertragung verzögert",
   "Denied": "Abgelehnt",
-  "Denied by permission policy: ": "Von der Berechtigungsrichtlinie abgelehnt: ",
   "Deny": "Ablehnen",
   "Deny this action (Esc)": "Diese Aktion ablehnen (Esc)",
   "Deploy public key": "Public Key bereitstellen",
@@ -2701,7 +2699,7 @@
   "Import SSH hosts and keys": "SSH-Hosts und -Schlüssel importieren",
   "Import anyway (keep both)": "Trotzdem importieren (beide behalten)",
   "Import asset bundle": "Asset-Paket importieren",
-  "Import complete · {assetsCreated} hosts / {credentialsCreated} keys added": "Import abgeschlossen · {assetsCreated} Hosts / {credentialsCreated} Schlüssel hinzugefügt",
+  "Import complete · {hosts} / {keys} added": "Import abgeschlossen · {hosts} / {keys} hinzugefügt",
   "Import complete: {created} added, {updated} updated, {unchanged} unchanged": "Import abgeschlossen: {created} hinzugefügt, {updated} aktualisiert, {unchanged} unverändert",
   "Import complete: {value} created · {value2} updated": "Import abgeschlossen: {value} neu erstellt · {value2} aktualisiert",
   "Import failed": "Import fehlgeschlagen",
@@ -4329,7 +4327,7 @@
   "Reading skill content…": "Skill-Inhalt wird gelesen …",
   "Reading source…": "Quelle wird gelesen …",
   "Reading the sessions of each host…": "Sitzungen der einzelnen Hosts werden gelesen …",
-  "Reading upload chunk {index} returned {length} bytes, expected {length2} bytes": "Beim Lesen von Upload-Block {index} wurden {length} Byte zurückgegeben, erwartet waren {length2} Byte",
+  "Reading upload chunk {index} returned the wrong number of bytes (expected {expected}, got {length})": "Beim Lesen von Upload-Block {index} wurden {length} Byte zurückgegeben, erwartet waren {expected} Byte",
   "Reading…": "Wird gelesen …",
   "Reads kubectl contexts and the pods under the current context, and does not change the cluster. You can run one-off commands on a pod, but you cannot open an interactive terminal.": "Liest die kubectl-Contexts und die Pods im aktuellen Context, ohne den Cluster zu ändern. Auf Pods lassen sich einmalige Befehle ausführen, ein interaktives Terminal ist nicht möglich.",
   "Reads load, memory, disk, and uptime through the current session.": "Last, Arbeitsspeicher, Laufwerk und Laufzeit über die aktuelle Sitzung lesen.",
@@ -6273,7 +6271,6 @@
   "The two export passphrases do not match": "Die beiden eingegebenen Export-Passphrasen stimmen nicht überein",
   "The two passwords do not match": "Die beiden eingegebenen Passwörter stimmen nicht überein",
   "The update failed and the original version was restored.": "Die Aktualisierung ist fehlgeschlagen, die ursprüngliche Version wurde wiederhergestellt.",
-  "The user declined this action": "Der Benutzer hat diese Aktion abgelehnt",
   "The user took back control": "Der Benutzer hat die Kontrolle zurückgenommen",
   "The user took back control with {value}": "Der Benutzer hat die Kontrolle mit {value} zurückgenommen",
   "The username and password are used for this mount only and are not saved. If left empty, Linux uses local keys or ssh-agent, and Windows uses the current sign-in credentials.": "Benutzername und Passwort werden nur für diese Einbindung verwendet und nicht gespeichert. Bleiben sie leer, verwendet Linux den lokalen Schlüssel oder ssh-agent, Windows die aktuellen Anmeldedaten.",
@@ -7025,6 +7022,7 @@
   "read the screen {count} times": "Bildschirm gelesen: {count}",
   "read {count} files": "Dateien gelesen: {count}",
   "record": "Aufzeichnung",
+  "refreshes every 5s": "automatische Aktualisierung alle 5 s",
   "remote": "Remote",
   "reserved drop location": "Reservierter Ablageort",
   "restore": "Zurücksetzen",
@@ -7090,11 +7088,16 @@
   "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": "Im lokalen Ordner existieren bereits {conflicts} gleichnamige Einträge (z. B. „{sample}“). Wie soll dieser Download damit umgehen?",
   "{connected} connected": "{connected} verbunden",
   "{consecutiveFailures} consecutive failures": "{consecutiveFailures}-mal in Folge fehlgeschlagen",
+  "{count} SOCKS5 proxies": {
+    "one": "{count} SOCKS5-Proxy",
+    "other": "{count} SOCKS5-Proxys"
+  },
   "{count} SSH targets will be checked for Windows before running and skipped if they are not": {
     "one": "{count} SSH-Ziel wird vor der Ausführung auf Windows geprüft und übersprungen, wenn es kein Windows ist",
     "other": "{count} SSH-Ziele werden vor der Ausführung auf Windows geprüft und übersprungen, wenn sie kein Windows sind"
   },
   "{count} can be taken over": "{count} übernehmbar",
+  "{count} characters": "{count} Zeichen",
   "{count} characters could not be sent to the remote desktop and were skipped": {
     "one": "{count} Zeichen konnte nicht an den Remote-Desktop gesendet werden und wurde übersprungen",
     "other": "{count} Zeichen konnten nicht an den Remote-Desktop gesendet werden und wurden übersprungen"
@@ -7108,18 +7111,39 @@
     "other": "{count} noch laufende Unterhaltungen werden übersprungen"
   },
   "{count} failed": "{count} fehlgeschlagen",
+  "{count} failed targets": {
+    "one": "{count} fehlgeschlagenes Ziel",
+    "other": "{count} fehlgeschlagene Ziele"
+  },
   "{count} failures": {
     "one": "{count} Fehlschlag",
     "other": "{count} Fehlschläge"
+  },
+  "{count} groups": {
+    "one": "{count} Gruppe",
+    "other": "{count} Gruppen"
   },
   "{count} guests": {
     "one": "{count} Gast",
     "other": "{count} Gäste"
   },
+  "{count} hosts": "{count} Hosts",
+  "{count} hosts ({importable} can be added)": "{count} Hosts ({importable} neu hinzufügbar)",
+  "{count} hosts selected": "{count} Hosts ausgewählt",
   "{count} image(s) in the original message could not be restored; add them again": "{count} Bild(er) der ursprünglichen Nachricht ließen sich nicht wiederherstellen; bitte neu hinzufügen",
   "{count} items": "{count} Einträge",
   "{count} items not imported": "{count} nicht importiert",
   "{count} items on the server": "Server insgesamt {count} Datenelemente",
+  "{count} items skipped": {
+    "one": "{count} Eintrag übersprungen",
+    "other": "{count} Einträge übersprungen"
+  },
+  "{count} keys": "{count} Schlüssel",
+  "{count} keys ({importable} can be added)": "{count} Schlüssel ({importable} neu hinzufügbar)",
+  "{count} local forwards": {
+    "one": "{count} lokale Weiterleitung",
+    "other": "{count} lokale Weiterleitungen"
+  },
   "{count} matches": "{count} Treffer",
   "{count} more in \"Background sessions\"": {
     "one": "{count} weiteres unter „Hintergrundsitzungen“",
@@ -7141,6 +7165,10 @@
     "one": "{count} Aufzeichnung wird übersprungen: {reasons}",
     "other": "{count} Aufzeichnungen werden übersprungen: {reasons}"
   },
+  "{count} remote forwards": {
+    "one": "{count} Remote-Weiterleitung",
+    "other": "{count} Remote-Weiterleitungen"
+  },
   "{count} retries": {
     "one": "{count} Wiederholung",
     "other": "{count} Wiederholungen"
@@ -7159,6 +7187,10 @@
   "{count} targets will be skipped and not run:": {
     "one": "{count} Ziel wird übersprungen und nicht ausgeführt:",
     "other": "{count} Ziele werden übersprungen und nicht ausgeführt:"
+  },
+  "{count} tools": {
+    "one": "{count} Werkzeug",
+    "other": "{count} Werkzeuge"
   },
   "{count} watching": {
     "one": "{count} schaut zu",
@@ -7214,6 +7246,7 @@
   "{failed} terminals could not be taken over again: {value}": "{failed} Terminals konnten nicht erneut übernommen werden: {value}",
   "{failed}/{length} terminals failed to end": "{failed}/{length} Terminals konnten nicht beendet werden",
   "{first} {second}": "{first} {second}",
+  "{first} · {second}": "{first} · {second}",
   "{first}, {second}": "{first}, {second}",
   "{first}; {second}": "{first}; {second}",
   "{floor} days": "{floor} Tg.",
@@ -7228,7 +7261,6 @@
     "other": "{hiddenRevokedCount} Geräte mit widerrufener Einbindung ausgeblendet (Filter „Einbindung widerrufen“ wählen, um sie anzuzeigen)"
   },
   "{hint} to open the link, or right-click and choose \"Open link\"": "Zum Öffnen des Links {hint}, oder per Rechtsklick „Link öffnen“ wählen",
-  "{hosts} hosts selected · {keys} keys": "{hosts} Hosts ausgewählt · {keys} Schlüssel",
   "{host} wants to send files to this device (tsz). Choose where to save them? {limit}": "{host} möchte Dateien an dieses Gerät senden (tsz). Speicherort wählen? {limit}",
   "{host} wants to upload a folder (trz -d). Choose a local folder to send to this host?": "{host} möchte einen Ordner hochladen (trz -d). Lokalen Ordner zum Senden an diesen Host wählen?",
   "{host} wants to upload files (trz). Choose local files to send to this host?": "{host} möchte Dateien hochladen (trz). Lokale Dateien zum Senden an diesen Host wählen?",
@@ -7282,7 +7314,6 @@
     "other": "{length} Hintergrundsitzungen verwenden dieses Asset."
   },
   "{length} can be closed": "{length} schließbar",
-  "{length} characters · {length2} tools": "{length} Zeichen · {length2} Werkzeuge",
   "{length} conflicts: {join}. When shortcuts match, the action listed first wins.": {
     "one": "{length} Konflikt: {join}. Bei gleicher Kombination gilt die weiter oben stehende Aktion.",
     "other": "{length} Konflikte: {join}. Bei gleicher Kombination gilt die weiter oben stehende Aktion."
@@ -7294,7 +7325,6 @@
     "other": "{length} Dateien sind noch nicht gespeichert: {names}\nBeim Schließen gehen diese Änderungen verloren. Trotzdem fortfahren?"
   },
   "{length} found · {selectedCount} will be synced": "{length} gefunden · {selectedCount} werden synchronisiert",
-  "{length} groups · {length2} failed targets": "{length} Gruppen · {length2} fehlgeschlagene Ziele",
   "{length} host shares": {
     "one": "{length} Host-Freigabe",
     "other": "{length} Host-Freigaben"
@@ -7303,7 +7333,6 @@
     "one": "{length} Host",
     "other": "{length} Hosts"
   },
-  "{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)": "{length} Hosts ({importableHosts} neu hinzufügbar) · {length2} Schlüssel ({importableKeys} neu hinzufügbar)",
   "{length} hosts are not connected. Connect them to view.": {
     "one": "{length} Host ist nicht verbunden; er kann erst nach dem Verbinden angezeigt werden",
     "other": "{length} Hosts sind nicht verbunden; sie können erst nach dem Verbinden angezeigt werden"
@@ -7352,7 +7381,6 @@
     "other": "{lines} Zeilen"
   },
   "{listenPortLabel} must be an integer between 1 and 65535": "{listenPortLabel} muss eine ganze Zahl zwischen 1 und 65535 sein",
-  "{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s": "{localCount} lokale Weiterleitungen · {remoteCount} Remote-Weiterleitungen · {socksCount} SOCKS5-Proxys · automatische Aktualisierung alle 5 s",
   "{malformed} items in the model list were not recognized and were ignored": {
     "one": "{malformed} Eintrag in der Modellliste wurde nicht erkannt und ignoriert",
     "other": "{malformed} Einträge in der Modellliste wurden nicht erkannt und ignoriert"

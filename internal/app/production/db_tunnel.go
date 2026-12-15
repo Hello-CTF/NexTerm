@@ -2,7 +2,6 @@ package production
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"strings"
 
@@ -118,7 +117,7 @@ func newSessionAssetDialer(database dbTunnelAssetStore, sessions dbTunnelSession
 				}
 				connection, err := dialer.DialContext(requestCtx, network, address)
 				if err != nil {
-					return nil, fmt.Errorf(msg.Sprintf("%s tunnel dial failed: %%w", label), err)
+					return nil, msg.Errorf("%s tunnel dial failed: %w", label, err)
 				}
 				return connection, nil
 			}

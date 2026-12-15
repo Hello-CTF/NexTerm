@@ -383,6 +383,19 @@ func TestConnectErrorJumpConfigFailureNamesTheFailingHop(t *testing.T) {
 	}
 }
 
+// The interface recognizes these messages by their exact text (src/test/features/errorTextLocales.test.ts): the proxy
+// command detail follows the guidance in parentheses, so the guidance stays one translatable argument.
+func TestConnectErrorUserMessageText(t *testing.T) {
+	refused := &ConnectError{Kind: ErrorKindRefused, Op: "dial", Host: "203.0.113.10", Port: 2222, Err: errors.New("connection refused")}
+	if got, want := refused.UserMessage(), "SSH connection to 203.0.113.10:2222 failed: The target host refused the connection. Make sure the host is online and the SSH port is open."; got != want {
+		t.Fatalf("refused = %q, want %q", got, want)
+	}
+	proxy := &ConnectError{Kind: ErrorKindProxy, Op: "proxy connect", Host: "203.0.113.10", Port: 22, Proxy: "nc", Err: &proxyCommandExitError{code: 3, stderr: "boom", err: errors.New("exit status 3")}}
+	if got, want := proxy.UserMessage(), "SSH connection to 203.0.113.10:22 (via proxy nc) failed: Proxy connection failed; check the proxy address, credentials, and whether the proxy allows connecting to the target (The proxy command exited with code 3. Error output: boom)"; got != want {
+		t.Fatalf("proxy = %q, want %q", got, want)
+	}
+}
+
 func TestConnectErrorUserMessage(t *testing.T) {
 	tests := []struct {
 		name     string

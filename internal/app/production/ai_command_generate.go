@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/model"
@@ -159,14 +160,33 @@ func (r *aiCommandRuntime) generate(ctx context.Context, request aiCommandGenera
 		if errors.Is(err, context.DeadlineExceeded) {
 			return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI command generation timed out"), err)
 		}
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("AI command generation failed: %s", err.Error()), err)
+		return aiCommandGenerateDTO{}, aiCallError(msg.Sprintf("AI command generation failed: %s", aiCallReason(err)), err)
 	}
 	if response == nil {
-		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeIO, msg.T("AI returned an empty response"))
+		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeInternal, msg.T("AI returned an empty response"))
 	}
 	command, err := parseAICommand(response.Content)
 	if err != nil {
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeIO, err.Error(), err)
+		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeInternal, err.Error(), err)
 	}
 	return aiCommandGenerateDTO{Command: command}, nil
+}
+
+// aiCallReason is why a model call failed, for a message that names the operation: the sentence for a known kind of
+// failure (a rejected key, an unreachable service), or else the provider's own text.
+func aiCallReason(err error) string {
+	if summary := provider.FailureSummary(err); summary != "" {
+		return summary
+	}
+	return err.Error()
+}
+
+// aiCallError reports a failed model call. The failure is the provider's, not a file or the app, so it carries the
+// catch-all code; the provider's own text stays in the detail when the message gives the plain sentence instead.
+func aiCallError(message string, err error) *ipc.Error {
+	appErr := ipc.WrapError(ipc.CodeInternal, message, err)
+	if provider.FailureSummary(err) != "" {
+		return appErr.WithDetail(err.Error())
+	}
+	return appErr
 }

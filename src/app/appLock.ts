@@ -1,7 +1,7 @@
 import { vaultApi } from "../ipc/commands";
 import { WEB } from "../ipc/env";
 import { useAuth } from "../features/auth/store";
-import { describeError } from "../ui/errorText";
+import { describeError, ownError } from "../ui/errorText";
 import { useUi } from "./store";
 import { isAppLocked, lockApp, subscribeAppLock, subscribeAppLockIdle, appLockIdleMinutes, unlockApp, type AppLockMethod } from "./appLockState";
 import { t } from "../i18n";
@@ -42,7 +42,7 @@ export async function requestAppLock(options: { quiet?: boolean } = {}): Promise
 
 /** Verifies the unlock password and unlocks on success; throws the verification error otherwise. */
 export async function unlockAppWithPassword(method: AppLockMethod, password: string): Promise<void> {
-  if (!password) throw new Error(t("Enter the password"));
+  if (!password) throw ownError(t("Enter the password"));
   if (method === "vault") await vaultApi.unlock(password);
   else await useAuth.getState().verifyPassword(password);
   unlockApp();

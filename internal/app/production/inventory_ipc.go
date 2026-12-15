@@ -726,7 +726,7 @@ func inventoryTargetExecError(execErr error) error {
 		errors.Is(execErr, fleetinventory.ErrInvalidTarget):
 		return ipc.NewError(ipc.CodeBadParam, execErr.Error())
 	default:
-		return ipc.NewError(ipc.CodeIO, execErr.Error())
+		return ipc.NewError(ipc.CodeInternal, execErr.Error())
 	}
 }
 

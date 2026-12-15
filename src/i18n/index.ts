@@ -1,6 +1,6 @@
 import { isLocale, LOCALE_NAMES, LOCALES, resolveLocale, SOURCE_LOCALE, storeLocale, storedLocale, type Locale } from "./locales";
 import englishUi from "./locales/en/ui.json";
-import { compileServerCatalog, labelArgument, matchServer, translateServer, type ServerCatalog } from "./server";
+import { compileServerCatalog, labelArgument, matchServer, relabel, translateServer, type ServerCatalog } from "./server";
 
 export { LOCALE_NAMES, LOCALES, SOURCE_LOCALE, isLocale, storedLocale, type Locale };
 
@@ -94,17 +94,40 @@ function interpolate(text: string, params: TranslateParams | undefined): string 
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? `${params[name] as string}` : whole));
 }
 
-// pluralCount is the number that chooses a plural form: params.count, or else the first numeric parameter.
-function pluralCount(params: TranslateParams | undefined): number | null {
+const countedNames = new Map<string, string | null>();
+
+// countedName is the placeholder a key counts, read from its English plural forms: the last placeholder before the
+// first place its one and other forms differ ("{done} of {total} files" counts total). It does not depend on the
+// interface language, so every language counts the same number.
+function countedName(source: string): string | null {
+  const known = countedNames.get(source);
+  if (known !== undefined) return known;
+  let name: string | null = null;
+  const entry = ENGLISH_UI[source];
+  if (entry && typeof entry === "object" && typeof entry.one === "string") {
+    const { one, other } = entry;
+    let index = 0;
+    while (index < one.length && one[index] === other[index]) index++;
+    name = [...other.slice(0, index).matchAll(/\{(\w+)\}/g)].at(-1)?.[1] ?? null;
+  }
+  countedNames.set(source, name);
+  return name;
+}
+
+// pluralCount is the number that chooses a plural form: params.count, else the parameter the key counts, else the
+// first numeric parameter.
+function pluralCount(source: string, params: TranslateParams | undefined): number | null {
   if (!params) return null;
   if (typeof params.count === "number") return params.count;
+  const name = countedName(source);
+  if (name !== null && typeof params[name] === "number") return params[name];
   for (const value of Object.values(params)) if (typeof value === "number" && Number.isFinite(value)) return value;
   return null;
 }
 
-function pick(entry: CatalogEntry, params: TranslateParams | undefined): string {
+function pick(source: string, entry: CatalogEntry, params: TranslateParams | undefined): string {
   if (typeof entry === "string") return entry;
-  const count = pluralCount(params);
+  const count = pluralCount(source, params);
   return (count === null ? undefined : entry[plurals.select(count)]) ?? entry.other;
 }
 
@@ -113,7 +136,7 @@ function pick(entry: CatalogEntry, params: TranslateParams | undefined): string 
 // the catalog shows as is.
 export function t(source: string, params?: TranslateParams): string {
   const entry = ui[source];
-  return interpolate(entry === undefined ? source : pick(entry, params), params);
+  return interpolate(entry === undefined ? source : pick(source, entry, params), params);
 }
 
 // translateMessage translates text that arrives already written, such as a backend error: an exact catalog match
@@ -133,6 +156,15 @@ export function knownMessage(text: string, depth = 0): boolean {
   if (!found) return false;
   const wrapped = labelArgument(found);
   return wrapped === null || (depth < 3 && knownMessage(wrapped, depth + 1));
+}
+
+// operationLabel shows a backend failure label whose wrapped error is not a known message ("Failed to listen on the
+// forwarding port: bind: address already in use") as the label with the explanation in place of that error, in the
+// interface language. It returns null for other text, and for a label that only names a kind of error
+// ("Database error: %s"), which says nothing the explanation does not.
+export function operationLabel(text: string, explanation: string): string | null {
+  const found = matchServer(server, text);
+  return found ? relabel(server, found, explanation) : null;
 }
 
 // formatNumber and formatDateTime format for the interface language.

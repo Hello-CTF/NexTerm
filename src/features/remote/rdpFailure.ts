@@ -1,6 +1,6 @@
 import type { EngineFailure } from "./remoteTypes";
 import { isMac } from "../../app/platform";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { readableMessage } from "../../ui/errorText";
 
 // A failure as the user reads it: a short title, one actionable next step, and the raw engine text for the details
@@ -176,7 +176,7 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
 
   // A message the app or the relay wrote for the user is safe to show once paths are gone.
   if (clean && readableMessage(clean) && failure.rdpKind === undefined) {
-    return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: clean, detail: clean === (failure.detail ?? failure.message) ? "" : rawOf(failure) };
+    return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: translateMessage(clean), detail: clean === (failure.detail ?? failure.message) ? "" : rawOf(failure) };
   }
   return withDetail(
     {
@@ -191,7 +191,7 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
 export function describeVncFailure(failure: EngineFailure): FailureText {
   const clean = stripBuildPaths(failure.message ?? "");
   if (clean && readableMessage(clean)) {
-    return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: clean, detail: clean === failure.message ? "" : clip(failure.message) };
+    return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: translateMessage(clean), detail: clean === failure.message ? "" : clip(failure.message) };
   }
   return {
     title: failure.stage === "security" ? t("VNC security negotiation failed") : t("VNC connection failed"),

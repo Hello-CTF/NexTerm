@@ -19,6 +19,14 @@
     "one": " · Used by {length} asset",
     "other": " · Used by {length} assets"
   },
+  "\"{titleNow}\" stays open: {dbFailed}/{length} databases failed to disconnect: {dbError}": {
+    "one": "\"{titleNow}\" stays open: {dbFailed}/{length} database failed to disconnect: {dbError}",
+    "other": "\"{titleNow}\" stays open: {dbFailed}/{length} databases failed to disconnect: {dbError}"
+  },
+  "\"{title}\" has {length} terminals that cannot be moved to the background ({blockedKinds}); the workspace was kept and no processes were ended": {
+    "one": "\"{title}\" has {length} terminal that cannot be moved to the background ({blockedKinds}); the workspace was kept and no processes were ended",
+    "other": "\"{title}\" has {length} terminals that cannot be moved to the background ({blockedKinds}); the workspace was kept and no processes were ended"
+  },
   ". Skipped {count} conversations that are still running": {
     "one": ". Skipped {count} conversation that is still running",
     "other": ". Skipped {count} conversations that are still running"
@@ -59,10 +67,6 @@
     "one": "Added {queued} download to {root}",
     "other": "Added {queued} downloads to {root}"
   },
-  "Added {queued} downloads to {root}; {skipped} items skipped": {
-    "one": "Added {queued} download to {root}; {skipped} items skipped",
-    "other": "Added {queued} downloads to {root}; {skipped} items skipped"
-  },
   "After saving, the {length} assets that use it will pick up the change on their next connection; no need to edit them one by one.": {
     "one": "After saving, the {length} asset that uses it will pick up the change on its next connection; no need to edit it individually.",
     "other": "After saving, the {length} assets that use it will pick up the change on their next connection; no need to edit them one by one."
@@ -99,6 +103,10 @@
     "one": "Caught up on {count} output line missed while disconnected",
     "other": "Caught up on {count} output lines missed while disconnected"
   },
+  "Chat request input {value} · output {value2} tokens": {
+    "one": "Chat request input {value} · output {value2} token",
+    "other": "Chat request input {value} · output {value2} tokens"
+  },
   "Chat {runs} runs · input {value} · output {value2}{value3} (all conversations)": {
     "one": "Chat {runs} run · input {value} · output {value2}{value3} (all conversations)",
     "other": "Chat {runs} runs · input {value} · output {value2}{value3} (all conversations)"
@@ -106,6 +114,10 @@
   "Choose at most {count} hosts": {
     "one": "Choose at most {count} host",
     "other": "Choose at most {count} hosts"
+  },
+  "Close \"{title}\": {failed} terminal operations failed: {failureText}": {
+    "one": "Close \"{title}\": {failed} terminal operation failed: {failureText}",
+    "other": "Close \"{title}\": {failed} terminal operations failed: {failureText}"
   },
   "Close {length} tabs": {
     "one": "Close {length} tab",
@@ -142,6 +154,10 @@
   "Context compressed ({messages} messages); later replies are based on the summary below": {
     "one": "Context compressed ({messages} message); later replies are based on the summary below",
     "other": "Context compressed ({messages} messages); later replies are based on the summary below"
+  },
+  "Context summary: input {value} · output {value2} tokens": {
+    "one": "Context summary: input {value} · output {value2} token",
+    "other": "Context summary: input {value} · output {value2} tokens"
   },
   "Copied {length} characters": {
     "one": "Copied {length} character",
@@ -182,6 +198,10 @@
   "Description can be at most {descriptionChars} characters": {
     "one": "Description can be at most {descriptionChars} character",
     "other": "Description can be at most {descriptionChars} characters"
+  },
+  "Disconnect \"{sessionName}\"?\n\n{n} terminals are running. After disconnecting, processes in temporary terminals will be terminated and cannot be recovered. Persistent terminals will stay in \"Background sessions\" and can be taken over later.": {
+    "one": "Disconnect \"{sessionName}\"?\n\n{n} terminal is running. After disconnecting, processes in temporary terminals will be terminated and cannot be recovered. Persistent terminals will stay in \"Background sessions\" and can be taken over later.",
+    "other": "Disconnect \"{sessionName}\"?\n\n{n} terminals are running. After disconnecting, processes in temporary terminals will be terminated and cannot be recovered. Persistent terminals will stay in \"Background sessions\" and can be taken over later."
   },
   "Download {length} files": {
     "one": "Download {length} file",
@@ -227,9 +247,9 @@
     "one": "Folders nested deeper than {count} level; receiving stopped",
     "other": "Folders nested deeper than {count} levels; receiving stopped"
   },
-  "Import complete · {assetsCreated} hosts / {credentialsCreated} keys added": {
-    "one": "Import complete · {assetsCreated} host / {credentialsCreated} keys added",
-    "other": "Import complete · {assetsCreated} hosts / {credentialsCreated} keys added"
+  "Group {value} · {length} hosts": {
+    "one": "Group {value} · {length} host",
+    "other": "Group {value} · {length} hosts"
   },
   "Inbox: {count} items need attention": {
     "one": "Inbox: {count} item needs attention",
@@ -283,6 +303,10 @@
     "one": "NexTerm locks after {minutes} idle minute",
     "other": "NexTerm locks after {minutes} idle minutes"
   },
+  "No report for about {value} consecutive minutes is treated as possibly offline; an alert is raised after {value2} minutes.": {
+    "one": "No report for about {value} consecutive minutes is treated as possibly offline; an alert is raised after {value2} minute.",
+    "other": "No report for about {value} consecutive minutes is treated as possibly offline; an alert is raised after {value2} minutes."
+  },
   "Offline for {minutes} minutes": {
     "one": "Offline for {minutes} minute",
     "other": "Offline for {minutes} minutes"
@@ -299,9 +323,25 @@
     "one": "Output {floor} day ago",
     "other": "Output {floor} days ago"
   },
+  "Page {value} · {total} batches in total": {
+    "one": "Page {value} · {total} batch in total",
+    "other": "Page {value} · {total} batches in total"
+  },
+  "Paused: {consecutiveFailures} consecutive failures; resumes automatically in {value} seconds": {
+    "one": "Paused: {consecutiveFailures} consecutive failures; resumes automatically in {value} second",
+    "other": "Paused: {consecutiveFailures} consecutive failures; resumes automatically in {value} seconds"
+  },
   "Querying {length} hosts…": {
     "one": "Querying {length} host…",
     "other": "Querying {length} hosts…"
+  },
+  "Quick command \"{label}\" contains {length} lines of text. Multiline content may contain several commands, and some programs run them line by line immediately. Check the content.\n\n{join}{suffix}": {
+    "one": "Quick command \"{label}\" contains {length} line of text. Multiline content may contain several commands, and some programs run them line by line immediately. Check the content.\n\n{join}{suffix}",
+    "other": "Quick command \"{label}\" contains {length} lines of text. Multiline content may contain several commands, and some programs run them line by line immediately. Check the content.\n\n{join}{suffix}"
+  },
+  "Ran \"{name}\" · {length} steps": {
+    "one": "Ran \"{name}\" · {length} step",
+    "other": "Ran \"{name}\" · {length} steps"
   },
   "Reasoning ({length} characters)": {
     "one": "Reasoning ({length} character)",
@@ -310,6 +350,14 @@
   "Reasoning ({length} characters) · In progress": {
     "one": "Reasoning ({length} character) · In progress",
     "other": "Reasoning ({length} characters) · In progress"
+  },
+  "Reconnected automatically {MAX_AUTO_RECONNECTS} times within {value} minutes; automatic reconnection is paused. Another device may be using the same remote desktop. Reconnect manually after checking.": {
+    "one": "Reconnected automatically {MAX_AUTO_RECONNECTS} times within {value} minute; automatic reconnection is paused. Another device may be using the same remote desktop. Reconnect manually after checking.",
+    "other": "Reconnected automatically {MAX_AUTO_RECONNECTS} times within {value} minutes; automatic reconnection is paused. Another device may be using the same remote desktop. Reconnect manually after checking."
+  },
+  "Reconnecting (attempt {attempt}, retrying in {seconds} seconds)": {
+    "one": "Reconnecting (attempt {attempt}, retrying in {seconds} second)",
+    "other": "Reconnecting (attempt {attempt}, retrying in {seconds} seconds)"
   },
   "Records up to {seconds} seconds with the browser's built-in recognition; the result is not inserted anywhere.": {
     "one": "Records up to {seconds} second with the browser's built-in recognition; the result is not inserted anywhere.",
@@ -367,6 +415,10 @@
     "one": "Show the other {count} host",
     "other": "Show the other {count} hosts"
   },
+  "Showing {value} / {length} hosts": {
+    "one": "Showing {value} / {length} host",
+    "other": "Showing {value} / {length} hosts"
+  },
   "Skipped {count} sessions whose recordings cannot be read (an early version's format or corrupted data)": {
     "one": "Skipped {count} session whose recording cannot be read (an early version's format or corrupted data)",
     "other": "Skipped {count} sessions whose recordings cannot be read (an early version's format or corrupted data)"
@@ -374,6 +426,18 @@
   "Splits can be nested at most {depth} levels": {
     "one": "Splits can be nested at most {depth} level",
     "other": "Splits can be nested at most {depth} levels"
+  },
+  "Step {value} timeout must be between {min} and {max} seconds": {
+    "one": "Step {value} timeout must be between {min} and {max} second",
+    "other": "Step {value} timeout must be between {min} and {max} seconds"
+  },
+  "Step {value} wait condition cannot exceed {max} bytes": {
+    "one": "Step {value} wait condition cannot exceed {max} byte",
+    "other": "Step {value} wait condition cannot exceed {max} bytes"
+  },
+  "Strength: {label} · {bits} bits of entropy": {
+    "one": "Strength: {label} · {bits} bit of entropy",
+    "other": "Strength: {label} · {bits} bits of entropy"
   },
   "Sub-tasks {runs} runs · input {value} · output {value2}{value3} (all conversations)": {
     "one": "Sub-tasks {runs} run · input {value} · output {value2}{value3} (all conversations)",
@@ -438,6 +502,14 @@
   "Up to {count} quick commands can be saved.": {
     "one": "Up to {count} quick command can be saved.",
     "other": "Up to {count} quick commands can be saved."
+  },
+  "Upload folder \"{folderName}\": {length} files, {value} in total": {
+    "one": "Upload folder \"{folderName}\": {length} file, {value} in total",
+    "other": "Upload folder \"{folderName}\": {length} files, {value} in total"
+  },
+  "Uploaded and extracted to {target} ({length} files)": {
+    "one": "Uploaded and extracted to {target} ({length} file)",
+    "other": "Uploaded and extracted to {target} ({length} files)"
   },
   "Uploaded {length} files to {terminalDir} on this host and inserted the links": {
     "one": "Uploaded {length} file to {terminalDir} on this host and inserted the links",
@@ -531,6 +603,10 @@
     "one": "{bits} bit",
     "other": "{bits} bits"
   },
+  "{blocked}; stopped \"{name}\" after {done} steps": {
+    "one": "{blocked}; stopped \"{name}\" after {done} step",
+    "other": "{blocked}; stopped \"{name}\" after {done} steps"
+  },
   "{compareRemote} items on the server": {
     "one": "{compareRemote} item on the server",
     "other": "{compareRemote} items on the server"
@@ -543,9 +619,17 @@
     "one": "{consecutiveFailures} consecutive failure",
     "other": "{consecutiveFailures} consecutive failures"
   },
+  "{count} SOCKS5 proxies": {
+    "one": "{count} SOCKS5 proxy",
+    "other": "{count} SOCKS5 proxies"
+  },
   "{count} SSH targets will be checked for Windows before running and skipped if they are not": {
     "one": "{count} SSH target will be checked for Windows before running and skipped if it is not",
     "other": "{count} SSH targets will be checked for Windows before running and skipped if they are not"
+  },
+  "{count} characters": {
+    "one": "{count} character",
+    "other": "{count} characters"
   },
   "{count} characters could not be sent to the remote desktop and were skipped": {
     "one": "{count} character could not be sent to the remote desktop and was skipped",
@@ -559,13 +643,33 @@
     "one": "{count} conversation that is still running will be skipped",
     "other": "{count} conversations that are still running will be skipped"
   },
+  "{count} failed targets": {
+    "one": "{count} failed target",
+    "other": "{count} failed targets"
+  },
   "{count} failures": {
     "one": "{count} failure",
     "other": "{count} failures"
   },
+  "{count} groups": {
+    "one": "{count} group",
+    "other": "{count} groups"
+  },
   "{count} guests": {
     "one": "{count} guest",
     "other": "{count} guests"
+  },
+  "{count} hosts": {
+    "one": "{count} host",
+    "other": "{count} hosts"
+  },
+  "{count} hosts ({importable} can be added)": {
+    "one": "{count} host ({importable} can be added)",
+    "other": "{count} hosts ({importable} can be added)"
+  },
+  "{count} hosts selected": {
+    "one": "{count} host selected",
+    "other": "{count} hosts selected"
   },
   "{count} items": {
     "one": "{count} item",
@@ -578,6 +682,22 @@
   "{count} items on the server": {
     "one": "{count} item on the server",
     "other": "{count} items on the server"
+  },
+  "{count} items skipped": {
+    "one": "{count} item skipped",
+    "other": "{count} items skipped"
+  },
+  "{count} keys": {
+    "one": "{count} key",
+    "other": "{count} keys"
+  },
+  "{count} keys ({importable} can be added)": {
+    "one": "{count} key ({importable} can be added)",
+    "other": "{count} keys ({importable} can be added)"
+  },
+  "{count} local forwards": {
+    "one": "{count} local forward",
+    "other": "{count} local forwards"
   },
   "{count} matches": {
     "one": "{count} match",
@@ -603,6 +723,10 @@
     "one": "{count} record will be skipped: {reasons}",
     "other": "{count} records will be skipped: {reasons}"
   },
+  "{count} remote forwards": {
+    "one": "{count} remote forward",
+    "other": "{count} remote forwards"
+  },
   "{count} retries": {
     "one": "{count} retry",
     "other": "{count} retries"
@@ -626,6 +750,10 @@
   "{count} targets will be skipped and not run:": {
     "one": "{count} target will be skipped and not run:",
     "other": "{count} targets will be skipped and not run:"
+  },
+  "{count} tools": {
+    "one": "{count} tool",
+    "other": "{count} tools"
   },
   "{count} watching": {
     "one": "{count} watching",
@@ -655,6 +783,10 @@
     "one": "{diff} difference",
     "other": "{diff} differences"
   },
+  "{done} / {total} records": {
+    "one": "{done} / {total} record",
+    "other": "{done} / {total} records"
+  },
   "{entryCount} entries": {
     "one": "{entryCount} entry",
     "other": "{entryCount} entries"
@@ -675,6 +807,10 @@
     "one": "{failed} terminal could not be taken over again: {value}",
     "other": "{failed} terminals could not be taken over again: {value}"
   },
+  "{failed}/{length} terminals failed to end": {
+    "one": "{failed}/{length} terminal failed to end",
+    "other": "{failed}/{length} terminals failed to end"
+  },
   "{floor} days": {
     "one": "{floor} day",
     "other": "{floor} days"
@@ -687,13 +823,13 @@
     "one": "{hiddenRevokedCount} device with revoked enrollment is hidden (choose the \"Revoked\" filter to see it)",
     "other": "{hiddenRevokedCount} devices with revoked enrollment are hidden (choose the \"Revoked\" filter to see them)"
   },
-  "{hosts} hosts selected · {keys} keys": {
-    "one": "{hosts} host selected · {keys} keys",
-    "other": "{hosts} hosts selected · {keys} keys"
-  },
   "{imageCount} images": {
     "one": "{imageCount} image",
     "other": "{imageCount} images"
+  },
+  "{join} for {sustain} minutes": {
+    "one": "{join} for {sustain} minute",
+    "other": "{join} for {sustain} minutes"
   },
   "{killUnreachable} terminals are on hosts that are disconnected or unreachable, so the remote processes could not be ended. They remain in Background sessions; reconnect to take them over or end them": {
     "one": "{killUnreachable} terminal is on a host that is disconnected or unreachable, so its remote process could not be ended. It remains in Background sessions; reconnect to take it over or end it",
@@ -731,10 +867,6 @@
     "one": "{length} background session is using this asset.",
     "other": "{length} background sessions are using this asset."
   },
-  "{length} characters · {length2} tools": {
-    "one": "{length} character · {length2} tools",
-    "other": "{length} characters · {length2} tools"
-  },
   "{length} conflicts: {join}. When shortcuts match, the action listed first wins.": {
     "one": "{length} conflict: {join}. When shortcuts match, the action listed first wins.",
     "other": "{length} conflicts: {join}. When shortcuts match, the action listed first wins."
@@ -747,10 +879,6 @@
     "one": "{length} file has unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?",
     "other": "{length} files have unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?"
   },
-  "{length} groups · {length2} failed targets": {
-    "one": "{length} group · {length2} failed targets",
-    "other": "{length} groups · {length2} failed targets"
-  },
   "{length} host shares": {
     "one": "{length} host share",
     "other": "{length} host shares"
@@ -758,10 +886,6 @@
   "{length} hosts": {
     "one": "{length} host",
     "other": "{length} hosts"
-  },
-  "{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)": {
-    "one": "{length} host ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)",
-    "other": "{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)"
   },
   "{length} hosts are not connected. Connect them to view.": {
     "one": "{length} host is not connected. Connect it to view.",
@@ -827,10 +951,6 @@
     "one": "{lines} line",
     "other": "{lines} lines"
   },
-  "{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s": {
-    "one": "{localCount} local forward · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s",
-    "other": "{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s"
-  },
   "{malformed} items in the model list were not recognized and were ignored": {
     "one": "{malformed} item in the model list was not recognized and was ignored",
     "other": "{malformed} items in the model list were not recognized and were ignored"
@@ -846,6 +966,10 @@
   "{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)": {
     "one": "{matched} record matches, {exported} will be exported (recordings about {size}; the exported size will differ)",
     "other": "{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)"
+  },
+  "{name} · {length} alerts": {
+    "one": "{name} · {length} alert",
+    "other": "{name} · {length} alerts"
   },
   "{reduce} terminals": {
     "one": "{reduce} terminal",

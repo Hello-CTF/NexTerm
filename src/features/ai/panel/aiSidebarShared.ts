@@ -3,7 +3,7 @@ import { type ChatItem, type ConfirmItem, type StatusLine } from "../conversatio
 import type { AiRunDto } from "../../../ipc/types";
 import { useUi, aiSidebarBoardKey, AI_CONSOLE_BOARD_KEY } from "../../../app/store";
 import { formatBytes } from "../../../ui/format";
-import { describeErrorSource } from "../../../ui/errorText";
+import { errorSearchText, ownError } from "../../../ui/errorText";
 import { t } from "../../../i18n";
 
 export { CONFIRM_HELP, CONFIRM_RESOLUTION, confirmTitle, toolLabel } from "./aiConfirmLabels";
@@ -91,7 +91,7 @@ export const AI_LIVE_DELIVERY_WINDOW_MS = 10_000;
 // answer that no longer matches a pending request: another client handled it,
 // it expired, or its run ended.
 export function isStaleInteractionError(e: unknown): boolean {
-  const source = describeErrorSource(e);
+  const source = errorSearchText(e);
   return source.includes("The confirmation has expired, is a duplicate, or does not belong to the current tool call") || source.includes("AI task does not exist or has ended");
 }
 
@@ -248,7 +248,7 @@ export function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onload = () => resolve(String(fr.result));
-    fr.onerror = () => reject(new Error(t("Failed to read the image")));
+    fr.onerror = () => reject(ownError(t("Failed to read the image")));
     fr.readAsDataURL(file);
   });
 }

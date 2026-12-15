@@ -2,6 +2,7 @@
 import { WEB, httpUrl } from "./env";
 import { authedFetch } from "./serverAuth";
 import { t, translateMessage } from "../i18n";
+import { ownError } from "../ui/errorText";
 
 export interface StagedRef {
   id: string;
@@ -105,13 +106,13 @@ async function refusalReason(res: Response): Promise<string> {
 async function readStagedRef(res: Response, what: string): Promise<StagedRef> {
   if (!res.ok) {
     const reason = await refusalReason(res);
-    if (reason) throw new Error(t("{what} failed (HTTP {status}): {reason}", { what, status: res.status, reason }));
-    throw new Error(t("{what} failed (HTTP {status})", { what, status: res.status }));
+    if (reason) throw ownError(t("{what} failed (HTTP {status}): {reason}", { what, status: res.status, reason }));
+    throw ownError(t("{what} failed (HTTP {status})", { what, status: res.status }));
   }
   const body = (await res.json()) as { data?: Partial<StagedRef> };
   const id = body.data?.id;
   const path = body.data?.path;
-  if (!id || !path) throw new Error(t("{what} failed: the service returned incomplete data. Try again.", { what }));
+  if (!id || !path) throw ownError(t("{what} failed: the service returned incomplete data. Try again.", { what }));
   return { id, path };
 }
 
@@ -185,7 +186,7 @@ export async function deliverStaged(
   let cleanup = false;
   try {
     const res = await authedFetch(httpUrl(`/files/blob?id=${encodeURIComponent(id)}`));
-    if (!res.ok) throw new Error(t("Failed to read back the staged content (HTTP {status})", { status: res.status }));
+    if (!res.ok) throw ownError(t("Failed to read back the staged content (HTTP {status})", { status: res.status }));
     const blob = await res.blob();
     if (handle) {
       const writable = await handle.createWritable();

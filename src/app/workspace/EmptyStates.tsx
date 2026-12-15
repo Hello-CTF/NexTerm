@@ -15,7 +15,7 @@ import { formatBinding, useKeybindings } from "../keybindings";
 import { useShell } from "../shell";
 import { sessionApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { assetApi, type Asset } from "../../ipc/commands";
 import { useAssetVisibility } from "../../features/explorer/assetVisibility";
 import { useConnectHistory } from "../../features/explorer/connectHistory";
@@ -149,7 +149,7 @@ function HostBackgroundTerminals({ workspaceId, paneId }: { workspaceId: string;
           const owner = useUi.getState().workspaces.find((item) => item.id === workspaceId);
           const remoteOwner = resolveHostGate(owner, session, {}).remoteOwner;
           if (!owner || owner.sessionId !== session.id || (remoteOwner && !workspaceSessionMatches(owner, session, {}))) {
-            throw new Error(t("This terminal does not belong to the current host. Reconnect before taking it over."));
+            throw ownError(t("This terminal does not belong to the current host. Reconnect before taking it over."));
           }
           // The takeover adds the tab to the active pane right after this check: make that the pane that was used.
           if (paneId && owner.panes.some((pane) => pane.id === paneId)) useUi.getState().setActivePane(paneId, workspaceId);

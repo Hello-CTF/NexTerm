@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countedNoun, entryProblems, goMessageKeys } from "./i18n.mjs";
+import { countedNoun, countedNouns, entryProblems, goMessageKeys } from "./i18n.mjs";
 
 test("validates placeholders and plural forms of a translation", () => {
   assert.deepEqual(entryProblems("ui", "{count} hosts", { one: "{count} 台主机", other: "{count} 台主机" }), []);
@@ -46,6 +46,12 @@ test("finds the ui keys that count something and need English plural forms", () 
   assert.equal(countedNoun("Connected to {name} hosts"), null);
   assert.equal(countedNoun("The value {value} exceeds the limit"), null);
   assert.equal(countedNoun("Each side needs {SPLIT_MIN_COLS} columns"), null);
-  assert.equal(countedNoun("{done} of {total} files"), null);
+  assert.deepEqual(countedNoun("{done} of {total} files"), { name: "total", noun: "files" });
   assert.equal(countedNoun("Took {durationMs} ms"), null);
+});
+
+test("finds every placeholder a ui key counts", () => {
+  assert.deepEqual(countedNouns("{hosts} hosts selected · {keys} keys").map((entry) => entry.name), ["hosts", "keys"]);
+  assert.deepEqual(countedNouns("Reconnecting (attempt {attempt}, retrying in {seconds} seconds)"), [{ name: "seconds", noun: "seconds" }]);
+  assert.deepEqual(countedNouns("Deleted {count} files, {count} files kept"), [{ name: "count", noun: "files" }]);
 });

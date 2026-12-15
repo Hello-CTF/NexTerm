@@ -1,6 +1,7 @@
 import { t } from "../../../i18n";
 import { formatBytes } from "../../../ui/format";
 import { bytesToBase64 } from "../../../ui/base64";
+import { ownError } from "../../../ui/errorText";
 
 // trzsz.js running in a webview picks and saves files only through the File
 // System Access API (window.showOpenFilePicker / showDirectoryPicker, with
@@ -175,7 +176,7 @@ function desktopFile(deps: TrzszFileDeps, path: string, name: string, size: numb
         while (offset < to) {
           const read = await deps.readRange(path, offset, Math.min(DESKTOP_READ_CHUNK_BYTES, to - offset));
           const bytes = decodeBase64(read.contentBase64);
-          if (bytes.length === 0) throw new Error(t("{name} became shorter while it was being read", { name }));
+          if (bytes.length === 0) throw ownError(t("{name} became shorter while it was being read", { name }));
           out.set(bytes.subarray(0, to - offset), offset - from);
           offset += bytes.length;
         }
@@ -311,7 +312,7 @@ export function safeEntryName(name: string, windows: boolean): boolean {
 }
 
 function refuseName(name: string): never {
-  throw new Error(t("The host sent an unsafe file name, refused: {name}", { name: JSON.stringify(name) }));
+  throw ownError(t("The host sent an unsafe file name, refused: {name}", { name: JSON.stringify(name) }));
 }
 
 interface SaveSink {
@@ -358,7 +359,7 @@ function saveDirectory(deps: TrzszFileDeps, sink: SaveSink, segments: string[], 
     },
     getFileHandle: async (child: string) => {
       if (!safeEntryName(child, deps.windows)) refuseName(child);
-      if (budget.exceeded) throw new Error(t("Transfer limit exceeded"));
+      if (budget.exceeded) throw ownError(t("Transfer limit exceeded"));
       budget.files += 1;
       if (budget.files > budget.limits.files) {
         overBudget(deps, budget, t("More than {count} files; receiving stopped", { count: budget.limits.files }));
@@ -372,8 +373,8 @@ function saveDirectory(deps: TrzszFileDeps, sink: SaveSink, segments: string[], 
     },
     getDirectoryHandle: async (child: string) => {
       if (!safeEntryName(child, deps.windows)) refuseName(child);
-      if (!sink.allowDirectories) throw new Error(t("This browser cannot save folders; use the desktop app or a browser with the File System Access API"));
-      if (budget.exceeded) throw new Error(t("Transfer limit exceeded"));
+      if (!sink.allowDirectories) throw ownError(t("This browser cannot save folders; use the desktop app or a browser with the File System Access API"));
+      if (budget.exceeded) throw ownError(t("Transfer limit exceeded"));
       if (segments.length > budget.limits.depth) {
         overBudget(deps, budget, t("Folders nested deeper than {count} levels; receiving stopped", { count: budget.limits.depth }));
       }
@@ -392,14 +393,14 @@ function bufferedWriter(deps: TrzszFileDeps, sink: SaveSink, segments: string[],
   const wanted = segments[segments.length - 1];
   return {
     write: async (data: Uint8Array | ArrayBuffer | Blob) => {
-      if (failed) throw new Error(t("Stopped receiving file {name}", { name: wanted }));
+      if (failed) throw ownError(t("Stopped receiving file {name}", { name: wanted }));
       const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : new Uint8Array(data instanceof ArrayBuffer ? data : data.slice());
       total += bytes.length;
       budget.bytes += bytes.length;
       if (total > TRZSZ_BUFFERED_SAVE_MAX_BYTES) {
         failed = true;
         parts.length = 0;
-        throw new Error(t("{name} exceeds {size}; receiving stopped", {
+        throw ownError(t("{name} exceeds {size}; receiving stopped", {
           name: wanted,
           size: formatBytes(TRZSZ_BUFFERED_SAVE_MAX_BYTES),
         }));
@@ -459,7 +460,7 @@ function desktopSink(deps: TrzszFileDeps, root: string): SaveSink {
         const result = await deps.writeFile(path, content);
         if (!result.exists) return name;
       }
-      throw new Error(t("No free file name"));
+      throw ownError(t("No free file name"));
     },
   };
 }
@@ -470,7 +471,7 @@ function browserSink(deps: TrzszFileDeps): SaveSink {
     save: async (segments, data) => {
       const name = segments[segments.length - 1];
       const blob = data instanceof Blob ? data : new Blob([data as Uint8Array<ArrayBuffer>]);
-      if (!(await deps.saveBlob(name, blob))) throw new Error(t("Save canceled"));
+      if (!(await deps.saveBlob(name, blob))) throw ownError(t("Save canceled"));
       return name;
     },
   };

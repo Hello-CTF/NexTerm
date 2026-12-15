@@ -1,5 +1,5 @@
 import { sessionApi, type SessionInfo } from "../../ipc/commands";
-import { describeError, ownText } from "../../ui/errorText";
+import { describeError, ownError, ownText } from "../../ui/errorText";
 import { confirmHostKeyIfNeeded } from "../hostKeys";
 import { captureConnectionAttempt, currentConnectionEpoch, settleWorkspaceConnectionOutcome } from "./connection";
 import { sessionStatusEvidence, sessionStatusText } from "./sessionStatus";
@@ -114,7 +114,7 @@ async function runReconnectAndWait(
     throw error;
   }
   if (!isCurrent()) return null;
-  if (!started) throw new Error(t("Reconnecting could not start"));
+  if (!started) throw ownError(t("Reconnecting could not start"));
   const deadline = Date.now() + timeoutMs;
   // session_reconnect returns first and the backend goroutine sets reconnecting afterwards, so the first list may read the pre-start
   // stale disconnected/failed; only a terminal state seen after connecting/reconnecting counts as failure.
@@ -144,7 +144,7 @@ async function runReconnectAndWait(
     } else if (current && current.status !== "connecting" && current.status !== "reconnecting" && enteredReconnect) {
       throw reconnectPollingError(current);
     }
-    if (Date.now() >= deadline) throw new Error(t("Reconnecting timed out. Check your network and try again."));
+    if (Date.now() >= deadline) throw ownError(t("Reconnecting timed out. Check your network and try again."));
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
     if (!isCurrent()) return null;
   }

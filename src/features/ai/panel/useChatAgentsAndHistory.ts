@@ -3,7 +3,7 @@ import { deleteConversationGuarded } from "../workbench/workbenchShared";
 import { setChatModelChoice } from "../chatModelChoice";
 import { useUi, type TakeoverState } from "../../../app/store";
 import { aiApi } from "../../../ipc/commands";
-import { describeError } from "../../../ui/errorText";
+import { describeError, ownError } from "../../../ui/errorText";
 import { aiTabBusyIds, aiTabRunControls, setAiTabBusy, clearAiTabRun, aiRunBlocksStart, type AiRunSlot, isCurrentAiRun, bindAiRunJob, createAiRun, registerAiRunGeneration, finishAiRunSpawn, settleAiRun } from "../runOwnership";
 import { RUN_RESTORE_LIMIT } from "../runRestore";
 import type { AiRunDto } from "../../../ipc/types";
@@ -386,7 +386,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
       !banner ||
       banner.jobId !== jobId
     ) {
-      throw new Error(t("The takeover task is no longer in this conversation; reopen the terminal"));
+      throw ownError(t("The takeover task is no longer in this conversation; reopen the terminal"));
     }
     const next = createTakeoverChannel(current, () => clearTakeoverForJob(jobId));
     try {
@@ -396,7 +396,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
         jobId,
         channel: next.channel,
       });
-      if (result.jobId !== jobId) throw new Error(t("Takeover resume failed: the returned task does not match the current task"));
+      if (result.jobId !== jobId) throw ownError(t("Takeover resume failed: the returned task does not match the current task"));
       const latest = activeRunRef.current;
       if (!isLifecycleActive() || !isCurrentAiRun(latest, generation) || latest.settled) {
         next.dispose();

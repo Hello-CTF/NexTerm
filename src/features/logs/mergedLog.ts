@@ -1,5 +1,6 @@
 import type { LogTailSourceStatus } from "../../ipc/logTailApi";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 export interface MergedLogLine {
   sequence: number;
@@ -75,7 +76,7 @@ export class MergedLogBuffer {
   private dropped = 0;
 
   constructor(private readonly capacity: number) {
-    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(t("The log line limit must be a positive integer"));
+    if (!Number.isInteger(capacity) || capacity < 1) throw ownError(t("The log line limit must be a positive integer"));
   }
 
   append(line: MergedLogLine): void {

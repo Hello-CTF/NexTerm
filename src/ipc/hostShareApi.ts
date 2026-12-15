@@ -9,6 +9,7 @@ import type {
   PublicShareReady,
 } from "./publicShareApi";
 import { t } from "../i18n";
+import { ownError } from "../ui/errorText";
 
 export type HostShareReady = PublicShareReady;
 export type HostShareFailure = PublicShareFailure;
@@ -129,7 +130,7 @@ class DesktopHostShareConnection implements HostShareConnection {
   constructor(deviceId: string, private readonly handlers: HostShareHandlers) {
     this.channel = createAiChannel((raw) => this.dispatch(raw));
     const streamId = channelIdOf(this.channel);
-    if (!streamId) throw new Error(t("The desktop shared terminal channel is unavailable"));
+    if (!streamId) throw ownError(t("The desktop shared terminal channel is unavailable"));
     this.streamId = streamId;
     this.openPromise = remoteHostShareApi.open(deviceId, streamId, this.channel).then(
       () => {

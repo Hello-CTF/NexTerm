@@ -14,6 +14,7 @@ import {
 import type { Workspace } from "./store";
 import { t } from "../i18n";
 import { labeled, quoted } from "../ui/listText";
+import { ownError } from "../ui/errorText";
 
 // A layout template is a named split tree for one host: every pane opens a terminal on the template's asset and may
 // run a snippet once that terminal is ready. Templates reference the asset and snippets by id, never live sessions.
@@ -249,7 +250,7 @@ export async function addLayoutTemplate(template: LayoutTemplate): Promise<void>
 
 export async function updateLayoutTemplate(template: LayoutTemplate): Promise<void> {
   const current = getLayoutTemplates();
-  if (!current.some((entry) => entry.id === template.id)) throw new Error(t("The layout template no longer exists"));
+  if (!current.some((entry) => entry.id === template.id)) throw ownError(t("The layout template no longer exists"));
   await saveLayoutTemplates(current.map((entry) => (entry.id === template.id ? template : entry)));
 }
 

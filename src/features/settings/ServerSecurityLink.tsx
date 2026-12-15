@@ -2,14 +2,14 @@ import { useState } from "react";
 import { syncApi } from "../../ipc/commands";
 import { openExternalURL } from "../../ipc/wails";
 import { copyText } from "../../ui/clipboard";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { IconCopy } from "../../ui/icons";
 import { t } from "../../i18n";
 
 function securitySettingsURL(raw: string): string {
   const url = new URL(raw);
   if (!(["http:", "https:"].includes(url.protocol)) || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new Error(t("The server address is invalid. Check the connection address in account sync."));
+    throw ownError(t("The server address is invalid. Check the connection address in account sync."));
   }
   url.hash = "settings-account";
   return url.toString();

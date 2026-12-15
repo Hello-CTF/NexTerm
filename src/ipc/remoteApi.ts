@@ -10,6 +10,7 @@ import type { FleetBaseURLEntry, FleetDeviceList, FleetEnrollCode, FleetMetricsR
 import type { HostShareView } from "./sharingApi";
 import type { AccountDevice, AccountUser } from "./authApi";
 import { t } from "../i18n";
+import { ownError } from "../ui/errorText";
 
 // RemoteLinkResult is the return of sync_link_set / sync_link_mfa / sync_link_reset_password:
 // beyond the AccountLink view it carries the three-state connect status; the MFA branch carries a ticket, forced password change completion carries a one-time recovery key.
@@ -199,7 +200,7 @@ export type { RemoteHostShareIdentity };
 export const remoteHostShareApi = {
   identity: async (): Promise<RemoteHostShareIdentity> => {
     const identity = await call("host_share_identity");
-    if (identity === null) throw new Error(t("Host sharing identity is unavailable"));
+    if (identity === null) throw ownError(t("Host sharing identity is unavailable"));
     return identity;
   },
 

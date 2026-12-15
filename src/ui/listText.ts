@@ -23,6 +23,11 @@ export function joinPhrases(items: readonly string[]): string {
   return items.join(t(", "));
 }
 
+// joinStats lists the counts of a summary line: "12 characters · 3 tools".
+export function joinStats(items: readonly string[]): string {
+  return items.length === 0 ? "" : items.reduce((first, second) => t("{first} · {second}", { first, second }));
+}
+
 // labeled puts a label in front of what it introduces: "web-01: connection refused".
 export function labeled(label: string, reason: string | null | undefined): string {
   return t("{label}: {reason}", { label, reason: reason ?? "" });

@@ -238,7 +238,7 @@ func TestSavedRuleRejectsWrongSessionDeletedAssetAndPortConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = fixture.service.StartRule(fixture.ctx, rule.ID, fixture.connected.ID)
-	requireSavedRuleCode(t, err, ipc.CodeIO)
+	requireSavedRuleCode(t, err, ipc.CodeInternal)
 	if err := occupied.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestSavedRuleDeleteStopsFirstAndStopFailureRetainsDefinition(t *testing.T) 
 			t.Fatal(err)
 		}
 		_, err := fixture.service.StopRule(fixture.ctx, rule.ID)
-		requireSavedRuleCode(t, err, ipc.CodeIO)
+		requireSavedRuleCode(t, err, ipc.CodeInternal)
 		if err := fixture.service.DeleteRule(fixture.ctx, rule.ID); err == nil {
 			t.Fatal("delete succeeded after listener close failure")
 		}

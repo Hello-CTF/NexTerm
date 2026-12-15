@@ -326,14 +326,16 @@ func PermanentScope(ruling Ruling, resource Resource) string {
 		if pattern == "" {
 			return ""
 		}
-		verb := msg.T("Write")
-		if resource.Action == "edit_file" {
-			verb = msg.T("Modify")
+		dir, under := strings.CutSuffix(pattern, "/**")
+		switch {
+		case resource.Action == "edit_file" && under:
+			return msg.Sprintf("Modify files under %s", dir)
+		case resource.Action == "edit_file":
+			return msg.Sprintf("Modify %s", pattern)
+		case under:
+			return msg.Sprintf("Write files under %s", dir)
 		}
-		if dir, ok := strings.CutSuffix(pattern, "/**"); ok {
-			return msg.Sprintf("%s %s files under", verb, dir)
-		}
-		return verb + " " + pattern
+		return msg.Sprintf("Write %s", pattern)
 	}
 	scope := SessionScope(ruling)
 	if scope == "" {

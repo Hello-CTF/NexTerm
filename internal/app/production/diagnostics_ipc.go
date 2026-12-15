@@ -267,7 +267,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return nil, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to create the diagnostics folder: %s", err.Error()), err)
 				}
 				if err := s.openPath(target); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to open the folder: %s", err.Error()), err)
+					return nil, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Unable to open the folder: %s", err.Error()), err)
 				}
 				return nil, nil
 			})
@@ -285,7 +285,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return nil, diagnosticsIPCError(err)
 				}
 				if err := s.revealPath(archive); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to reveal the archive in the folder: %s", err.Error()), err)
+					return nil, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Unable to reveal the archive in the folder: %s", err.Error()), err)
 				}
 				return nil, nil
 			})

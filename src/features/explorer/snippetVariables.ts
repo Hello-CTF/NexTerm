@@ -1,6 +1,7 @@
 import { assetTagValues } from "./assetSearch";
 import { t } from "../../i18n";
 import { joinNames, quoted } from "../../ui/listText";
+import { ownError } from "../../ui/errorText";
 
 export interface SnippetVariable {
   name: string;
@@ -73,16 +74,16 @@ function parseToken(source: string): ParsedToken | null {
     } else if (option === "multiline") {
       multiline = true;
     } else if (option.startsWith("default=")) {
-      if (defaultValue !== undefined) throw new Error(t("Variable \"{name}\" defines a default value more than once", { name }));
+      if (defaultValue !== undefined) throw ownError(t("Variable \"{name}\" defines a default value more than once", { name }));
       defaultValue = option.slice("default=".length).trim();
     } else {
-      throw new Error(t("Variable \"{name}\" contains an unknown option \"{option}\"", { name, option }));
+      throw ownError(t("Variable \"{name}\" contains an unknown option \"{option}\"", { name, option }));
     }
   }
 
   const builtin = builtinKind(name);
   if (builtin && (defaultValue !== undefined || sections.length > 1)) {
-    throw new Error(t("The built-in variable \"{name}\" does not support defaults or options", { name }));
+    throw ownError(t("The built-in variable \"{name}\" does not support defaults or options", { name }));
   }
   return { variable: { name, required, defaultValue, multiline, builtin } };
 }
@@ -110,7 +111,7 @@ function parseTemplates(templates: readonly string[]): { tokens: ParsedToken[]; 
           existing.required !== variable.required ||
           existing.defaultValue !== variable.defaultValue
         ) {
-          throw new Error(t("The required or default value definitions of variable \"{name}\" are inconsistent", { name: variable.name }));
+          throw ownError(t("The required or default value definitions of variable \"{name}\" are inconsistent", { name: variable.name }));
         }
         existing.multiline ||= variable.multiline;
       } else {
@@ -148,26 +149,26 @@ export function analyzeSnippetSteps(commands: readonly string[]): SnippetTemplat
 }
 
 function assetValue(variable: ParsedVariable, asset: SnippetAsset | undefined): string {
-  if (!asset) throw new Error(t("Target asset information is missing, so the built-in variable \"{name}\" cannot be resolved", { name: variable.name }));
+  if (!asset) throw ownError(t("Target asset information is missing, so the built-in variable \"{name}\" cannot be resolved", { name: variable.name }));
   if (variable.builtin === "name") return asset.name;
   if (variable.builtin === "host") {
-    if (!asset.host) throw new Error(t("The target asset has no host address, so the built-in variable \"{name}\" cannot be resolved", { name: variable.name }));
+    if (!asset.host) throw ownError(t("The target asset has no host address, so the built-in variable \"{name}\" cannot be resolved", { name: variable.name }));
     return asset.host;
   }
   if (variable.builtin === "tags") return assetTagValues(asset.tags).join(", ");
-  throw new Error(t("Unknown variable \"{name}\"", { name: variable.name }));
+  throw ownError(t("Unknown variable \"{name}\"", { name: variable.name }));
 }
 
 function customValue(variable: ParsedVariable, values: SnippetVariableValues): string {
   const provided = Object.prototype.hasOwnProperty.call(values, variable.name);
   const value = provided ? values[variable.name] : variable.defaultValue;
   if (value === undefined) {
-    if (variable.required) throw new Error(t("Missing required variable \"{name}\"", { name: variable.name }));
+    if (variable.required) throw ownError(t("Missing required variable \"{name}\"", { name: variable.name }));
     return "";
   }
-  if (variable.required && value.length === 0) throw new Error(t("The required variable \"{name}\" cannot be empty", { name: variable.name }));
+  if (variable.required && value.length === 0) throw ownError(t("The required variable \"{name}\" cannot be empty", { name: variable.name }));
   if (!variable.multiline && /[\r\n]/.test(value)) {
-    throw new Error(t("Variable \"{name}\" is a single-line variable; its value cannot contain line breaks", { name: variable.name }));
+    throw ownError(t("Variable \"{name}\" is a single-line variable; its value cannot contain line breaks", { name: variable.name }));
   }
   return value;
 }
@@ -180,7 +181,7 @@ export function renderSnippetTemplate(
   const parsed = parseTemplate(template);
   if (parsed.tokens.length === 0) return template;
   if (parsed.unknownVariables.length > 0) {
-    throw new Error(t("Unknown variables: {join}", { join: joinNames(parsed.unknownVariables.map((name) => quoted(name))) }));
+    throw ownError(t("Unknown variables: {join}", { join: joinNames(parsed.unknownVariables.map((name) => quoted(name))) }));
   }
   const definitions = new Map(parsed.variables.map((variable) => [variable.name, variable]));
   return template.replace(TOKEN_PATTERN, (raw, source: string) => {
@@ -189,7 +190,7 @@ export function renderSnippetTemplate(
     const { variable } = token;
     if (variable.builtin) return assetValue(variable, asset);
     const definition = definitions.get(variable.name);
-    if (!definition) throw new Error(t("Unknown variable \"{name}\"", { name: variable.name }));
+    if (!definition) throw ownError(t("Unknown variable \"{name}\"", { name: variable.name }));
     return customValue({ ...variable, ...definition, builtin: null }, values);
   });
 }
@@ -204,7 +205,7 @@ export function renderSnippetForTargets(
       return { id: target.id, command: renderSnippetTemplate(template, values, target.asset) };
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
-      throw new Error(t("Target \"{value}\": {message}", { value: target.label ?? target.id, message }));
+      throw ownError(t("Target \"{value}\": {message}", { value: target.label ?? target.id, message }));
     }
   });
 }

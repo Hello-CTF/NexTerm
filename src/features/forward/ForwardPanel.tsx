@@ -20,6 +20,7 @@ import {
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
 import { rich } from "../../ui/richText";
+import { joinStats } from "../../ui/listText";
 
 type Kind = "local" | "socks" | "remote";
 
@@ -476,7 +477,12 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         <span className="nx-toolbar-title">{tr("Port forwarding")}</span>
         <span className="nx-hint hidden min-[560px]:inline">
           {forwards.data
-            ? tr("{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s", { localCount, remoteCount, socksCount })
+            ? joinStats([
+                tr("{count} local forwards", { count: localCount }),
+                tr("{count} remote forwards", { count: remoteCount }),
+                tr("{count} SOCKS5 proxies", { count: socksCount }),
+                tr("refreshes every 5s"),
+              ])
             : forwardsFailed
               ? tr("Failed to load forward list")
               : tr("Loading forwards")}

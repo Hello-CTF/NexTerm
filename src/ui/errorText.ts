@@ -1,4 +1,4 @@
-import { knownMessage, t, translateMessage } from "../i18n";
+import { knownMessage, operationLabel, t, translateMessage } from "../i18n";
 
 // Plain-language text per error code: what failed and what to do next. The raw technical text stays available through
 // describeErrorDetail for a "Details" disclosure.
@@ -51,28 +51,39 @@ function stripHttp(message: string): string {
 }
 
 // readable reports whether a message is already a sentence a user can act on: one of the backend's own messages
-// (written through internal/msg, so it is in the server catalog), one the interface wrote itself (markOwn), or the
-// Chinese text of an older backend, and free of
-// raw HTTP leftovers. Library and system errors ("SQLITE_BUSY: database is locked", "open /x: permission denied")
-// are in no catalog, so they give way to the plain text of the error code and stay under "Details".
+// (written through internal/msg, so it is in the server catalog), one the interface wrote itself (ownText, ownError,
+// appError), or the Chinese text of an older backend, and free of raw HTTP leftovers. Library and system errors
+// ("SQLITE_BUSY: database is locked", "open /x: permission denied") are in no catalog, so they give way to the plain
+// text of the error code and stay under "Details".
 function readable(message: string): boolean {
   const text = stripHttp(message);
   if (RAW_HTTP.test(text)) return false;
   return ownMessages.has(text) || knownMessage(text) || LEGACY_SENTENCE.test(text.replace(LEGACY_LABEL, ""));
 }
 
+// plain is the text shown for an error object, in this order:
+//  1. a readable message (see readable) as it is;
+//  2. raw HTTP leftovers, a failed fetch or a failed dial as the sentence for that kind of failure;
+//  3. a rejected input or an unsupported request as the text of its code with the reason the user needs to correct it;
+//  4. a backend label naming the operation that failed, with a raw error after it ("Failed to listen on the
+//     forwarding port: bind: address already in use"), as that label with the text of the code in place of the raw
+//     error, so the user still learns what failed;
+//  5. otherwise the text of the code, or a generic sentence for an unknown code.
+// The raw message stays under "Details" in every case.
 function plain(code: string, message: string): string {
   if (message && readable(message)) return stripHttp(message);
   if (RAW_HTTP.test(message)) return BAD_RESPONSE;
   if (NETWORK_ERROR.test(message)) return NETWORK_FAILURE;
-  if (DIAL_ERROR.test(message)) return DIAL_FAILURE;
+  if (DIAL_ERROR.test(message)) return operationLabel(message, DIAL_FAILURE) ?? DIAL_FAILURE;
   const text = ERROR_CODE_TEXT[code] ?? GENERIC_FAILURE;
-  // A rejected input or an unsupported request carries the reason the user needs to correct it; keep it visible.
-  if (REASON_CODES.has(code) && shortReason(message)) return t("{text} (reason: {trim})", { text, trim: message.trim() });
-  return text;
+  if (REASON_CODES.has(code) && shortReason(message)) return t("{text} (reason: {trim})", { text, trim: translateMessage(message.trim()) });
+  return operationLabel(message, LABEL_CODES.has(code) ? text : GENERIC_FAILURE) ?? text;
 }
 
 const REASON_CODES = new Set(["bad_param", "unsupported"]);
+// Codes whose text still holds after a label that names the operation; for the catch-all codes the label is followed
+// by the generic sentence, since "an internal error" would misstate a failure the label already describes.
+const LABEL_CODES = new Set(Object.keys(ERROR_CODE_TEXT).filter((code) => code !== "internal"));
 
 function shortReason(message: string): boolean {
   const trimmed = message.trim();
@@ -101,15 +112,10 @@ export function detailForText(text: string): string | null {
   return null;
 }
 
-// describeErrorSource is the message before translation, for code that recognizes a backend message by its
-// English source text; what the user sees comes from describeError.
-export function describeErrorSource(e: unknown): string {
-  return describeErrorText(e);
-}
-
-// errorSearchText is the untranslated text of an error, for code that recognizes an error by patterns in its message:
-// the English source of the shown text and the raw message behind it. What describeError shows is translated, and a
-// raw message ("bind: address already in use") may show only as the plain text of its code.
+// errorSearchText is the untranslated text of an error, for code that recognizes an error by its wording: the English
+// source of the shown text and the raw message behind it. What describeError shows is translated, and a message in
+// no loaded catalog may show only as the plain text of its code, so wording checks read this instead; it holds the
+// message whatever the language and whether or not a catalog loaded.
 export function errorSearchText(e: unknown): string {
   const detail = describeErrorDetail(e);
   const source = describeErrorText(e);
@@ -123,6 +129,11 @@ export function describeError(e: unknown): string {
   const text = translateMessage(described);
   if (ownDescription(e, described)) markOwn(text);
   return remember(text, e);
+}
+
+// ownError builds an Error whose message the interface wrote for the user (see ownText).
+export function ownError(text: string, options?: ErrorOptions): Error {
+  return new Error(markOwn(text), options);
 }
 
 // Messages the interface wrote itself: what describeError produced and the errors appError builds. Text that comes
@@ -157,15 +168,29 @@ export function appError(code: string, message: string, detail?: Record<string, 
   return detail === undefined ? { code, message } : { code, message, detail };
 }
 
-// ownDescription reports whether describeError wrote the text, rather than passing a raw message through: a raw
-// string, or the message of a built-in runtime error ("Response body terminated"), stays unrecognized.
+// ownDescription reports whether describeError vouches for the text: a readable message, or a sentence it wrote in
+// place of the raw one. A raw message it passes through ("Response body terminated", "boom") stays unrecognized, so
+// the same text arriving later as a backend error is still treated as raw.
 function ownDescription(e: unknown, described: string): boolean {
-  if (typeof e === "string") return readable(e);
-  if (e instanceof Error) return described !== e.message || !RUNTIME_ERRORS.some((type) => e instanceof type);
-  return typeof e === "object" || e == null;
+  return readable(described) || described !== rawMessage(e);
 }
 
-const RUNTIME_ERRORS: Array<abstract new (...args: never[]) => Error> = [TypeError, SyntaxError, RangeError, ReferenceError];
+// messageText is the message an error carries, in the interface language where a catalog knows it, for a sentence
+// that quotes the original text in full ("... ({raw})"); describeError may show only the plain text of its code.
+export function messageText(e: unknown): string {
+  return translateMessage(rawMessage(e));
+}
+
+function rawMessage(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (typeof e === "number" || typeof e === "boolean") return String(e);
+  if (e instanceof Error) return stripHttp(e.message);
+  if (typeof e === "object" && e !== null) {
+    const message = (e as { message?: unknown }).message;
+    return typeof message === "string" ? message : "";
+  }
+  return "";
+}
 
 function describeErrorText(e: unknown): string {
   if (e == null) return t("Unknown error");

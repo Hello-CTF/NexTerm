@@ -16,7 +16,7 @@ import {
 } from "../../ipc/execBatchApi";
 import { getProductionChallenge, type ExecBatchProductionChallenge } from "../production/productionChallenge";
 import { useAuth } from "../auth/store";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { IconPlay, IconServer, IconStop } from "../../ui/icons";
 import { assetTagValues } from "../explorer/assetSearch";
 import { useSnippetVariablePrompt } from "../explorer/SnippetVariablePrompt";
@@ -420,9 +420,9 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
       const rendered = renderSnippetForTargets(command, values, renderTargets);
       const commandGroups = new Map<string, string[]>();
       for (const target of rendered) {
-        if (!target.command.trim()) throw new Error(t("The rendered command for target \"{id}\" cannot be empty", { id: target.id }));
+        if (!target.command.trim()) throw ownError(t("The rendered command for target \"{id}\" cannot be empty", { id: target.id }));
         if (target.command.includes("\n") || target.command.includes("\r") || target.command.includes("\0")) {
-          throw new Error(t("The rendered command for target \"{id}\" contains line breaks or NUL. Batch run only accepts a single-line command.", { id: target.id }));
+          throw ownError(t("The rendered command for target \"{id}\" contains line breaks or NUL. Batch run only accepts a single-line command.", { id: target.id }));
         }
         const group = commandGroups.get(target.command) ?? [];
         group.push(target.id);

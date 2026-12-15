@@ -266,30 +266,36 @@ function sourceEntryProblems(kind, key, value) {
   return problems;
 }
 
-// A ui key counts something when a count placeholder (count, or the first placeholder of the key) is followed by a
-// plural noun: "{count} files", "{length} running terminals". English needs its one form ("1 file"), so the key needs
-// plural forms in the English catalog. Placeholders that name text and constants that are never 1 are left out, and
-// so are verbs and words that end in s without being plurals.
+// A ui key counts something when a placeholder is followed by a plural noun: "{count} files", "{length} running
+// terminals", "{done} of {total} files". English needs its one form ("1 file"), so the key needs plural forms in the
+// English catalog; the interface counts with the placeholder in front of the noun (src/i18n/index.ts pluralCount).
+// One set of plural forms follows one number, so a key may count only one placeholder: "{hosts} hosts · {keys} keys"
+// is two keys joined. Placeholders that name text and constants that are never 1 are left out, and so are verbs and
+// words that end in s without being plurals.
 const COUNTED_NOUN =
   /\{(\w+)\} (?:(?:more|other|new|selected|active|connected|remaining|failed|unread|similar|open|running|hidden|pending|unsaved|terminal|background|queued|deleted|additional|known|matching|online|offline|enabled|disabled|local|remote|empty|idle|live|saved) )?([A-Za-z-]+s)\b/g;
 const NOT_PLURAL = new Set(
   "is was has does as this its always process access address class status alias pass less unless yes bus his series news minus plus bonus thus gas ms exceeds contains remains uses takes ends needs gets shows seems presets services".split(" "),
 );
 const TEXT_PLACEHOLDERS = new Set(
-  "what ariaLabel name title label target host path scheme output kind type state status action reason error message url mode id hostName tool model version".split(" "),
+  "what ariaLabel name title label target host path scheme output kind type state status action reason error message url mode id hostName tool model version operation tags".split(" "),
 );
 
-// countedNoun returns the placeholder and noun of a ui key that counts something, or null.
-export function countedNoun(key) {
-  const first = /\{(\w+)\}/.exec(key)?.[1];
+// countedNouns returns every placeholder of a ui key that counts something, with its noun.
+export function countedNouns(key) {
+  const counted = [];
   for (const match of key.matchAll(COUNTED_NOUN)) {
     const [, name, noun] = match;
     if (NOT_PLURAL.has(noun.toLowerCase()) || /(ss|us|'s)$/i.test(noun)) continue;
     if (TEXT_PLACEHOLDERS.has(name) || /^[A-Z0-9_]+$/.test(name) || /^(MAX|MIN)/.test(name)) continue;
-    if (name !== "count" && name !== first) continue;
-    return { name, noun };
+    if (!counted.some((entry) => entry.name === name)) counted.push({ name, noun });
   }
-  return null;
+  return counted;
+}
+
+// countedNoun returns the placeholder and noun of a ui key that counts something, or null.
+export function countedNoun(key) {
+  return countedNouns(key)[0] ?? null;
 }
 
 // checkSourceCatalog reports the problems of the partial English catalog of a kind.
@@ -305,9 +311,12 @@ function checkSourceCatalog(kind, keys) {
   }
   if (kind === "ui") {
     for (const key of keys.keys()) {
-      const counted = countedNoun(key);
-      if (counted && typeof catalog[key] !== "object") {
-        console.error(`${SOURCE_LOCALE}/${kind}: ${JSON.stringify(key)}: counts ${counted.noun} with {${counted.name}}; add its one and other forms`);
+      const counted = countedNouns(key);
+      if (counted.length > 1) {
+        console.error(`${SOURCE_LOCALE}/${kind}: ${JSON.stringify(key)}: counts ${counted.map((entry) => `{${entry.name}}`).join(" and ")}; one key can follow only one count, so split it`);
+        failed = true;
+      } else if (counted.length === 1 && typeof catalog[key] !== "object") {
+        console.error(`${SOURCE_LOCALE}/${kind}: ${JSON.stringify(key)}: counts ${counted[0].noun} with {${counted[0].name}}; add its one and other forms`);
         failed = true;
       }
     }

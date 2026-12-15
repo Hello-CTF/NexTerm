@@ -14,7 +14,7 @@ import type {
   SshImportKeyResultDto,
   SshImportPreviewDto,
 } from "../../ipc/types";
-import { describeError, describeErrorSource } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import { notifyAssetDataChanged } from "../../ipc/assetEvents";
 import { WEB } from "../../ipc/env";
 import { isMac, isWindows } from "../../app/platform";
@@ -47,6 +47,7 @@ import {
   type NotImportedItem,
   type NotImportedReason,
 } from "./sshImportModel";
+import { joinStats } from "../../ui/listText";
 
 type Phase = "form" | "loading" | "preview" | "applying" | "done";
 
@@ -369,12 +370,12 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
       notifyAssetDataChanged();
       pushToast(
         "success",
-        t("Import complete · {assetsCreated} hosts / {credentialsCreated} keys added", { assetsCreated: result.assetsCreated, credentialsCreated: result.credentialsCreated }),
+        t("Import complete · {hosts} / {keys} added", { hosts: t("{count} hosts", { count: result.assetsCreated }), keys: t("{count} keys", { count: result.credentialsCreated }) }),
       );
     } catch (e) {
       const message = describeError(e);
       setError(t("Import failed: {message}", { message }));
-      if (describeErrorSource(e).includes("preview again")) {
+      if (errorSearchText(e).includes("preview again")) {
         setPassphrases({});
         setPreview(null);
         setHostActions({});
@@ -789,7 +790,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
             )}
             {phase === "preview" && selection !== null && (
               <span className="min-w-0 text-[11.5px] text-neutral-500" role="status">
-                {t("{hosts} hosts selected · {keys} keys", { hosts: selection.hosts, keys: selection.keys })}
+                {joinStats([t("{count} hosts selected", { count: selection.hosts }), t("{count} keys", { count: selection.keys })])}
                 {selection.overwrites > 0 && (
                   <span className="text-amber-300">
                     {" · "}
@@ -903,7 +904,10 @@ function PreviewBody({
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11.5px] text-neutral-500">
         <span>
-          {t("{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)", { length: preview.hosts.length, importableHosts: counts.add, length2: preview.keys.length, importableKeys })}
+          {joinStats([
+            t("{count} hosts ({importable} can be added)", { count: preview.hosts.length, importable: counts.add }),
+            t("{count} keys ({importable} can be added)", { count: preview.keys.length, importable: importableKeys }),
+          ])}
         </span>
         {preview.truncated && (
           <span className="nx-badge nx-badge-amber">{t("Truncated: count limit exceeded")}</span>

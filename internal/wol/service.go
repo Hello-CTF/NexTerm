@@ -264,7 +264,7 @@ func (b *tokenBucket) take(now time.Time) bool {
 func (s *Service) send(ctx context.Context, result WakeAssetResult, destination netip.AddrPort, packet []byte) error {
 	if result.Route == RouteLocal {
 		if err := s.local(ctx, destination.String(), packet); err != nil {
-			return ipc.NewError(ipc.CodeIO, msg.Sprintf("Failed to send the wake packet from this device: %s", err.Error()))
+			return ipc.NewError(ipc.CodeInternal, msg.Sprintf("Failed to send the wake packet from this device: %s", err.Error()))
 		}
 		return nil
 	}
@@ -296,7 +296,7 @@ func sendViaDevice(ctx context.Context, dial DialFunc, target string, packet []b
 	}
 	defer func() { _ = conn.Close() }()
 	if _, err := conn.Write(packet); err != nil {
-		return ipc.NewError(ipc.CodeIO, msg.Sprintf("Failed to write the wake packet to the device: %s", err.Error()))
+		return ipc.NewError(ipc.CodeInternal, msg.Sprintf("Failed to write the wake packet to the device: %s", err.Error()))
 	}
 	if closer, ok := conn.(interface{ CloseWrite() error }); ok {
 		_ = closer.CloseWrite()
@@ -307,7 +307,7 @@ func sendViaDevice(ctx context.Context, dial DialFunc, target string, packet []b
 		if errors.As(err, &netErr) && netErr.Timeout() {
 			return ipc.NewError(ipc.CodeTimeout, msg.T("The device did not confirm that the wake packet was sent, so the result is unknown"))
 		}
-		return ipc.NewError(ipc.CodeIO, msg.Sprintf("The device refused or interrupted the wake packet: %s", err.Error()))
+		return ipc.NewError(ipc.CodeInternal, msg.Sprintf("The device refused or interrupted the wake packet: %s", err.Error()))
 	}
 	return nil
 }

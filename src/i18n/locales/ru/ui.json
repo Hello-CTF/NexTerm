@@ -349,7 +349,6 @@
   "Added rule: {name} {scope}": "Правило добавлено: {name} {scope}",
   "Added {created}": "Добавлено {created}",
   "Added {queued} downloads to {root}": "Добавлено загрузок в {root}: {queued}",
-  "Added {queued} downloads to {root}; {skipped} items skipped": "Добавлено загрузок в {root}: {queued}; пропущено элементов: {skipped}",
   "Adding instructions is not supported during a terminal takeover": "Во время перехвата терминала дополнительные указания не поддерживаются",
   "Additions, edits and deletions in the source sync to the selected group, and hosts deleted from the source are removed here too. Manually added hosts are not affected.": "Добавление, удаление и изменения в источнике синхронизируются с выбранной группой, хосты, удалённые в источнике, будут удалены и здесь; хосты, добавленные вручную, не затрагиваются.",
   "Address": "Адрес",
@@ -1759,7 +1758,6 @@
   "Deletion markers were not read completely; try again": "Метки удаления прочитаны не полностью, повторите попытку",
   "Delivery delay": "Задержка передачи",
   "Denied": "Отклонено",
-  "Denied by permission policy: ": "Отклонено политикой разрешений: ",
   "Deny": "Отклонить",
   "Deny this action (Esc)": "Отклонить это действие (Esc)",
   "Deploy public key": "Развернуть открытый ключ",
@@ -2746,7 +2744,7 @@
   "Import SSH hosts and keys": "Импорт хостов и ключей SSH",
   "Import anyway (keep both)": "Всё равно импортировать (оставить оба)",
   "Import asset bundle": "Импортировать пакет ресурсов",
-  "Import complete · {assetsCreated} hosts / {credentialsCreated} keys added": "Импорт завершён · добавлено хостов: {assetsCreated} / ключей: {credentialsCreated}",
+  "Import complete · {hosts} / {keys} added": "Импорт завершён · добавлено {hosts} / {keys}",
   "Import complete: {created} added, {updated} updated, {unchanged} unchanged": "Импорт завершён: добавлено {created}, обновлено {updated}, без изменений {unchanged}",
   "Import complete: {value} created · {value2} updated": "Импорт завершён: создано {value} · обновлено {value2}",
   "Import failed": "Не удалось импортировать",
@@ -4388,7 +4386,7 @@
   "Reading skill content…": "Чтение содержимого навыка…",
   "Reading source…": "Чтение источников…",
   "Reading the sessions of each host…": "Чтение сеансов хостов…",
-  "Reading upload chunk {index} returned {length} bytes, expected {length2} bytes": "При чтении блока загрузки {index} получено {length} байт, ожидалось {length2} байт",
+  "Reading upload chunk {index} returned the wrong number of bytes (expected {expected}, got {length})": "При чтении блока загрузки {index} получено {length} байт, ожидалось {expected} байт",
   "Reading…": "Чтение…",
   "Reads kubectl contexts and the pods under the current context, and does not change the cluster. You can run one-off commands on a pod, but you cannot open an interactive terminal.": "Читает contexts из kubectl и pods в текущем context, кластер не изменяется. В pod можно выполнять одноразовые команды, но нельзя открыть интерактивный терминал.",
   "Reads load, memory, disk, and uptime through the current session.": "Нагрузка, память, диск и время работы считываются через текущий сеанс.",
@@ -6341,7 +6339,6 @@
   "The two export passphrases do not match": "Введённые парольные фразы для экспорта не совпадают",
   "The two passwords do not match": "Введённые пароли не совпадают",
   "The update failed and the original version was restored.": "Не удалось обновить, восстановлена прежняя версия.",
-  "The user declined this action": "Пользователь отклонил эту операцию",
   "The user took back control": "Пользователь вернул управление",
   "The user took back control with {value}": "Пользователь вернул управление нажатием {value}",
   "The username and password are used for this mount only and are not saved. If left empty, Linux uses local keys or ssh-agent, and Windows uses the current sign-in credentials.": "Имя пользователя и пароль используются только для этого подключения и не сохраняются; если оставить пустыми, Linux использует ключ этого компьютера или ssh-agent, а Windows — учётные данные текущего входа.",
@@ -7113,6 +7110,7 @@
   "read the screen {count} times": "Чтений экрана: {count}",
   "read {count} files": "Прочитано файлов: {count}",
   "record": "запись",
+  "refreshes every 5s": "автообновление каждые 5 с",
   "remote": "Удалённый доступ",
   "reserved drop location": "Зарезервированное место назначения",
   "restore": "Сбросить",
@@ -7182,6 +7180,7 @@
     "many": "{consecutiveFailures} сбоев подряд",
     "other": "{consecutiveFailures} сбоев подряд"
   },
+  "{count} SOCKS5 proxies": "{count} прокси SOCKS5",
   "{count} SSH targets will be checked for Windows before running and skipped if they are not": {
     "one": "{count} SSH-цель перед выполнением будет проверена на Windows и пропущена, если это не Windows",
     "few": "{count} SSH-цели перед выполнением будут проверены на Windows и пропущены, если это не Windows",
@@ -7189,6 +7188,12 @@
     "other": "{count} SSH-цели перед выполнением будут проверены на Windows и пропущены, если это не Windows"
   },
   "{count} can be taken over": "Можно перехватить: {count}",
+  "{count} characters": {
+    "one": "{count} символ",
+    "few": "{count} символа",
+    "many": "{count} символов",
+    "other": "{count} символа"
+  },
   "{count} characters could not be sent to the remote desktop and were skipped": {
     "one": "{count} символ не удалось отправить на удалённый рабочий стол, он пропущен",
     "few": "{count} символа не удалось отправить на удалённый рабочий стол, они пропущены",
@@ -7208,17 +7213,47 @@
     "other": "Будет пропущено {count} диалога, которые ещё выполняются"
   },
   "{count} failed": "С ошибкой: {count}",
+  "{count} failed targets": {
+    "one": "{count} неудачная цель",
+    "few": "{count} неудачные цели",
+    "many": "{count} неудачных целей",
+    "other": "{count} неудачной цели"
+  },
   "{count} failures": {
     "one": "{count} сбой",
     "few": "{count} сбоя",
     "many": "{count} сбоев",
     "other": "{count} сбоя"
   },
+  "{count} groups": {
+    "one": "{count} группа",
+    "few": "{count} группы",
+    "many": "{count} групп",
+    "other": "{count} группы"
+  },
   "{count} guests": {
     "one": "{count} гость",
     "few": "{count} гостя",
     "many": "{count} гостей",
     "other": "{count} гостя"
+  },
+  "{count} hosts": {
+    "one": "{count} хост",
+    "few": "{count} хоста",
+    "many": "{count} хостов",
+    "other": "{count} хоста"
+  },
+  "{count} hosts ({importable} can be added)": {
+    "one": "{count} хост (можно добавить: {importable})",
+    "few": "{count} хоста (можно добавить: {importable})",
+    "many": "{count} хостов (можно добавить: {importable})",
+    "other": "{count} хоста (можно добавить: {importable})"
+  },
+  "{count} hosts selected": {
+    "one": "выбран {count} хост",
+    "few": "выбрано {count} хоста",
+    "many": "выбрано {count} хостов",
+    "other": "выбрано {count} хоста"
   },
   "{count} image(s) in the original message could not be restored; add them again": "Не удалось восстановить изображения исходного сообщения ({count}); добавьте их заново",
   "{count} items": "Записей: {count}",
@@ -7229,6 +7264,30 @@
     "other": "Не импортировано {count} элемента"
   },
   "{count} items on the server": "Всего элементов данных на сервере: {count}",
+  "{count} items skipped": {
+    "one": "пропущен {count} элемент",
+    "few": "пропущено {count} элемента",
+    "many": "пропущено {count} элементов",
+    "other": "пропущено {count} элемента"
+  },
+  "{count} keys": {
+    "one": "{count} ключ",
+    "few": "{count} ключа",
+    "many": "{count} ключей",
+    "other": "{count} ключа"
+  },
+  "{count} keys ({importable} can be added)": {
+    "one": "{count} ключ (можно добавить: {importable})",
+    "few": "{count} ключа (можно добавить: {importable})",
+    "many": "{count} ключей (можно добавить: {importable})",
+    "other": "{count} ключа (можно добавить: {importable})"
+  },
+  "{count} local forwards": {
+    "one": "{count} локальный проброс",
+    "few": "{count} локальных проброса",
+    "many": "{count} локальных пробросов",
+    "other": "{count} локального проброса"
+  },
   "{count} matches": "Совпадений: {count}",
   "{count} more in \"Background sessions\"": {
     "one": "Ещё {count}, см. «Фоновые сеансы»",
@@ -7254,6 +7313,12 @@
     "few": "Будут пропущены {count} записи: {reasons}",
     "many": "Будет пропущено {count} записей: {reasons}",
     "other": "Будет пропущено {count} записи: {reasons}"
+  },
+  "{count} remote forwards": {
+    "one": "{count} удалённый проброс",
+    "few": "{count} удалённых проброса",
+    "many": "{count} удалённых пробросов",
+    "other": "{count} удалённого проброса"
   },
   "{count} retries": {
     "one": "{count} повтор",
@@ -7281,6 +7346,12 @@
     "few": "{count} цели будут пропущены и не выполнятся:",
     "many": "{count} целей будут пропущены и не выполнятся:",
     "other": "{count} цели будут пропущены и не выполнятся:"
+  },
+  "{count} tools": {
+    "one": "{count} инструмент",
+    "few": "{count} инструмента",
+    "many": "{count} инструментов",
+    "other": "{count} инструмента"
   },
   "{count} watching": {
     "one": "{count} зритель",
@@ -7350,6 +7421,7 @@
   "{failed} terminals could not be taken over again: {value}": "Не удалось повторно перехватить терминалов: {failed}: {value}",
   "{failed}/{length} terminals failed to end": "Не удалось завершить терминалов: {failed} из {length}",
   "{first} {second}": "{first} {second}",
+  "{first} · {second}": "{first} · {second}",
   "{first}, {second}": "{first}, {second}",
   "{first}; {second}": "{first}; {second}",
   "{floor} days": "{floor} дн.",
@@ -7361,7 +7433,6 @@
   "{head} batch finished: {join}. {value}": "{head}Пакет завершён: {join}. {value}",
   "{hiddenRevokedCount} devices with revoked enrollment are hidden (choose the \"Revoked\" filter to see them)": "Скрыто устройств с отозванным подключением: {hiddenRevokedCount} (выберите фильтр «Подключение отозвано», чтобы увидеть их)",
   "{hint} to open the link, or right-click and choose \"Open link\"": "Чтобы открыть ссылку, {hint}; также можно выбрать «Открыть ссылку» в контекстном меню",
-  "{hosts} hosts selected · {keys} keys": "Выбрано: хостов — {hosts} · ключей — {keys}",
   "{host} wants to send files to this device (tsz). Choose where to save them? {limit}": "{host} хочет отправить файлы на это устройство (tsz). Выбрать место сохранения? {limit}",
   "{host} wants to upload a folder (trz -d). Choose a local folder to send to this host?": "{host} запрашивает отправку папки (trz -d). Выбрать локальную папку для отправки на этот хост?",
   "{host} wants to upload files (trz). Choose local files to send to this host?": "{host} запрашивает отправку файлов (trz). Выбрать локальные файлы для отправки на этот хост?",
@@ -7419,7 +7490,6 @@
     "other": "Этот ресурс используется в {length} фоновых сеансах."
   },
   "{length} can be closed": "Можно закрыть: {length}",
-  "{length} characters · {length2} tools": "Символов: {length} · инструментов: {length2}",
   "{length} conflicts: {join}. When shortcuts match, the action listed first wins.": "Конфликтов: {length}: {join}. При совпадении сочетаний срабатывает действие, стоящее выше.",
   "{length} could not be deleted · {value}": "Не удалось удалить: {length} · {value}",
   "{length} entries": "Записей: {length}",
@@ -7430,7 +7500,6 @@
     "other": "Не сохранены {length} файлов: {names}\nПосле закрытия эти изменения будут потеряны. Продолжить?"
   },
   "{length} found · {selectedCount} will be synced": "Найдено: {length} · будет синхронизировано: {selectedCount}",
-  "{length} groups · {length2} failed targets": "Групп: {length} · неудачных целей: {length2}",
   "{length} host shares": {
     "one": "{length} общий доступ к хосту",
     "few": "{length} общих доступа к хосту",
@@ -7443,7 +7512,6 @@
     "many": "{length} хостов",
     "other": "{length} хостов"
   },
-  "{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)": "Хостов: {length} (можно добавить: {importableHosts}) · ключей: {length2} (можно добавить: {importableKeys})",
   "{length} hosts are not connected. Connect them to view.": {
     "one": "{length} хост не подключён, просмотр возможен только после подключения",
     "few": "{length} хоста не подключены, просмотр возможен только после подключения",
@@ -7503,7 +7571,6 @@
     "other": "{lines} строк"
   },
   "{listenPortLabel} must be an integer between 1 and 65535": "{listenPortLabel} должен быть целым числом от 1 до 65535",
-  "{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s": "Локальных пробросов: {localCount} · удалённых пробросов: {remoteCount} · прокси SOCKS5: {socksCount} · автообновление каждые 5 с",
   "{malformed} items in the model list were not recognized and were ignored": {
     "one": "{malformed} элемент списка моделей не распознан и пропущен",
     "few": "{malformed} элемента списка моделей не распознаны и пропущены",

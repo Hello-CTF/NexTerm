@@ -142,7 +142,7 @@ func listError(err error) error {
 	if errors.As(err, &ipcErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to get the process list: %s", err.Error()), err)
+	return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to get the process list: %s", err.Error()), err)
 }
 
 // killPlatform resolves the platform the kill commands must be written for.
@@ -155,7 +155,7 @@ func (s *Service) killPlatform(ctx context.Context, sessionID string, target Tar
 	}
 	res, err := target.Runner.Exec(ctx, posixPlatformProbe, base.ExecOptions{Timeout: killTimeout})
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to probe the host platform: %s", err.Error()), err)
+		return "", ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to probe the host platform: %s", err.Error()), err)
 	}
 	platform := platformWindows
 	if strings.Contains(res.Stdout, sentinelPrefix+"posix") {
@@ -222,7 +222,7 @@ func (s *Service) Kill(ctx context.Context, args ProcessKillArgs) (ProcessKillRe
 	checked, err := target.Runner.Exec(ctx, identityCommand(platform, args.PID), base.ExecOptions{Timeout: killTimeout})
 	if err != nil {
 		event.Result, event.Output = "error", truncateOutput(err.Error())
-		return ProcessKillResult{}, s.refuse(ctx, event, ipc.CodeIO, msg.Sprintf("Failed to recheck the process: %s", err.Error()), started)
+		return ProcessKillResult{}, s.refuse(ctx, event, ipc.CodeInternal, msg.Sprintf("Failed to recheck the process: %s", err.Error()), started)
 	}
 	current, found := parseIdentity(checked.Stdout)
 	if found && platform == platformWindows && isWindowsCritical(current.Name) {

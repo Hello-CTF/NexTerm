@@ -379,7 +379,7 @@ describe("quick import from the SSH ~/.ssh directory", () => {
     await flush();
     chooseSelectOption(mounted.container, "Conflict handling for host nat-01", "Overwrite items with the same name");
     await flush();
-    expect(mounted.container.textContent).toContain("1 host selected · 1 keys");
+    expect(mounted.container.textContent).toContain("1 host selected · 1 key");
     expect(mounted.container.textContent).toContain("1 of them overwrite existing items");
     expect(mounted.container.textContent).not.toContain("Import the checked new items");
 

@@ -1,6 +1,7 @@
 import { fsApi, localFileApi } from "../../ipc/commands";
 import { bytesFromBase64, bytesToBase64 } from "./fileCodec";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 export const UPLOAD_CHUNK_SIZE = 1024 * 1024;
 const MAX_UPLOAD_CHUNK_SIZE = 4 * 1024 * 1024;
@@ -16,7 +17,7 @@ export function fileChunkSource(file: File): ChunkReadSource {
     async read(offset, length) {
       const data = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
       if (data.length !== length) {
-        throw new Error(t("The size of file \"{name}\" changed while it was being read. Upload it again.", { name: file.name }));
+        throw ownError(t("The size of file \"{name}\" changed while it was being read. Upload it again.", { name: file.name }));
       }
       return data;
     },
@@ -30,7 +31,7 @@ export function localPathChunkSource(localPath: string, size: number, displayPat
       const result = await localFileApi.readRange(localPath, offset, length);
       const data = bytesFromBase64(result.contentBase64);
       if (result.offset !== offset || result.size !== size || data.length !== length) {
-        throw new Error(t("The size of file \"{displayPath}\" changed while it was being read. Upload it again.", { displayPath }));
+        throw ownError(t("The size of file \"{displayPath}\" changed while it was being read. Upload it again.", { displayPath }));
       }
       return data as Uint8Array<ArrayBuffer>;
     },
@@ -70,7 +71,7 @@ export async function uploadChunked(args: {
 }): Promise<void> {
   const { sessionId, remotePath, source, taskId, attemptId, onProgress } = args;
   if (!Number.isSafeInteger(source.size) || source.size < 0) {
-    throw new Error(t("Invalid upload file size"));
+    throw ownError(t("Invalid upload file size"));
   }
   onProgress?.(0, source.size);
   let uploadId: string | undefined;
@@ -90,7 +91,7 @@ export async function uploadChunked(args: {
       begun.chunkSize <= 0 ||
       begun.chunkSize > MAX_UPLOAD_CHUNK_SIZE
     ) {
-      throw new Error(t("The server returned an invalid upload chunk size: {chunkSize}", { chunkSize: begun.chunkSize }));
+      throw ownError(t("The server returned an invalid upload chunk size: {chunkSize}", { chunkSize: begun.chunkSize }));
     }
     const totalChunks = Math.ceil(source.size / begun.chunkSize);
     for (let index = 0; index < totalChunks; index += 1) {
@@ -98,7 +99,7 @@ export async function uploadChunked(args: {
       const length = Math.min(begun.chunkSize, source.size - offset);
       const data = await source.read(offset, length);
       if (data.length !== length) {
-        throw new Error(t("Reading upload chunk {index} returned {length} bytes, expected {length2} bytes", { index, length: data.length, length2: length }));
+        throw ownError(t("Reading upload chunk {index} returned the wrong number of bytes (expected {expected}, got {length})", { index, expected: length, length: data.length }));
       }
       const contentBase64 = bytesToBase64(data);
       const sha256 = await sha256Hex(data);
@@ -116,7 +117,7 @@ export async function uploadChunked(args: {
             contentBase64,
           });
           if (progress.total !== source.size || progress.received < 0 || progress.received > source.size) {
-            throw new Error(t("The server returned an invalid upload progress"));
+            throw ownError(t("The server returned an invalid upload progress"));
           }
           onProgress?.(progress.received, progress.total);
           lastError = undefined;

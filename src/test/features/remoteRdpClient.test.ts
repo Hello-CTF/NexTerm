@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readableMessage } from "../../ui/errorText";
 
 const mocks = vi.hoisted(() => ({
   prepareRdpTransport: vi.fn(),
@@ -459,6 +460,8 @@ describe("RdpClient session end", () => {
     const { cb } = await connected();
     await vi.waitFor(() => expect(cb.onDisconnected).toHaveBeenCalledTimes(1));
     expect(cb.onDisconnected.mock.calls[0][0].message).toBe("The remote desktop is disconnected");
+    // The app wrote it, so it reads as a sentence for the user in every language, not as an unrecognized error.
+    expect(readableMessage(cb.onDisconnected.mock.calls[0][0].message)).toBe(true);
   });
 
   it("reports a failed session as a closed-stage failure of an established session", async () => {

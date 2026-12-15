@@ -13,6 +13,7 @@ import {
 import { getLocalHelperStatus, localDurableEnabled } from "../../features/terminal/localHelperStatus";
 import { tabRecency } from "./tabRecency";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 const BACKGROUND_STALE_MS = 5_000;
 
@@ -150,7 +151,7 @@ export async function jumpToSession(target: JumpSessionTarget): Promise<void> {
   }
   const result = await takeOverBackgroundTab(target.tab, {
     guard: (session) => {
-      if (!ownedByApp(session)) throw new Error(t("The host this terminal belongs to is no longer in the workspace. Reconnect before taking it over."));
+      if (!ownedByApp(session)) throw ownError(t("The host this terminal belongs to is no longer in the workspace. Reconnect before taking it over."));
     },
   });
   const { pushToast } = useUi.getState();

@@ -6,6 +6,7 @@ import type {
   StateRuleScreenDTO,
 } from "../../ipc/stateRuleApi";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 // Limits mirrored from internal/terminal/staterule for checks before a round trip; the backend stays authoritative.
 export const STATE_RULE_MAX_RULES = 64;
@@ -255,20 +256,20 @@ export function parseRuleFile(text: string): StateRuleImportRequest {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error(t("Not valid JSON"));
+    throw ownError(t("Not valid JSON"));
   }
-  if (typeof value !== "object" || value === null) throw new Error(t("Not a status rules file"));
+  if (typeof value !== "object" || value === null) throw ownError(t("Not a status rules file"));
   const file = value as Partial<StateRuleImportRequest>;
   if (file.format !== STATE_RULE_EXPORT_FORMAT || file.version !== STATE_RULE_EXPORT_VERSION || !Array.isArray(file.rules)) {
-    throw new Error(t("Not a recognizable status rules file"));
+    throw ownError(t("Not a recognizable status rules file"));
   }
-  if (file.rules.length > STATE_RULE_MAX_RULES) throw new Error(t("You can import at most {STATE_RULE_MAX_RULES} status rules at a time", { STATE_RULE_MAX_RULES }));
+  if (file.rules.length > STATE_RULE_MAX_RULES) throw ownError(t("You can import at most {STATE_RULE_MAX_RULES} status rules at a time", { STATE_RULE_MAX_RULES }));
   file.rules.forEach((rule, index) => {
     if (typeof rule !== "object" || rule === null || typeof rule.pattern !== "string" || typeof rule.state !== "string" || typeof rule.region !== "string") {
-      throw new Error(t("Rule {value} is not formatted correctly", { value: index + 1 }));
+      throw ownError(t("Rule {value} is not formatted correctly", { value: index + 1 }));
     }
     if (byteLength(rule.pattern) > STATE_RULE_MAX_PATTERN_BYTES) {
-      throw new Error(t("The match pattern of rule {value} exceeds {STATE_RULE_MAX_PATTERN_BYTES} bytes", { value: index + 1, STATE_RULE_MAX_PATTERN_BYTES }));
+      throw ownError(t("The match pattern of rule {value} exceeds {STATE_RULE_MAX_PATTERN_BYTES} bytes", { value: index + 1, STATE_RULE_MAX_PATTERN_BYTES }));
     }
   });
   return { format: file.format, version: file.version, rules: file.rules };

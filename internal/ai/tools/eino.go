@@ -985,7 +985,7 @@ func SessionScope(ruling guard.Ruling, resource guard.Resource) string {
 	if guard.RuleActionNeedsPath(resource.Action) && resource.Path != "" {
 		pattern := guard.DirPattern(resource.Path)
 		if dir, ok := strings.CutSuffix(pattern, "/**"); ok {
-			return msg.Sprintf("Modify %s files under", dir)
+			return msg.Sprintf("Modify files under %s", dir)
 		}
 		return msg.Sprintf("Modify %s", pattern)
 	}

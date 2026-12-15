@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	einoopenai "github.com/cloudwego/eino-ext/components/model/openai"
 	sdkopenai "github.com/meguminnnnnnnnn/go-openai"
@@ -54,6 +55,27 @@ func ClassifyError(err error) ErrorClass {
 		return ErrorClassTransport
 	}
 	return ErrorClassUnknown
+}
+
+// FailureSummary is the sentence for a failed model call of a known kind, without the provider's own detail, or ""
+// when the kind is unknown.
+func FailureSummary(err error) string {
+	if errors.Is(err, ErrCircuitOpen) {
+		return msg.T("The AI service failed repeatedly and requests are paused; try again later")
+	}
+	switch ClassifyError(err) {
+	case ErrorClassRateLimit:
+		return msg.T("Too many requests to the AI service; try again later")
+	case ErrorClassServer:
+		return msg.T("The AI service is temporarily unavailable (server error); try again later")
+	case ErrorClassClient:
+		return msg.T("The AI service rejected the request; check the key and model settings in the model profile")
+	case ErrorClassTransport:
+		return msg.T("Unable to connect to the AI service. Check your network or proxy settings and try again.")
+	case ErrorClassProtocol:
+		return msg.T("The AI service returned a response that could not be parsed; try again later or switch models")
+	}
+	return ""
 }
 
 func isResponseHeaderTimeout(err error) bool {

@@ -20,6 +20,7 @@ import {
   type DriftGroup,
 } from "./drift";
 import { t } from "../../i18n";
+import { joinStats } from "../../ui/listText";
 
 const MAX_TARGETS = 64;
 const MAX_DIFF_LINES = 500;
@@ -266,7 +267,7 @@ export function DriftComparePanel({
           <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px]">
             <span className="font-medium text-neutral-300">{t("Content groups")}</span>
             <span className="nx-hint">
-              {t("{length} groups · {length2} failed targets", { length: groups.length, length2: analysis.failures.length })}
+              {joinStats([t("{count} groups", { count: groups.length }), t("{count} failed targets", { count: analysis.failures.length })])}
             </span>
             {baselineResult && <span className="nx-badge nx-badge-blue">{t("Baseline: {name}", { name: resultName(baselineResult) })}</span>}
           </div>

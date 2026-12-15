@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { assetApi, remoteDesktopApi } from "../../ipc/commands";
 import { ask, promptText } from "../../ui/dialogs";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownText } from "../../ui/errorText";
 import { releaseKeyboard } from "../../app/inputCapture";
 import {
   autoReconnectPaused,
@@ -201,7 +201,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
         },
         onDisconnected: (raw: EngineFailure | null) => {
           if (gen !== generation.current) return;
-          fail(classifyFailure(raw ?? { protocol: kind, stage: "closed", wasConnected: true, message: t("Connection interrupted") }), promptedRef.current, gen);
+          fail(classifyFailure(raw ?? { protocol: kind, stage: "closed", wasConnected: true, message: ownText(t("Connection interrupted")) }), promptedRef.current, gen);
         },
       };
       const result = await runConnectFlow(
@@ -240,7 +240,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
             );
             if (gen !== generation.current) {
               client.disconnect();
-              throw new RemoteEngineError({ protocol: kind, stage: "closed", clean: true, message: t("Canceled") });
+              throw new RemoteEngineError({ protocol: kind, stage: "closed", clean: true, message: ownText(t("Canceled")) });
             }
             // Registered before it connects, so closing the tab or reconnecting reaches a connect in flight.
             clientRef.current = client;
@@ -283,7 +283,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
     dropClient();
     settle("disconnected");
     setReconnectPaused(false);
-    setFailure({ kind: "ended", message: t("Disconnected") });
+    setFailure({ kind: "ended", message: ownText(t("Disconnected")) });
   }, [clearTimers, dropClient, settle]);
 
   useEffect(() => {

@@ -13,6 +13,7 @@ import {
   DEFAULT_LIGHT_SCHEME_ID,
   isDefaultScheme,
 } from "../features/terminal/xtermTheme";
+import { ownError } from "../ui/errorText";
 
 const THEME_MODE_PREFERENCE_KEY = "appearance.themeMode";
 
@@ -621,7 +622,7 @@ export function setTerminalMacOptionMeta(value: TerminalMacOptionMeta): void {
 // helper default. The server reads it from the account, so without one there is nowhere to save it.
 export async function setTerminalDurableHistoryMiB(value: number | null): Promise<void> {
   const store = terminalDefaultUsesAccount() ? accountStore : null;
-  if (!store) throw new Error(t("The persistent terminal history limit is stored in the account, and no account is available"));
+  if (!store) throw ownError(t("The persistent terminal history limit is stored in the account, and no account is available"));
   const generation = registerGeneration;
   if (value === null) {
     await store.deleteOverrides([TERMINAL_DURABLE_HISTORY_KEY]);

@@ -7,10 +7,11 @@ import { simpleDiff, hasVisibleChange, diffLineText } from "../diff";
 import { useUi } from "../../../app/store";
 import { openAiChangeReview } from "../../files/aiReview";
 import { toolLabel, extractUrls, splitUserRefs } from "./aiSidebarShared";
-import { confirmCommandText, resolutionLabel, TOOL_USER_DENIED } from "./aiConfirmLabels";
+import { blockedOutcome, confirmCommandText, resolutionLabel, TOOL_USER_DENIED } from "./aiConfirmLabels";
 import { type ToolGroup, toolGroupSummary, toolGroupFailedText } from "../toolGroups";
 import { scheduledRunLabel } from "../scheduledRun";
 import { t, translateMessage } from "../../../i18n";
+import { joinStats } from "../../../ui/listText";
 
 
 export const ChatBubble = memo(function ChatBubble({
@@ -278,18 +279,6 @@ function InteractionRecord({ item }: { item: ConfirmItem | QuestionItem }) {
   );
 }
 
-// Matches the backend refusal text exactly, half-width colon included; it is not display copy.
-const POLICY_DENIED_PREFIX = t("Denied by permission policy: ");
-const USER_DENIED_TEXT = t("The user declined this action");
-
-// blockedOutcome recognizes the two refusals the backend reports as tool
-// failures, so the card shows them as interceptions rather than errors.
-function blockedOutcome(text: string): { by: "policy" | "user"; reason: string } | null {
-  const trimmed = text.trim();
-  if (trimmed.startsWith(POLICY_DENIED_PREFIX)) return { by: "policy", reason: trimmed.slice(POLICY_DENIED_PREFIX.length) };
-  if (trimmed === USER_DENIED_TEXT) return { by: "user", reason: "" };
-  return null;
-}
 
 function firstLine(text: string): string {
   return text.trim().split(/\r?\n/, 1)[0] ?? "";
@@ -400,7 +389,7 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
         <IconBot size={11} className="shrink-0 text-neutral-500" />
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         <span className="shrink-0 text-neutral-500">
-          {t("{length} characters · {length2} tools", { length: timeline.text.length, length2: timeline.tools.length })}
+          {joinStats([t("{count} characters", { count: timeline.text.length }), t("{count} tools", { count: timeline.tools.length })])}
         </span>
         <IconChevronRight size={10} className={open ? "rotate-90" : undefined} />
       </button>

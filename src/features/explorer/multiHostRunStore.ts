@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Asset, SessionInfo } from "../../ipc/commands";
 import { createRunbookId, runbookApi, type RunbookConfirmationPolicy, type RunbookRunState } from "../../ipc/runbookApi";
-import { describeError, errorSearchText } from "../../ui/errorText";
+import { describeError, errorSearchText, ownError } from "../../ui/errorText";
 import { beginSnippetRun, type SnippetRunHandle } from "./snippetRuns";
 import { renderSnippetForTargets, type SnippetVariableValues } from "./snippetVariables";
 import { t } from "../../i18n";
@@ -180,7 +180,7 @@ function startPoll(id: string, slot: Slot) {
 async function prepareState(id: string, slot: Slot, state: RunbookRunState, epoch: number): Promise<RunbookRunState | null> {
   if (!isActive(slot, epoch)) return null;
   const step = state.steps[state.currentStep - 1];
-  if (!step) throw new Error(t("The current step does not exist"));
+  if (!step) throw ownError(t("The current step does not exist"));
   const current = slot.snapshot.run;
   if (!current || current.runId !== state.runId || terminalRun(current.status)) return null;
   const { sessions, assets, labels } = slot.context;
@@ -190,9 +190,9 @@ async function prepareState(id: string, slot: Slot, state: RunbookRunState, epoc
     return { id: sessionId, label: labels.get(sessionId) ?? session?.name ?? sessionId, asset };
   }));
   for (const target of rendered) {
-    if (!target.command.trim()) throw new Error(t("The rendered command for target \"{id}\" cannot be empty", { id: target.id }));
+    if (!target.command.trim()) throw ownError(t("The rendered command for target \"{id}\" cannot be empty", { id: target.id }));
     if (/[\r\n\0]/.test(target.command)) {
-      throw new Error(t("The command for target \"{id}\" contains line breaks or null characters after variables are filled in. Multi-host runs only support single-line commands.", { id: target.id }));
+      throw ownError(t("The command for target \"{id}\" contains line breaks or null characters after variables are filled in. Multi-host runs only support single-line commands.", { id: target.id }));
     }
   }
   if (!isActive(slot, epoch)) return null;

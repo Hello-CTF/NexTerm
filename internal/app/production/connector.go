@@ -532,7 +532,7 @@ func connectTelnet(ctx context.Context, options productionAssetOptions) (base.Tr
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		code := ipc.CodeIO
+		code := ipc.CodeInternal
 		if errors.Is(err, context.DeadlineExceeded) {
 			code = ipc.CodeTimeout
 		}

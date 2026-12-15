@@ -624,7 +624,7 @@ describe("AiSidebar permission request dialogs", () => {
       { type: "toolCall", id: "call-policy", name: "exec_commands", display: "rm -rf /data" },
       { type: "toolResult", id: "call-policy", ok: false, summary: "Denied by permission policy: Read-only permission mode forbids this operation", text: "Denied by permission policy: Read-only permission mode forbids this operation", exitCode: 1 },
       { type: "toolCall", id: "call-user", name: "write_file", display: "/etc/hosts" },
-      { type: "toolResult", id: "call-user", ok: false, summary: "The user declined this action", text: "The user declined this action", exitCode: 1 },
+      { type: "toolResult", id: "call-user", ok: false, summary: "The user rejected this operation", text: "The user rejected this operation", exitCode: 1 },
       { type: "toolCall", id: "call-failed", name: "exec_commands", display: "false" },
       { type: "toolResult", id: "call-failed", ok: false, summary: "exit status 1", text: "exit status 1", exitCode: 1 },
     ]);

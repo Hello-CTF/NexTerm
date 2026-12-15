@@ -14,6 +14,7 @@ import {
 } from "./helperOperations";
 import type { UiGet, UiSet, UiState } from "./types";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 let helperOperationIntentSeq = 0;
 
@@ -170,7 +171,7 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
       const operation = st.helperOperations.operations[tabId];
       if (!operation || !helperOperationLive(operation)) return;
       const context = helperTabContext(st, tabId);
-      if (!context) throw new Error(t("The session this terminal belongs to no longer exists"));
+      if (!context) throw ownError(t("The session this terminal belongs to no longer exists"));
       if (operation.status === "running" && !operation.operationId.startsWith("local-restore-")) {
         await terminalApi.helperOperation(context.sessionId, operation.operationId, "cancel");
       }
@@ -185,9 +186,9 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
     retryHelperOperation: async (tabId) => {
       const st = get();
       const operation = st.helperOperations.operations[tabId];
-      if (!operation || operation.status !== "awaiting_choice") throw new Error(t("This persistent terminal operation cannot be retried"));
+      if (!operation || operation.status !== "awaiting_choice") throw ownError(t("This persistent terminal operation cannot be retried"));
       const context = helperTabContext(st, tabId);
-      if (!context) throw new Error(t("The session this terminal belongs to no longer exists"));
+      if (!context) throw ownError(t("The session this terminal belongs to no longer exists"));
       if (operation.operationId.startsWith("local-restore-")) {
         const now = Date.now();
         set((current) => ({

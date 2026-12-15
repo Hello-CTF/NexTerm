@@ -229,22 +229,17 @@ func terminalErrorMessage(err error) string {
 	if err == nil {
 		return msg.T("The operation failed (reason not recorded); try again")
 	}
-	if errors.Is(err, provider.ErrCircuitOpen) {
-		return msg.T("The AI service failed repeatedly and requests are paused; try again later")
+	summary := provider.FailureSummary(err)
+	if summary == "" {
+		return tools.RedactText(err.Error())
 	}
 	switch provider.ClassifyError(err) {
-	case provider.ErrorClassRateLimit:
-		return withProviderDetail(msg.T("Too many requests to the AI service; try again later"), err)
-	case provider.ErrorClassServer:
-		return withProviderDetail(msg.T("The AI service is temporarily unavailable (server error); try again later"), err)
-	case provider.ErrorClassClient:
-		return withProviderDetail(msg.T("The AI service rejected the request; check the key and model settings in the model profile"), err)
-	case provider.ErrorClassTransport:
-		return msg.T("Unable to connect to the AI service. Check your network or proxy settings and try again.")
-	case provider.ErrorClassProtocol:
-		return msg.T("The AI service returned a response that could not be parsed; try again later or switch models")
+	case provider.ErrorClassRateLimit, provider.ErrorClassServer, provider.ErrorClassClient:
+		if !errors.Is(err, provider.ErrCircuitOpen) {
+			return withProviderDetail(summary, err)
+		}
 	}
-	return tools.RedactText(err.Error())
+	return summary
 }
 
 // withProviderDetail keeps the actionable summary and adds the HTTP status and the provider's own explanation, so a

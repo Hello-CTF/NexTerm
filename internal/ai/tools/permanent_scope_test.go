@@ -61,3 +61,17 @@ func TestPermanentScopeNotOfferedWhenNotRememberable(t *testing.T) {
 		t.Fatal("write_file scope missing")
 	}
 }
+
+func TestPermanentScopeNamesThePathInASentence(t *testing.T) {
+	for _, test := range []struct {
+		action, path, want string
+	}{
+		{"write_file", "/var/log/a.log", "Write files under /var/log"},
+		{"edit_file", "/etc/nginx/nginx.conf", "Modify files under /etc/nginx"},
+	} {
+		got := guard.PermanentScope(guard.Confirm(guard.KindWriteFS, "w"), guard.Resource{Action: test.action, Path: test.path})
+		if got != test.want {
+			t.Fatalf("PermanentScope(%s %s) = %q, want %q", test.action, test.path, got, test.want)
+		}
+	}
+}

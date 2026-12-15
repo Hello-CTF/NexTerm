@@ -567,7 +567,7 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 		if errors.As(err, &appErr) {
 			return voiceCleanupDTO{}, appErr
 		}
-		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("AI cleanup failed: %s", err.Error()), err)
+		return voiceCleanupDTO{}, aiCallError(msg.Sprintf("AI cleanup failed: %s", aiCallReason(err)), err)
 	}
 	return voiceCleanupDTO{Text: result.Text, Applied: result.Applied, Reason: result.Reason, Rules: result.Rules}, nil
 }
@@ -635,7 +635,7 @@ func voiceIPCError(err error) error {
 	case errors.Is(err, context.DeadlineExceeded):
 		return ipc.WrapError(ipc.CodeTimeout, msg.T("Speech recognition timed out"), err)
 	}
-	return ipc.WrapError(ipc.CodeIO, err.Error(), err)
+	return ipc.WrapError(ipc.CodeInternal, err.Error(), err)
 }
 
 func voiceSettingsToDTO(settings voice.Settings, verified bool) voiceSettingsDTO {
