@@ -1987,6 +1987,25 @@ export type KubeAccess = {
   checked: boolean;
 };
 
+export type KubeApplyRequest = {
+  assetId: string;
+  resource: KubeResourceRef;
+  namespace?: string;
+  name: string;
+  original: string;
+  yaml: string;
+  dryRun?: boolean;
+  force?: boolean;
+  productionConfirmation?: unknown;
+};
+
+export type KubeApplyResult = {
+  dryRun: boolean;
+  method: string;
+  changes: string[];
+  truncated?: boolean;
+};
+
 export type KubeAssetRequest = {
   assetId: string;
   refresh?: boolean;
@@ -2006,6 +2025,29 @@ export type KubeColumn = {
   format?: string;
   description?: string;
   priority: number;
+};
+
+export type KubeCreateItem = {
+  index: number;
+  kind: string;
+  namespace?: string;
+  name: string;
+  created: boolean;
+  error?: string;
+};
+
+export type KubeCreateRequest = {
+  assetId: string;
+  namespace?: string;
+  yaml: string;
+  dryRun?: boolean;
+  productionConfirmation?: unknown;
+};
+
+export type KubeCreateResult = {
+  dryRun: boolean;
+  items: KubeCreateItem[];
+  failed: boolean;
 };
 
 export type KubeEvent = {

@@ -25,6 +25,11 @@ type Operation struct {
 	Replicas  *int32          `json:"replicas,omitempty"`
 	Container string          `json:"container,omitempty"`
 	Command   []string        `json:"command,omitempty"`
+	// Manifest is the digest of the applied or created YAML: a confirmation answers only for that content, and
+	// neither the guard nor the audit log keeps the content, which may hold Secret data.
+	Manifest string   `json:"manifest,omitempty"`
+	Force    bool     `json:"force,omitempty"`
+	Objects  []string `json:"objects,omitempty"`
 }
 
 // Operation kinds, also the audit log kinds.

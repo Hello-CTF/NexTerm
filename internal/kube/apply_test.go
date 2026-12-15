@@ -1,0 +1,393 @@
+package kube
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+)
+
+// applyServer serves a deployment "web" and ConfigMap creation for the YAML tests.
+type applyServer struct {
+	mu sync.Mutex
+	// ssa is false for a server without server-side apply.
+	ssa bool
+	// conflict makes an unforced server-side apply fail with a field manager conflict.
+	conflict bool
+	queries  []string
+	patches  []string
+	creates  []string
+}
+
+func (a *applyServer) log(kind, query, body string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.queries = append(a.queries, kind+" "+query)
+	if kind == "create" {
+		a.creates = append(a.creates, body)
+	} else {
+		a.patches = append(a.patches, body)
+	}
+}
+
+func (a *applyServer) snapshot() (queries, patches, creates []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string(nil), a.queries...), append([]string(nil), a.patches...), append([]string(nil), a.creates...)
+}
+
+func liveDeployment() map[string]any {
+	return map[string]any{
+		"apiVersion": "apps/v1", "kind": "Deployment",
+		"metadata": map[string]any{"name": "web", "namespace": "default", "resourceVersion": "7", "uid": "dep-1", "labels": map[string]any{"app": "web", "tier": "front"},
+			"managedFields": []any{map[string]any{"manager": "kubectl"}}},
+		"spec":   map[string]any{"replicas": 2, "template": map[string]any{"spec": map[string]any{"containers": []any{map[string]any{"name": "app", "image": "web:1"}}}}},
+		"status": map[string]any{"readyReplicas": 2},
+	}
+}
+
+func (a *applyServer) serve(w http.ResponseWriter, r *http.Request, body []byte) bool {
+	path := r.URL.Path
+	switch {
+	case path == "/apis/apps/v1/namespaces/default/deployments/web" && r.Method == http.MethodGet:
+		writeJSON(w, liveDeployment())
+	case path == "/apis/apps/v1/namespaces/default/deployments/web" && r.Method == http.MethodPatch:
+		contentType := r.Header.Get("Content-Type")
+		a.mu.Lock()
+		ssa, conflict := a.ssa, a.conflict
+		a.mu.Unlock()
+		if contentType == applyPatch && !ssa {
+			status(w, http.StatusUnsupportedMediaType, "the body of the request was in an unknown format")
+			return true
+		}
+		if contentType != applyPatch && contentType != mergePatch {
+			return false
+		}
+		a.log(contentType, r.URL.RawQuery, string(body))
+		if contentType == applyPatch && conflict && r.URL.Query().Get("force") != "true" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Conflict", "code": 409,
+				"message": "Apply failed with 1 conflict: conflict with \"kubectl\": .spec.replicas",
+				"details": map[string]any{"causes": []any{map[string]any{"reason": "FieldManagerConflict", "message": "conflict with \"kubectl\"", "field": ".spec.replicas"}}}})
+			return true
+		}
+		stored := liveDeployment()
+		var changed map[string]any
+		_ = json.Unmarshal(body, &changed)
+		if spec, ok := changed["spec"].(map[string]any); ok && spec["replicas"] != nil {
+			stored["spec"].(map[string]any)["replicas"] = spec["replicas"]
+		}
+		writeJSON(w, stored)
+	case path == "/api/v1/namespaces/default/configmaps" && r.Method == http.MethodPost,
+		path == "/apis/apps/v1/namespaces/default/deployments" && r.Method == http.MethodPost:
+		a.log("create", r.URL.RawQuery, string(body))
+		var object map[string]any
+		_ = json.Unmarshal(body, &object)
+		if stringField(object, "metadata", "name") == "bad" {
+			status(w, http.StatusUnprocessableEntity, `ConfigMap "bad" is invalid: data: Invalid value`)
+			return true
+		}
+		if stringField(object, "metadata", "name") == "late" && r.URL.Query().Get("dryRun") == "" {
+			status(w, http.StatusConflict, `configmaps "late" already exists`)
+			return true
+		}
+		if stringField(object, "metadata", "name") == "" {
+			object["metadata"].(map[string]any)["name"] = stringField(object, "metadata", "generateName") + "x1"
+		}
+		writeJSON(w, object)
+	case path == "/api/v1" && r.Method == http.MethodGet:
+		writeJSON(w, map[string]any{"kind": "APIResourceList", "groupVersion": "v1", "resources": []any{
+			map[string]any{"name": "pods", "kind": "Pod", "namespaced": true, "verbs": []string{"get", "list"}},
+			map[string]any{"name": "configmaps", "kind": "ConfigMap", "namespaced": true, "verbs": []string{"create", "get", "list"}},
+			map[string]any{"name": "namespaces", "kind": "Namespace", "namespaced": false, "verbs": []string{"create", "get", "list"}},
+		}})
+	case path == "/api/v1/namespaces" && r.Method == http.MethodPost:
+		a.log("create", r.URL.RawQuery, string(body))
+		writeJSON(w, map[string]any{"kind": "Namespace"})
+	default:
+		return false
+	}
+	return true
+}
+
+func newApplyCluster(t *testing.T, ssa bool) (*fakeCluster, *applyServer) {
+	fake := newFakeCluster(t)
+	server := &applyServer{ssa: ssa}
+	fake.extra = server.serve
+	return fake, server
+}
+
+const editedWeb = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: default
+  resourceVersion: "7"
+  labels:
+    app: web
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+      - name: app
+        image: web:1
+status:
+  readyReplicas: 9
+`
+
+func TestEditYAMLStripsStatusAndManagedFields(t *testing.T) {
+	fake, _ := newApplyCluster(t, true)
+	service := NewService(newResolver(fake.asset()))
+	text, err := service.EditYAML(context.Background(), "cluster-1", deploymentsResource, "default", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "managedFields") || strings.Contains(text, "status:") || !strings.Contains(text, "replicas: 2") {
+		t.Fatalf("edit YAML = %s", text)
+	}
+}
+
+func TestApplyDryRunUsesServerSideApplyAndReportsChangedFields(t *testing.T) {
+	fake, server := newApplyCluster(t, true)
+	auditor := &recordingAuditor{}
+	guarded := 0
+	guard := func(context.Context, Asset, Operation, json.RawMessage) error { guarded++; return nil }
+	service := NewService(newResolver(fake.asset()), WithGuard(guard), WithAuditor(auditor))
+	original, _ := service.EditYAML(context.Background(), "cluster-1", deploymentsResource, "default", "web")
+	result, err := service.Apply(context.Background(), "cluster-1", deploymentsResource, "default", "web", original, editedWeb, true, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.DryRun || result.Method != MethodServerSide || strings.Join(result.Changes, ",") != "~ spec.replicas" {
+		t.Fatalf("dry run = %+v", result)
+	}
+	queries, patches, _ := server.snapshot()
+	if len(queries) != 1 || queries[0] != applyPatch+" dryRun=All&fieldManager=nexterm" {
+		t.Fatalf("queries = %v", queries)
+	}
+	if strings.Contains(patches[0], "readyReplicas") || strings.Contains(patches[0], "managedFields") {
+		t.Fatalf("apply sent the status: %s", patches[0])
+	}
+	if guarded != 0 || len(auditor.kinds()) != 0 {
+		t.Fatalf("a dry run was guarded (%d) or audited (%v)", guarded, auditor.kinds())
+	}
+}
+
+func TestApplyConflictNeedsForce(t *testing.T) {
+	fake, server := newApplyCluster(t, true)
+	server.conflict = true
+	auditor := &recordingAuditor{}
+	var operations []Operation
+	guard := func(_ context.Context, _ Asset, operation Operation, _ json.RawMessage) error {
+		operations = append(operations, operation)
+		return nil
+	}
+	service := NewService(newResolver(fake.asset()), WithGuard(guard), WithAuditor(auditor))
+	ctx := context.Background()
+	_, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, false, false, nil)
+	var ipcErr *ipc.Error
+	if !errors.As(err, &ipcErr) || ipcErr.Code != "conflict" {
+		t.Fatalf("conflict err = %v", err)
+	}
+	detail, ok := ipcErr.Detail.(KubeConflictDetail)
+	if !ok || detail.Kind != ConflictKind || len(detail.Conflicts) != 1 || detail.Conflicts[0].Field != ".spec.replicas" {
+		t.Fatalf("conflict detail = %#v", ipcErr.Detail)
+	}
+	if _, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, false, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	queries, _, _ := server.snapshot()
+	if last := queries[len(queries)-1]; last != applyPatch+" fieldManager=nexterm&force=true" {
+		t.Fatalf("forced apply query = %s", last)
+	}
+	if got := strings.Join(auditor.kinds(), ","); got != "kube_apply,kube_apply" {
+		t.Fatalf("audit = %s", got)
+	}
+	if len(operations) != 2 || operations[0].Force || !operations[1].Force || operations[0].Manifest == "" || operations[0].Manifest != manifestDigest(editedWeb) {
+		t.Fatalf("guarded operations = %+v", operations)
+	}
+	payload, _ := json.Marshal(auditor.entries[1].Payload)
+	if strings.Contains(string(payload), "web:1") {
+		t.Fatalf("the audit kept the manifest: %s", payload)
+	}
+}
+
+func TestApplyFallsBackToMergePatchWithoutServerSideApply(t *testing.T) {
+	fake, server := newApplyCluster(t, false)
+	service := NewService(newResolver(fake.asset()))
+	ctx := context.Background()
+	original, err := service.EditYAML(ctx, "cluster-1", deploymentsResource, "default", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", original, editedWeb, true, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Method != MethodMergePatch || strings.Join(result.Changes, ",") != "~ spec.replicas" {
+		t.Fatalf("merge patch dry run = %+v", result)
+	}
+	queries, patches, _ := server.snapshot()
+	if len(queries) != 1 || queries[0] != mergePatch+" dryRun=All&fieldManager=nexterm" {
+		t.Fatalf("queries = %v", queries)
+	}
+	var patch map[string]any
+	if err := json.Unmarshal([]byte(patches[0]), &patch); err != nil {
+		t.Fatal(err)
+	}
+	metadata := patch["metadata"].(map[string]any)
+	labels := metadata["labels"].(map[string]any)
+	if _, removed := labels["tier"]; !removed || labels["tier"] != nil || metadata["resourceVersion"] != "7" {
+		t.Fatalf("merge patch does not delete the removed label or lacks the resource version: %s", patches[0])
+	}
+	if patch["spec"].(map[string]any)["replicas"] != float64(3) || patch["status"] != nil {
+		t.Fatalf("merge patch = %s", patches[0])
+	}
+	if _, hasStatus := patch["status"]; hasStatus {
+		t.Fatalf("merge patch touches the status: %s", patches[0])
+	}
+}
+
+func TestApplyRefusesAnotherObject(t *testing.T) {
+	fake, server := newApplyCluster(t, true)
+	service := NewService(newResolver(fake.asset()))
+	other := strings.Replace(editedWeb, "name: web", "name: api", 1)
+	if _, err := service.Apply(context.Background(), "cluster-1", deploymentsResource, "default", "web", "", other, true, false, nil); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("renamed apply err = %v", err)
+	}
+	if _, err := service.Apply(context.Background(), "cluster-1", deploymentsResource, "default", "web", "", "a: [", true, false, nil); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("broken YAML err = %v", err)
+	}
+	if queries, _, _ := server.snapshot(); len(queries) != 0 {
+		t.Fatalf("a refused apply reached the server: %v", queries)
+	}
+}
+
+const twoConfigMaps = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: one
+data:
+  a: "1"
+---
+# a comment-only document is skipped
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  generateName: gen-
+`
+
+func TestCreateFromMultiDocumentYAML(t *testing.T) {
+	fake, server := newApplyCluster(t, true)
+	auditor := &recordingAuditor{}
+	var operation Operation
+	guard := func(_ context.Context, _ Asset, op Operation, _ json.RawMessage) error { operation = op; return nil }
+	service := NewService(newResolver(fake.asset()), WithGuard(guard), WithAuditor(auditor))
+	ctx := context.Background()
+
+	dry, err := service.Create(ctx, "cluster-1", "default", twoConfigMaps, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dry.DryRun || dry.Failed || len(dry.Items) != 2 || dry.Items[0].Created || dry.Items[1].Namespace != "default" {
+		t.Fatalf("dry run = %+v", dry)
+	}
+	result, err := service.Create(ctx, "cluster-1", "default", twoConfigMaps, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.DryRun || result.Failed || !result.Items[0].Created || result.Items[1].Name != "gen-x1" {
+		t.Fatalf("create = %+v", result)
+	}
+	queries, _, creates := server.snapshot()
+	// Two dry runs for the review, two before the create and two creates.
+	if len(queries) != 6 || queries[4] != "create fieldManager=nexterm" || queries[0] != "create dryRun=All&fieldManager=nexterm" {
+		t.Fatalf("queries = %v", queries)
+	}
+	if !strings.Contains(creates[5], `"namespace":"default"`) {
+		t.Fatalf("created object has no namespace: %s", creates[5])
+	}
+	if operation.Kind != OperationCreate || len(operation.Objects) != 2 || operation.Objects[0] != "ConfigMap default/one" || operation.Manifest == "" {
+		t.Fatalf("guarded operation = %+v", operation)
+	}
+	if got := strings.Join(auditor.kinds(), ","); got != "kube_create" {
+		t.Fatalf("audit = %s", got)
+	}
+}
+
+func TestCreateDryRunFailureCreatesNothing(t *testing.T) {
+	fake, server := newApplyCluster(t, true)
+	auditor := &recordingAuditor{}
+	service := NewService(newResolver(fake.asset()), WithAuditor(auditor))
+	text := twoConfigMaps + "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: bad\n---\napiVersion: v1\nkind: Gadget\nmetadata:\n  name: g\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: elsewhere\n  namespace: other\n"
+	result, err := service.Create(context.Background(), "cluster-1", "default", text, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Failed || !result.DryRun || len(result.Items) != 5 {
+		t.Fatalf("result = %+v", result)
+	}
+	if result.Items[0].Error != "" || !strings.Contains(result.Items[2].Error, "Invalid value") || !strings.Contains(result.Items[3].Error, "Gadget") || !strings.Contains(result.Items[4].Error, "other") {
+		t.Fatalf("item errors = %+v", result.Items)
+	}
+	for _, query := range func() []string { q, _, _ := server.snapshot(); return q }() {
+		if !strings.Contains(query, "dryRun=All") {
+			t.Fatalf("an object was created after a failed dry run: %s", query)
+		}
+	}
+	if len(auditor.kinds()) != 0 {
+		t.Fatalf("a failed dry run was audited: %v", auditor.kinds())
+	}
+}
+
+func TestCreateReportsLateFailuresAndCreatesClusterScopedObjects(t *testing.T) {
+	fake, _ := newApplyCluster(t, true)
+	auditor := &recordingAuditor{}
+	service := NewService(newResolver(fake.asset()), WithAuditor(auditor))
+	text := "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: team\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: late\n"
+	result, err := service.Create(context.Background(), "cluster-1", "default", text, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Failed || result.DryRun || !result.Items[0].Created || result.Items[0].Namespace != "" || result.Items[1].Created || !strings.Contains(result.Items[1].Error, "already exists") {
+		t.Fatalf("result = %+v", result)
+	}
+	if entry := auditor.entries[0]; entry.ExitCode == nil || *entry.ExitCode != 1 {
+		t.Fatalf("partial failure audit = %+v", entry)
+	}
+}
+
+func TestCreateRejectsEmptyAndOversizedYAML(t *testing.T) {
+	fake, _ := newApplyCluster(t, true)
+	service := NewService(newResolver(fake.asset()))
+	for _, text := range []string{"", "---\n# nothing\n", strings.Repeat("a", maxManifestBytes+1)} {
+		if _, err := service.Create(context.Background(), "cluster-1", "default", text, true, nil); ipcCode(err) != ipc.CodeBadParam {
+			t.Fatalf("Create(%.20q) err = %v", text, err)
+		}
+	}
+	list := "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: a\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: b\n"
+	result, err := service.Create(context.Background(), "cluster-1", "default", list, true, nil)
+	if err != nil || len(result.Items) != 2 {
+		t.Fatalf("List create = %+v, %v", result, err)
+	}
+}
+
+func TestMergeDiff(t *testing.T) {
+	from := map[string]any{"a": 1.0, "b": map[string]any{"c": "x", "d": "y"}, "list": []any{1.0}, "gone": "z"}
+	to := map[string]any{"a": 1.0, "b": map[string]any{"c": "x2"}, "list": []any{1.0, 2.0}, "new": true}
+	patch, _ := json.Marshal(mergeDiff(from, to))
+	if string(patch) != `{"b":{"c":"x2","d":null},"gone":null,"list":[1,2],"new":true}` {
+		t.Fatalf("merge diff = %s", patch)
+	}
+	if len(mergeDiff(from, from)) != 0 {
+		t.Fatal("an unchanged object has a patch")
+	}
+}

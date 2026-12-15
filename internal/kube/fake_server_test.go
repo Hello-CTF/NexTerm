@@ -33,6 +33,9 @@ type fakeCluster struct {
 	resizes  []string
 	denied   map[string]bool
 
+	// extra serves a request before the built-in routes when it returns true.
+	extra func(w http.ResponseWriter, r *http.Request, body []byte) bool
+
 	// watchEvents are written to a watch, which then stays open until the client leaves.
 	watchEvents []string
 	watchClosed chan struct{}
@@ -113,6 +116,9 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := io.ReadAll(r.Body)
 	f.record(r, string(body))
+	if f.extra != nil && f.extra(w, r, body) {
+		return
+	}
 	path := r.URL.Path
 	switch {
 	case path == "/version":
