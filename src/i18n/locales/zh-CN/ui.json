@@ -2747,6 +2747,7 @@
   "In progress": "进行中",
   "In progress, amount unknown": "进行中，进度未知",
   "In sync": "已一致",
+  "In the browser, the port listens on the host running NexTerm, not on this computer.": "在浏览器中，端口监听在运行 NexTerm 的主机上，而不是这台电脑上。",
   "In use": "使用中",
   "In use. Turn off data masking or switch to another model first.": "正在使用，请先关闭脱敏或切换到其他模型",
   "In use: {join}": "使用中：{join}",

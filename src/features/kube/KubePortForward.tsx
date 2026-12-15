@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { forwardApi, type ForwardSpec } from "../../ipc/commands";
+import { WEB } from "../../ipc/env";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -123,7 +124,7 @@ export function KubePortForward({
           <div className="grid grid-cols-[auto_1fr] items-center gap-2">
             <label htmlFor="kube-forward-target">{kind === "service" ? t("Service port") : t("Pod port")}</label>
             <input id="kube-forward-target" className="nx-input" inputMode="numeric" value={targetPort} onChange={(event) => setTargetPort(event.target.value)} />
-            <label htmlFor="kube-forward-local">{t("Local port")}</label>
+            <label htmlFor="kube-forward-local">{WEB ? t("Listening port") : t("Local port")}</label>
             <input id="kube-forward-local" className="nx-input" inputMode="numeric" value={listenPort} onChange={(event) => setListenPort(event.target.value)} />
             <label htmlFor="kube-forward-host">{t("Bind address")}</label>
             <input id="kube-forward-host" className="nx-input font-mono" value={listenHost} onChange={(event) => setListenHost(event.target.value)} />
@@ -131,6 +132,7 @@ export function KubePortForward({
           <div className="text-neutral-400">
             {t("Local port 0 picks a free port. Connections go through the cluster's API server; the forward stops when the pod goes away and can be restarted, which picks a ready pod again.")}
           </div>
+          {WEB && <div className="text-amber-300">{t("In the browser, the port listens on the host running NexTerm, not on this computer.")}</div>}
           {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
           {error && <div role="alert" className="whitespace-pre-wrap text-red-300">{error}</div>}
           <div className="mt-1 font-medium">{t("Port forwards of this cluster")}</div>

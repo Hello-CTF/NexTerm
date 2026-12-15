@@ -13,7 +13,17 @@ const mocks = vi.hoisted(() => ({
   ask: vi.fn(),
   toast: vi.fn(),
   close: vi.fn(),
+  web: false,
 }));
+vi.mock("../../ipc/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ipc/env")>();
+  return {
+    ...actual,
+    get WEB() {
+      return mocks.web;
+    },
+  };
+});
 vi.mock("../../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/commands")>();
   return { ...actual, forwardApi: { createKube: mocks.createKube, list: mocks.list, retry: mocks.retry, remove: mocks.remove } };
@@ -46,6 +56,7 @@ function forward(id: string, assetId: string, status: "active" | "failed" = "act
 let mounted: MountedView | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.web = false;
   document.body.replaceChildren();
   mocks.list.mockResolvedValue([forward("f1", "k-1", "failed"), forward("f2", "other"), { ...forward("f3", "k-1"), kind: "local", kube: undefined }]);
   mocks.createKube.mockResolvedValue(forward("f4", "k-1"));
@@ -128,6 +139,16 @@ describe("KubePortForward", () => {
     clickButton(document.body, "Stop");
     await flushUntil(() => mocks.toast.mock.calls.length === 2);
     expect(mocks.toast.mock.calls[1]![0]).toBe("error");
+  });
+});
+
+describe("KubePortForward in the browser", () => {
+  it("says the port listens on the NexTerm host", async () => {
+    mocks.web = true;
+    mountDialog();
+    await flushUntil(() => body().includes("Failed"));
+    expect(body()).toContain("Listening port");
+    expect(body()).toContain("the port listens on the host running NexTerm");
   });
 });
 
