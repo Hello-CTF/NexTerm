@@ -820,7 +820,7 @@ func TestSharePreviewShrinkToReadRejectsInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	writePreviewInput(t, conn, "echo denied-ro-1\r")
-	expectPreviewErrorFrame(t, conn, "read_only", "预览当前为只读", 10*time.Second)
+	expectPreviewErrorFrame(t, conn, "read_only", "The preview is read-only", 10*time.Second)
 
 	// Non-terminal: the connection continues, the owner's output keeps arriving, and the rejected input never reached the terminal.
 	if err := f.manager.Write(context.Background(), tabID, "owner", []byte("echo after-ro-1\r")); err != nil {
@@ -1190,7 +1190,7 @@ func TestSharePreviewRevokedInputFrame(t *testing.T) {
 		t.Fatalf("revoke: HTTP %d %v", call.status, call.body)
 	}
 	writePreviewInput(t, conn, "echo denied-rev-1\r")
-	expectPreviewErrorFrame(t, conn, "revoked", "分享链接已撤销", 10*time.Second)
+	expectPreviewErrorFrame(t, conn, "revoked", "The share link has been revoked", 10*time.Second)
 
 	// Non-terminal: the connection continues, the owner's output keeps arriving, and the rejected input never reached the terminal.
 	if err := f.manager.Write(context.Background(), tabID, "owner", []byte("echo after-rev-1\r")); err != nil {
@@ -1221,7 +1221,7 @@ func TestSharePreviewExpiredInputFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	writePreviewInput(t, conn, "echo denied-exp-1\r")
-	expectPreviewErrorFrame(t, conn, "expired", "分享链接已过期", 10*time.Second)
+	expectPreviewErrorFrame(t, conn, "expired", "The share link has expired", 10*time.Second)
 
 	if err := f.manager.Write(context.Background(), tabID, "owner", []byte("echo after-exp-1\r")); err != nil {
 		t.Fatal(err)

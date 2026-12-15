@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // totpKeyMu serializes the "read-or-create" path within a process, so concurrent first use never writes two different keys.
@@ -31,7 +32,7 @@ func readTOTPKeyFile(path string) ([]byte, error) {
 	}
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
 	if err != nil || len(key) != totpKeyBytes {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: TOTP 存储密钥文件损坏")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the TOTP storage key file is corrupted"))
 	}
 	return key, nil
 }
@@ -42,14 +43,14 @@ func writeTOTPKeyFile(path string, key []byte) error {
 		_, err := io.WriteString(writer, encoded)
 		return err
 	}); err != nil {
-		return ipc.WrapError(ipc.CodeCrypto, "加密错误: TOTP 存储密钥文件写入失败", err)
+		return ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to write the TOTP storage key file"), err)
 	}
 	return nil
 }
 
 func (a *Accounts) totpKey() ([]byte, error) {
 	if a.totpKeyPath == "" {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误：TOTP 存储密钥未配置（缺少密钥文件）")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the TOTP storage key is not configured (key file missing)"))
 	}
 	totpKeyMu.Lock()
 	defer totpKeyMu.Unlock()
@@ -62,7 +63,7 @@ func (a *Accounts) totpKey() ([]byte, error) {
 	}
 	key = make([]byte, totpKeyBytes)
 	if _, err := rand.Read(key); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: TOTP 存储密钥生成失败", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the TOTP storage key"), err)
 	}
 	if err := writeTOTPKeyFile(a.totpKeyPath, key); err != nil {
 		return nil, err

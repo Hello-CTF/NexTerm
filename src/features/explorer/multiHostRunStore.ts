@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Asset, SessionInfo } from "../../ipc/commands";
 import { createRunbookId, runbookApi, type RunbookConfirmationPolicy, type RunbookRunState } from "../../ipc/runbookApi";
-import { describeError } from "../../ui/errorText";
+import { describeError, errorSearchText, ownError } from "../../ui/errorText";
 import { beginSnippetRun, type SnippetRunHandle } from "./snippetRuns";
 import { renderSnippetForTargets, type SnippetVariableValues } from "./snippetVariables";
 import { t } from "../../i18n";
@@ -132,12 +132,12 @@ function markLost(slot: Slot) {
   stopPoll(slot);
   endIndicator(slot);
   if (!run || terminalRun(run.status)) return;
-  setSnapshot(slot, { run: { ...run, status: "failed" }, error: t("后端已找不到这次运行，已结束"), busy: false, canceling: false });
+  setSnapshot(slot, { run: { ...run, status: "failed" }, error: t("The backend can no longer find this run; it has ended"), busy: false, canceling: false });
 }
 
 function isNotFound(cause: unknown): boolean {
   const code = (cause as { code?: unknown } | null)?.code;
-  return code === "not_found" || /not[ _]?found/i.test(describeError(cause));
+  return code === "not_found" || /not[ _]?found/i.test(errorSearchText(cause));
 }
 
 function noteLost(slot: Slot, epoch: number) {
@@ -180,7 +180,7 @@ function startPoll(id: string, slot: Slot) {
 async function prepareState(id: string, slot: Slot, state: RunbookRunState, epoch: number): Promise<RunbookRunState | null> {
   if (!isActive(slot, epoch)) return null;
   const step = state.steps[state.currentStep - 1];
-  if (!step) throw new Error(t("当前步骤不存在"));
+  if (!step) throw ownError(t("The current step does not exist"));
   const current = slot.snapshot.run;
   if (!current || current.runId !== state.runId || terminalRun(current.status)) return null;
   const { sessions, assets, labels } = slot.context;
@@ -190,9 +190,9 @@ async function prepareState(id: string, slot: Slot, state: RunbookRunState, epoc
     return { id: sessionId, label: labels.get(sessionId) ?? session?.name ?? sessionId, asset };
   }));
   for (const target of rendered) {
-    if (!target.command.trim()) throw new Error(t("目标「{id}」渲染后的命令不能为空", { id: target.id }));
+    if (!target.command.trim()) throw ownError(t("The rendered command for target \"{id}\" cannot be empty", { id: target.id }));
     if (/[\r\n\0]/.test(target.command)) {
-      throw new Error(t("目标「{id}」填入变量后的命令包含换行或空字符；多主机执行只支持单行命令", { id: target.id }));
+      throw ownError(t("The command for target \"{id}\" contains line breaks or null characters after variables are filled in. Multi-host runs only support single-line commands.", { id: target.id }));
     }
   }
   if (!isActive(slot, epoch)) return null;
@@ -286,7 +286,7 @@ export function startMultiHostRun(input: StartMultiHostRunInput): Promise<void> 
     }).finally(() => { slot.abortPrompt = null; });
     if (!isActive(slot, epoch)) return;
     if (values === null) {
-      setSnapshot(slot, { error: t("已取消填写变量，未开始执行") });
+      setSnapshot(slot, { error: t("Variable entry canceled; nothing was run") });
       return;
     }
     slot.values = values;
@@ -370,7 +370,7 @@ export async function cancelMultiHostRun(snippetId: string): Promise<void> {
   } catch (cause) {
     if (isActive(slot, epoch)) {
       if (slot.pollFailures >= MAX_POLL_FAILURES || isNotFound(cause)) markLost(slot);
-      else setSnapshot(slot, { error: t("取消失败：{value}", { value: describeError(cause) }) });
+      else setSnapshot(slot, { error: t("Cancel failed: {value}", { value: describeError(cause) }) });
     }
   } finally {
     if (isActive(slot, epoch)) setSnapshot(slot, { canceling: false });
@@ -393,7 +393,7 @@ export async function respondToMultiHostPrompt(
     const next = await runbookApi.respond({ runId: current.runId, promptId, value, ...(applyAll ? { applyAll: true } : {}) });
     if (next && next.status === "running" && slot.snapshot.run?.status === "running") applyRun(snippetId, slot, next, epoch);
   } catch (cause) {
-    if (isActive(slot, epoch)) setSnapshot(slot, { error: t("提交回答失败：{value}", { value: describeError(cause) }) });
+    if (isActive(slot, epoch)) setSnapshot(slot, { error: t("Failed to submit the answer: {value}", { value: describeError(cause) }) });
   } finally {
     slot.responding -= 1;
     slot.respondGeneration += 1;

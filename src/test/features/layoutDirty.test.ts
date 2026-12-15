@@ -136,7 +136,7 @@ describe("remote layout dirty-editor preservation", () => {
     const tools: Workspace = {
       id: "tools",
       kind: "tools",
-      title: "工具",
+      title: "Tools",
       panes: [
         {
           id: "tools-pane",

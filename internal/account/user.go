@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"golang.org/x/crypto/argon2"
@@ -38,9 +39,9 @@ const (
 	MinPasswordLength = 8
 	maxUsernameLength = 64
 	maxDisplayNameLen = 128
-
-	accountChangedMessage = "账号状态已变更，请重新登录"
 )
+
+var accountChangedMessage = msg.T("The account status has changed. Sign in again.")
 
 type User struct {
 	ID                 string
@@ -64,7 +65,7 @@ func (u *User) PasswordHash() string {
 func hashPassword(password string) (string, error) {
 	salt := make([]byte, passwordSaltBytes)
 	if _, err := rand.Read(salt); err != nil {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误: 密码盐生成失败", err)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the password salt"), err)
 	}
 	params := vault.PasswordArgon2()
 	key := argon2.IDKey([]byte(password), salt, params.Time, params.MemoryKiB, params.Threads, argon2KeyLength)
@@ -127,11 +128,11 @@ func dummyPasswordHash() string {
 
 func validateUsername(username string) error {
 	if username == "" || len(username) > maxUsernameLength {
-		return ipc.BadParam(fmt.Errorf("用户名长度需在 1-%d 之间", maxUsernameLength))
+		return ipc.BadParam(msg.Errorf("The username must be 1-%d characters long", maxUsernameLength))
 	}
 	for _, r := range username {
 		if r <= ' ' || r == 0x7f {
-			return ipc.BadParam(fmt.Errorf("用户名不能包含空白或控制字符"))
+			return ipc.BadParam(msg.Errorf("The username cannot contain whitespace or control characters"))
 		}
 	}
 	return nil
@@ -139,7 +140,7 @@ func validateUsername(username string) error {
 
 func validatePassword(password string) error {
 	if len(password) < MinPasswordLength {
-		return ipc.BadParam(fmt.Errorf("密码至少 %d 位", MinPasswordLength))
+		return ipc.BadParam(msg.Errorf("The password must be at least %d characters", MinPasswordLength))
 	}
 	return nil
 }
@@ -163,7 +164,7 @@ func (a *Accounts) createUser(ctx context.Context, username, displayName, passwo
 		return nil, err
 	}
 	if len(displayName) > maxDisplayNameLen {
-		return nil, ipc.BadParam(fmt.Errorf("显示名长度需在 0-%d 之间", maxDisplayNameLen))
+		return nil, ipc.BadParam(msg.Errorf("The display name must be 0-%d characters long", maxDisplayNameLen))
 	}
 	hash, err := hashPassword(password)
 	if err != nil {
@@ -205,7 +206,7 @@ func (a *Accounts) GetUser(ctx context.Context, id string) (*User, error) {
 	row, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(id)).First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		return nil, dbError(err)
 	}
@@ -217,7 +218,7 @@ func (a *Accounts) GetUserByUsername(ctx context.Context, username string) (*Use
 	row, err := appUser.WithContext(ctx).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		return nil, dbError(err)
 	}
@@ -228,13 +229,13 @@ func (a *Accounts) Authenticate(ctx context.Context, username, password string) 
 	user, err := a.GetUserByUsername(ctx, username)
 	if err != nil {
 		verifyPassword(dummyPasswordHash(), password)
-		return nil, ipc.NewError(ipc.CodeForbidden, "用户名或密码错误")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
 	}
 	if !verifyPassword(user.passwordHash, password) {
-		return nil, ipc.NewError(ipc.CodeForbidden, "用户名或密码错误")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or password"))
 	}
 	if user.State == StateDisabled {
-		return nil, ipc.NewError(ipc.CodeForbidden, "账号已禁用")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The account is disabled"))
 	}
 	return user, nil
 }

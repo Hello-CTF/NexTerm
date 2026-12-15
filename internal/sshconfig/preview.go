@@ -1,7 +1,7 @@
 package sshconfig
 
 import (
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"slices"
 	"strings"
 )
@@ -157,7 +157,7 @@ func (preview *ImportPreview) usableIdentityFiles(paths []string, reported map[s
 		preview.Diagnostics = append(preview.Diagnostics, Diagnostic{
 			Code:    "key-unreadable",
 			Source:  path,
-			Message: "IdentityFile 不存在或无法读取，已忽略",
+			Message: msg.T("IdentityFile does not exist or cannot be read; ignored"),
 		})
 	}
 	return usable
@@ -173,7 +173,7 @@ func planHostAction(item *HostPreview, existingByName map[string]ExistingAsset, 
 			item.Action = PlanSkipDuplicate
 		} else {
 			item.Action = PlanConflictAlias
-			item.Warnings = append(item.Warnings, fmt.Sprintf("别名 %q 已被地址不同的现有资产使用", item.Alias))
+			item.Warnings = append(item.Warnings, msg.Sprintf("Alias %q is already used by an existing asset with a different endpoint", item.Alias))
 		}
 		return
 	}
@@ -181,22 +181,22 @@ func planHostAction(item *HostPreview, existingByName map[string]ExistingAsset, 
 		item.TargetID = conflict.ID
 		item.TargetUpdatedAt = conflict.UpdatedAt
 		item.Action = PlanConflictEndpoint
-		item.Warnings = append(item.Warnings, fmt.Sprintf("地址 %s:%d 已作为 %q 导入", item.Hostname, item.Port, conflict.Name))
+		item.Warnings = append(item.Warnings, msg.Sprintf("Endpoint %s:%d is already imported as %q", item.Hostname, item.Port, conflict.Name))
 		return
 	}
 	if prevEp, ok := batchNames[lower]; ok {
 		if prevEp == ep {
 			item.Action = PlanSkipDuplicate
-			item.Warnings = append(item.Warnings, fmt.Sprintf("别名 %q 与本次导入中较早的条目重复", item.Alias))
+			item.Warnings = append(item.Warnings, msg.Sprintf("Alias %q duplicates an earlier entry in this import", item.Alias))
 		} else {
 			item.Action = PlanConflictAlias
-			item.Warnings = append(item.Warnings, fmt.Sprintf("别名 %q 在本次导入中也被另一台主机使用", item.Alias))
+			item.Warnings = append(item.Warnings, msg.Sprintf("Alias %q is also used by a different host in this import", item.Alias))
 		}
 		return
 	}
 	if _, ok := batchEndpoints[ep]; ok {
 		item.Action = PlanConflictEndpoint
-		item.Warnings = append(item.Warnings, fmt.Sprintf("地址 %s:%d 在本次导入中出现多次", item.Hostname, item.Port))
+		item.Warnings = append(item.Warnings, msg.Sprintf("Endpoint %s:%d appears more than once in this import", item.Hostname, item.Port))
 	}
 }
 
@@ -220,7 +220,7 @@ func planConfigKeys(preview *ImportPreview, hosts []HostPreview, existingKeys []
 	inspected := 0
 	for _, path := range paths {
 		if inspected >= limits.MaxKeys {
-			truncate(preview, "密钥数量超过上限 %d", limits.MaxKeys)
+			truncate(preview, msg.T("Key count exceeds the limit of %d"), limits.MaxKeys)
 			break
 		}
 		inspected++
@@ -229,7 +229,7 @@ func planConfigKeys(preview *ImportPreview, hosts []HostPreview, existingKeys []
 			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{
 				Code:    "key-unreadable",
 				Source:  path,
-				Message: "IdentityFile 无法检查",
+				Message: msg.T("IdentityFile cannot be inspected"),
 			})
 			continue
 		}
@@ -267,10 +267,10 @@ func decideKeyAction(item *KeyPreview, seenFingerprints map[string]bool, existin
 		item.TargetID = existing.ID
 		item.TargetUpdatedAt = existing.UpdatedAt
 		item.Action = PlanConflictAlias
-		item.Warnings = append(item.Warnings, fmt.Sprintf("密钥名称 %q 已被指纹不同的密钥使用", name))
+		item.Warnings = append(item.Warnings, msg.Sprintf("Key name %q is already used by a key with a different fingerprint", name))
 	case batchNames[strings.ToLower(name)]:
 		item.Action = PlanConflictAlias
-		item.Warnings = append(item.Warnings, fmt.Sprintf("密钥名称 %q 在本次导入中也被另一个密钥使用", name))
+		item.Warnings = append(item.Warnings, msg.Sprintf("Key name %q is also used by a different key in this import", name))
 	}
 }
 
@@ -311,12 +311,12 @@ func validateProxyJumps(hosts []HostPreview, existing []ExistingAsset) {
 				continue
 			}
 			if hop.user != "" && hop.user != asset.Username || hop.port != 0 && hop.port != int(asset.Port) {
-				hosts[i].Warnings = append(hosts[i].Warnings, fmt.Sprintf("ProxyJump %s 指定的用户或端口与现有资产 %q 的设置不同；导入后跳板按该资产自身的设置连接", hop.raw, asset.Name))
+				hosts[i].Warnings = append(hosts[i].Warnings, msg.Sprintf("The user or port given by ProxyJump %s differs from the settings of the existing asset %q. After the import the jump host connects with that asset's own settings.", hop.raw, asset.Name))
 			}
 		}
 		for _, hop := range jumpHops(hosts[i].ProxyJump) {
 			if strings.EqualFold(hop, hosts[i].Alias) {
-				hosts[i].Warnings = append(hosts[i].Warnings, fmt.Sprintf("跳板 %q 是该主机自身", hop))
+				hosts[i].Warnings = append(hosts[i].Warnings, msg.Sprintf("Jump host %q is the host itself", hop))
 				blocked[i] = true
 				continue
 			}
@@ -326,7 +326,7 @@ func validateProxyJumps(hosts []HostPreview, existing []ExistingAsset) {
 			}
 			target, ok := canonicalAdd[lower]
 			if !ok {
-				hosts[i].Warnings = append(hosts[i].Warnings, fmt.Sprintf("跳板 %q 不匹配任何导入的或现有的主机", hop))
+				hosts[i].Warnings = append(hosts[i].Warnings, msg.Sprintf("Jump host %q matches no imported or existing host", hop))
 				blocked[i] = true
 				continue
 			}
@@ -356,7 +356,7 @@ func validateProxyJumps(hosts []HostPreview, existing []ExistingAsset) {
 					}
 				}
 				for _, n := range stack[start:] {
-					warning := fmt.Sprintf("跳板链经由 %q 形成循环", hosts[next].Alias)
+					warning := msg.Sprintf("Jump chain loops through %q", hosts[next].Alias)
 					if !containsString(hosts[n].Warnings, warning) {
 						hosts[n].Warnings = append(hosts[n].Warnings, warning)
 					}
@@ -387,7 +387,7 @@ func validateProxyJumps(hosts []HostPreview, existing []ExistingAsset) {
 					continue
 				}
 				blocked[i] = true
-				hosts[i].Warnings = append(hosts[i].Warnings, fmt.Sprintf("跳板 %q 不可导入", hosts[target].Alias))
+				hosts[i].Warnings = append(hosts[i].Warnings, msg.Sprintf("Jump host %q cannot be imported", hosts[target].Alias))
 				changed = true
 				break
 			}

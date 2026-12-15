@@ -224,7 +224,7 @@ func TestChatGrantAllowsTerminalWriteAndAuditsUse(t *testing.T) {
 	}
 	h := newChatGrantHarness(guard.Config{Mode: guard.ReadWrite}, "asset-a", grants, recorder)
 	messages, err := h.invoke("call-1", "send_keys", `{"keys":"touch /tmp/x","enter":true}`)
-	requireChatGrantResult(t, messages, err, "已发送")
+	requireChatGrantResult(t, messages, err, "Sent")
 	if h.writeCount() != 1 {
 		t.Fatalf("writes = %d, want 1", h.writeCount())
 	}
@@ -280,7 +280,7 @@ func TestChatGrantRevokeRestoresConfirmImmediately(t *testing.T) {
 	}
 	h := newChatGrantHarness(guard.Config{Mode: guard.ReadWrite}, "asset-a", grants, recorder)
 	messages, err := h.invoke("call-1", "send_keys", `{"keys":"touch /tmp/x","enter":true}`)
-	requireChatGrantResult(t, messages, err, "已发送")
+	requireChatGrantResult(t, messages, err, "Sent")
 	if err := grants.Revoke(context.Background(), "asset-a"); err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +345,7 @@ func TestChatGrantDoesNotOverrideReadOnlyMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read-only deny must surface as a failed tool result, not an interrupt: %v", err)
 	}
-	if len(messages) != 1 || !strings.Contains(messages[0].Content, "权限策略已拒绝") {
+	if len(messages) != 1 || !strings.Contains(messages[0].Content, "Denied by permission policy") {
 		t.Fatalf("tool result = %+v", messages)
 	}
 	if h.transport.calls() != 0 {
@@ -358,7 +358,7 @@ func TestChatGrantDoesNotOverrideReadOnlyMode(t *testing.T) {
 	}
 	granted := newChatGrantHarness(guard.Config{Mode: guard.ReadOnly}, "asset-a", grants, recorder)
 	messages, err = granted.invoke("call-1", "exec_commands", `{"commands":["touch /tmp/x"]}`)
-	if err != nil || len(messages) != 1 || !strings.Contains(messages[0].Content, "权限策略已拒绝") {
+	if err != nil || len(messages) != 1 || !strings.Contains(messages[0].Content, "Denied by permission policy") {
 		t.Fatalf("granted read-only result = %+v, %v", messages, err)
 	}
 	if granted.transport.calls() != 0 {
@@ -408,7 +408,7 @@ func TestChatGrantResolvesTabSessionIdentity(t *testing.T) {
 	h := newChatGrantHarness(guard.Config{Mode: guard.ReadWrite}, "asset-a", grants, recorder)
 	h.execution.Scope.SessionID = ""
 	messages, err := h.invoke("call-1", "send_keys", `{"keys":"touch /tmp/x","enter":true}`)
-	requireChatGrantResult(t, messages, err, "已发送")
+	requireChatGrantResult(t, messages, err, "Sent")
 	if h.writeCount() != 1 {
 		t.Fatal("tab-derived session identity did not satisfy the grant")
 	}

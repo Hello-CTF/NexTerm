@@ -41,6 +41,7 @@ import {
   IconTerminal,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { withNote } from "../../ui/listText";
 
 const TAB_ICON = {
   terminal: IconTerminal,
@@ -77,26 +78,26 @@ export function tabTooltip(
   unread: boolean,
   live: PersistenceTabInfo = {},
   attention: AwarenessBadge | null = null,
-  // pathNote is the connection path line of a device workspace's tabs (经中转 / 直连), absent for other tabs.
+  // pathNote is the connection path line of a device workspace's tabs (via relay / direct), absent for other tabs.
   pathNote: string | null = null,
 ): string {
   const notes: string[] = [];
   if (t.kind === "terminal" && attention) notes.push(attention.label);
   const persistence = t.kind === "terminal" ? live.failureMark ?? live.note : undefined;
   if (persistence) notes.push(persistence);
-  else if (t.kind === "terminal" && t.durable === true) notes.push(tr("持久终端：断开后可在「后台会话」接管"));
-  else if (t.kind === "terminal" && t.regularReason) notes.push(tr("临时终端：{regularReason}", { regularReason: t.regularReason }));
+  else if (t.kind === "terminal" && t.durable === true) notes.push(tr("Persistent terminal: can be taken over from \"Background sessions\" after disconnecting"));
+  else if (t.kind === "terminal" && t.regularReason) notes.push(tr("Temporary terminal: {regularReason}", { regularReason: t.regularReason }));
   else if (t.kind === "terminal" && t.durable === false) notes.push(EPHEMERAL_NOTE);
   if (pathNote) notes.push(pathNote);
-  if (unread) notes.push(tr("有新输出"));
-  if (t.closeError) notes.push(tr("上次关闭失败：{closeError}", { closeError: t.closeError }));
-  return notes.length > 0 ? `${t.title}（${notes.join(" · ")}）` : t.title;
+  if (unread) notes.push(tr("New output"));
+  if (t.closeError) notes.push(tr("Last close failed: {closeError}", { closeError: t.closeError }));
+  return notes.length > 0 ? withNote(t.title, notes.join(" · ")) : t.title;
 }
 
-const EPHEMERAL_NOTE = tr("临时终端：关闭标签页或断开连接后进程会结束");
+const EPHEMERAL_NOTE = tr("Temporary terminal: the process ends when the tab is closed or the connection drops");
 
 // Durable terminals (the common case) show no mark, only a tooltip note. A terminal known to be non-durable
-// (durable === false, still alive) carries a small neutral "临时" tag before its title, readable at a glance
+// (durable === false, still alive) carries a small neutral "Temporary" tag before its title, readable at a glance
 // without a warning colour; unknown durability, a tab
 // that is still connecting and non-terminal tabs carry none. A failure
 // hint the user dismissed while it still applies leaves a red dot that names it and shows the hint again; its hit
@@ -114,14 +115,14 @@ export function TabPersistenceMark({ tab, part = "all" }: { tab: AppTab; part?: 
           aria-label={EPHEMERAL_NOTE}
           title={EPHEMERAL_NOTE}
         >
-          {tr("临时")}
+          {tr("Temporary")}
         </span>
       )}
       {part !== "icon" && failure && (
         <button
           type="button"
           className="relative h-1.5 w-1.5 shrink-0 rounded-full bg-red-500 p-0 before:absolute before:-inset-2 before:content-['']"
-          aria-label={tr("重新显示提示：{failure}", { failure })}
+          aria-label={tr("Show the notice again: {failure}", { failure })}
           title={failure}
           onClick={() => reshowPersistenceHint(tab.id)}
         />
@@ -295,8 +296,8 @@ export function TabProductionBadge({ sessionId }: { sessionId?: string }) {
   const classification = useAssetProductionClassification(assetId);
   if (!classification?.production) return null;
   return (
-    <span className="nx-badge nx-badge-amber nx-tab-production-badge shrink-0" title={tr("生产环境：{environment}", { environment: classification.environment })}>
-      {tr("生产")}
+    <span className="nx-badge nx-badge-amber nx-tab-production-badge shrink-0" title={tr("Production environment: {environment}", { environment: classification.environment })}>
+      {tr("Production")}
     </span>
   );
 }

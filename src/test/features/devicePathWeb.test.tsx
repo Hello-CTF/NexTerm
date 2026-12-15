@@ -85,8 +85,8 @@ describe("device connection path in browser mode", () => {
       element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 10, clientY: 10 }));
     });
     const labels = [...document.querySelectorAll(".nx-menu .nx-menu-label")].map((label) => label.textContent);
-    expect(labels).toContain("关闭标签页");
-    expect(labels).not.toContain("连接方式");
+    expect(labels).toContain("Close tab");
+    expect(labels).not.toContain("Connection method");
     expect(connectionModeMenu("d-1")).toEqual([]);
 
     for (const fn of Object.values(mocks)) expect(fn).not.toHaveBeenCalled();

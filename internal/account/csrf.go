@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -69,7 +70,7 @@ func (a *Accounts) serverKey(label string) ([]byte, error) {
 		if a.totpKeyPath == "" {
 			secret := make([]byte, csrfKeyBytes)
 			if _, err := rand.Read(secret); err != nil {
-				return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: CSRF 密钥生成失败", err)
+				return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the CSRF key"), err)
 			}
 			a.csrfSecret = secret
 		} else {

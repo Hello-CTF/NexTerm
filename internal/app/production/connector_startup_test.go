@@ -16,13 +16,13 @@ func TestProductionStartupCommandRejectedForNonSSHAssets(t *testing.T) {
 		`{"args":{"kind":"winrm","name":"winrm-startup","host":"127.0.0.1","port":5985,"username":"test","options":{"startupCommand":"echo hi"}}}`)
 	var winrmAsset assetDTO
 	requireStoreTestResponse(t, winrmResponse, &winrmAsset)
-	requireConnectorConnectError(t, production, winrmAsset.ID, "仅 SSH 资产支持启动命令")
+	requireConnectorConnectError(t, production, winrmAsset.ID, "Only SSH assets support startup commands")
 
 	localResponse := dispatchHostKeyTest(t, production, "asset_create",
 		`{"args":{"kind":"local","name":"local-startup","options":{"startupCommand":"echo hi"}}}`)
 	var localAsset assetDTO
 	requireStoreTestResponse(t, localResponse, &localAsset)
-	requireConnectorConnectError(t, production, localAsset.ID, "仅 SSH 资产支持启动命令")
+	requireConnectorConnectError(t, production, localAsset.ID, "Only SSH assets support startup commands")
 
 	sshID := createConnectorTestAsset(t, production, "ssh-startup", "127.0.0.1", server.port(), "password", credID,
 		`{"startupCommand":"echo hi","autoAcceptUnknownHost":true}`)
@@ -38,7 +38,7 @@ func TestProductionAssetEncodingValidatedAtConnect(t *testing.T) {
 
 	invalidID := createConnectorTestAsset(t, production, "bad-encoding", "127.0.0.1", server.port(), "password", credID,
 		`{"encoding":"klingon"}`)
-	requireConnectorConnectError(t, production, invalidID, "资产终端编码无效")
+	requireConnectorConnectError(t, production, invalidID, "The asset terminal encoding is invalid")
 
 	validID := createConnectorTestAsset(t, production, "gbk-encoding", "127.0.0.1", server.port(), "password", credID,
 		`{"encoding":"gbk","autoAcceptUnknownHost":true}`)

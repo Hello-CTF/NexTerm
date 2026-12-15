@@ -71,11 +71,11 @@ vi.mock("../features/settings/SettingsView", async () => {
         h(
           "section",
           { className: "nx-card" },
-          h("span", { className: "nx-card-title" }, "凭据保护"),
+          h("span", { className: "nx-card-title" }, "Credential protection"),
           h(
             "span",
             { "data-testid": "settings-vault-state" },
-            status.data?.initialized ? "已初始化" : "未初始化",
+            status.data?.initialized ? "Initialized" : "Not initialized",
           ),
         ),
       );
@@ -99,7 +99,7 @@ function vaultStatusControl(): HTMLElement | null {
   const info = document.querySelector<HTMLElement>(".nx-statusbar-info");
   if (!info) return null;
   for (const el of info.querySelectorAll<HTMLElement>("span, button")) {
-    if (el.textContent?.includes("凭据库")) return el;
+    if (el.textContent?.includes("Credential vault")) return el;
   }
   return null;
 }
@@ -206,9 +206,9 @@ describe("status bar credential vault state", () => {
 
     const control = vaultStatusControl();
     expect(control?.tagName).toBe("BUTTON");
-    expect(control?.textContent).toContain("凭据库未初始化");
-    expect(control?.textContent).toContain("开启保护");
-    expect(control?.getAttribute("title")).toContain("凭据保护");
+    expect(control?.textContent).toContain("Credential vault not initialized");
+    expect(control?.textContent).toContain("Turn on protection");
+    expect(control?.getAttribute("title")).toContain("Credential protection");
   });
 
   it("opens the settings tab and locates the credential protection card after clicking the entry", async () => {
@@ -222,7 +222,7 @@ describe("status bar credential vault state", () => {
 
     expect(openTabKinds()).toContain("settings");
     const card = [...document.querySelectorAll<HTMLElement>(".nx-card")].find((c) =>
-      c.textContent?.includes("凭据保护"),
+      c.textContent?.includes("Credential protection"),
     );
     expect(card).toBeTruthy();
     const scroll = vi.fn();
@@ -275,11 +275,11 @@ describe("status bar credential vault state", () => {
     expect(wsA?.panes.flatMap((p) => p.tabs)).toHaveLength(0);
     expect(wsA?.panes[0].activeTabId).toBeNull();
     expect(wsB?.panes.flatMap((p) => p.tabs).map((t) => t.kind)).toEqual(["settings"]);
-    expect(wsB?.title).toBe("工具");
+    expect(wsB?.title).toBe("Tools");
     expect(useUi.getState().activeWorkspaceId).toBe("ws-b");
 
     const card = [...document.querySelectorAll<HTMLElement>("#nx-ws-panel-ws-b .nx-card")].find(
-      (c) => c.textContent?.includes("凭据保护"),
+      (c) => c.textContent?.includes("Credential protection"),
     );
     expect(card).toBeTruthy();
     const scroll = vi.fn();
@@ -298,7 +298,7 @@ describe("status bar credential vault state", () => {
         {
           id: "ws-b",
           kind: "tools",
-          title: "工具",
+          title: "Tools",
           panes: [
             { id: "pane-a", tabs: [{ id: "a-audit", kind: "audit", title: "Audit", closable: true }], activeTabId: "a-audit" },
             { id: "pane-b", tabs: [{ id: "z-settings", kind: "settings", title: "Settings", closable: true }], activeTabId: "z-settings" },
@@ -323,7 +323,7 @@ describe("status bar credential vault state", () => {
 
     expect(document.querySelectorAll("#nx-ws-panel-ws-b [data-tab-content]:not(.hidden) [role='tabpanel']")).toHaveLength(2);
     const card = [...document.querySelectorAll<HTMLElement>("#nx-ws-panel-ws-b .nx-card")].find(
-      (c) => c.textContent?.includes("凭据保护"),
+      (c) => c.textContent?.includes("Credential protection"),
     );
     expect(card).toBeTruthy();
     const scroll = vi.fn();
@@ -342,9 +342,9 @@ describe("status bar credential vault state", () => {
 
     const control = vaultStatusControl();
     expect(control?.tagName).toBe("BUTTON");
-    expect(control?.textContent).toContain("凭据库已锁定");
-    expect(control?.textContent).toContain("解锁");
-    expect(control?.textContent).not.toContain("开启保护");
+    expect(control?.textContent).toContain("Credential vault locked");
+    expect(control?.textContent).toContain("Unlock");
+    expect(control?.textContent).not.toContain("Turn on protection");
   });
 
   it("shows nothing for an unlocked vault", async () => {
@@ -364,7 +364,7 @@ describe("status bar credential vault state", () => {
 
     const control = vaultStatusControl();
     expect(control?.tagName).toBe("BUTTON");
-    expect(control?.textContent).toContain("重试");
+    expect(control?.textContent).toContain("Retry");
     const calls = mocks.vaultStatus.mock.calls.length;
     click(control as HTMLElement);
     await flushUntil(() => mocks.vaultStatus.mock.calls.length > calls);
@@ -380,12 +380,12 @@ describe("status bar credential vault state", () => {
     await flush();
     expect(openTabKinds()).toContain("settings");
     const state = () => document.querySelector('[data-testid="settings-vault-state"]');
-    expect(state()?.textContent).toBe("未初始化");
+    expect(state()?.textContent).toBe("Not initialized");
 
     mocks.vaultStatus.mockResolvedValue({ initialized: true, unlocked: true });
     await act(() => client!.invalidateQueries({ queryKey: ["vault-status"] }));
     await flush();
 
-    expect(state()?.textContent).toBe("已初始化");
+    expect(state()?.textContent).toBe("Initialized");
   });
 });

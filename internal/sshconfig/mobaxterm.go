@@ -2,6 +2,7 @@ package sshconfig
 
 import (
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"os"
 	"regexp"
 	"strings"
@@ -63,7 +64,7 @@ func ParseMobaXterm(text, where string, limits Limits) (*Result, error) {
 			}
 			sessionType := strings.TrimSpace(parts[1])
 			if sessionType != mobaSSHType {
-				c.diagnose("session-protocol-skipped", where, "会话 %q 不是 SSH 会话（MobaXterm 类型 %s），已跳过", key, sessionType)
+				c.diagnose("session-protocol-skipped", where, msg.T("Session %q is not an SSH session (MobaXterm type %s); skipped"), key, sessionType)
 				continue
 			}
 			fields := strings.Split(parts[2], "%")
@@ -83,12 +84,12 @@ func ParseMobaXterm(text, where string, limits Limits) (*Result, error) {
 				where:    where,
 			}
 			if gateway := field(mobaFieldGatewayHost); gateway != "" {
-				item.warnings = append(item.warnings, fmt.Sprintf("会话配置的 SSH 网关 %s 不会导入；如需跳板，请在资产中设置跳板机", gateway))
+				item.warnings = append(item.warnings, msg.Sprintf("The session's SSH gateway %s is not imported; set a jump host on the asset if needed", gateway))
 			}
 			if keyFile := field(mobaFieldKey); keyFile != "" {
 				keyFile = strings.Replace(keyFile, "_ProfileDir_", home, 1)
 				if mobaPathVariable.MatchString(keyFile) {
-					item.keyWarning = fmt.Sprintf("私钥路径 %s 使用了 MobaXterm 的路径变量，无法解析；请在导入后为该主机绑定密钥", keyFile)
+					item.keyWarning = msg.Sprintf("Private key path %s uses a MobaXterm path variable and cannot be resolved; bind a key to this host after importing", keyFile)
 				} else {
 					item.keyFile = keyFile
 				}

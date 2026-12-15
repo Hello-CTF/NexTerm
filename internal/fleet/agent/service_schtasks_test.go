@@ -150,14 +150,14 @@ func TestSchtasksInstallReportsCreateAndRunFailures(t *testing.T) {
 	capture := &xmlCaptureRunner{fakeRunner: &fakeRunner{responses: baseResponses(), errors: baseErrors()}}
 	capture.createOut, capture.createErr = "ERROR: Access is denied.\n", realExitError(t)
 	err := newTestWindowsManager(capture).Install(context.Background(), `C:\NexTerm\nexterm-agent.exe`, `C:\NexTerm`)
-	if err == nil || !strings.Contains(err.Error(), "拒绝访问") {
+	if err == nil || !strings.Contains(err.Error(), "access denied: the current user is not allowed to manage scheduled tasks") {
 		t.Fatalf("registration denial must be actionable, got %v", err)
 	}
 
 	capture = &xmlCaptureRunner{fakeRunner: &fakeRunner{responses: baseResponses(), errors: baseErrors()}}
 	capture.createErr = errors.New(`exec: "schtasks.exe": executable file not found in %PATH%`)
 	err = newTestWindowsManager(capture).Install(context.Background(), `C:\NexTerm\nexterm-agent.exe`, `C:\NexTerm`)
-	if err == nil || !strings.Contains(err.Error(), "schtasks.exe 不可用") {
+	if err == nil || !strings.Contains(err.Error(), "schtasks.exe is unavailable") {
 		t.Fatalf("missing schtasks must be reported explicitly, got %v", err)
 	}
 
@@ -165,7 +165,7 @@ func TestSchtasksInstallReportsCreateAndRunFailures(t *testing.T) {
 	runner.responses["schtasks.exe /Run /TN NexTermAgent"] = "ERROR: ...\n"
 	runner.errors["schtasks.exe /Run /TN NexTermAgent"] = realExitError(t)
 	err = newTestWindowsManager(&xmlCaptureRunner{fakeRunner: runner}).Install(context.Background(), `C:\NexTerm\nexterm-agent.exe`, `C:\NexTerm`)
-	if err == nil || !strings.Contains(err.Error(), "启动计划任务失败") {
+	if err == nil || !strings.Contains(err.Error(), "Failed to start the scheduled task") {
 		t.Fatalf("task start failure must be reported, got %v", err)
 	}
 }
@@ -196,7 +196,7 @@ func TestSchtasksStatusStates(t *testing.T) {
 
 	runner.responses[psKey] = "Weird\n"
 	status = manager.Status(ctx)
-	if status.LastError == "" || !strings.Contains(status.LastError, "无法识别") {
+	if status.LastError == "" || !strings.Contains(status.LastError, "Unrecognized scheduled task status") {
 		t.Fatalf("unknown state must be reported: %+v", status)
 	}
 
@@ -263,7 +263,7 @@ func TestSchtasksUninstall(t *testing.T) {
 
 	runner.responses[deleteKey] = "ERROR: Access is denied.\n"
 	err := manager.Uninstall(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "拒绝访问") {
+	if err == nil || !strings.Contains(err.Error(), "access denied: the current user is not allowed to manage scheduled tasks") {
 		t.Fatalf("deletion denial must be actionable, got %v", err)
 	}
 }
@@ -277,7 +277,7 @@ func TestSchtasksUninstallReportsMissingTool(t *testing.T) {
 		},
 	}
 	err := newTestWindowsManager(runner).Uninstall(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "schtasks.exe 不可用") {
+	if err == nil || !strings.Contains(err.Error(), "schtasks.exe is unavailable") {
 		t.Fatalf("missing schtasks must be reported explicitly, got %v", err)
 	}
 }

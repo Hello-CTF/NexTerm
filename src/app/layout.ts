@@ -122,7 +122,7 @@ function sanitizeTab(raw: unknown): AppTab | null {
   return {
     id,
     kind: kind as PaneKind,
-    title: typeof raw.title === "string" ? raw.title : tr("标签页"),
+    title: typeof raw.title === "string" ? raw.title : tr("Tabs"),
     sessionId: optStr(raw.sessionId),
     assetId: optStr(raw.assetId),
     tabId,
@@ -205,7 +205,7 @@ function sanitizeWorkspace(raw: unknown): Workspace | null {
   const workspace = normalizeMergedWorkspace({
     id,
     kind: kind as WorkspaceKind,
-    title: typeof raw.title === "string" ? raw.title : tr("工作区"),
+    title: typeof raw.title === "string" ? raw.title : tr("Workspace"),
     sessionId: optStr(raw.sessionId),
     assetId: optStr(raw.assetId),
     connId: optStr(raw.connId),
@@ -230,7 +230,7 @@ function sanitizeAiDockTab(raw: unknown): AiDockTab | null {
   const title = typeof raw.title === "string" ? clipText(raw.title.trim(), 80) : "";
   return {
     id,
-    title: title || tr("新对话"),
+    title: title || tr("New conversation"),
     conversationId: optStr(raw.conversationId),
     ...(raw.renamedByUser === true ? { renamedByUser: true } : {}),
   };
@@ -675,20 +675,20 @@ async function restoreSummary(layout: PersistedLayout): Promise<{ text: string; 
     // Show an unverified target rather than guessing whether an asset still exists.
   }
   const lines = layout.workspaces.slice(0, 12).map((workspace) => {
-    let status = tr("工具标签");
-    if (workspace.quickTarget) status = tr("临时 SSH 目标，重新连接时需要重新提供凭据");
-    else if (workspace.assetId?.startsWith("device/")) status = tr("受管设备，使用前需确认在线状态");
-    else if (workspace.assetId && assets === null) status = tr("资产状态未核实");
-    else if (workspace.assetId && !assets?.has(workspace.assetId)) status = tr("原资产已不存在，旧连接将跳过");
-    else if (workspace.kind === "db") status = tr("数据库目标，连接状态需重新确认");
-    else if (workspace.kind === "remote") status = tr("远程桌面，恢复后需手动重新连接");
-    else if (workspace.kind === "ai") status = tr("AI 助手工作区");
-    else if (workspace.kind === "session") status = tr("资产目标，连接状态需重新确认");
-    return `• ${workspace.title}：${status}`;
+    let status = tr("Tool tab");
+    if (workspace.quickTarget) status = tr("Temporary SSH target; credentials must be provided again when reconnecting");
+    else if (workspace.assetId?.startsWith("device/")) status = tr("Managed device; confirm it is online before use");
+    else if (workspace.assetId && assets === null) status = tr("Asset status not verified");
+    else if (workspace.assetId && !assets?.has(workspace.assetId)) status = tr("The original asset no longer exists; the old connection will be skipped");
+    else if (workspace.kind === "db") status = tr("Database target; connection status needs to be reconfirmed");
+    else if (workspace.kind === "remote") status = tr("Remote desktop; reconnect manually after restoring");
+    else if (workspace.kind === "ai") status = tr("AI assistant workspace");
+    else if (workspace.kind === "session") status = tr("Asset target; connection status needs to be confirmed again");
+    return tr("• {title}: {status}", { title: workspace.title, status });
   });
-  if (layout.workspaces.length > lines.length) lines.push(tr("• 另有 {value} 个工作区", { value: layout.workspaces.length - lines.length }));
+  if (layout.workspaces.length > lines.length) lines.push(tr("• {value} more workspaces", { value: layout.workspaces.length - lines.length }));
   return {
-    text: tr("账号中有 {length} 个工作区。恢复前请核对目标：\n\n{join}\n\n恢复保留工作区与标签页，但不会启动旧连接。请在每个工作区确认目标后手动重新连接。", { length: layout.workspaces.length, join: lines.join("\n") }),
+    text: tr("The account has {length} workspaces. Check their targets before restoring:\n\n{join}\n\nRestoring keeps the workspaces and their tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually.", { length: layout.workspaces.length, join: lines.join("\n") }),
     assets,
   };
 }
@@ -732,10 +732,10 @@ export async function reviewPendingLayoutRestore(): Promise<void> {
     const summary = await restoreSummary(candidate);
     if (epoch !== accountEpoch || pendingRestore !== candidate) return;
     const choice = await askChoice(summary.text, {
-      title: tr("恢复账号工作区"),
+      title: tr("Restore account workspaces"),
       choices: [
-        { key: "restore", label: tr("恢复并预览"), primary: true },
-        { key: "later", label: tr("稍后处理"), hint: tr("服务端布局保留，本设备暂不写入账号布局") },
+        { key: "restore", label: tr("Restore and preview"), primary: true },
+        { key: "later", label: tr("Handle later"), hint: tr("The server layout is kept. This device will not write the account layout for now.") },
       ],
     });
     if (epoch !== accountEpoch || pendingRestore !== candidate) return;
@@ -775,7 +775,7 @@ function rejectStaleRestore(latest: PersistedLayout | null): void {
     }
   }
   notifyRestoreChanged();
-  useUi.getState().pushToast("info", tr("账号布局已在其他设备更新，请重新核对后再恢复"));
+  useUi.getState().pushToast("info", tr("The account layout was updated on another device. Review it again before restoring."));
   if (pendingRestore) void reviewPendingLayoutRestore();
 }
 
@@ -826,7 +826,7 @@ export async function finishLayoutRestore(): Promise<boolean> {
     return true;
   } catch (e) {
     if (epoch === accountEpoch && previewRestore === preview) {
-      useUi.getState().pushToast("error", tr("完成布局恢复失败：{value}", { value: describeError(e) }));
+      useUi.getState().pushToast("error", tr("Failed to restore completed layout: {value}", { value: describeError(e) }));
     }
     return false;
   } finally {
@@ -1243,7 +1243,7 @@ async function pullLatest(reason: "boot" | "remote" | "conflict"): Promise<Persi
           applyToStore(merged);
           if (sharedLayoutKey(merged) !== baseSharedKey) scheduleSharedSave();
           if (reason === "conflict") {
-            useUi.getState().pushToast("info", tr("布局已在其他设备上更新，已合并最新版本"));
+            useUi.getState().pushToast("info", tr("The layout was updated on another device; merged the latest version"));
           }
           if (removed.length > 0) void notifyBackgroundedTerminals(removed);
         }
@@ -1282,7 +1282,7 @@ async function putLayout(candidate: PersistedLayout, epoch = accountEpoch): Prom
       if (needsSave && conflictCount >= LAYOUT_MAX_RETRY) {
         if (!saveErrorNotified) {
           saveErrorNotified = true;
-          useUi.getState().pushToast("error", tr("布局同步连续冲突，本地修改暂未上传"));
+          useUi.getState().pushToast("error", tr("Layout sync keeps conflicting, so local changes have not been uploaded yet"));
         }
       } else if (!needsSave) {
         conflictCount = 0;
@@ -1300,7 +1300,7 @@ async function putLayout(candidate: PersistedLayout, epoch = accountEpoch): Prom
     if (epoch !== accountEpoch) return;
     if (!saveErrorNotified) {
       saveErrorNotified = true;
-      useUi.getState().pushToast("error", tr("布局同步失败：{value}", { value: describeError(e) }));
+      useUi.getState().pushToast("error", tr("Layout sync failed: {value}", { value: describeError(e) }));
     }
     if (retryCount < LAYOUT_MAX_RETRY) {
       retryCount += 1;
@@ -1381,10 +1381,10 @@ export async function notifyBackgroundedTerminals(
     const hit = live.find((t) => t.tabId === r.tabId);
     if (!hit || hit.exited) continue;
     const text = r.retainable !== true
-      ? tr("终端「{title}」的标签页已被其他设备关闭", { title: r.title })
+      ? tr("The tab for terminal \"{title}\" was closed on another device", { title: r.title })
       : hit.viewers > 1
-        ? tr("终端「{title}」的标签页已被其他设备关闭，进程仍在运行，且仍有其他设备正在观看，可在「后台会话」里接管", { title: r.title })
-        : tr("终端「{title}」的标签页已被其他设备关闭，进程仍在后台运行，可在「后台会话」里接管", { title: r.title });
+        ? tr("The tab for terminal \"{title}\" was closed on another device. The process is still running and other devices are still watching it; you can take it over in \"Background sessions\".", { title: r.title })
+        : tr("The tab for terminal \"{title}\" was closed on another device. The process is still running in the background; you can take it over in \"Background sessions\".", { title: r.title });
     useUi.getState().pushToast("info", text);
   }
 }
@@ -1392,7 +1392,7 @@ export async function notifyBackgroundedTerminals(
 export function advanceLayoutAccount(): void {
   accountEpoch += 1;
   const pendingDialog = useUi.getState().appChoice;
-  if (pendingDialog?.title === tr("恢复账号工作区")) useUi.getState().closeAppChoice(null);
+  if (pendingDialog?.title === tr("Restore account workspaces")) useUi.getState().closeAppChoice(null);
   revision = 0;
   baseLayout = null;
   baseSharedKey = sharedLayoutKey(null);

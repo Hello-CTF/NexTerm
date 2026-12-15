@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, vi } from "vitest";
+import { applyEnglish } from "./english";
 
 // jsdom has no canvas: xterm's DOM renderer measures character widths through a 2D context when a terminal opens, so a
 // measuring-only context stands in for the one jsdom cannot provide.
@@ -71,3 +72,7 @@ export function installMatchMediaStub(): void {
 }
 
 installMatchMediaStub();
+
+// Tests run in English with the catalogs English ships: plural forms, and the backend messages the interface
+// recognizes as its own.
+applyEnglish();

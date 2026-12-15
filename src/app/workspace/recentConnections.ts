@@ -32,7 +32,7 @@ export function assetKindName(kind: string): string {
     case "winrm":
       return "WinRM";
     case "local":
-      return t("本机");
+      return t("This computer");
     case "docker":
     case "docker-context":
       return "Docker";

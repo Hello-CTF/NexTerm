@@ -153,14 +153,14 @@ func TestProductionDeviceConnectValidationAndConfig(t *testing.T) {
 		Dial:   func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("dial must not run") },
 		Digest: func(context.Context, string) (string, error) { return "digest", nil },
 		Authorize: func(context.Context, string, string) error {
-			return ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+			return ipc.NewError(ipc.CodeForbidden, "The device does not belong to this user")
 		},
 	})
 	response = dispatchDurableTest(t, production, "session_connect_device", `{"args":{"deviceId":"dev-1","name":"x"}}`, "", "client-a")
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeForbidden {
 		t.Fatalf("authorize denied connect = %+v, want forbidden", response)
 	}
-	if !strings.Contains(response.Error.Message, "设备不属于该用户") {
+	if !strings.Contains(response.Error.Message, "The device does not belong to this user") {
 		t.Fatalf("deny message = %q, want the authorize reason", response.Error.Message)
 	}
 }

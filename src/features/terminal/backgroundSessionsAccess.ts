@@ -84,7 +84,7 @@ function shortTabId(tabId: string): string {
 // sanitized the way the strip shows it. A helper listing carries only the custom title as `title`, so the window
 // title it reports separately names a session nobody renamed. A taken-over tab opens under this same name.
 export function backgroundTabName(tab: Pick<BackgroundTab, "tabId" | "title" | "windowTitle">): string {
-  return sanitizeRemoteTabTitle(tab.title ?? "") || sanitizeRemoteTabTitle(tab.windowTitle ?? "") || tr("终端 {value}", { value: shortTabId(tab.tabId) });
+  return sanitizeRemoteTabTitle(tab.title ?? "") || sanitizeRemoteTabTitle(tab.windowTitle ?? "") || tr("Terminal {value}", { value: shortTabId(tab.tabId) });
 }
 
 // backgroundWindowTitle is the program's window title shown under a name it does not already match, so a renamed
@@ -392,7 +392,7 @@ export async function takeOverBackgroundTab(
     if (!current()) return { ok: false, canceled: true };
     const session = list.find((item) => item.id === info.sessionId);
     if (!session || session.status !== "connected") {
-      throw new Error(tr("主机未连接，请先重新连接再接管"));
+      throw new Error(tr("The host is not connected. Reconnect before taking over"));
     }
     opts.guard?.(session);
     const st = useUi.getState();
@@ -483,16 +483,16 @@ export async function reattachLostTabs(storeTabIds: string[]): Promise<ReattachO
     const descriptor = listing.find((item) => item.id === tab.tabId);
     if (descriptor?.dead) {
       useUi.getState().updateTab(tab.id, { durableLost: true });
-      fail(tr("该终端的进程已在主机上结束"));
+      fail(tr("This terminal's process has ended on the host"));
       continue;
     }
     if (!descriptor) {
-      fail(tr("主机暂未列出该终端，请稍后重试"));
+      fail(tr("The host does not list this terminal yet; try again later"));
       continue;
     }
     const session = useUi.getState().sessions.find((item) => item.id === tab.sessionId);
     if (!(await useUi.getState().closeTab(tab.id, "detach", true))) {
-      fail(tr("无法关闭旧的终端标签页"));
+      fail(tr("Cannot close the old terminal tab"));
       continue;
     }
     const result = await takeOverBackgroundTab({
@@ -509,7 +509,7 @@ export async function reattachLostTabs(storeTabIds: string[]): Promise<ReattachO
       title: tab.title,
     });
     if (result.ok) outcome.taken += 1;
-    else fail("canceled" in result ? tr("已取消接管") : result.error);
+    else fail("canceled" in result ? tr("Take over canceled") : result.error);
   }
   return outcome;
 }
@@ -559,10 +559,10 @@ async function aggregateConnection(
   }
   if (!session && host.deviceId && allowDevice) {
     const outcome = await connectDevice({ id: host.deviceId, name: host.name }, deviceOptions);
-    if (!outcome.ok) return outcome.canceled ? { ok: false, canceled: true } : { ok: false, error: outcome.error ?? tr("无法连接设备") };
+    if (!outcome.ok) return outcome.canceled ? { ok: false, canceled: true } : { ok: false, error: outcome.error ?? tr("Cannot connect to the device") };
     session = aggregateHostSession(host, useUi.getState().sessions);
   }
-  if (!session) return { ok: false, error: tr("主机未连接，请先从资产树打开该主机") };
+  if (!session) return { ok: false, error: tr("The host is not connected. Open it from the asset tree first") };
   return { ok: true, session };
 }
 
@@ -611,9 +611,9 @@ export async function terminateAggregateSession(
 // unknownHostText says why a host's sessions are unknown right now, for a host the cross-host listing reports offline
 // or failed. A host whose helper is not running is only listed once a terminal there starts it.
 export function unknownHostText(status: Pick<AggregateHostStatus, "status" | "error" | "errorCode">): string {
-  if (status.errorCode === "helper_not_ready") return tr("会话状态未知：持久终端组件未运行，在该主机上打开终端后即可显示");
-  if (status.status === "offline") return tr("未连接，会话状态未知");
-  return tr("无法读取，会话状态未知{value}", { value: status.error ? `：${status.error}` : "" });
+  if (status.errorCode === "helper_not_ready") return tr("Session status unknown: the persistent terminal component is not running; open a terminal on this host to show it");
+  if (status.status === "offline") return tr("Not connected; session status unknown");
+  return status.error ? tr("Cannot read; session status unknown: {error}", { error: status.error }) : tr("Cannot read; session status unknown");
 }
 
 export interface BackgroundHostGroup {

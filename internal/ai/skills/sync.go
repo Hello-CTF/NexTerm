@@ -2,13 +2,13 @@ package skills
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // SyncTombstoneKind marks a removed override or custom skill in the sync tombstone table.
@@ -19,7 +19,7 @@ const SyncObjectPrefix = "skill/"
 
 // ErrSyncConflict reports that the owner's override changed after the
 // caller read it; the synced write was not applied.
-var ErrSyncConflict = errors.New("AI 技能在同步期间被修改")
+var ErrSyncConflict = msg.New("AI skill was modified during sync")
 
 // tombstoneSettings is implemented by the store: it saves the overrides and
 // records the deletion of one in a single transaction, so other devices of the

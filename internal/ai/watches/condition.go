@@ -2,7 +2,7 @@ package watches
 
 import (
 	"bytes"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"regexp"
 	"regexp/syntax"
 	"strings"
@@ -15,17 +15,17 @@ const maxConditionPatternBytes = 1024
 // invalid regular expressions before anything is persisted.
 func (c Condition) Validate() error {
 	if c.Pattern == "" {
-		return fmt.Errorf("%w: 条件模式不能为空", ErrInvalidCondition)
+		return msg.Errorf("%w: condition pattern cannot be empty", ErrInvalidCondition)
 	}
 	if len(c.Pattern) > maxConditionPatternBytes {
-		return fmt.Errorf("%w: 条件模式超过 %d 字节", ErrInvalidCondition, maxConditionPatternBytes)
+		return msg.Errorf("%w: condition pattern exceeds %d bytes", ErrInvalidCondition, maxConditionPatternBytes)
 	}
 	switch c.Type {
 	case ConditionContains:
 		return nil
 	case ConditionRegex:
 		if _, err := regexp.Compile(c.Pattern); err != nil {
-			return fmt.Errorf("%w: 正则表达式无效: %v", ErrInvalidCondition, err)
+			return msg.Errorf("%w: regular expression is invalid: %v", ErrInvalidCondition, err)
 		}
 		return nil
 	case ConditionState:
@@ -33,9 +33,9 @@ func (c Condition) Validate() error {
 		case StateNeedsMe, StateJustFinished, StateExited:
 			return nil
 		}
-		return fmt.Errorf("%w: 未知终端状态 %q", ErrInvalidCondition, c.Pattern)
+		return msg.Errorf("%w: unknown terminal state %q", ErrInvalidCondition, c.Pattern)
 	default:
-		return fmt.Errorf("%w: 未知条件类型 %q", ErrInvalidCondition, c.Type)
+		return msg.Errorf("%w: unknown condition type %q", ErrInvalidCondition, c.Type)
 	}
 }
 

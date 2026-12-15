@@ -113,7 +113,7 @@ function emitControl(payload: Record<string, unknown>): void {
 
 function followButton(): HTMLButtonElement | undefined {
   return mounted?.container.querySelector<HTMLButtonElement>(
-    'button[aria-label="跟随终端目录"]',
+    'button[aria-label="Follow terminal directory"]',
   ) ?? undefined;
 }
 
@@ -175,7 +175,7 @@ describe("FileTree terminal-directory follow", () => {
     emitControl({ tabId: "k1", version: 1, cwd: "/srv/www" });
     await waitFor(() => expect(listCalls()).toContain("/srv/www"));
 
-    const up = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label^="上级目录"]');
+    const up = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label^="Parent directory"]');
     expect(up).toBeDefined();
     click(up!);
     await waitFor(() => expect(listCalls()).toContain("/srv"));
@@ -215,7 +215,7 @@ describe("FileTree terminal-directory follow", () => {
     await flush();
 
     emitControl({ tabId: "k1", version: 1, cwd: "/bad/one" });
-    await waitFor(() => expect(toastTexts().join("\n")).toContain("无法跟随终端切换到 /bad/one"));
+    await waitFor(() => expect(toastTexts().join("\n")).toContain("Cannot follow the terminal to /bad/one"));
     expect(toastTexts()).toHaveLength(1);
     expect(mounted!.container.textContent).not.toContain("bad");
 
@@ -281,7 +281,7 @@ describe("FileTree terminal-directory follow", () => {
     await flush();
 
     expect(listCalls().slice(before)).not.toContain("/home/u");
-    expect(mounted!.container.querySelector('button[aria-label^="上级目录"]')?.getAttribute("aria-label")).toContain("/srv");
+    expect(mounted!.container.querySelector('button[aria-label^="Parent directory"]')?.getAttribute("aria-label")).toContain("/srv");
   });
 
   it("device sessions show the follow toggle and follow the terminal", async () => {

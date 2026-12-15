@@ -76,7 +76,7 @@ func TestQuietConsistentGroupAnyReturnsOnlyCurrentlySatisfied(t *testing.T) {
 	if !result.OK || result.Wait == nil || !result.Wait.Satisfied {
 		t.Fatalf("any-mode consistent wait = %+v", result)
 	}
-	if strings.Contains(result.Text, "标签页 t1") {
+	if strings.Contains(result.Text, "Tab t1") {
 		t.Fatalf("any headline carried the stale tab: %q", result.Text)
 	}
 	if !strings.Contains(result.Text, "t2") {

@@ -31,8 +31,8 @@ describe("moving a host between groups", () => {
       fields: request.groupId === "g1" ? [field("auth", "g1", "密码 · a")] : [field("auth", "g2", "密钥 · b"), field("jump", "g2", "bastion")],
     }));
     const changes = await inheritanceChangesOnMove(asset, "g2");
-    expect(changes).toEqual(["认证方式改为「密钥 · b」（来自 g2）", "跳板机改为「bastion」（来自 g2）"]);
-    expect(moveConfirmationText([{ name: "web", targetName: "g2", changes }])).toContain("「web」移入 g2 后：认证方式改为");
+    expect(changes).toEqual(['Change Authentication method to "密钥 · b" (from g2)', 'Change Jump host to "bastion" (from g2)']);
+    expect(moveConfirmationText([{ name: "web", targetName: "g2", changes }])).toContain('After moving "web" into g2: Change Authentication method to');
   });
 
   it("is silent when nothing about the identity changes", async () => {
@@ -42,7 +42,7 @@ describe("moving a host between groups", () => {
 
   it("reports leaving a group that supplied the authentication", async () => {
     mocks.preview.mockResolvedValue({ error: "", fields: [field("auth", "g1", "密码 · a")] });
-    expect(await inheritanceChangesOnMove(asset, null)).toEqual(["认证方式不再继承自 g1"]);
+    expect(await inheritanceChangesOnMove(asset, null)).toEqual(["Authentication method is no longer inherited from g1"]);
   });
 
   it("does not ask for a move inside the same group, and never blocks when the preview fails", async () => {

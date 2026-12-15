@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -66,7 +67,7 @@ func ParseOptions(raw string) (Options, error) {
 		return options, nil
 	}
 	if err := json.Unmarshal([]byte(raw), &options); err != nil {
-		return Options{}, ipc.NewError(ipc.CodeBadParam, "资产选项格式无效")
+		return Options{}, ipc.NewError(ipc.CodeBadParam, msg.T("The asset options format is invalid"))
 	}
 	options.ViaAssetID = strings.TrimSpace(options.ViaAssetID)
 	options.Domain = strings.TrimSpace(options.Domain)

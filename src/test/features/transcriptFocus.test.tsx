@@ -153,6 +153,6 @@ describe("TranscriptHistoryPanel focus requests", () => {
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: HOST }));
     await flush();
     await act(async () => requestTranscriptFocus({ assetId: HOST, transcriptId: "gone", ts: 1, seq: 0 }));
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("未找到")));
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("was not found")));
   });
 });

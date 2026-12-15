@@ -122,7 +122,7 @@ describe("multi-line paste prompt", () => {
 
     const plain = await paste("a\nb", "t1", false);
     expect(plain.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(plain.result).resolves.toBe(false);
   });
 
@@ -130,7 +130,7 @@ describe("multi-line paste prompt", () => {
     setTerminalConfirmMultilinePaste("always");
     const always = await paste("a\nb", "t1", true);
     expect(always.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(always.result).resolves.toBe(false);
 
     setTerminalConfirmMultilinePaste("never");
@@ -165,40 +165,40 @@ describe("multi-line paste prompt", () => {
     const { result, prompted } = await paste(["l1", "l2", "l3", "l4", "l5", "l6", "l7"].join("\n"), "t1");
     expect(prompted).toBe(true);
     const text = dialog()?.textContent ?? "";
-    expect(text).toContain("即将向终端粘贴 7 行文本");
-    expect(text).toContain("多行内容可能包含多条命令，部分程序会立即逐行执行，请确认来源和内容。");
-    const preview = dialog()?.querySelector('[aria-label="粘贴内容预览"]')?.textContent ?? "";
+    expect(text).toContain("You are about to paste 7 lines of text into the terminal");
+    expect(text).toContain("Multiline content may contain several commands, and some programs run them line by line immediately. Check the source and content.");
+    const preview = dialog()?.querySelector('[aria-label="Pasted content preview"]')?.textContent ?? "";
     expect(preview).toContain("l5");
     expect(preview).not.toContain("l6");
-    expect(preview).toContain("…（共 7 行）");
+    expect(preview).toContain("... (7 lines in total)");
     expect(mocks.ask).not.toHaveBeenCalled();
-    click(button("粘贴"));
+    click(button("Paste"));
     await expect(result).resolves.toBe(true);
     expect(dialog()).toBeNull();
   });
 
   it("puts the initial focus on cancel", async () => {
     const { result } = await paste("a\nb", "t1");
-    expect(document.activeElement).toBe(button("取消"));
-    click(button("取消"));
+    expect(document.activeElement).toBe(button("Cancel"));
+    click(button("Cancel"));
     await expect(result).resolves.toBe(false);
   });
 
   it("pastes nothing on an auto-repeated Enter on the focused button", async () => {
     const { result } = await paste("a\nb", "t1");
     keyUp(document.body, "Control");
-    for (const target of [button("取消"), button("粘贴")]) {
+    for (const target of [button("Cancel"), button("Paste")]) {
       target.focus();
       expect(key(target, "Enter", true).defaultPrevented).toBe(true);
     }
     expect(dialog()).not.toBeNull();
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(result).resolves.toBe(false);
   });
 
   it("ignores an Enter on paste until a key has been released in the dialog", async () => {
     const { result } = await paste("a\nb", "t1");
-    const pasteButton = button("粘贴");
+    const pasteButton = button("Paste");
     pasteButton.focus();
     expect(key(pasteButton, "Enter").defaultPrevented).toBe(true);
     expect(dialog()).not.toBeNull();
@@ -212,7 +212,7 @@ describe("multi-line paste prompt", () => {
   it("pastes on Enter and cancels on Escape", async () => {
     const first = await paste("a\nb", "t1");
     keyUp(document.body, "Control");
-    key(checkbox("本终端不再提示"), "Enter");
+    key(checkbox("Do not ask again for this terminal"), "Enter");
     await expect(first.result).resolves.toBe(true);
 
     const second = await paste("a\nb", "t1");
@@ -224,7 +224,7 @@ describe("multi-line paste prompt", () => {
 
   it("does not paste from the cancel button on Enter", async () => {
     const { result } = await paste("a\nb", "t1");
-    const cancel = button("取消");
+    const cancel = button("Cancel");
     cancel.focus();
     key(cancel, "Enter");
     click(cancel);
@@ -234,9 +234,9 @@ describe("multi-line paste prompt", () => {
   it("skips only the chosen tab, keeps the choice across a remount, and forgets it when the tab closes", async () => {
     const first = await paste("a\nb", "t1");
     act(() => {
-      checkbox("本终端不再提示").click();
+      checkbox("Do not ask again for this terminal").click();
     });
-    click(button("粘贴"));
+    click(button("Paste"));
     await expect(first.result).resolves.toBe(true);
 
     const again = await paste("c\nd", "t1");
@@ -245,7 +245,7 @@ describe("multi-line paste prompt", () => {
 
     const other = await paste("c\nd", "t2");
     expect(other.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(other.result).resolves.toBe(false);
 
     host?.unmount();
@@ -258,17 +258,17 @@ describe("multi-line paste prompt", () => {
     seedTabs(["t1", "t2"]);
     const reopened = await paste("g\nh", "t1");
     expect(reopened.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(reopened.result).resolves.toBe(false);
   });
 
   it("ignores the options when the paste is cancelled", async () => {
     const first = await paste("a\nb", "t1");
     act(() => {
-      checkbox("本终端不再提示").click();
-      checkbox("以后都不再提示").click();
+      checkbox("Do not ask again for this terminal").click();
+      checkbox("Never ask again").click();
     });
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(first.result).resolves.toBe(false);
     expect(getTerminalPrefs().confirmMultilinePaste).toBe("unbracketed");
     expect((await paste("a\nb", "t1")).prompted).toBe(true);
@@ -276,9 +276,9 @@ describe("multi-line paste prompt", () => {
 
   it("offers the tab option only for a workspace tab", async () => {
     const { result } = await paste("a\nb");
-    expect(dialog()?.textContent).not.toContain("本终端不再提示");
-    expect(dialog()?.textContent).toContain("以后都不再提示");
-    click(button("取消"));
+    expect(dialog()?.textContent).not.toContain("Do not ask again for this terminal");
+    expect(dialog()?.textContent).toContain("Never ask again");
+    click(button("Cancel"));
     await expect(result).resolves.toBe(false);
   });
 
@@ -289,9 +289,9 @@ describe("multi-line paste prompt", () => {
 
     const first = await paste("a\nb", "t1");
     act(() => {
-      checkbox("以后都不再提示").click();
+      checkbox("Never ask again").click();
     });
-    click(button("粘贴"));
+    click(button("Paste"));
     await expect(first.result).resolves.toBe(true);
     expect(store.puts).toContainEqual({ [KEY]: "never" });
     expect(getTerminalPrefs().confirmMultilinePaste).toBe("never");
@@ -304,7 +304,7 @@ describe("multi-line paste prompt", () => {
     expect(store.puts).toContainEqual({ [KEY]: "always" });
     const back = await paste("a\nb", "t2");
     expect(back.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(back.result).resolves.toBe(false);
   });
 
@@ -314,9 +314,9 @@ describe("multi-line paste prompt", () => {
     await flush();
     const first = await paste("a\nb", "t1");
     act(() => {
-      checkbox("以后都不再提示").click();
+      checkbox("Never ask again").click();
     });
-    click(button("粘贴"));
+    click(button("Paste"));
     await expect(first.result).resolves.toBe(true);
     expect(alice.puts).toContainEqual({ [KEY]: "never" });
     expect(getTerminalPrefs().confirmMultilinePaste).toBe("never");
@@ -328,7 +328,7 @@ describe("multi-line paste prompt", () => {
     expect(getTerminalPrefs().confirmMultilinePaste).toBe("unbracketed");
     const bobPaste = await paste("a\nb", "t2");
     expect(bobPaste.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(bobPaste.result).resolves.toBe(false);
     expect(bob.puts).toEqual([]);
   });
@@ -422,18 +422,18 @@ describe("multi-line paste prompt", () => {
       seedTabs(["t2"]);
     });
     await expect(forT1.result).resolves.toBe(false);
-    expect(dialog()?.textContent).toContain("即将向终端粘贴 2 行文本");
+    expect(dialog()?.textContent).toContain("You are about to paste 2 lines of text into the terminal");
     keyUp(document.body, "Control");
-    click(button("粘贴"));
+    click(button("Paste"));
     await expect(forT2.result).resolves.toBe(true);
   });
 
   it("forgets every per-tab skip when the account changes", async () => {
     const first = await paste("a\nb", "t1");
     act(() => {
-      checkbox("本终端不再提示").click();
+      checkbox("Do not ask again for this terminal").click();
     });
-    click(button("粘贴"));
+    click(button("Paste"));
     await expect(first.result).resolves.toBe(true);
     expect((await paste("a\nb", "t1")).prompted).toBe(false);
 
@@ -442,7 +442,7 @@ describe("multi-line paste prompt", () => {
     });
     const after = await paste("a\nb", "t1");
     expect(after.prompted).toBe(true);
-    click(button("取消"));
+    click(button("Cancel"));
     await expect(after.result).resolves.toBe(false);
   });
 

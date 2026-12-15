@@ -13,6 +13,7 @@ import {
   DEFAULT_LIGHT_SCHEME_ID,
   isDefaultScheme,
 } from "../features/terminal/xtermTheme";
+import { ownError } from "../ui/errorText";
 
 const THEME_MODE_PREFERENCE_KEY = "appearance.themeMode";
 
@@ -340,8 +341,8 @@ export interface TerminalPrefs {
   // Which macOS Option key sends Meta (ESC + key) in the terminal; the other types the layout's characters. A device
   // setting: it follows this machine's keyboard, so it is never synced.
   macOptionMeta: TerminalMacOptionMeta;
-  // Asks before closing a running 临时终端 (its process always ends with the tab). Turned off from the close dialog's
-  // 不再询问; a close started by a key chord still asks. A device setting, never synced.
+  // Asks before closing a running temporary terminal (its process always ends with the tab). Turned off from the close dialog's
+  // Don't ask again; a close started by a key chord still asks. A device setting, never synced.
   confirmTemporaryClose: boolean;
 }
 
@@ -621,7 +622,7 @@ export function setTerminalMacOptionMeta(value: TerminalMacOptionMeta): void {
 // helper default. The server reads it from the account, so without one there is nowhere to save it.
 export async function setTerminalDurableHistoryMiB(value: number | null): Promise<void> {
   const store = terminalDefaultUsesAccount() ? accountStore : null;
-  if (!store) throw new Error(t("持久终端历史上限保存在账号中，当前没有可用的账号"));
+  if (!store) throw ownError(t("The persistent terminal history limit is stored in the account, and no account is available"));
   const generation = registerGeneration;
   if (value === null) {
     await store.deleteOverrides([TERMINAL_DURABLE_HISTORY_KEY]);

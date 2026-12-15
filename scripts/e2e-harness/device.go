@@ -163,7 +163,7 @@ func runDevice(h *harness) error {
 	enrollCode := getStr(body, "code")
 
 	stdout, rc, stderr := enrollAgent(h, baseURL, enrollCode, agentDir, "e2e-box")
-	h.check("agent enroll subcommand", rc == 0 && strings.Contains(stdout, "注册成功"), fmt.Sprintf("rc=%d %s %s", rc, stdout, stderr))
+	h.check("agent enroll subcommand", rc == 0 && strings.Contains(stdout, "Enrolled: "), fmt.Sprintf("rc=%d %s %s", rc, stdout, stderr))
 	configPath := filepath.Join(agentDir, "fleet", "agent.json")
 	mode := 0
 	if info, err := os.Stat(configPath); err == nil {

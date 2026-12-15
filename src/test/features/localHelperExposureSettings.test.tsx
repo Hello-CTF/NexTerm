@@ -33,13 +33,13 @@ import { flush, mount } from "./reactTestUtils";
 import { SETTINGS_SECTIONS, searchSettings } from "../../features/settings/settingsIndex";
 
 function searchFindsExposure(): boolean {
-  return searchSettings("开放本机终端", SETTINGS_SECTIONS).some(
+  return searchSettings("Expose local terminals", SETTINGS_SECTIONS).some(
     (result) => result.kind === "item" && result.itemId === "local-helper-exposure",
   );
 }
 
 function checkbox(container: HTMLElement): HTMLInputElement | null {
-  return container.querySelector<HTMLInputElement>('input[aria-label="向服务端账号开放本机终端"]');
+  return container.querySelector<HTMLInputElement>('input[aria-label="Expose local terminals to server accounts"]');
 }
 
 beforeEach(() => {
@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe("local terminal exposure setting", () => {
   it("renders nothing where exposure is unsupported", async () => {
-    mocks.getExposure.mockResolvedValue({ enabled: false, state: "unavailable", reason: "此环境不能向服务端开放本机终端" });
+    mocks.getExposure.mockResolvedValue({ enabled: false, state: "unavailable", reason: "This environment cannot expose the local terminal to the server" });
     const view = mount(createElement(LocalHelperExposureSettings));
     try {
       await flush();
@@ -74,13 +74,13 @@ describe("local terminal exposure setting", () => {
     } finally {
       off.unmount();
     }
-    mocks.getExposure.mockResolvedValue({ enabled: true, state: "unavailable", reason: "未登录服务端账号，本机终端暂不开放" });
+    mocks.getExposure.mockResolvedValue({ enabled: true, state: "unavailable", reason: "Not signed in to a server account; the local terminal is not exposed" });
     const on = mount(createElement(LocalHelperExposureSettings));
     try {
       await flush();
       expect(checkbox(on.container)?.checked).toBe(true);
       expect(searchFindsExposure()).toBe(true);
-      expect(on.container.textContent).toContain("未登录服务端账号");
+      expect(on.container.textContent).toContain("Not signed in to a server account");
     } finally {
       on.unmount();
     }
@@ -101,7 +101,7 @@ describe("local terminal exposure setting", () => {
       expect(mocks.setExposure).not.toHaveBeenCalled();
       // The confirmation states what is handed over and what turning it off does not undo.
       const confirmation = String(mocks.ask.mock.calls[0][0]);
-      for (const part of ["任意命令", "管理员", "AI 助手", "批量执行", "仅表示分享功能不可用", "后台会话", "锁定凭据库不会停止开放", "上报"]) {
+      for (const part of ["arbitrary commands", "administrators", "AI assistant", "batch runs", "only means the sharing feature is unavailable", "Background sessions", "locking the credential vault does not stop exposure", "reports"]) {
         expect(confirmation).toContain(part);
       }
 
@@ -134,7 +134,7 @@ describe("local terminal exposure setting", () => {
 
   it("reports a refused change and keeps the backend's status", async () => {
     mocks.getExposure.mockResolvedValue({ enabled: false, state: "off" });
-    mocks.setExposure.mockRejectedValue(new Error("请先在同步设置中登录服务端账号"));
+    mocks.setExposure.mockRejectedValue(new Error("Sign in to a server account in the sync settings first"));
     mocks.ask.mockResolvedValue(true);
     const view = mount(createElement(LocalHelperExposureSettings));
     try {
@@ -143,7 +143,7 @@ describe("local terminal exposure setting", () => {
       await act(async () => checkbox(view.container)!.click());
       await flush();
       expect(checkbox(view.container)?.checked).toBe(false);
-      expect(useUi.getState().toasts.some((toast) => toast.text.includes("请先在同步设置中登录服务端账号"))).toBe(true);
+      expect(useUi.getState().toasts.some((toast) => toast.text.includes("Sign in to a server account in the sync settings first"))).toBe(true);
     } finally {
       view.unmount();
     }

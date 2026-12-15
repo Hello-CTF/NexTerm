@@ -6,14 +6,13 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 )
 
@@ -49,19 +48,21 @@ var VolcengineResourceIDs = []string{
 // volcengineStream speaks the binary protocol of Volcengine's bigmodel_async endpoint: a 4-byte header, a sequence
 // number, a payload size and a gzip payload. The server's result.text is the whole transcript so far.
 type volcengineStream struct {
-	conn     *websocket.Conn
-	secret   string
-	writeMu  sync.Mutex
-	sequence int32
-	pending  []byte
-	sent     bool
-	mu       sync.Mutex
-	text     string
-	err      error
-	closing  bool
-	final    chan struct{}
-	finalize sync.Once
-	readDone chan struct{}
+	conn       *websocket.Conn
+	secret     string
+	writeMu    sync.Mutex
+	sequence   int32
+	pending    []byte
+	sent       bool
+	mu         sync.Mutex
+	text       string
+	err        error
+	closing    bool
+	final      chan struct{}
+	finalize   sync.Once
+	readDone   chan struct{}
+	hotwords   []string
+	utterances []string
 }
 
 func openVolcengine(ctx context.Context, credentials Credentials, options StreamOptions) (*volcengineStream, error) {
@@ -96,12 +97,15 @@ func openVolcengine(ctx context.Context, credentials Credentials, options Stream
 	conn, response, err := websocket.Dial(dialCtx, endpoint, &websocket.DialOptions{HTTPClient: client, HTTPHeader: header})
 	if err != nil {
 		if response != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
-			return nil, errors.New("火山引擎拒绝了密钥：请确认 API Key（或 App ID 与 Access Token）有效，且已开通所选的语音识别资源")
+			return nil, msg.New("Volcano Engine rejected the key. Make sure the API Key (or App ID and Access Token) is valid and the selected speech recognition resource is enabled.")
 		}
-		return nil, fmt.Errorf("连接火山引擎语音识别失败：%s", redactSecret(err.Error(), key))
+		return nil, msg.Errorf("Failed to connect to Volcano Engine speech recognition: %s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
-	stream := &volcengineStream{conn: conn, secret: key, sequence: 1, final: make(chan struct{}), readDone: make(chan struct{})}
+	stream := &volcengineStream{
+		conn: conn, secret: key, sequence: 1, final: make(chan struct{}), readDone: make(chan struct{}),
+		hotwords: options.Hotwords,
+	}
 	if err := stream.handshake(ctx, options); err != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return nil, err
@@ -129,10 +133,15 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	if language := volcengineLanguage(options.Language); language != "" {
 		audio["language"] = language
 	}
+	request := map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true, "enable_ddc": true, "show_utterances": true,
+		"end_window_size": options.endSilenceMs()}
+	if corpus := volcengineCorpus(options); corpus != "" {
+		request["corpus"] = map[string]any{"context": corpus}
+	}
 	payload := map[string]any{
 		"user":    map[string]any{"uid": "nexterm"},
 		"audio":   audio,
-		"request": map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true, "enable_ddc": true, "show_utterances": true},
+		"request": request,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -145,20 +154,61 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageBinary, frame); err != nil {
-		return fmt.Errorf("配置火山引擎语音会话失败：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("Failed to configure the Volcano Engine voice session: %s", redactSecret(err.Error(), s.secret))
 	}
 	_, data, err := s.conn.Read(ctx)
 	if err != nil {
-		return fmt.Errorf("火山引擎语音会话未就绪：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("The Volcano Engine voice session is not ready: %s", redactSecret(err.Error(), s.secret))
 	}
 	response, err := parseVolcFrame(data)
 	if err != nil {
 		return err
 	}
 	if response.err != "" {
-		return fmt.Errorf("火山引擎语音识别：%s", redactSecret(response.err, s.secret))
+		return msg.Errorf("Volcano Engine speech recognition: %s", redactSecret(response.err, s.secret))
 	}
 	return nil
+}
+
+// volcengineHotwordTokens is Volcengine's limit on hotwords passed in the request, by this package's estimate.
+const volcengineHotwordTokens = 100
+
+// volcengineCorpus is request.corpus.context: a JSON string with the hotwords and, as dialog context, the recent
+// lines newest first.
+func volcengineCorpus(options StreamOptions) string {
+	if len(options.Hotwords) == 0 && len(options.Context) == 0 {
+		return ""
+	}
+	type word struct {
+		Word string `json:"word"`
+	}
+	type turn struct {
+		Text string `json:"text"`
+	}
+	context := struct {
+		Hotwords    []word `json:"hotwords,omitempty"`
+		ContextType string `json:"context_type,omitempty"`
+		ContextData []turn `json:"context_data,omitempty"`
+	}{}
+	// Hotwords sent directly are limited to about 100 tokens; the rest still reach the cleanup prompt.
+	budget := volcengineHotwordTokens
+	for _, term := range options.Hotwords {
+		if cost := contextTokens(term); cost <= budget {
+			context.Hotwords = append(context.Hotwords, word{Word: term})
+			budget -= cost
+		}
+	}
+	if len(options.Context) > 0 {
+		context.ContextType = "dialog_ctx"
+		for i := len(options.Context) - 1; i >= 0; i-- {
+			context.ContextData = append(context.ContextData, turn{Text: options.Context[i]})
+		}
+	}
+	encoded, err := json.Marshal(context)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
 }
 
 func (s *volcengineStream) readLoop(ctx context.Context) {
@@ -169,7 +219,7 @@ func (s *volcengineStream) readLoop(ctx context.Context) {
 		if err != nil {
 			s.mu.Lock()
 			if !s.closing && s.err == nil {
-				s.err = fmt.Errorf("火山引擎语音连接中断：%s", redactSecret(err.Error(), s.secret))
+				s.err = msg.Errorf("The Volcano Engine voice connection was interrupted: %s", redactSecret(err.Error(), s.secret))
 			}
 			s.mu.Unlock()
 			return
@@ -181,10 +231,11 @@ func (s *volcengineStream) readLoop(ctx context.Context) {
 		s.mu.Lock()
 		if response.err != "" {
 			if s.err == nil {
-				s.err = fmt.Errorf("火山引擎语音识别：%s", redactSecret(response.err, s.secret))
+				s.err = msg.Errorf("Volcano Engine speech recognition: %s", redactSecret(response.err, s.secret))
 			}
 		} else if response.hasText {
 			s.text = response.text
+			s.utterances = response.utterances
 		}
 		s.mu.Unlock()
 		if response.last || response.err != "" {
@@ -222,7 +273,7 @@ func (s *volcengineStream) sendAudio(ctx context.Context, chunk []byte, last boo
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageBinary, frame); err != nil {
-		return fmt.Errorf("发送语音数据失败：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("Failed to send voice data: %s", redactSecret(err.Error(), s.secret))
 	}
 	s.sent = true
 	return nil
@@ -257,13 +308,35 @@ func (s *volcengineStream) Finish(ctx context.Context) (string, error) {
 		}
 	}
 	s.mu.Lock()
-	text, err := strings.TrimSpace(s.text), s.err
+	text, utterances, err := strings.TrimSpace(s.text), s.utterances, s.err
 	s.mu.Unlock()
 	_ = s.Close()
+	text = withoutEchoes(text, utterances, s.hotwords)
 	if text == "" && err != nil {
 		return "", err
 	}
 	return text, nil
+}
+
+// withoutEchoes drops utterances in which the recognizer read the vocabulary back instead of hearing speech; the
+// session text stays as it came when none did.
+func withoutEchoes(text string, utterances, hotwords []string) string {
+	if len(utterances) == 0 {
+		if HotwordEcho(text, hotwords) {
+			return ""
+		}
+		return text
+	}
+	kept := make([]string, 0, len(utterances))
+	for _, utterance := range utterances {
+		if !HotwordEcho(utterance, hotwords) {
+			kept = append(kept, utterance)
+		}
+	}
+	if len(kept) == len(utterances) {
+		return text
+	}
+	return joinSegments(kept...)
 }
 
 func (s *volcengineStream) Close() error {
@@ -292,14 +365,15 @@ func volcFrame(messageType, flags, serialization byte, payload []byte, sequence 
 }
 
 type volcResponse struct {
-	text    string
-	hasText bool
-	last    bool
-	err     string
+	text       string
+	hasText    bool
+	utterances []string
+	last       bool
+	err        string
 }
 
 func parseVolcFrame(frame []byte) (volcResponse, error) {
-	malformed := errors.New("火山引擎返回了无法解析的消息")
+	malformed := msg.New("Volcano Engine returned a message that cannot be parsed")
 	if len(frame) < 4 {
 		return volcResponse{}, malformed
 	}
@@ -338,7 +412,7 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 	}
 	if len(frame) < offset+4 {
 		if messageType == volcErrorResponse {
-			return volcResponse{err: fmt.Sprintf("错误码 %d", code)}, nil
+			return volcResponse{err: msg.Sprintf("Error code %d", code)}, nil
 		}
 		return volcResponse{}, malformed
 	}
@@ -360,7 +434,7 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 	}
 	if serialization != volcSerialJSON || len(payload) == 0 {
 		if messageType == volcErrorResponse {
-			return volcResponse{err: fmt.Sprintf("错误码 %d", code)}, nil
+			return volcResponse{err: msg.Sprintf("Error code %d", code)}, nil
 		}
 		return response, nil
 	}
@@ -384,13 +458,16 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 			message = body.Error
 		}
 		if message == "" {
-			message = fmt.Sprintf("错误码 %d", code)
+			message = msg.Sprintf("Error code %d", code)
 		}
 		response.err = message
 		return response, nil
 	}
 	if messageType != volcFullServerResponse {
 		return response, nil
+	}
+	for _, utterance := range body.Result.Utterances {
+		response.utterances = append(response.utterances, utterance.Text)
 	}
 	if body.Result.Text != nil {
 		response.text, response.hasText = *body.Result.Text, true

@@ -97,7 +97,7 @@ func TestRunWithExplicitProfileRequiresFactory(t *testing.T) {
 	if done, failed := terminalCounts(events); done != 0 || failed != 1 {
 		t.Fatalf("terminal counts done=%d error=%d", done, failed)
 	}
-	if !strings.Contains(events[len(events)-1].Message, "未配置") {
+	if !strings.Contains(events[len(events)-1].Message, "not configured") {
 		t.Fatalf("error event = %+v", events[len(events)-1])
 	}
 }
@@ -122,7 +122,7 @@ func TestRecoveredRunKeepsJournaledUsage(t *testing.T) {
 		return &fakeModel{steps: []fakeStep{{chunks: []*schema.Message{schema.AssistantMessage("x", nil)}}}}, 32768, nil
 	}})
 	t.Cleanup(func() { _ = runner.Close() })
-	runner.finishRecoveredRun(context.Background(), store.RunRow{ID: "run-recover", Status: store.RunStatusRunning}, store.RunStatusInterrupted, "AI 任务因应用重启而中断", true)
+	runner.finishRecoveredRun(context.Background(), store.RunRow{ID: "run-recover", Status: store.RunStatusRunning}, store.RunStatusInterrupted, "AI task was interrupted by an app restart", true)
 	row, err := storage.RunGet(context.Background(), "run-recover")
 	if err != nil {
 		t.Fatal(err)

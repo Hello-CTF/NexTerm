@@ -66,25 +66,25 @@ func TestIPCErrorUserMessagesAreActionable(t *testing.T) {
 		code ipc.Code
 		want string
 	}{
-		{err: ErrSessionNotFound, code: ipc.CodeNotFound, want: "会话不存在或已关闭"},
-		{err: fmt.Errorf("lookup: %w", ErrSessionNotFound), code: ipc.CodeNotFound, want: "会话不存在或已关闭"},
-		{err: ErrTabNotFound, code: ipc.CodeNotFound, want: "终端标签页不存在或已关闭"},
-		{err: ErrDisconnected, code: ipc.CodeDisconnected, want: "请重新连接"},
-		{err: ErrSessionClosed, code: ipc.CodeDisconnected, want: "会话已关闭"},
-		{err: ErrTabClosed, code: ipc.CodeDisconnected, want: "终端标签页已关闭"},
-		{err: ErrUnsupported, code: ipc.CodeUnsupported, want: "不支持"},
-		{err: durable.ErrUnavailable, code: ipc.CodeDisconnected, want: "主机连接可能已断开"},
+		{err: ErrSessionNotFound, code: ipc.CodeNotFound, want: "The session does not exist or has been closed"},
+		{err: fmt.Errorf("lookup: %w", ErrSessionNotFound), code: ipc.CodeNotFound, want: "The session does not exist or has been closed"},
+		{err: ErrTabNotFound, code: ipc.CodeNotFound, want: "The terminal tab does not exist or has been closed"},
+		{err: ErrDisconnected, code: ipc.CodeDisconnected, want: "The session is disconnected; reconnect"},
+		{err: ErrSessionClosed, code: ipc.CodeDisconnected, want: "The session is closed"},
+		{err: ErrTabClosed, code: ipc.CodeDisconnected, want: "The terminal tab has been closed"},
+		{err: ErrUnsupported, code: ipc.CodeUnsupported, want: "does not support this operation"},
+		{err: durable.ErrUnavailable, code: ipc.CodeDisconnected, want: "the host connection may have been lost"},
 		{err: fmt.Errorf("%w: dial supervisor: connection refused", durable.ErrUnavailable), code: ipc.CodeDisconnected, want: "connection refused"},
-		{err: ErrDurableDisabled, code: ipc.CodeUnsupported, want: "已有持久终端可从后台会话恢复"},
-		{err: ErrAmbiguousDurable, code: ipc.CodeBadParam, want: "指定会话"},
-		{err: ErrTabOpenElsewhere, code: ipc.Code("tab_open_elsewhere"), want: "已在另一个工作区打开"},
-		{err: ErrDurableUnrecoverable, code: ipc.Code("durable_unrecoverable"), want: "无法恢复"},
-		{err: fmt.Errorf("%w: %w", durable.ErrUnavailable, supervisor.ErrHelperUpgradeRequired), code: ipc.Code("helper_upgrade_required"), want: "升级后才能使用"},
-		{err: durable.ErrGenerationMismatch, code: ipc.Code("durable_helper_restarted"), want: "持久终端组件已重启"},
-		{err: supervisor.ErrClientUpgradeRequired, code: ipc.Code("client_upgrade_required"), want: "升级客户端"},
-		{err: ErrInvalidSize, code: ipc.CodeBadParam, want: "终端尺寸无效"},
-		{err: context.DeadlineExceeded, code: ipc.CodeTimeout, want: "操作超时"},
-		{err: fmt.Errorf("reconnect: %w", ErrAssetSessionConflict), code: ipc.CodeInternal, want: "该资产已有活动会话"},
+		{err: ErrDurableDisabled, code: ipc.CodeUnsupported, want: "Existing persistent terminals can be restored from background sessions"},
+		{err: ErrAmbiguousDurable, code: ipc.CodeBadParam, want: "specify a session"},
+		{err: ErrTabOpenElsewhere, code: ipc.Code("tab_open_elsewhere"), want: "already open in another workspace"},
+		{err: ErrDurableUnrecoverable, code: ipc.Code("durable_unrecoverable"), want: "cannot be restored"},
+		{err: fmt.Errorf("%w: %w", durable.ErrUnavailable, supervisor.ErrHelperUpgradeRequired), code: ipc.Code("helper_upgrade_required"), want: "upgrade it to use persistent terminals"},
+		{err: durable.ErrGenerationMismatch, code: ipc.Code("durable_helper_restarted"), want: "persistent terminal component on the host restarted"},
+		{err: supervisor.ErrClientUpgradeRequired, code: ipc.Code("client_upgrade_required"), want: "upgrade the client"},
+		{err: ErrInvalidSize, code: ipc.CodeBadParam, want: "The terminal size is invalid"},
+		{err: context.DeadlineExceeded, code: ipc.CodeTimeout, want: "The operation timed out"},
+		{err: fmt.Errorf("reconnect: %w", ErrAssetSessionConflict), code: ipc.CodeInternal, want: "This asset already has an active session"},
 	}
 	for _, test := range tests {
 		got := IPCError(test.err)
@@ -103,7 +103,7 @@ func TestIPCErrorHostKeyMessageIsActionable(t *testing.T) {
 	if got.Code != ipc.CodeHostKeyPending {
 		t.Fatalf("code = %s, want host_key_pending", got.Code)
 	}
-	if !strings.Contains(got.Message, "确认") || strings.Contains(got.Message, "SHA256") {
+	if !strings.Contains(got.Message, "has not been confirmed") || strings.Contains(got.Message, "SHA256") {
 		t.Fatalf("message = %q, want an actionable hint without the raw fingerprint", got.Message)
 	}
 	if detail, ok := got.Detail.(hostKeyDetail); !ok || detail.Fingerprint != "SHA256:abc" {
@@ -144,8 +144,8 @@ func TestStatusEventErrorUsesUserMessage(t *testing.T) {
 	if event.Error != connectErr.UserMessage() {
 		t.Fatalf("status event error = %q, want %q", event.Error, connectErr.UserMessage())
 	}
-	if !strings.Contains(event.Error, "拒绝连接") {
-		t.Fatalf("status event error = %q, want actionable Chinese guidance", event.Error)
+	if !strings.Contains(event.Error, "refused the connection") {
+		t.Fatalf("status event error = %q, want actionable guidance", event.Error)
 	}
 	plain := connected.statusEventLocked(StatusFailed, errors.New("boom"))
 	if plain.Error != "boom" {

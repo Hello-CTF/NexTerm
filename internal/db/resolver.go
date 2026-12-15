@@ -2,8 +2,8 @@ package db
 
 import (
 	"context"
-	"errors"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -22,7 +22,7 @@ func NewStoreAssetResolver(database *store.Store, decryptor CredentialDecryptor)
 
 func (r *StoreAssetResolver) ResolveDBAsset(ctx context.Context, id string) (Asset, error) {
 	if r == nil || r.store == nil {
-		return Asset{}, internalError("读取数据库资产", errors.New("资产存储未配置"))
+		return Asset{}, internalError(msg.T("Read database assets"), msg.New("Asset storage is not configured"))
 	}
 	row, err := r.store.AssetGet(ctx, id)
 	if err != nil {
@@ -40,7 +40,7 @@ func (r *StoreAssetResolver) ResolveDBAsset(ctx context.Context, id string) (Ass
 	}
 	if row.CredID != nil && *row.CredID != "" {
 		if r.decryptor == nil {
-			return Asset{}, internalError("读取数据库凭据", errors.New("凭据解密器未配置"))
+			return Asset{}, internalError(msg.T("Read database credentials"), msg.New("The credential decryptor is not configured"))
 		}
 		credential, err := r.store.CredentialGetRow(ctx, *row.CredID)
 		if err != nil {

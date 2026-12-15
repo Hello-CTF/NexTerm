@@ -1,6 +1,8 @@
 package update
 
-import "fmt"
+import (
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+)
 
 // externalChannel returns how a platform without in-app installation gets its updates: "app-store" for iOS and
 // iPadOS (TestFlight or the App Store) and "release" for Android (a new package from the Releases page).
@@ -19,5 +21,5 @@ func platformSupported(goos, goarch string) error {
 	case "windows/amd64", "windows/arm64", "darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64":
 		return nil
 	}
-	return fmt.Errorf("平台 %s/%s 不支持应用内安装", goos, goarch)
+	return msg.Errorf("Platform %s/%s does not support in-app installation", goos, goarch)
 }

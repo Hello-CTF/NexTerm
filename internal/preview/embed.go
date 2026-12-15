@@ -3,8 +3,8 @@ package preview
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"net/http"
 	"net/url"
@@ -45,10 +45,10 @@ func checkEmbeddable(ctx context.Context, client *http.Client, rawURL string, ti
 func checkEmbeddableOn(ctx context.Context, client *http.Client, rawURL string, timeout time.Duration, goos string) (EmbedCheck, error) {
 	target, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Hostname() == "" {
-		return EmbedCheck{}, errors.New("仅支持 http 和 https 地址")
+		return EmbedCheck{}, msg.New("Only http and https addresses are supported")
 	}
 	if target.User != nil {
-		return EmbedCheck{}, errors.New("地址不允许包含账号密码")
+		return EmbedCheck{}, msg.New("The address cannot contain a username or password")
 	}
 
 	// A copy keeps the caller's transport but enforces our redirect and cookie policy.
@@ -60,10 +60,10 @@ func checkEmbeddableOn(ctx context.Context, client *http.Client, rawURL string, 
 	checker.Timeout = 0
 	checker.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 		if len(via) > maxRedirects {
-			return errors.New("重定向次数过多")
+			return msg.New("Too many redirects")
 		}
 		if next.URL.Scheme != "http" && next.URL.Scheme != "https" {
-			return errors.New("重定向到了不支持的协议")
+			return msg.New("Redirected to an unsupported protocol")
 		}
 		return nil
 	}
@@ -78,7 +78,7 @@ func checkEmbeddableOn(ctx context.Context, client *http.Client, rawURL string, 
 		}
 		resp, err = fetchHeaders(ctx, &checker, http.MethodGet, target.String())
 		if err != nil {
-			return EmbedCheck{Status: StatusUnreachable, Reason: "无法连接到该网站"}, nil
+			return EmbedCheck{Status: StatusUnreachable, Reason: msg.T("Unable to connect to this website")}, nil
 		}
 	}
 	defer resp.Body.Close()
@@ -104,14 +104,14 @@ func blockReason(header http.Header, goos string) string {
 		for _, part := range strings.Split(value, ",") {
 			switch strings.ToUpper(strings.TrimSpace(part)) {
 			case "DENY", "SAMEORIGIN":
-				return "该网站通过 X-Frame-Options 拒绝嵌入"
+				return msg.T("This website refuses embedding through X-Frame-Options")
 			}
 		}
 	}
 	for _, value := range header.Values("Content-Security-Policy") {
 		for _, policy := range strings.Split(value, ",") {
 			if frameAncestorsRestricted(policy, wildcardMatchesEmbedder(goos)) {
-				return "该网站通过 Content-Security-Policy 的 frame-ancestors 拒绝嵌入"
+				return msg.T("This website refuses embedding through the Content-Security-Policy frame-ancestors directive")
 			}
 		}
 	}

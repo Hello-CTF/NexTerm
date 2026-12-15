@@ -4004,12 +4004,28 @@ export type VoiceCleanupDTO = {
   text: string;
   applied: boolean;
   reason?: string;
+  rules?: boolean;
 };
 
 export type VoiceCleanupRequest = {
   text: string;
   target: string;
   style?: string;
+  context?: string;
+};
+
+export type VoiceCorrectionDTO = {
+  from: string;
+  to: string;
+};
+
+export type VoiceFinalizeDTO = {
+  text: string;
+};
+
+export type VoiceFinalizeRequest = {
+  text: string;
+  test?: VoiceSettingsDTO | null;
 };
 
 export type VoiceSessionRequest = {
@@ -4031,20 +4047,35 @@ export type VoiceSettingsDTO = {
   chatStyle: string;
   terminalStyle: string;
   terminalEnter: boolean;
+  retryAttempts: number;
+  silenceThresholdDb: number;
+  silenceAutoStopSeconds: number;
+  maxRecordingSeconds: number;
+  endSilenceMs: number;
+  sounds: boolean;
+  hotwords: string[];
+  corrections: VoiceCorrectionDTO[];
+  useContext: boolean;
+  verified: boolean;
+  verifyToken?: string;
 };
 
 export type VoiceStartDTO = {
   sessionId: string;
   provider: string;
   streaming: boolean;
+  maxSeconds: number;
 };
 
 export type VoiceStartRequest = {
   language?: string;
+  test?: VoiceSettingsDTO | null;
+  context?: string;
 };
 
 export type VoiceStopDTO = {
   text: string;
+  verifyToken?: string;
 };
 
 export type VolumeUsage = {

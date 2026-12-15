@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 )
 
@@ -20,10 +21,10 @@ func (r *Registry) listAssets(ctx context.Context, raw []byte) Output {
 		args.Limit = listAssetsDefaultLimit
 	}
 	if args.Limit < 1 || args.Limit > listAssetsMaxLimit {
-		return Fail(invalid("limit 必须在 1-%d 之间", listAssetsMaxLimit))
+		return Fail(invalid(msg.T("limit must be between 1 and %d"), listAssetsMaxLimit))
 	}
 	if r.deps.ListAssets == nil {
-		return Fail(fmt.Errorf("资产服务未配置"))
+		return Fail(msg.Errorf("The asset service is not configured"))
 	}
 	assets, err := r.deps.ListAssets(ctx)
 	if err != nil {
@@ -32,9 +33,9 @@ func (r *Registry) listAssets(ctx context.Context, raw []byte) Output {
 	filtered := filterAssets(assets, args)
 	if len(filtered) == 0 {
 		if len(assets) == 0 {
-			return OK("没有资产")
+			return OK(msg.T("No assets"))
 		}
-		return OK("没有符合条件的资产")
+		return OK(msg.T("No matching assets"))
 	}
 	total := len(filtered)
 	if total > args.Limit {
@@ -52,7 +53,7 @@ func (r *Registry) listAssets(ctx context.Context, raw []byte) Output {
 		output.WriteByte('\n')
 	}
 	if total > len(filtered) {
-		fmt.Fprintf(&output, "共 %d 个符合条件的资产，仅显示前 %d 个；请用 query、tags、kind 缩小范围\n", total, len(filtered))
+		fmt.Fprintf(&output, msg.T("%d matching assets in total, showing only the first %d; narrow the range with query, tags or kind\n"), total, len(filtered))
 	}
 	text, truncated := capText(output.String())
 	return Output{OK: true, Text: text, Truncated: truncated}
@@ -105,12 +106,12 @@ func askUser(raw []byte) Output {
 	}
 	args.Question = strings.TrimSpace(args.Question)
 	if args.Question == "" {
-		return Fail(invalid("question 不能为空"))
+		return Fail(invalid("%s", msg.T("question cannot be empty")))
 	}
 	for i := range args.Options {
 		args.Options[i] = strings.TrimSpace(args.Options[i])
 		if args.Options[i] == "" {
-			return Fail(invalid("选项不能为空"))
+			return Fail(invalid("%s", msg.T("The options cannot be empty")))
 		}
 	}
 	return Output{OK: true, Question: &args}
@@ -124,13 +125,13 @@ func (r *Registry) todoWrite(jobID string, raw []byte) Output {
 		return Fail(err)
 	}
 	if len(args.Todos) > 50 {
-		return Fail(invalid("todos 最多 50 项"))
+		return Fail(invalid("%s", msg.T("todos allows at most 50 items")))
 	}
 	var output strings.Builder
 	for i := range args.Todos {
 		args.Todos[i].Content = strings.TrimSpace(args.Todos[i].Content)
 		if args.Todos[i].Content == "" {
-			return Fail(invalid("待办内容不能为空"))
+			return Fail(invalid("%s", msg.T("The to-do content cannot be empty")))
 		}
 		if args.Todos[i].Status == "" {
 			args.Todos[i].Status = "pending"
@@ -143,7 +144,7 @@ func (r *Registry) todoWrite(jobID string, raw []byte) Output {
 		case "completed":
 			mark = "[x]"
 		default:
-			return Fail(invalid("未知待办状态 %s", args.Todos[i].Status))
+			return Fail(invalid(msg.T("Unknown to-do status %s"), args.Todos[i].Status))
 		}
 		fmt.Fprintf(&output, "%s %s\n", mark, args.Todos[i].Content)
 	}
@@ -160,8 +161,8 @@ func (r *Registry) exitPlanMode(jobID string, raw []byte) Output {
 	}
 	args.Plan = strings.TrimSpace(args.Plan)
 	if args.Plan == "" {
-		return Fail(invalid("plan 不能为空"))
+		return Fail(invalid("%s", msg.T("plan cannot be empty")))
 	}
 	r.state(jobID).setPlan(args.Plan)
-	return Output{OK: true, Text: "计划已提交，请等待用户审核；不会自动执行。", Plan: args.Plan}
+	return Output{OK: true, Text: msg.T("The plan has been submitted. Wait for the user to review it; it will not run automatically."), Plan: args.Plan}
 }

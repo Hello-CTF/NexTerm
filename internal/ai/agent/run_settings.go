@@ -2,13 +2,13 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strconv"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 	RecordEvidenceSettingKey = "ai.record_evidence"
 )
 
-var ErrMaxTurnsRange = errors.New("单轮最大步数必须是 1 到 999 之间的整数")
+var ErrMaxTurnsRange = msg.New("Maximum steps per answer must be a whole number from 1 to 999")
 
 // RunSettingsStore is the setting table subset the step limit is kept in.
 type RunSettingsStore interface {
@@ -106,7 +106,7 @@ func (r *Runner) maxTurns(ctx context.Context) int {
 
 func (r *Runner) runSettingsAccess(ctx context.Context) error {
 	if r.config.Settings == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "AI 运行设置未配置")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("AI run settings are not configured"))
 	}
 	if !r.config.ServerMode {
 		return nil
@@ -114,7 +114,7 @@ func (r *Runner) runSettingsAccess(ctx context.Context) error {
 	if _, ok := ipc.UserIDFromContext(ctx); ok || owner.OpenAccess(ctx) {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "AI 请求缺少账号身份")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The AI request has no account identity"))
 }
 
 // RunSettings returns the step limit the next run of the caller will use.

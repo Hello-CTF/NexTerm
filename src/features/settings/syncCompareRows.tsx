@@ -28,42 +28,42 @@ export interface CompareRowView {
 export type UndecryptableAction = "retry" | "restore-local" | "clear-cloud";
 
 export const COMPARE_KIND_LABELS: Record<string, string> = {
-  group: t("分组"),
-  asset: t("资产"),
-  snippet: t("片段"),
-  credential: t("凭据"),
-  tombstone: t("删除标记"),
-  transcript: t("会话记录"),
-  known_host: t("已知主机"),
-  ai_profile: t("AI 模型档案"),
-  ai_permission: t("AI 权限"),
-  ai_grant: t("AI 授权"),
-  preference: t("偏好设置"),
-  state_rule: t("状态规则"),
-  skill: t("AI 技能"),
-  memory: t("AI 记忆"),
-  cron: t("定时任务"),
-  snippet_steps: t("片段步骤"),
+  group: t("Groups"),
+  asset: t("Assets"),
+  snippet: t("Snippets"),
+  credential: t("Credentials"),
+  tombstone: t("Deletion markers"),
+  transcript: t("Session records"),
+  known_host: t("Known hosts"),
+  ai_profile: t("AI model profiles"),
+  ai_permission: t("AI permissions"),
+  ai_grant: t("AI authorizations"),
+  preference: t("Preferences"),
+  state_rule: t("Status rules"),
+  skill: t("AI skills"),
+  memory: t("AI memory"),
+  cron: t("Scheduled tasks"),
+  snippet_steps: t("Snippet steps"),
 };
 
 export function compareRowLabel(state: CompareRowState): { text: string; tone: string; hint: string } {
   switch (state) {
     case "local-only":
-      return { text: t("仅本机"), tone: "", hint: t("服务端无此数据，推送后新建。") };
+      return { text: t("This machine only"), tone: "", hint: t("Not on the server yet; a push creates it.") };
     case "remote-only":
-      return { text: t("仅服务端"), tone: "", hint: t("本机无此数据，拉取应用后新建。") };
+      return { text: t("Server only"), tone: "", hint: t("Not on this machine yet; pulling and applying creates it.") };
     case "same":
-      return { text: t("已一致"), tone: "nx-badge-green", hint: t("两边内容相同。") };
+      return { text: t("In sync"), tone: "nx-badge-green", hint: t("Both sides are identical.") };
     case "local-newer":
-      return { text: t("本机较新"), tone: "nx-badge-amber", hint: t("本机版本较新，推送会覆盖服务端。") };
+      return { text: t("Device is newer"), tone: "nx-badge-amber", hint: t("This device's version is newer. Pushing will overwrite the server.") };
     case "remote-newer":
-      return { text: t("服务端较新"), tone: "nx-badge-amber", hint: t("服务端版本较新，拉取并应用会覆盖本机。") };
+      return { text: t("Server is newer"), tone: "nx-badge-amber", hint: t("The server version is newer. Pulling and applying it will overwrite this device.") };
     case "local-deleted":
-      return { text: t("本机已删除"), tone: "nx-badge-amber", hint: t("该条目已在本机删除。") };
+      return { text: t("Deleted on this device"), tone: "nx-badge-amber", hint: t("This item was deleted on this machine.") };
     case "remote-deleted":
-      return { text: t("服务端已删除"), tone: "nx-badge-amber", hint: t("该条目已在服务端删除。") };
+      return { text: t("Deleted on server"), tone: "nx-badge-amber", hint: t("This item was deleted on the server.") };
     case "remote-undecryptable":
-      return { text: t("无法解密"), tone: "nx-badge-amber", hint: t("与当前数据密钥不匹配或已损坏；自动同步已跳过，需手动确认修复。") };
+      return { text: t("Cannot decrypt"), tone: "nx-badge-amber", hint: t("Does not match the current data key or is damaged. Auto sync skipped it; repair needs manual confirmation.") };
   }
 }
 
@@ -74,8 +74,8 @@ const SUMMARY_KIND_ORDER = [
 
 // Internal bookkeeping objects are not worth a count when they match; a differing one is described plainly.
 function summaryKindLabel(kind: string): string {
-  if (kind === "tombstone") return t("已删除的项目");
-  if (!kind) return t("无法识别的数据");
+  if (kind === "tombstone") return t("Deleted items");
+  if (!kind) return t("Unrecognized data");
   return COMPARE_KIND_LABELS[kind] ?? kind;
 }
 
@@ -83,18 +83,18 @@ const OPAQUE_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}(?:\s|$)/;
 
 // compareRowTitle picks a human-readable title; raw ids and internal keys are demoted to secondary text.
 export function compareRowTitle(r: CompareRowView): { title: string; secondary?: string } {
-  if (r.kind === "tombstone") return { title: t("已删除的项目"), secondary: r.name || r.id };
-  if (r.kind === "ai_grant") return { title: t("AI 授权"), secondary: r.name };
+  if (r.kind === "tombstone") return { title: t("Deleted items"), secondary: r.name || r.id };
+  if (r.kind === "ai_grant") return { title: t("AI authorizations"), secondary: r.name };
   if (!r.name || r.name === r.id || OPAQUE_ID_RE.test(r.name)) {
-    return { title: r.kind ? (COMPARE_KIND_LABELS[r.kind] ?? r.kind) : t("无法识别的数据"), secondary: r.name || r.id };
+    return { title: r.kind ? (COMPARE_KIND_LABELS[r.kind] ?? r.kind) : t("Unrecognized data"), secondary: r.name || r.id };
   }
   return { title: r.name };
 }
 
 // compareSummary summary line grouped by category; rows null means still reading. Matching rows are only counted, never listed.
 export function compareSummary(rows: CompareRowView[] | null): string {
-  if (!rows) return t("正在读取…");
-  if (rows.length === 0) return t("本机与服务端均暂无可同步的内容");
+  if (!rows) return t("Reading…");
+  if (rows.length === 0) return t("Neither this device nor the server has anything to sync");
   const counts = new Map<string, number>();
   let diff = 0;
   for (const r of rows) {
@@ -109,7 +109,7 @@ export function compareSummary(rows: CompareRowView[] | null): string {
     return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy);
   });
   const groups = keys.map((k) => `${summaryKindLabel(k)} ${counts.get(k)}`).join(" · ");
-  const verdict = diff === 0 ? t("全部一致") : t("差异 {diff} 条", { diff });
+  const verdict = diff === 0 ? t("All identical") : t("{diff} differences", { diff });
   return groups ? `${groups} — ${verdict}` : verdict;
 }
 
@@ -139,15 +139,15 @@ export function CompareDetails({ rows, error, onUndecryptableAction, actionsBusy
           ) : (
             <IconChevronRight size={12} className="shrink-0" />
           )}
-          {t("对比详情")}
+          {t("Comparison details")}
         </button>
         <span className="nx-hint text-[11px]">{compareSummary(rows)}</span>
       </div>
       {open && (
         <div id={panelId} className="mt-2">
-          {rows && rows.length === 0 && <div className="nx-hint py-3 text-[12px]">{t("本机与服务端均暂无可同步的内容。")}</div>}
+          {rows && rows.length === 0 && <div className="nx-hint py-3 text-[12px]">{t("Neither this device nor the server has anything to sync.")}</div>}
           {rows && rows.length > 0 && diffRows.length === 0 && (
-            <div className="nx-hint px-0.5 py-2 text-[12px]">{t("本机与服务端全部一致，无需处理。")}</div>
+            <div className="nx-hint px-0.5 py-2 text-[12px]">{t("This device and the server are fully in sync. Nothing to do.")}</div>
           )}
           {rows && diffRows.length > 0 && (
             <div className="max-h-[320px] overflow-y-auto rounded border border-neutral-800/60">
@@ -171,10 +171,10 @@ export function CompareDetails({ rows, error, onUndecryptableAction, actionsBusy
                     {r.state === "remote-undecryptable" && onUndecryptableAction && (
                       <span className="flex shrink-0 flex-wrap items-center gap-1.5">
                         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={actionsBusy}
-                          onClick={() => onUndecryptableAction(r.id, "retry")}>{t("重试读取")}</button>
+                          onClick={() => onUndecryptableAction(r.id, "retry")}>{t("Retry reading")}</button>
                         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={actionsBusy}
                           onClick={() => onUndecryptableAction(r.id, r.hasLocalRepairCopy ? "restore-local" : "clear-cloud")}>
-                          {r.hasLocalRepairCopy ? t("用本机副本修复") : t("清除服务端副本")}
+                          {r.hasLocalRepairCopy ? t("Repair with this device's copy") : t("Clear server copy")}
                         </button>
                       </span>
                     )}
@@ -183,7 +183,7 @@ export function CompareDetails({ rows, error, onUndecryptableAction, actionsBusy
               })}
             </div>
           )}
-          {!rows && !error && <div className="nx-hint py-3 text-[12px]">{t("正在读取本机与服务端数据…")}</div>}
+          {!rows && !error && <div className="nx-hint py-3 text-[12px]">{t("Reading data from this device and the server…")}</div>}
         </div>
       )}
     </div>

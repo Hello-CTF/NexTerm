@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	fsssh "github.com/Hello-CTF/NexTerm/internal/fs/ssh"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -192,7 +193,7 @@ func buildPOSIXSearch(host searchHost, request searchRequest) (string, bool, str
 		return backend, false, script, nil
 	}
 	if request.multiline && !host.rg {
-		failure := searchFailure("multiline=true 需要主机上安装 ripgrep (rg)；该主机只能用 grep 搜索，请去掉 multiline 改用单行正则",
+		failure := searchFailure(msg.T("multiline=true requires ripgrep (rg) on the host; this host can only search with grep; remove multiline and use a single-line regular expression"),
 			"multiline=true needs ripgrep (rg) on the host, which this host does not have; drop multiline and use a single-line regex")
 		return "", false, "", &failure
 	}
@@ -345,7 +346,7 @@ func runPOSIXSearch(ctx context.Context, transport base.Transport, host searchHo
 	// The command is built from quoted literals; the guard confirms it stays a read-only search, so no argument
 	// can turn it into anything else.
 	if ruling := guard.ClassifyCommand(command, nil); ruling.Risk != guard.Safe {
-		return searchFailure("生成的搜索命令未通过只读检查，已拒绝执行: "+ruling.Reason, "the generated search command did not pass the read-only check and was not run: "+ruling.Reason)
+		return searchFailure(msg.Sprintf("The generated search command did not pass the read-only check and was not run: %s", ruling.Reason), "the generated search command did not pass the read-only check and was not run: "+ruling.Reason)
 	}
 	result, timedOut, err := execSearch(ctx, transport, command)
 	if err != nil {
@@ -354,15 +355,15 @@ func runPOSIXSearch(ctx context.Context, transport base.Transport, host searchHo
 	header, data := splitSearchOutput(result.Stdout, searchPOSIXSentinel)
 	switch {
 	case header.notDir:
-		return searchFailure(fmt.Sprintf("path 不是目录或不存在: %s", request.path), fmt.Sprintf("path is not a directory or does not exist: %s", request.path))
+		return searchFailure(msg.Sprintf("path is not a directory or does not exist: %s", request.path), fmt.Sprintf("path is not a directory or does not exist: %s", request.path))
 	case header.missing:
-		return searchFailure(fmt.Sprintf("path 不存在: %s", request.path), fmt.Sprintf("path does not exist: %s", request.path))
+		return searchFailure(msg.Sprintf("path does not exist: %s", request.path), fmt.Sprintf("path does not exist: %s", request.path))
 	case header.backend == "":
 		detail := firstLine(result.Stderr)
 		if timedOut {
 			detail = fmt.Sprintf("timeout after %ds", int(searchExecTimeout/time.Second))
 		}
-		return searchFailure(fmt.Sprintf("无法在 %s 中搜索: %s", request.path, detail), fmt.Sprintf("cannot search in %s: %s", request.path, detail))
+		return searchFailure(msg.Sprintf("Cannot search in %s: %s", request.path, detail), fmt.Sprintf("cannot search in %s: %s", request.path, detail))
 	}
 	timed := request.find && backend == "find" && host.findPrintf
 	records := parseSearchRecords(request, data, nul, timed, result.Truncated || timedOut)
@@ -377,7 +378,7 @@ func runPOSIXSearch(ctx context.Context, transport base.Transport, host searchHo
 		if detail == "" {
 			detail = fmt.Sprintf("exit code %d", code)
 		}
-		return searchFailure(fmt.Sprintf("%s 失败（%s）: %s", request.tool(), header.backend, detail), fmt.Sprintf("%s failed (%s): %s", request.tool(), header.backend, detail))
+		return searchFailure(msg.Sprintf("%s failed (%s): %s", request.tool(), header.backend, detail), fmt.Sprintf("%s failed (%s): %s", request.tool(), header.backend, detail))
 	}
 	found := searchResult{backend: header.backend, root: header.root, file: header.file, records: records, newestFirst: request.find && header.backend == "ripgrep"}
 	if header.file {

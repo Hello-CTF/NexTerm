@@ -41,9 +41,9 @@ export function countSearchMatches(state: EditorState, query: SearchQuery): Sear
 }
 
 function countLabel(count: SearchMatchCount): string {
-  if (count.total === 0) return t("无结果");
+  if (count.total === 0) return t("No results");
   const total = count.capped ? `${SEARCH_COUNT_LIMIT}+` : String(count.total);
-  if (count.index < 0) return t("{count} 个匹配", { count: total });
+  if (count.index < 0) return t("{count} matches", { count: total });
   return `${count.index + 1}/${total}`;
 }
 
@@ -99,9 +99,9 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
 
   const flagButtons = (
     [
-      ["caseSensitive", "Aa", t("区分大小写")],
-      ["wholeWord", "ab", t("全字匹配")],
-      ["regexp", ".*", t("正则表达式")],
+      ["caseSensitive", "Aa", t("Case-sensitive")],
+      ["wholeWord", "ab", t("Match whole word")],
+      ["regexp", ".*", t("Regular expression")],
     ] as const
   ).map(([flag, glyph, label]) => (
     <button
@@ -127,9 +127,9 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm"
-          aria-label={t("切换替换")}
+          aria-label={t("Toggle replace")}
           aria-expanded={replaceOpen}
-          title={t("切换替换")}
+          title={t("Toggle replace")}
           onClick={() => setReplaceOpen((open) => !open)}
         >
           {replaceOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
@@ -142,8 +142,8 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
             ref={searchRef}
             className="nx-input nx-input-sm"
             name="search"
-            placeholder={t("查找…")}
-            aria-label={t("查找…")}
+            placeholder={t("Find…")}
+            aria-label={t("Find…")}
             aria-invalid={regexError ? true : undefined}
             spellCheck={false}
             autoComplete="off"
@@ -165,14 +165,14 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
             aria-live="polite"
             data-testid="editor-search-status"
           >
-            {regexError ? t("正则表达式无效") : count ? countLabel(count) : ""}
+            {regexError ? t("Invalid regular expression") : count ? countLabel(count) : ""}
           </span>
         )}
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm"
-          aria-label={t("上一个匹配")}
-          title={t("上一个")}
+          aria-label={t("Previous match")}
+          title={t("Previous")}
           onClick={() => findPrevious(view)}
         >
           <IconArrowUp size={13} />
@@ -180,8 +180,8 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm"
-          aria-label={t("下一个匹配")}
-          title={t("下一个")}
+          aria-label={t("Next match")}
+          title={t("Next")}
           onClick={() => findNext(view)}
         >
           <IconArrowDown size={13} />
@@ -190,8 +190,8 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm"
-          aria-label={t("关闭搜索")}
-          title={t("关闭搜索")}
+          aria-label={t("Close search")}
+          title={t("Close search")}
           onClick={() => closeSearchPanel(view)}
         >
           <IconClose size={12} />
@@ -204,8 +204,8 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
               className="nx-input nx-input-sm"
               style={{ paddingLeft: 8 }}
               name="replace"
-              placeholder={t("替换为…")}
-              aria-label={t("替换为…")}
+              placeholder={t("Replace with…")}
+              aria-label={t("Replace with…")}
               spellCheck={false}
               autoComplete="off"
               autoFocus
@@ -223,7 +223,7 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
             disabled={state.readOnly || !query.valid}
             onClick={() => replaceNext(view)}
           >
-            {t("替换")}
+            {t("Replace")}
           </button>
           <button
             type="button"
@@ -231,7 +231,7 @@ export function EditorSearchBar({ view, state }: { view: EditorView; state: Edit
             disabled={state.readOnly || !query.valid}
             onClick={() => replaceAll(view)}
           >
-            {t("全部替换")}
+            {t("Replace all")}
           </button>
         </div>
       )}

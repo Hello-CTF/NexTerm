@@ -58,7 +58,7 @@ func TestWaitForTargetsCreatedTabAndRequiresQuiet(t *testing.T) {
 		{Text: "READY", Tail: []string{"READY"}, IdleMS: 80},
 	}
 	result := registry.Execute(context.Background(), "job", scope, Call{ID: "wait", Name: "wait_for", Args: json.RawMessage(`{"tab_id":"tab-new","pattern":"READY","quiet_ms":50,"timeout_ms":1000}`)}, nil)
-	if !result.OK || !strings.Contains(result.Text, "安静 80ms") {
+	if !result.OK || !strings.Contains(result.Text, "quiet for 80ms") {
 		t.Fatalf("wait_for = %+v", result)
 	}
 	foreignJob := registry.Execute(context.Background(), "other-job", scope, Call{ID: "wait-other", Name: "wait_for", Args: json.RawMessage(`{"tab_id":"tab-new","pattern":"READY"}`)}, nil)
@@ -71,7 +71,7 @@ func TestWaitForQuietOnly(t *testing.T) {
 	terminal := &scriptedSnapshotTerminal{screens: []Screen{{IdleMS: 10}, {IdleMS: 60}}}
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond})
 	result := registry.Execute(context.Background(), "job", Scope{TabID: "tab"}, Call{ID: "wait", Name: "wait_for", Args: json.RawMessage(`{"quiet_ms":50,"timeout_ms":1000}`)}, nil)
-	if !result.OK || !strings.Contains(result.Text, "安静 60ms") {
+	if !result.OK || !strings.Contains(result.Text, "quiet for 60ms") {
 		t.Fatalf("quiet-only wait = %+v", result)
 	}
 	invalid := registry.Execute(context.Background(), "job", Scope{TabID: "tab"}, Call{ID: "invalid", Name: "wait_for", Args: json.RawMessage(`{}`)}, nil)
@@ -94,7 +94,7 @@ func TestWaitForNewOutputAlsoRequiresQuiet(t *testing.T) {
 	terminal.outputSinceFunc = ring.since
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond})
 	result := registry.Execute(context.Background(), "job", Scope{TabID: "tab"}, Call{ID: "wait", Name: "wait_for", Args: json.RawMessage(`{"pattern":"READY","since_seq":1,"quiet_ms":50,"timeout_ms":1000}`)}, nil)
-	if !result.OK || !strings.Contains(result.Text, "安静 70ms") || !strings.Contains(result.Text, "新输出") {
+	if !result.OK || !strings.Contains(result.Text, "quiet for 70ms") || !strings.Contains(result.Text, "new output") {
 		t.Fatalf("anchored quiet wait = %+v", result)
 	}
 }
@@ -120,7 +120,7 @@ func TestSendKeysPasteEncodingAndSubmissionProof(t *testing.T) {
 		terminal := &fakeTerminal{screen: Screen{Seq: 42, BracketedPaste: false}}
 		registry := NewRegistry(Dependencies{Terminal: terminal})
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"}, Call{ID: "keys", Name: "send_keys", Args: json.RawMessage(`{"keys":"one\n<enter>two","enter":true,"paste":true}`)}, nil)
-		if result.OK || !strings.Contains(result.Text, "bracketed-paste") {
+		if result.OK || !strings.Contains(result.Text, "Bracketed paste") {
 			t.Fatalf("plain paste = %+v", result)
 		}
 		if len(terminal.writes) != 0 {

@@ -16,7 +16,7 @@ import {
 import { workspaceLogicalKey, tabLogicalKey } from "../../app/layoutMerge";
 
 function remoteTab(id: string): AppTab {
-  return { id, kind: "remote", title: "远程桌面", assetId: "asset-1", closable: true };
+  return { id, kind: "remote", title: "Remote desktop", assetId: "asset-1", closable: true };
 }
 
 function remoteWorkspace(id: string, tabId: string, kind = "rdp"): Workspace {
@@ -128,9 +128,9 @@ describe("remote desktops in the overview", () => {
     const model = buildStatusWall(new Map(), workspaces, [], new Map(), rows);
     expect(model.groups.needs_me).toHaveLength(0);
     expect(model.groups.running.map((card) => card.uiTabId)).toEqual(["t-1"]);
-    expect(model.groups.running[0]).toMatchObject({ stateLabel: "已连接", remote: { protocol: "rdp", thumb: "data:image/jpeg;base64,AAAA" } });
+    expect(model.groups.running[0]).toMatchObject({ stateLabel: "Connected", remote: { protocol: "rdp", thumb: "data:image/jpeg;base64,AAAA" } });
     expect(model.groups.finished.map((card) => card.uiTabId)).toEqual(["t-2"]);
-    expect(model.groups.finished[0].stateLabel).toBe("已断开");
+    expect(model.groups.finished[0].stateLabel).toBe("Disconnected");
   });
 
   it("counts from the open workspaces: a closed tab leaves no row", () => {

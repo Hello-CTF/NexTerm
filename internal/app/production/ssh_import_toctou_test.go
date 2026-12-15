@@ -55,7 +55,7 @@ func TestSSHImportRejectsChangedExecutablePreview(t *testing.T) {
 				Hosts: []sshImportItemAction{{ID: web.ID, Action: "import"}},
 				Keys:  []sshImportItemAction{{ID: key.ID, Action: "import"}},
 			}))
-			if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "重新预览") {
+			if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "preview again") {
 				t.Fatalf("changed preview response = %+v, want re-preview error", response)
 			}
 			assets, err := database.AssetList(t.Context(), false)
@@ -98,7 +98,7 @@ func TestSSHImportRejectsReplacedConflictAsset(t *testing.T) {
 	_, response := sshImportApply(t, dispatcher, sshImportApplyRequestBody(t, sshImportApplyRequest{
 		Source: "ssh-config", Path: configPath, Hosts: []sshImportItemAction{{ID: web.ID, Action: "overwrite"}}, Keys: []sshImportItemAction{},
 	}))
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "重新预览") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "preview again") {
 		t.Fatalf("replaced conflict response = %+v, want re-preview error", response)
 	}
 	retained, err := database.AssetGet(t.Context(), replacement.ID)
@@ -135,7 +135,7 @@ func TestSSHImportRejectsReplacedConflictCredential(t *testing.T) {
 		Source: "ssh-config", Path: configPath,
 		Hosts: []sshImportItemAction{}, Keys: []sshImportItemAction{{ID: key.ID, Action: "overwrite"}},
 	}))
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "重新预览") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "preview again") {
 		t.Fatalf("replaced credential response = %+v, want re-preview error", response)
 	}
 	retained, err := database.CredentialGetRow(t.Context(), newID["id"])
@@ -202,7 +202,7 @@ func TestSSHImportConflictVersionCheckedInsideTransaction(t *testing.T) {
 	err = database.GORM().WithContext(t.Context()).Transaction(func(tx *gorm.DB) error {
 		return planner.applyWrites(t.Context(), tx, plan, input, nil, &result)
 	})
-	if err == nil || !strings.Contains(err.Error(), "重新预览") {
+	if err == nil || !strings.Contains(err.Error(), "preview again") {
 		t.Fatalf("transaction version check error = %v, want re-preview", err)
 	}
 	retained, err := database.AssetGet(t.Context(), old.ID)

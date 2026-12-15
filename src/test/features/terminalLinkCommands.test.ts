@@ -12,12 +12,12 @@ describe("terminalLinkCommands", () => {
       openPanel: vi.fn(),
     };
     const commands = terminalLinkCommands(source, "Ctrl+Shift+U");
-    const panel = commands.find((c) => c.label === "终端链接面板");
+    const panel = commands.find((c) => c.label === "Terminal links panel");
     expect(panel?.hint).toBe("Ctrl+Shift+U");
     panel?.run();
     expect(source.openPanel).toHaveBeenCalled();
 
-    const links = commands.filter((c) => c.section === "当前终端链接");
+    const links = commands.filter((c) => c.section === "Current terminal links");
     expect(links).toHaveLength(2);
     // Their ids name a screen position, so palette ranking must not remember them; the panel command is stable.
     expect(links.every((link) => link.ephemeral)).toBe(true);
@@ -34,13 +34,13 @@ describe("terminalLinkCommands", () => {
       open: vi.fn(),
       openPanel: vi.fn(),
     };
-    const link = terminalLinkCommands(source).find((c) => c.section === "当前终端链接");
+    const link = terminalLinkCommands(source).find((c) => c.section === "Current terminal links");
     expect(link?.hint).toBe("ok line");
   });
 
   it("caps the URL commands at 50", () => {
     const many = Array.from({ length: 80 }, (_, i) => ({ url: `https://h.example.com/${i}`, context: "", row: i }));
     const commands = terminalLinkCommands({ extract: () => many, open: vi.fn(), openPanel: vi.fn() });
-    expect(commands.filter((c) => c.section === "当前终端链接")).toHaveLength(50);
+    expect(commands.filter((c) => c.section === "Current terminal links")).toHaveLength(50);
   });
 });

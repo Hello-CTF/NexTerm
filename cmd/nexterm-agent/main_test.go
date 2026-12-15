@@ -30,7 +30,7 @@ func TestHelperProbeProcess(t *testing.T) {
 	if got := strings.TrimSpace(stdout.String()); got != strconv.Itoa(supervisor.ProtocolVersion) {
 		t.Fatalf("helper probe stdout = %q, want protocol version %d", got, supervisor.ProtocolVersion)
 	}
-	if strings.Contains(stderr.String(), "未知子命令") {
+	if strings.Contains(stderr.String(), "unknown subcommand") {
 		t.Fatalf("helper probe routed to agent CLI: %s", stderr.String())
 	}
 }
@@ -50,7 +50,7 @@ func TestRunKeepsAgentCLIForOtherCommands(t *testing.T) {
 	if code != fleetagent.ExitUsage {
 		t.Fatalf("run(bogus-subcommand) = %d, want %d", code, fleetagent.ExitUsage)
 	}
-	if !strings.Contains(buf.String(), `未知子命令 "bogus-subcommand"`) {
+	if !strings.Contains(buf.String(), `unknown subcommand "bogus-subcommand"`) {
 		t.Fatalf("stderr = %q, want unknown-subcommand message", buf.String())
 	}
 }

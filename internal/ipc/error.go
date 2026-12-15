@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"log/slog"
 	"strings"
 )
@@ -71,8 +72,8 @@ var rawPrefixes = []struct {
 	prefix  string
 	message string
 }{
-	{CodeDB, "数据库错误: ", "读写本地数据失败，请重试；仍然失败请重启应用并查看详情"},
-	{CodeDBMigrate, "数据库迁移错误: ", "升级本地数据失败，请重启应用后重试；仍然失败请查看详情"},
+	{CodeDB, msg.T("Database error: "), msg.T("Failed to read or write local data. Try again; if it still fails, restart the app and check the details.")},
+	{CodeDBMigrate, msg.T("Database migration error: "), msg.T("Failed to upgrade local data; restart the app and try again, and if it still fails, check the details")},
 }
 
 func WrapError(code Code, message string, cause error) *Error {
@@ -95,11 +96,11 @@ func (e *Error) WithDetail(detail any) *Error {
 }
 
 func BadParam(cause error) *Error {
-	return WrapError(CodeBadParam, "参数错误: "+cause.Error(), cause)
+	return WrapError(CodeBadParam, msg.Sprintf("Argument error: %s", cause.Error()), cause)
 }
 
 func badDecode(cause error) *Error {
-	return WrapError(CodeBadParam, "请求参数格式不正确，请检查输入后重试", cause)
+	return WrapError(CodeBadParam, msg.T("The request parameters are malformed. Check your input and try again."), cause)
 }
 
 func NormalizeError(err error) *Error {
@@ -111,5 +112,5 @@ func NormalizeError(err error) *Error {
 		return appErr
 	}
 	slog.Error("internal IPC error", "error", err)
-	return WrapError(CodeInternal, "内部错误，请稍后重试", err)
+	return WrapError(CodeInternal, msg.T("Internal error; try again later"), err)
 }

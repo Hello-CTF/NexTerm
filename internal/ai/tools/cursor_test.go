@@ -43,7 +43,7 @@ func TestReadScreenCursorRejectsOtherTab(t *testing.T) {
 	// the other terminal's stream.
 	result := registry.Execute(context.Background(), "job", scope,
 		p1Call("r2", "read_screen", fmt.Sprintf(`{"tab_id":"t/t2/s1","cursor":%q}`, cursor)), nil)
-	if result.OK || !strings.Contains(result.Text, "游标属于终端") {
+	if result.OK || !strings.Contains(result.Text, "The cursor belongs to terminal") {
 		t.Fatalf("cross-tab cursor reuse = %+v", result)
 	}
 }
@@ -77,7 +77,7 @@ func TestReadScreenCursorFailsClosedOnSnapshotError(t *testing.T) {
 	fake.snapshotErr = errors.New("快照不可用")
 	result := registry.Execute(context.Background(), "job", scope,
 		p1Call("r2", "read_screen", fmt.Sprintf(`{"cursor":%q}`, cursor)), nil)
-	if result.OK || !strings.Contains(result.Text, "since_seq=5") || !strings.Contains(result.Text, "快照失败") {
+	if result.OK || !strings.Contains(result.Text, "since_seq=5") || !strings.Contains(result.Text, "snapshot failed") {
 		t.Fatalf("snapshot-failure cursor read = %+v", result)
 	}
 }

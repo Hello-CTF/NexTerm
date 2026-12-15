@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/rstream"
@@ -605,7 +606,7 @@ func (r *Runtime) loadUpgradeFailure() {
 func (r *Runtime) addUpgradeFailure(version, text string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.upgradeFailure == "" || strings.HasPrefix(r.upgradeFailure, "自动升级到 "+version+" ") {
+	if r.upgradeFailure == "" || strings.HasPrefix(r.upgradeFailure, "Automatic upgrade to "+version+" ") {
 		r.upgradeFailure = text
 		return
 	}
@@ -1040,7 +1041,7 @@ func (r *Runtime) selfUpgrade(ctx context.Context, serverVersion string) {
 			break
 		}
 		r.logger.Error("control channel protocol mismatch; the server-reported version was rolled back recently, postponing self-upgrade", "target_version", serverVersion, "retry_after", retryAt)
-		r.setUpgradeFailure(fmt.Sprintf("%s；%s 后会再次自动升级到该版本，也可执行 agent update --version %s 手动重试", failure.describe(), retryAt.Local().Format(time.DateTime), serverVersion))
+		r.setUpgradeFailure(msg.Sprintf("%s; it will upgrade to this version automatically again after %s, or run agent update --version %s to retry manually", failure.describe(), retryAt.Local().Format(time.DateTime), serverVersion))
 		if !r.sleepFor(ctx, retryAt.Sub(r.now())) {
 			return
 		}
@@ -1087,7 +1088,7 @@ func (r *Runtime) followServerVersion(ctx context.Context, serverVersion string)
 			if ctx.Err() == nil {
 				r.logger.Warn("upgrade to the server's release failed; staying on the current version", "target_version", serverVersion, "error", err)
 				// The next sync carries the failure, as it does for a rolled-back upgrade.
-				r.addUpgradeFailure(serverVersion, fmt.Sprintf("自动升级到 %s 失败：%v；设备代理下次启动时会重试", serverVersion, err))
+				r.addUpgradeFailure(serverVersion, msg.Sprintf("Automatic upgrade to %s failed: %v; the device agent will retry at its next start", serverVersion, err))
 			}
 			return
 		}
@@ -1389,9 +1390,9 @@ type selfUpgradeFailedError struct {
 }
 
 // upgradeAttemptFailure renders an automatic upgrade that failed before anything was replaced. Every upgrade failure
-// reported in the service state starts with "自动升级到 ", which the device list uses to tell it from a service error.
+// reported in the service state starts with "Automatic upgrade to ", which the device list uses to tell it from a service error.
 func upgradeAttemptFailure(version string, err error) string {
-	return fmt.Sprintf("自动升级到 %s 失败：%v", version, err)
+	return msg.Sprintf("Automatic upgrade to %s failed: %v", version, err)
 }
 
 func (e *selfUpgradeFailedError) Error() string {

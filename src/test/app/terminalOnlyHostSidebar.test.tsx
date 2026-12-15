@@ -94,12 +94,12 @@ describe("terminal-only hosts have no host tools in the rail", () => {
 
   it("offers no containers, mounts, forwarding or logs on a Telnet host", () => {
     const labels = railLabels("telnet");
-    for (const label of ["容器", "磁盘挂载", "端口转发", "日志"]) expect(labels).not.toContain(label);
-    expect(labels).toContain("终端历史");
+    for (const label of ["Containers", "Disk mount", "Port forwarding", "Logs"]) expect(labels).not.toContain(label);
+    expect(labels).toContain("Terminal history");
   });
 
   it("keeps them on an SSH host", () => {
     const labels = railLabels("ssh");
-    for (const label of ["容器", "端口转发", "日志"]) expect(labels).toContain(label);
+    for (const label of ["Containers", "Port forwarding", "Logs"]) expect(labels).toContain(label);
   });
 });

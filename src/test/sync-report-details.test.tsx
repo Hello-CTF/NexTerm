@@ -153,40 +153,40 @@ function view(props: { title: string; dir?: "push" | "pull"; data: ImportReport 
 
 describe("ImportReportView skipped-item details", () => {
   it("uses the remote side for revision labels in a push report (import happens remotely)", () => {
-    mounted = view({ title: "推送结果", dir: "push", data: { ...REPORT_BASE, skippedNewerDetails: DETAILS } });
+    mounted = view({ title: "Push results", dir: "push", data: { ...REPORT_BASE, skippedNewerDetails: DETAILS } });
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("推送结果");
+    expect(text).toContain("Push results");
     expect(text).toContain("web-01");
-    expect(text).toContain("（资产）");
-    expect(text).toContain("对端修订 500 较本机修订 300 新");
+    expect(text).toMatch(/[（(]Assets[）)]/);
+    expect(text).toContain("web-01 (Assets): the remote revision 500 is newer than this computer's revision 300; not overwritten");
     expect(text).toContain("生产口令");
-    expect(text).toContain("（凭据）");
-    expect(text).toContain("对端与本机修订号相同（400），按设备标识排序决定");
+    expect(text).toMatch(/[（(]Credentials[）)]/);
+    expect(text).toContain("生产口令 (Credentials): this computer and the remote have the same revision (400); decided by device identifier order");
   });
 
   it("uses the local side for revision labels in a pull report", () => {
     mounted = view({ title: "Pull results", dir: "pull", data: { ...REPORT_BASE, skippedNewerDetails: DETAILS } });
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("本机修订 500 较对端修订 300 新");
-    expect(text).toContain("本机与对端修订号相同（400），按设备标识排序决定");
+    expect(text).toContain("web-01 (Assets): this computer's revision 500 is newer than the remote revision 300; not overwritten");
+    expect(text).toContain("生产口令 (Credentials): this computer and the remote have the same revision (400); decided by device identifier order");
   });
 
   it("labels the source side as the bundle in an asset bundle import report", () => {
     mounted = view({ title: "Import results", data: { ...REPORT_BASE, skippedNewerDetails: DETAILS } });
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("本机修订 500 较包内修订 300 新");
-    expect(text).toContain("跳过（本机较新） 2");
+    expect(text).toContain("web-01 (Assets): this computer's revision 500 is newer than the bundle's revision 300; not overwritten");
+    expect(text).toContain("Skipped because this computer's copy is newer: 2");
   });
 
   it("requires accurate clocks when skips exist and omits that hint otherwise", () => {
     mounted = view({ title: "Pull results", dir: "pull", data: { ...REPORT_BASE, skippedNewer: 1 } });
-    expect(mounted.container.textContent).toContain("请保持各设备时钟准确");
+    expect(mounted.container.textContent).toContain("keep device clocks accurate");
     mounted.unmount();
 
     mounted = view({ title: "Pull results", dir: "pull", data: { ...REPORT_BASE, skippedNewer: 0 } });
     const text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("请保持各设备时钟准确");
-    expect(text).toContain("跳过（本机较新） 0");
+    expect(text).not.toContain("keep device clocks accurate");
+    expect(text).toContain("Skipped because this computer's copy is newer: 0");
   });
 
   it("shows credential deletion and snippet counts only when non-zero", () => {
@@ -195,14 +195,14 @@ describe("ImportReportView skipped-item details", () => {
       data: { ...REPORT_BASE, credsDeleted: 2, snippetsCreated: 3, snippetsUpdated: 1 },
     });
     let text = mounted.container.textContent ?? "";
-    expect(text).toContain("凭据：新建 0 / 更新 0 / 删除 2");
-    expect(text).toContain("片段：新建 3 / 更新 1");
+    expect(text).toContain("Credentials: 0 created, 0 updated, 2 deleted");
+    expect(text).toContain("Snippets: 3 created, 1 updated");
     mounted.unmount();
 
     mounted = view({ title: "Import results", data: { ...REPORT_BASE } });
     text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("删除 0");
-    expect(text).not.toContain("片段");
+    expect(text).not.toContain("0 deleted");
+    expect(text).not.toContain("Snippets");
   });
 
   it("falls back to the entry ID for credential tombstones and other details with empty names", () => {
@@ -217,8 +217,8 @@ describe("ImportReportView skipped-item details", () => {
     });
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("cred-tombstone-1");
-    expect(text).toContain("（凭据）");
-    expect(text).toContain("本机修订 200 较包内修订 100 新");
+    expect(text).toMatch(/[（(]Credentials[）)]/);
+    expect(text).toContain("cred-tombstone-1 (Credentials): this computer's revision 200 is newer than the bundle's revision 100; not overwritten");
   });
 });
 
@@ -258,12 +258,12 @@ describe("SyncCard comparison clock hint", () => {
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mounted = mount(createElement(QueryClientProvider, { client }, createElement(SyncCard)));
-    clickButton(mounted.container, "对比详情");
+    clickButton(mounted.container, "Comparison details");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("web-01"));
-    await flushUntil(() => !(mounted!.container.textContent ?? "").includes("正在读取本机与服务端数据"));
+    await flushUntil(() => !(mounted!.container.textContent ?? "").includes("Reading data from this device and the server"));
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("请保持各设备时钟准确");
+    expect(text).toContain("keep device clocks accurate");
     act(() => {
       useAuth.setState({ user: null, dek: null, gate: "ready", pendingRecoveryKey: null, error: null, status: null });
     });

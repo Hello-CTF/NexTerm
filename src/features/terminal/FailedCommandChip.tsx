@@ -31,16 +31,16 @@ export function FailedCommandChip({
         title={block.command}
         onClick={() => onExplain(block)}
       >
-        <span className="text-red-300">{t("退出码 {code}", { code: block.exitCode ?? "" })}</span>
+        <span className="text-red-300">{t("Exit code {code}", { code: block.exitCode ?? "" })}</span>
         <span className="text-neutral-500">·</span>
         <IconSparkles size={11} className="text-blue-300" />
-        {t("让 AI 解释")}
+        {t("Ask AI to explain")}
       </button>
       <button
         type="button"
         className="nx-icon-btn nx-icon-btn-sm rounded-full"
-        aria-label={t("关闭提示")}
-        title={t("关闭提示")}
+        aria-label={t("Dismiss hint")}
+        title={t("Dismiss hint")}
         onClick={() => onDismiss(block)}
       >
         <IconClose size={10} />

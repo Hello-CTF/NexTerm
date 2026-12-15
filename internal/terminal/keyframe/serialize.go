@@ -330,7 +330,7 @@ func (w *stateWriter) line(l *line, continuation bool, next *line, hasNext bool)
 	if clearWrap {
 		moveTo(cols - 1)
 		w.setPen(w.attrOf(l.cells[last]))
-		w.raw("\u4e2d") // any wide character
+		w.raw("中") // any wide character
 		if next != nil {
 			w.wrappedOver = true
 			return

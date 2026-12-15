@@ -2,12 +2,12 @@ package production
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -50,18 +50,18 @@ const deviceAssetPrefix = "device/"
 func newSessionAssetDialer(database dbTunnelAssetStore, sessions dbTunnelSessionManager, allowDevice bool) func(context.Context, string) (sessionDialFunc, error) {
 	return func(connectCtx context.Context, viaAssetID string) (sessionDialFunc, error) {
 		if database == nil || sessions == nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "数据库 SSH 隧道未配置")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel is not configured"))
 		}
 		viaAssetID = strings.TrimSpace(viaAssetID)
 		if viaAssetID == "" {
-			return nil, ipc.NewError(ipc.CodeBadParam, "SSH 跳板资产 ID 不能为空")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The SSH jump host asset ID cannot be empty"))
 		}
 		ownerID, authenticated := ipc.UserIDFromContext(connectCtx)
 		openAccess := !authenticated
 		wantKind, label := session.KindSSH, "SSH"
 		isDevice := allowDevice && strings.HasPrefix(viaAssetID, deviceAssetPrefix)
 		if isDevice {
-			wantKind, label = session.KindDevice, "设备"
+			wantKind, label = session.KindDevice, msg.T("Device")
 		}
 
 		// Snapshot identity only. Each physical dial uses its own context and resolves the current session transport.
@@ -80,16 +80,16 @@ func newSessionAssetDialer(database dbTunnelAssetStore, sessions dbTunnelSession
 			if !isDevice {
 				asset, err := database.AssetGet(requestCtx, viaAssetID)
 				if err != nil {
-					return nil, fmt.Errorf("读取 SSH 跳板资产: %w", err)
+					return nil, msg.Errorf("Read the SSH jump host asset: %w", err)
 				}
 				if asset.OwnerID != ownerID {
-					return nil, ipc.NewError(ipc.CodeForbidden, "无权使用该 SSH 跳板资产")
+					return nil, ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to use this SSH jump host asset"))
 				}
 				if asset.DeletedAt != nil {
-					return nil, ipc.NewError(ipc.CodeNotFound, "SSH 跳板资产已删除")
+					return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The SSH jump host asset has been deleted"))
 				}
 				if asset.Kind != session.KindSSH {
-					return nil, ipc.NewError(ipc.CodeBadParam, "viaAssetId 必须引用 SSH 资产")
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.T("viaAssetId must reference an SSH asset"))
 				}
 			}
 
@@ -106,22 +106,22 @@ func newSessionAssetDialer(database dbTunnelAssetStore, sessions dbTunnelSession
 					return nil, session.IPCError(err)
 				}
 				if transport.Kind() != wantKind {
-					return nil, ipc.NewError(ipc.CodeBadParam, "viaAssetId 的当前会话不是 "+label)
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The current session of viaAssetId is not %s", label))
 				}
 				if !transport.IsAlive() {
-					return nil, ipc.NewError(ipc.CodeDisconnected, label+" 跳板会话已断开，请重新连接")
+					return nil, ipc.NewError(ipc.CodeDisconnected, msg.Sprintf("%s jump session disconnected; reconnect", label))
 				}
 				dialer, ok := transport.(base.Dialer)
 				if !ok {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "当前 "+label+" 会话不支持隧道拨号")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The current %s session does not support tunnel dialing", label))
 				}
 				connection, err := dialer.DialContext(requestCtx, network, address)
 				if err != nil {
-					return nil, fmt.Errorf(label+" 隧道拨号失败: %w", err)
+					return nil, msg.Errorf("%s tunnel dial failed: %w", label, err)
 				}
 				return connection, nil
 			}
-			return nil, ipc.NewError(ipc.CodeDisconnected, label+" 跳板资产没有已连接会话，请先连接该主机")
+			return nil, ipc.NewError(ipc.CodeDisconnected, msg.Sprintf("%s the jump host asset has no connected session; connect that host first", label))
 		}, nil
 	}
 }

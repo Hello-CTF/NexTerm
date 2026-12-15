@@ -157,7 +157,7 @@ func TestDesktopStreamRejectsUnavailableInvalidAndCanceledCalls(t *testing.T) {
 		t.Fatal("expected empty channel rejection")
 	} else {
 		var appErr *ipc.Error
-		if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam || appErr.Message != "参数错误: 通道 ID 不能为空" {
+		if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam || appErr.Message != "Argument error: The channel ID cannot be empty" {
 			t.Fatalf("empty channel error = %+v", err)
 		}
 	}

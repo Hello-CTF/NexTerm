@@ -18,7 +18,7 @@ export function UpdateLink({ href, children, className }: { href: string; childr
         if (!DESKTOP) return;
         event.preventDefault();
         void openExternalURL(href).catch((e: unknown) =>
-          useUi.getState().pushToast("error", t("无法打开链接：{value}", { value: describeError(e) })),
+          useUi.getState().pushToast("error", t("Cannot open link: {value}", { value: describeError(e) })),
         );
       }}
     >

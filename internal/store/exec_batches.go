@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gen"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -194,7 +195,7 @@ func (s *Store) ExecBatchHistoryGet(ctx context.Context, batchID string, scopes 
 		if ownerID != "" {
 			role, ok := ipc.RoleFromContext(ctx)
 			if !ok || role != "superadmin" {
-				return ExecBatchHistory{}, notFound("批量执行历史")
+				return ExecBatchHistory{}, notFound(msg.T("Batch run history"))
 			}
 			ownerID = ""
 		}
@@ -206,7 +207,7 @@ func (s *Store) ExecBatchHistoryGet(ctx context.Context, batchID string, scopes 
 		Where(batch.ID.Eq(batchID), batch.OwnerID.Eq(ownerID)).
 		First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ExecBatchHistory{}, notFound("批量执行历史")
+		return ExecBatchHistory{}, notFound(msg.T("Batch run history"))
 	}
 	if err != nil {
 		return ExecBatchHistory{}, dbError(err)

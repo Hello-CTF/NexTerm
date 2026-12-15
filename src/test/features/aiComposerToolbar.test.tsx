@@ -135,27 +135,27 @@ afterEach(() => {
 describe("AI composer toolbar", () => {
   it("shows the permission mode as a labeled control", async () => {
     await flush();
-    const perm = q('button[title^="AI 权限与模式"]')!;
-    expect(perm.textContent).toBe("读写");
-    expect(perm.getAttribute("aria-label")).toContain("读写");
+    const perm = q('button[title^="AI permissions and mode"]')!;
+    expect(perm.textContent).toBe("Read-write");
+    expect(perm.getAttribute("aria-label")).toContain("Read-write");
     expect(perm.getAttribute("aria-expanded")).toBe("false");
     click(perm);
     expect(perm.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("keeps the experimental takeover entry inside the more menu", () => {
-    expect(q('button[title^="终端接管（实验性功能）"]')).toBeNull();
-    const more = q('button[aria-label="更多"]')!;
+    expect(q('button[title^="Terminal takeover (experimental)"]')).toBeNull();
+    const more = q('button[aria-label="More"]')!;
     expect(more.getAttribute("aria-expanded")).toBe("false");
     click(more);
     const item = q('[role="menuitem"]')!;
-    expect(item.textContent).toContain("终端接管");
-    expect(item.textContent).toContain("实验性");
+    expect(item.textContent).toContain("Terminal takeover");
+    expect(item.textContent).toContain("Experimental");
     expect(item.className).not.toContain("red");
   });
 
   it("closes the more menu on Escape and returns focus to its trigger", () => {
-    const more = q('button[aria-label="更多"]')!;
+    const more = q('button[aria-label="More"]')!;
     click(more);
     const menu = q('[role="menu"]')!;
     act(() => {
@@ -167,20 +167,20 @@ describe("AI composer toolbar", () => {
 
   it("hides the more menu when no terminal tab is open", async () => {
     await show({ sessionId: undefined, tabId: undefined });
-    expect(q('button[aria-label="更多"]')).toBeNull();
-    expect(q('button[title^="终端接管"]')).toBeNull();
+    expect(q('button[aria-label="More"]')).toBeNull();
+    expect(q('button[title^="Terminal takeover"]')).toBeNull();
   });
 
   it("disables send until there is content, then swaps to stop while running", async () => {
-    const send = () => q('button[aria-label="发送"]');
+    const send = () => q('button[aria-label="Send"]');
     expect(send()?.disabled).toBe(true);
-    expect(send()?.getAttribute("title")).toBe("发送（Enter）");
+    expect(send()?.getAttribute("title")).toBe("Send (Enter)");
     setInputValue(mounted!.container.querySelector("textarea")!, "hello");
     await flush();
     expect(send()?.disabled).toBe(false);
     click(send()!);
     await flush();
-    expect(q('button[aria-label="停止"]')).not.toBeNull();
+    expect(q('button[aria-label="Stop"]')).not.toBeNull();
     expect(send()).toBeNull();
   });
 
@@ -213,7 +213,7 @@ describe("ComposerMoreMenu", () => {
         ],
       }),
     );
-    click(view.container.querySelector('button[aria-label="更多"]')!);
+    click(view.container.querySelector('button[aria-label="More"]')!);
     const items = [...view.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(items[1].disabled).toBe(true);
     expect(items[1].textContent).toContain("运行中不可用");

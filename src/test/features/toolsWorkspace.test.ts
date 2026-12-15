@@ -55,7 +55,7 @@ function toolsWorkspace(id: string, tabs: AppTab[] = []): Workspace {
   return {
     id,
     kind: "tools",
-    title: "工具",
+    title: "Tools",
     panes: [{ id: `${id}-p1`, tabs, activeTabId: tabs[0]?.id ?? null }],
     activePaneId: `${id}-p1`,
     closable: true,
@@ -166,7 +166,7 @@ describe("tool tab routing", () => {
     const tools = state.workspaces.filter((w) => w.kind === "tools");
     expect(host?.panes[0].tabs.map((t) => t.kind)).toEqual(["terminal"]);
     expect(tools).toHaveLength(1);
-    expect(tools[0].title).toBe("工具");
+    expect(tools[0].title).toBe("Tools");
     expect(tools[0].panes[0].tabs.map((t) => t.kind)).toEqual(tabs.map((t) => t.kind));
     expect(state.activeWorkspaceId).toBe(tools[0].id);
   });
@@ -271,7 +271,7 @@ describe("tool tab routing", () => {
     expect(allTabs().some((t) => t.kind === "background")).toBe(false);
     expect(state.workspaces).toHaveLength(1);
     expect(state.activeWorkspaceId).toBe("ws-host");
-    expect(state.toasts.some((toast) => toast.text === "请先打开该主机的工作区，再查看它的后台会话")).toBe(true);
+    expect(state.toasts.some((toast) => toast.text === "Open this host's workspace first to see its background sessions")).toBe(true);
   });
 
   it("preserves history filters on ordinary opens and updates them only for an explicit source", () => {
@@ -413,7 +413,7 @@ describe("tool tab routing", () => {
     const tools: Workspace = {
       id: "tools",
       kind: "tools",
-      title: "工具",
+      title: "Tools",
       panes: [
         {
           id: "tools-main",
@@ -444,7 +444,7 @@ describe("tool tab routing", () => {
     expect(state.workspaces).toHaveLength(1);
     const tools = state.workspaces[0];
     expect(tools.kind).toBe("tools");
-    expect(tools.title).toBe("工具");
+    expect(tools.title).toBe("Tools");
     expect(tools.panes[0].tabs.map((t) => t.kind)).toEqual(["settings"]);
     expect(state.activeWorkspaceId).toBe(tools.id);
   });
@@ -461,7 +461,7 @@ describe("tool tab routing", () => {
     };
     useUi.setState({ workspaces: [host], activeWorkspaceId: host.id });
 
-    useUi.getState().addTab({ id: "forward-overview", kind: "forward", title: "端口转发", closable: true });
+    useUi.getState().addTab({ id: "forward-overview", kind: "forward", title: "Port forwarding", closable: true });
 
     let state = useUi.getState();
     const tools = state.workspaces.find((workspace) => workspace.kind === "tools");
@@ -503,7 +503,7 @@ describe("tool tab routing", () => {
         {
           id: "tools",
           kind: "tools",
-          title: "工具",
+          title: "Tools",
           panes: [{ id: "tools-pane", tabs: [], activeTabId: null }],
           activePaneId: "tools-pane",
           closable: true,
@@ -522,7 +522,7 @@ describe("tool tab routing", () => {
 
   it("preserves the batch execution tool through layout serialization", () => {
     useUi.setState({ workspaces: [], activeWorkspaceId: null });
-    useUi.getState().addTab({ id: "exec-batch", kind: "execBatch", title: "批量执行", closable: true });
+    useUi.getState().addTab({ id: "exec-batch", kind: "execBatch", title: "Batch run", closable: true });
 
     const persisted = serializeLayout(useUi.getState());
     expect(persisted?.workspaces[0]?.panes[0].tabs.map((tab) => tab.id)).toEqual(["exec-batch"]);
@@ -532,9 +532,9 @@ describe("tool tab routing", () => {
   });
 
   it("keeps one host detail tab per host in Tools and survives a layout round trip", () => {
-    useUi.getState().addTab({ id: "host-detail:a-1", kind: "host", title: "主机详情", assetId: "a-1", closable: true });
-    useUi.getState().addTab({ id: "host-detail:device/d-1", kind: "host", title: "主机详情", assetId: "device/d-1", closable: true });
-    useUi.getState().addTab({ id: "host-detail:a-1", kind: "host", title: "主机详情", assetId: "a-1", closable: true });
+    useUi.getState().addTab({ id: "host-detail:a-1", kind: "host", title: "Host details", assetId: "a-1", closable: true });
+    useUi.getState().addTab({ id: "host-detail:device/d-1", kind: "host", title: "Host details", assetId: "device/d-1", closable: true });
+    useUi.getState().addTab({ id: "host-detail:a-1", kind: "host", title: "Host details", assetId: "a-1", closable: true });
 
     const state = useUi.getState();
     expect(state.workspaces.find((w) => w.id === "ws-host")?.panes[0].tabs.map((t) => t.kind)).toEqual(["terminal"]);

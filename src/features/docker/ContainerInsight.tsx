@@ -42,14 +42,14 @@ export function ContainerInsight({ sessionId, container, visible, onClose }: Ins
       <div className="nx-toolbar flex-wrap">
         <button className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-9" onClick={onClose}>
           <IconArrowLeft size={13} />
-          {t("返回")}
+          {t("Back")}
         </button>
         <span className="nx-toolbar-title min-w-0 max-w-full truncate" title={container.name}>{container.name}</span>
         <span className={`nx-badge ${running ? "nx-badge-green" : "nx-badge-red"}`}>
           <span className="nx-dot" />
-          {running ? t("运行中") : container.state === "exited" ? t("已停止") : container.state}
+          {running ? t("Running") : container.state === "exited" ? t("Stopped") : container.state}
         </span>
-        {!running && <span className="nx-hint">{t("启动容器后可浏览文件")}</span>}
+        {!running && <span className="nx-hint">{t("Browse files after the container starts")}</span>}
         <div className="nx-spacer" />
         <div className="nx-segment">
           <button
@@ -57,23 +57,23 @@ export function ContainerInsight({ sessionId, container, visible, onClose }: Ins
             onClick={() => setTab("inspect")}
           >
             <IconMonitor size={12} />
-            {t("详情")}
+            {t("Details")}
           </button>
           <button
             className={`nx-segment-item ${tab === "stats" ? "is-active" : ""}`}
             onClick={() => setTab("stats")}
           >
             <IconTable size={12} />
-            {t("统计")}
+            {t("Statistics")}
           </button>
           <button
             className={`nx-segment-item ${tab === "files" ? "is-active" : ""}`}
             onClick={() => setTab("files")}
             disabled={!running}
-            title={running ? t("浏览容器文件") : t("容器已停止，启动后可浏览文件")}
+            title={running ? t("Browse container files") : t("The container has stopped. Start it to browse files")}
           >
             <IconFolder size={12} />
-            {t("文件")}
+            {t("Files")}
           </button>
         </div>
       </div>
@@ -91,7 +91,7 @@ export function ContainerInsight({ sessionId, container, visible, onClose }: Ins
         (running ? (
           <FilesView sessionId={sessionId} containerId={container.id} />
         ) : (
-          <div className="nx-empty">{t("容器已停止，启动后可浏览文件")}</div>
+          <div className="nx-empty">{t("The container has stopped. Start it to browse files")}</div>
         ))}
     </div>
   );
@@ -104,7 +104,7 @@ function InsightLoading({ text }: { text: string }) {
 function InsightError({
   error,
   onRetry,
-  retryText = t("重试"),
+  retryText = t("Retry"),
   extra,
 }: {
   error: unknown;
@@ -128,7 +128,7 @@ function RedactHint() {
   return (
     <span className="nx-hint inline-flex min-w-0 items-center gap-1">
       <IconShield size={11} />
-      {t("已根据变量名和连接字符串中的凭据自动脱敏敏感值")}
+      {t("Sensitive values were masked automatically based on variable names and credentials in connection strings")}
     </span>
   );
 }
@@ -139,7 +139,7 @@ function InspectView({ sessionId, containerId }: { sessionId: string; containerI
     queryFn: () => dockerApi.inspect(sessionId, containerId),
   });
 
-  if (q.isPending) return <InsightLoading text={t("读取容器配置…")} />;
+  if (q.isPending) return <InsightLoading text={t("Reading container configuration…")} />;
   if (q.isError) {
     return <InsightError error={q.error} onRetry={() => void q.refetch()} />;
   }
@@ -151,31 +151,31 @@ function InspectView({ sessionId, containerId }: { sessionId: string; containerI
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800/60 px-3 py-2">
         <RedactHint />
         <div className="nx-spacer" />
-        {q.isFetching && <span className="nx-hint">{t("正在刷新…")}</span>}
+        {q.isFetching && <span className="nx-hint">{t("Refreshing…")}</span>}
         <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => void q.refetch()}>
           <IconRefresh size={12} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
 
       <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 px-3 py-3 md:grid-cols-3">
-        <Field label={t("名称")} value={vm.name} />
-        <Field label={t("镜像")} value={vm.image} mono />
-        <Field label={t("状态")} value={vm.state} />
-        <Field label={t("启动时间")} value={vm.startedAt} mono />
-        <Field label={t("重启次数")} value={vm.restartCount} />
+        <Field label={t("Name")} value={vm.name} />
+        <Field label={t("Images")} value={vm.image} mono />
+        <Field label={t("Status")} value={vm.state} />
+        <Field label={t("Startup time")} value={vm.startedAt} mono />
+        <Field label={t("Restarts")} value={vm.restartCount} />
         <Field label="ID" value={containerId} mono />
       </div>
 
-      <Section title={t("环境变量（{length}）", { length: vm.env.length })}>
+      <Section title={t("Environment variables ({length})", { length: vm.env.length })}>
         {vm.env.length === 0 ? (
-          <span className="nx-hint">{t("没有环境变量")}</span>
+          <span className="nx-hint">{t("No environment variables")}</span>
         ) : (
           <table className="nx-table nx-table-fixed">
             <thead>
               <tr>
-                <th style={{ width: 240 }}>{t("键")}</th>
-                <th>{t("值")}</th>
+                <th style={{ width: 240 }}>{t("Key")}</th>
+                <th>{t("Value")}</th>
               </tr>
             </thead>
             <tbody>
@@ -194,15 +194,15 @@ function InspectView({ sessionId, containerId }: { sessionId: string; containerI
         )}
       </Section>
 
-      <Section title={t("标签（{length}）", { length: vm.labels.length })}>
+      <Section title={t("Tags ({length})", { length: vm.labels.length })}>
         {vm.labels.length === 0 ? (
-          <span className="nx-hint">{t("没有标签")}</span>
+          <span className="nx-hint">{t("No tags")}</span>
         ) : (
           <table className="nx-table nx-table-fixed">
             <thead>
               <tr>
-                <th style={{ width: 280 }}>{t("键")}</th>
-                <th>{t("值")}</th>
+                <th style={{ width: 280 }}>{t("Key")}</th>
+                <th>{t("Value")}</th>
               </tr>
             </thead>
             <tbody>
@@ -221,18 +221,18 @@ function InspectView({ sessionId, containerId }: { sessionId: string; containerI
         )}
       </Section>
 
-      <Section title={t("挂载（{length}）", { length: vm.mounts.length })}>
+      <Section title={t("Mounts ({length})", { length: vm.mounts.length })}>
         {vm.mounts.length === 0 ? (
-          <span className="nx-hint">{t("没有挂载")}</span>
+          <span className="nx-hint">{t("No mounts")}</span>
         ) : (
           <table className="nx-table nx-table-fixed">
             <thead>
               <tr>
-                <th style={{ width: 80 }}>{t("类型")}</th>
-                <th style={{ width: 180 }}>{t("名称")}</th>
-                <th>{t("源")}</th>
-                <th>{t("目标")}</th>
-                <th style={{ width: 56 }}>{t("读写")}</th>
+                <th style={{ width: 80 }}>{t("Type")}</th>
+                <th style={{ width: 180 }}>{t("Name")}</th>
+                <th>{t("Source")}</th>
+                <th>{t("Target")}</th>
+                <th style={{ width: 56 }}>{t("Read-write")}</th>
               </tr>
             </thead>
             <tbody>
@@ -256,7 +256,7 @@ function InspectView({ sessionId, containerId }: { sessionId: string; containerI
         )}
       </Section>
 
-      <Section title={t("完整配置（已脱敏）")}>
+      <Section title={t("Full configuration (masked)")}>
         <pre className="nx-pre m-3 whitespace-pre-wrap break-all">{vm.json}</pre>
       </Section>
     </div>
@@ -306,7 +306,7 @@ function StatsView({
     queryFn: () => dockerApi.ps(sessionId),
   });
 
-  if (stats.isPending) return <InsightLoading text={t("读取容器统计…")} />;
+  if (stats.isPending) return <InsightLoading text={t("Reading container stats…")} />;
   if (stats.isError) {
     return <InsightError error={stats.error} onRetry={() => void stats.refetch()} />;
   }
@@ -319,20 +319,20 @@ function StatsView({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800/60 px-3 py-2">
         <span className="nx-hint">
-          {t("每 3 秒自动刷新 · 离开此页后停止 · 共 {length} 个运行中容器", { length: rows.length })}
+          {t("Refreshes every 3 seconds · stops when you leave this page · {length} running containers", { length: rows.length })}
         </span>
-        {!containerRunning && <span className="nx-badge nx-badge-amber">{t("当前容器已停止")}</span>}
+        {!containerRunning && <span className="nx-badge nx-badge-amber">{t("The container is stopped")}</span>}
         <div className="nx-spacer" />
-        {stats.isFetching && <span className="nx-hint">{t("正在刷新…")}</span>}
+        {stats.isFetching && <span className="nx-hint">{t("Refreshing…")}</span>}
         <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => void stats.refetch()}>
           <IconRefresh size={12} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
 
       {rows.length === 0 ? (
         <div className="nx-empty">
-          {containerRunning ? t("暂无统计数据（每 3 秒刷新）") : t("当前容器已停止，只有运行中的容器才有统计")}
+          {containerRunning ? t("No statistics yet (refreshes every 3 seconds)") : t("The container is stopped; only running containers have statistics")}
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
@@ -340,13 +340,13 @@ function StatsView({
             <thead>
               <tr>
                 <th style={{ width: 160 }} className="left-0 z-[2] shadow-[inset_-1px_0_0_var(--nx-border)]">
-                  {t("容器")}
+                  {t("Containers")}
                 </th>
                 <th>CPU %</th>
-                <th>{t("内存用量")}</th>
-                <th>{t("内存 %")}</th>
-                <th>{t("网络 IO")}</th>
-                <th>{t("块 IO")}</th>
+                <th>{t("Memory usage")}</th>
+                <th>{t("Memory %")}</th>
+                <th>{t("Network I/O")}</th>
+                <th>{t("Block IO")}</th>
                 <th>PIDs</th>
               </tr>
             </thead>
@@ -361,7 +361,7 @@ function StatsView({
                     >
                       {isCurrent && <IconBox size={12} className="mr-1.5 inline align-[-2px] text-green-400" />}
                       {r.name || r.id}
-                      {isCurrent && <span className="nx-badge nx-badge-green ml-1.5">{t("当前")}</span>}
+                      {isCurrent && <span className="nx-badge nx-badge-green ml-1.5">{t("Current")}</span>}
                     </td>
                     <td className="nx-mono">{r.cpuPerc || "—"}</td>
                     <td className="nx-mono truncate" title={r.memUsage}>
@@ -446,7 +446,7 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
       <div className="nx-pathbar">
         <button
           className="nx-tree-caret"
-          title={up ? t("上级：{value}", { value: redactContainerPath(up) }) : t("已经在根目录")}
+          title={up ? t("Parent: {value}", { value: redactContainerPath(up) }) : t("Already at the root directory")}
           disabled={!up || q.isFetching}
           onClick={() => up && setPath(up)}
         >
@@ -459,7 +459,7 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
               <button
                 className={`nx-path-crumb ${i === all.length - 1 ? "is-current" : ""}`}
                 onClick={() => setPath(c.path)}
-                title={c.sensitive ? t("已脱敏") : redactContainerPath(c.path)}
+                title={c.sensitive ? t("Masked") : redactContainerPath(c.path)}
               >
                 {c.label}
               </button>
@@ -468,7 +468,7 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
         </div>
         <button
           className="nx-tree-caret"
-          title={t("刷新")}
+          title={t("Refresh")}
           disabled={q.isFetching}
           onClick={() => void q.refetch()}
         >
@@ -478,7 +478,7 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
 
       <div className="min-h-0 flex-1 overflow-auto">
         {q.isPending ? (
-          <InsightLoading text={t("读取容器目录…")} />
+          <InsightLoading text={t("Reading container directory…")} />
         ) : q.isError ? (
           <InsightError
             error={redactPathInText(describeDockerError(q.error), path)}
@@ -486,13 +486,13 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
             extra={
               up ? (
                 <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setPath(up)}>
-                  {t("返回上级")}
+                  {t("Up one level")}
                 </button>
               ) : undefined
             }
           />
         ) : sorted.length === 0 ? (
-          <div className="nx-empty">{t("该目录是空的")}</div>
+          <div className="nx-empty">{t("This directory is empty")}</div>
         ) : (
           <table className="nx-table nx-table-fixed">
             <tbody>
@@ -505,10 +505,10 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
                     className={isDir ? "cursor-pointer" : undefined}
                     title={
                       sensitive
-                        ? t("已脱敏")
+                        ? t("Masked")
                         : isDir
                           ? redactContainerPath(joinContainerPath(path, name))
-                          : t("{value}（仅列出目录内容，不读取文件）", { value: redactContainerPath(joinContainerPath(path, name)) })
+                          : t("{value} (lists directory contents only, does not read files)", { value: redactContainerPath(joinContainerPath(path, name)) })
                     }
                     onClick={isDir ? () => setPath(joinContainerPath(path, name)) : undefined}
                   >
@@ -520,13 +520,13 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
                       )}
                       {display}
                       {sensitive && (
-                        <span className="nx-badge nx-badge-amber ml-1.5" title={t("疑似敏感文件：名称已脱敏，不提供内容读取")}>
-                          {t("敏感")}
+                        <span className="nx-badge nx-badge-amber ml-1.5" title={t("Suspected sensitive file: the name is masked and its content cannot be read")}>
+                          {t("Sensitive")}
                         </span>
                       )}
                     </td>
                     <td style={{ width: 130 }} className="nx-hint nx-right">
-                      {isDir ? t("目录") : t("文件")}
+                      {isDir ? t("Directory") : t("Files")}
                     </td>
                   </tr>
                 );
@@ -537,7 +537,7 @@ function FilesView({ sessionId, containerId }: { sessionId: string; containerId:
       </div>
 
       <div className="shrink-0 border-t border-neutral-800/60 px-3 py-1.5">
-        <span className="nx-hint">{t("仅列出容器目录内容，不读取文件")}</span>
+        <span className="nx-hint">{t("Lists container directory contents only; does not read files")}</span>
       </div>
     </div>
   );

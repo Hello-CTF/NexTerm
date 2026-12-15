@@ -1,6 +1,9 @@
 package guard
 
-import "context"
+import (
+	"context"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+)
 
 type unattendedKey struct{}
 
@@ -50,7 +53,7 @@ func InheritUnattended(ctx, from context.Context) context.Context {
 }
 
 func unattendedReason(ruling Ruling) string {
-	const prefix = "无人值守执行无法人工确认，已拒绝"
+	prefix := msg.T("Unattended execution cannot be confirmed manually and was refused")
 	if ruling.Reason == "" {
 		return prefix
 	}

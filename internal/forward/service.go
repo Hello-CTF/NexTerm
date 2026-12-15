@@ -3,7 +3,6 @@ package forward
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"sort"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	gossh "golang.org/x/crypto/ssh"
@@ -104,14 +104,14 @@ func (s *Service) Environment() Environment {
 
 func (s *Service) CreateLocal(ctx context.Context, args CreateLocalArgs) (Spec, error) {
 	if strings.TrimSpace(args.SessionID) == "" {
-		return Spec{}, ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return Spec{}, ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	host := strings.TrimSpace(args.TargetHost)
 	if host == "" {
-		return Spec{}, ipc.BadParam(errors.New("目标主机不能为空"))
+		return Spec{}, ipc.BadParam(msg.New("The target host cannot be empty"))
 	}
 	if args.TargetPort == 0 {
-		return Spec{}, ipc.BadParam(errors.New("目标端口必须在 1-65535 之间"))
+		return Spec{}, ipc.BadParam(msg.New("The target port must be between 1 and 65535"))
 	}
 	if _, err := s.validateSession(ctx, args.SessionID); err != nil {
 		return Spec{}, err
@@ -130,10 +130,10 @@ func (s *Service) CreateLocal(ctx context.Context, args CreateLocalArgs) (Spec, 
 
 func (s *Service) CreateSocks(ctx context.Context, args CreateSocksArgs) (Spec, error) {
 	if strings.TrimSpace(args.SessionID) == "" {
-		return Spec{}, ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return Spec{}, ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	if s.env.exposed() && !args.AcknowledgeRisk {
-		return Spec{}, ipc.NewError(ipc.CodeNeedsConfirm, "服务端 SOCKS5 是无认证代理，监听非回环地址前必须确认开放风险").WithDetail(ExposureRisk{
+		return Spec{}, ipc.NewError(ipc.CodeNeedsConfirm, msg.T("The server-side SOCKS5 proxy has no authentication. Confirm the exposure risk before listening on a non-loopback address.")).WithDetail(ExposureRisk{
 			Risk:           "unauthenticated_exposed_socks",
 			ListenHost:     s.env.ListenHost,
 			Authentication: "none",
@@ -151,14 +151,14 @@ func (s *Service) CreateSocks(ctx context.Context, args CreateSocksArgs) (Spec, 
 
 func (s *Service) CreateRemote(ctx context.Context, args CreateRemoteArgs) (Spec, error) {
 	if strings.TrimSpace(args.SessionID) == "" {
-		return Spec{}, ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return Spec{}, ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	host := strings.TrimSpace(args.TargetHost)
 	if host == "" {
-		return Spec{}, ipc.BadParam(errors.New("目标主机不能为空"))
+		return Spec{}, ipc.BadParam(msg.New("The target host cannot be empty"))
 	}
 	if args.TargetPort == 0 {
-		return Spec{}, ipc.BadParam(errors.New("目标端口必须在 1-65535 之间"))
+		return Spec{}, ipc.BadParam(msg.New("The target port must be between 1 and 65535"))
 	}
 	bindHost := strings.TrimSpace(args.BindHost)
 	if bindHost == "" {
@@ -166,7 +166,7 @@ func (s *Service) CreateRemote(ctx context.Context, args CreateRemoteArgs) (Spec
 	}
 	bindHost = strings.TrimPrefix(strings.TrimSuffix(bindHost, "]"), "[")
 	if !isLoopbackHost(bindHost) && !args.AcknowledgeRisk {
-		return Spec{}, ipc.NewError(ipc.CodeNeedsConfirm, "远程转发没有认证，远端监听非回环地址会把本地服务暴露给远端网络，必须确认开放风险").WithDetail(ExposureRisk{
+		return Spec{}, ipc.NewError(ipc.CodeNeedsConfirm, msg.T("Remote forwarding has no authentication, and a remote listener on a non-loopback address exposes the local service to the remote network. You must confirm the exposure risk.")).WithDetail(ExposureRisk{
 			Risk:           "unauthenticated_exposed_remote_forward",
 			ListenHost:     bindHost,
 			Authentication: "none",
@@ -181,7 +181,7 @@ func (s *Service) CreateRemote(ctx context.Context, args CreateRemoteArgs) (Spec
 		return Spec{}, err
 	}
 	if _, ok := dialer.(RemoteListener); !ok {
-		return Spec{}, ipc.NewError(ipc.CodeUnsupported, "当前会话类型不支持远程监听")
+		return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session type does not support remote listening"))
 	}
 	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
 	target := net.JoinHostPort(host, strconv.Itoa(int(args.TargetPort)))
@@ -207,14 +207,14 @@ func (s *Service) validateSession(ctx context.Context, sessionID string) (base.D
 		return nil, ErrClosed
 	}
 	if s.provider == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "SSH 会话转发接口未配置")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The SSH session forwarding interface is not configured"))
 	}
 	dialer, err := s.currentDialer(ctx, sessionID)
 	if err != nil {
 		return nil, session.IPCError(err)
 	}
 	if dialer == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "端口转发需要支持 SSH direct-tcpip 的会话")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Port forwarding requires a session that supports SSH direct-tcpip"))
 	}
 	return dialer, nil
 }
@@ -238,7 +238,7 @@ func (s *Service) createRemote(ctx context.Context, dialer base.Dialer, sessionI
 
 	listener, err := dialer.(RemoteListener).ListenRemote(ctx, "tcp", net.JoinHostPort(bindHost, strconv.Itoa(int(bindPort))))
 	if err != nil {
-		return Spec{}, ipc.WrapError(ipc.CodeIO, "远端监听端口失败: "+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to listen on the remote port: %s", err.Error()), err)
 	}
 	return s.start(ctx, sessionID, hostID, KindRemote, listener, bindHost, target, targetHost, targetPort)
 }
@@ -254,7 +254,7 @@ func (s *Service) create(ctx context.Context, sessionID, hostID, kind string, li
 	address := net.JoinHostPort(s.env.ListenHost, strconv.Itoa(int(listenPort)))
 	listener, err := s.listen("tcp", address)
 	if err != nil {
-		return Spec{}, ipc.WrapError(ipc.CodeIO, "监听转发端口失败: "+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to listen on the forwarding port: %s", err.Error()), err)
 	}
 	return s.start(ctx, sessionID, hostID, kind, listener, s.env.ListenHost, target, targetHost, targetPort)
 }
@@ -270,7 +270,7 @@ func (s *Service) createTemporary(ctx context.Context, sessionID, hostID string,
 	const host = "127.0.0.1"
 	listener, err := s.listen("tcp", net.JoinHostPort(host, strconv.Itoa(int(listenPort))))
 	if err != nil {
-		return Spec{}, ipc.WrapError(ipc.CodeIO, "监听转发端口失败: "+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to listen on the forwarding port: %s", err.Error()), err)
 	}
 	return s.startSpec(ctx, "", sessionID, hostID, KindLocal, listener, host, target, targetHost, targetPort, true)
 }
@@ -287,12 +287,12 @@ func (s *Service) startSpec(requestCtx context.Context, id, sessionID, hostID, k
 	_, portText, err := net.SplitHostPort(listener.Addr().String())
 	if err != nil {
 		_ = listener.Close()
-		return Spec{}, ipc.WrapError(ipc.CodeIO, "解析转发监听地址失败: "+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to resolve the forwarding listen address: %s", err.Error()), err)
 	}
 	port, err := strconv.ParseUint(portText, 10, 16)
 	if err != nil || port == 0 {
 		_ = listener.Close()
-		return Spec{}, ipc.WrapError(ipc.CodeIO, "转发监听端口无效", err)
+		return Spec{}, ipc.WrapError(ipc.CodeInternal, msg.T("The forwarding listen port is invalid"), err)
 	}
 
 	ruleID := id
@@ -321,7 +321,7 @@ func (s *Service) startSpec(requestCtx context.Context, id, sessionID, hostID, k
 		s.mu.Unlock()
 		f.wg.Done()
 		f.initiateStop()
-		return Spec{}, ipc.NewError(ipc.CodeInternal, "转发 ID 冲突或服务已关闭")
+		return Spec{}, ipc.NewError(ipc.CodeInternal, msg.T("The forward ID conflicts or the service is closed"))
 	}
 	s.forwards[id] = f
 	s.mu.Unlock()
@@ -336,7 +336,7 @@ func (s *Service) startSpec(requestCtx context.Context, id, sessionID, hostID, k
 	s.mu.Unlock()
 	if !current {
 		s.discard(f)
-		return Spec{}, ipc.NewError(ipc.CodeIO, "会话已断开，转发监听未启动")
+		return Spec{}, ipc.NewError(ipc.CodeDisconnected, msg.T("The session is disconnected; the forward listener was not started"))
 	}
 	return spec, nil
 }
@@ -348,7 +348,7 @@ func (s *Service) discard(f *forwarder) {
 	}
 	s.mu.Unlock()
 	if err := f.stopAndWait(); err != nil {
-		s.report(fmt.Errorf("转发 %s 监听关闭失败: %w", f.id, err))
+		s.report(msg.Errorf("Failed to close the listener of forward %s: %w", f.id, err))
 	}
 }
 
@@ -427,7 +427,7 @@ func (s *Service) RetryFor(ctx context.Context, id, sessionID string) (Spec, err
 		}
 		spec, ok := s.runtimeForRule(ctx, ruleID)
 		if !ok {
-			return Spec{}, ipc.NewError(ipc.CodeNotFound, "转发规则运行时不存在或已移除")
+			return Spec{}, ipc.NewError(ipc.CodeNotFound, msg.T("The forwarding rule runtime does not exist or has been removed"))
 		}
 		return spec, nil
 	}
@@ -439,7 +439,7 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	previous := s.forwards[id]
 	if previous == nil {
 		s.mu.Unlock()
-		return Spec{}, ipc.NewError(ipc.CodeNotFound, "转发不存在或已移除")
+		return Spec{}, ipc.NewError(ipc.CodeNotFound, msg.T("The forward does not exist or has been removed"))
 	}
 	if owner != "" && previous.owner != owner {
 		s.mu.Unlock()
@@ -448,14 +448,14 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	oldSpec := previous.spec
 	if oldSpec.Temporary {
 		s.mu.Unlock()
-		return Spec{}, ipc.NewError(ipc.CodeUnsupported, "临时转发不支持重试，请重新创建")
+		return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Temporary forwards do not support retry; create it again"))
 	}
 	if requestedSessionID == "" {
 		requestedSessionID = oldSpec.SessionID
 	}
 	if previous.retrying {
 		s.mu.Unlock()
-		return Spec{}, ipc.NewError(ipc.CodeBadParam, "转发正在重连，请稍候")
+		return Spec{}, ipc.NewError(ipc.CodeBadParam, msg.T("The forward is reconnecting. Please wait."))
 	}
 	if oldSpec.Status == StatusActive && requestedSessionID == oldSpec.SessionID {
 		s.mu.Unlock()
@@ -465,14 +465,14 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	dialer, err := s.validateSession(ctx, requestedSessionID)
 	if err != nil {
 		if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
-			s.setFailed(previous, "转发重新连接失败: "+err.Error())
+			s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
 		}
 		return Spec{}, err
 	}
 	hostID, err := s.hostFor(ctx, requestedSessionID)
 	if err != nil {
 		if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
-			s.setFailed(previous, "转发重新连接失败: "+err.Error())
+			s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
 		}
 		return Spec{}, err
 	}
@@ -481,20 +481,20 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	}
 	if oldSpec.Kind == KindRemote {
 		if _, ok := dialer.(RemoteListener); !ok {
-			return Spec{}, ipc.NewError(ipc.CodeUnsupported, "当前会话类型不支持远程监听")
+			return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session type does not support remote listening"))
 		}
 	}
 	s.mu.Lock()
 	if s.closed || s.forwards[id] != previous || previous.retrying {
 		s.mu.Unlock()
-		return Spec{}, ipc.NewError(ipc.CodeNotFound, "转发已改变，请刷新后重试")
+		return Spec{}, ipc.NewError(ipc.CodeNotFound, msg.T("The forward has changed. Refresh and try again."))
 	}
 	previous.retrying = true
 	previous.spec.Status = StatusReconnecting
 	previous.spec.Error = ""
 	s.mu.Unlock()
 	if err := previous.stopAndWait(); err != nil {
-		s.report(fmt.Errorf("转发 %s 旧监听关闭失败: %w", id, err))
+		s.report(msg.Errorf("Failed to close the old listener of forward %s: %w", id, err))
 	}
 	address := net.JoinHostPort(oldSpec.ListenHost, strconv.Itoa(int(oldSpec.ListenPort)))
 	var listener net.Listener
@@ -504,8 +504,8 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 		listener, err = s.listen("tcp", address)
 	}
 	if err != nil {
-		s.setFailed(previous, "重新监听转发端口失败: "+err.Error())
-		return Spec{}, ipc.WrapError(ipc.CodeIO, "重新监听转发端口失败: "+err.Error(), err)
+		s.setFailed(previous, msg.Sprintf("Failed to re-listen on the forwarding port: %s", err.Error()))
+		return Spec{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to re-listen on the forwarding port: %s", err.Error()), err)
 	}
 	spec := oldSpec
 	spec.SessionID = requestedSessionID
@@ -519,15 +519,15 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 		s.mu.Unlock()
 		replacement.wg.Done()
 		replacement.initiateStop()
-		return Spec{}, ipc.NewError(ipc.CodeIO, "转发重新连接期间会话已断开或转发已移除")
+		return Spec{}, ipc.NewError(ipc.CodeDisconnected, msg.T("The session disconnected or the forward was removed during forward reconnection"))
 	}
 	s.forwards[id] = replacement
 	s.mu.Unlock()
 	go replacement.acceptLoop()
 	if _, err := s.validateSession(ctx, requestedSessionID); err != nil {
-		s.setFailed(replacement, "会话已断开，转发重新连接未完成: "+err.Error())
+		s.setFailed(replacement, msg.Sprintf("The session is disconnected; the forward reconnect did not complete: %s", err.Error()))
 		if closeErr := replacement.stopAndWait(); closeErr != nil {
-			s.report(fmt.Errorf("转发 %s 监听关闭失败: %w", id, closeErr))
+			s.report(msg.Errorf("Failed to close the listener of forward %s: %w", id, closeErr))
 		}
 		return Spec{}, err
 	}
@@ -535,7 +535,7 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	active := s.forwards[id] == replacement && replacement.spec.Status == StatusActive
 	s.mu.Unlock()
 	if !active {
-		return Spec{}, ipc.NewError(ipc.CodeIO, "转发重新连接期间会话已断开或监听失败")
+		return Spec{}, ipc.NewError(ipc.CodeDisconnected, msg.T("The session disconnected or listening failed during forward reconnection"))
 	}
 	return spec, nil
 }
@@ -563,7 +563,7 @@ func (s *Service) SuspendRemote(sessionID string) {
 	s.mu.Unlock()
 	for _, f := range forwards {
 		if err := f.stopAndWait(); err != nil {
-			s.report(fmt.Errorf("转发 %s 旧监听关闭失败: %w", f.id, err))
+			s.report(msg.Errorf("Failed to close the old listener of forward %s: %w", f.id, err))
 		}
 	}
 }
@@ -579,7 +579,7 @@ func (s *Service) RestoreRemote(ctx context.Context, sessionID string) {
 	s.mu.Unlock()
 	for _, id := range ids {
 		if _, err := s.retry(ctx, "", id, sessionID); err != nil {
-			s.report(fmt.Errorf("远程转发 %s 自动重新连接失败: %w", id, err))
+			s.report(msg.Errorf("Automatic reconnection of remote forward %s failed: %w", id, err))
 		}
 	}
 }
@@ -602,7 +602,7 @@ func (s *Service) FailSession(sessionID, reason string) {
 	s.mu.Unlock()
 	for _, f := range forwards {
 		if err := f.stopAndWait(); err != nil {
-			s.report(fmt.Errorf("转发 %s 监听关闭失败: %w", f.id, err))
+			s.report(msg.Errorf("Failed to close the listener of forward %s: %w", f.id, err))
 		}
 	}
 }
@@ -620,7 +620,7 @@ func (s *Service) remove(owner, id string) error {
 		return nil
 	}
 	if err := f.stopAndWait(); err != nil {
-		return ipc.WrapError(ipc.CodeIO, "转发监听关闭失败（远端端口可能仍在监听）: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to close the forwarding listener (the remote port may still be listening): %s", err.Error()), err)
 	}
 	return nil
 }
@@ -637,7 +637,7 @@ func (s *Service) CloseSession(sessionID string) {
 	s.mu.Unlock()
 	for _, f := range forwards {
 		if err := f.stopAndWait(); err != nil {
-			s.report(fmt.Errorf("转发 %s 监听关闭失败: %w", f.id, err))
+			s.report(msg.Errorf("Failed to close the listener of forward %s: %w", f.id, err))
 		}
 	}
 }
@@ -655,7 +655,7 @@ func (s *Service) Close() error {
 		s.cancel()
 		for _, f := range forwards {
 			if err := f.stopAndWait(); err != nil {
-				s.report(fmt.Errorf("转发 %s 监听关闭失败: %w", f.id, err))
+				s.report(msg.Errorf("Failed to close the listener of forward %s: %w", f.id, err))
 			}
 		}
 	})
@@ -704,7 +704,7 @@ func (s *Service) openUpstream(ctx context.Context, sessionID, target string) (n
 			}
 		}
 	}
-	return nil, fmt.Errorf("SSH 转发连接 %s 失败: %w", target, lastErr)
+	return nil, msg.Errorf("SSH forwarding connection to %s failed: %w", target, lastErr)
 }
 
 // retryableUpstreamError reports whether a later attempt may succeed. A
@@ -757,9 +757,9 @@ func (f *forwarder) acceptLoop() {
 				}
 				continue
 			}
-			f.service.setFailed(f, "转发监听失败: "+err.Error())
+			f.service.setFailed(f, msg.Sprintf("Failed to listen for the forward: %s", err.Error()))
 			f.initiateStop()
-			f.service.report(fmt.Errorf("转发 %s 监听失败: %w", f.id, err))
+			f.service.report(msg.Errorf("Failed to listen for forward %s: %w", f.id, err))
 			return
 		}
 		if !f.track(conn) {
@@ -795,7 +795,7 @@ func (f *forwarder) handle(client net.Conn) {
 		}
 	}
 	if err != nil && f.ctx.Err() == nil {
-		f.service.report(fmt.Errorf("转发 %s 连接失败: %w", f.id, err))
+		f.service.report(msg.Errorf("Failed to connect forward %s: %w", f.id, err))
 	}
 }
 
@@ -803,7 +803,7 @@ func (f *forwarder) dialLocal() (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: f.service.dialTimeout}
 	conn, err := dialer.DialContext(f.ctx, "tcp", f.target)
 	if err != nil {
-		return nil, fmt.Errorf("连接本地目标 %s 失败: %w", f.target, err)
+		return nil, msg.Errorf("Failed to connect to local target %s: %w", f.target, err)
 	}
 	return conn, nil
 }

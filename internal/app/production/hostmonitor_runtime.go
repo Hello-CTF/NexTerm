@@ -7,6 +7,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hostmonitor"
 	"github.com/Hello-CTF/NexTerm/internal/hostports"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/device"
 )
@@ -35,7 +36,7 @@ func newProductionHostMonitorService(sessions *session.Manager) *hostmonitor.Ser
 func hostMonitorTarget(runner hostmonitor.Runner, asset session.Asset, isDevice bool, goos string) hostmonitor.Target {
 	target := hostmonitor.Target{Runner: runner}
 	if isDevice || asset.Kind == session.KindDevice {
-		target.Unsupported = "受管设备使用设备上报的指标，不在主机上采样"
+		target.Unsupported = msg.T("Managed devices use the metrics they report; the host is not sampled")
 		return target
 	}
 	switch hostPortsShellForGOOS(asset, goos) {

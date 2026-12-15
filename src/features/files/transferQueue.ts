@@ -35,12 +35,12 @@ export interface TransferTask {
 }
 
 export const TRANSFER_STATUS_LABEL: Record<TransferStatus, string> = {
-  queued: t("排队中"),
-  running: t("进行中"),
-  done: t("已完成"),
-  failed: t("失败"),
-  skipped: t("已跳过"),
-  cancelled: t("已取消"),
+  queued: t("Queued"),
+  running: t("In progress"),
+  done: t("Completed"),
+  failed: t("Failed"),
+  skipped: t("Skipped"),
+  cancelled: t("Canceled"),
 };
 
 export interface ConflictTarget {

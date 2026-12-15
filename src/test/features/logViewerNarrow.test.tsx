@@ -75,7 +75,7 @@ afterEach(() => {
 describe("LogViewer on narrow screens", () => {
   it("keeps the search input reachable and wraps lines by default", async () => {
     const c = await open(true);
-    const search = c.querySelector('input[placeholder="过滤当前分块…"]');
+    const search = c.querySelector('input[placeholder="Filter current chunk…"]');
     expect(search).not.toBeNull();
     expect(search!.closest(".max-\\[560px\\]\\:hidden")).toBeNull();
     expect(c.querySelector('[role="log"]')!.getAttribute("data-wrap")).toBe("true");
@@ -98,7 +98,7 @@ describe("LogViewer on narrow screens", () => {
     click(toggle);
     await flush();
     expect(c.querySelector('[role="log"]')!.getAttribute("data-wrap")).toBe("false");
-    const copy = [...c.querySelectorAll("button")].find((b) => b.textContent === "复制日志")!;
+    const copy = [...c.querySelectorAll("button")].find((b) => b.textContent === "Copy logs")!;
     click(copy);
     await flush();
     expect(mocks.copyText).toHaveBeenCalledWith("alpha\nbeta\ngamma\n");

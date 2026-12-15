@@ -3,7 +3,7 @@ import { deleteConversationGuarded } from "../workbench/workbenchShared";
 import { setChatModelChoice } from "../chatModelChoice";
 import { useUi, type TakeoverState } from "../../../app/store";
 import { aiApi } from "../../../ipc/commands";
-import { describeError } from "../../../ui/errorText";
+import { describeError, ownError } from "../../../ui/errorText";
 import { aiTabBusyIds, aiTabRunControls, setAiTabBusy, clearAiTabRun, aiRunBlocksStart, type AiRunSlot, isCurrentAiRun, bindAiRunJob, createAiRun, registerAiRunGeneration, finishAiRunSpawn, settleAiRun } from "../runOwnership";
 import { RUN_RESTORE_LIMIT } from "../runRestore";
 import type { AiRunDto } from "../../../ipc/types";
@@ -110,7 +110,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
 
   const openConversation = async (id: string, title?: string) => {
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止再切换对话"));
+      pushToast("info", t("The AI is replying. Stop it before switching conversations."));
       return;
     }
     const restoreGeneration = ++restoreGenerationRef.current;
@@ -142,14 +142,14 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
       void restoreConversationRuns(id, restoreGeneration, runs, !runsFailed);
     } catch (e) {
       if (isRestoreActive(restoreGeneration)) {
-        pushToast("error", t("未能打开对话：{value}", { value: describeError(e) }));
+        pushToast("error", t("Failed to open conversation: {value}", { value: describeError(e) }));
       }
     }
   };
 
   const newConversation = () => {
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止再新建对话"));
+      pushToast("info", t("The AI is replying. Stop it before creating a new conversation."));
       return;
     }
     restoreGenerationRef.current += 1;
@@ -166,12 +166,12 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
     const blocksReset = (id: string) =>
       id === conversationIdRef.current && aiRunBlocksStart(activeRunRef.current);
     if (blocksReset(c.id)) {
-      pushToast("info", t("AI 正在回答，请先停止再删除当前对话"));
+      pushToast("info", t("The AI is replying. Stop it before deleting this conversation."));
       return;
     }
     const deleted = await deleteConversationGuarded(c, () => {
       if (!blocksReset(c.id)) return true;
-      pushToast("info", t("AI 正在回答，请先停止再删除当前对话"));
+      pushToast("info", t("The AI is replying. Stop it before deleting this conversation."));
       return false;
     });
     if (!deleted) return;
@@ -205,20 +205,20 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
   const compactConversation = async () => {
     const id = conversationIdRef.current;
     if (!id) {
-      pushToast("info", t("当前无对话内容，无需压缩"));
+      pushToast("info", t("There is no conversation content to compress"));
       return;
     }
     if (busy) {
-      pushToast("info", t("AI 正在回答，请在回答结束后压缩"));
+      pushToast("info", t("The AI is replying. Compact after the reply finishes."));
       return;
     }
     setCompacting(true);
     try {
       const result = await aiApi.compactConversation(id);
-      pushToast("success", t("已将 {messages} 条消息压缩为摘要", { messages: result.messages }));
+      pushToast("success", t("Compressed {messages} messages into a summary", { messages: result.messages }));
       await restoreConversation(id);
     } catch (e) {
-      pushToast("error", t("未能压缩对话：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to compact chat: {value}", { value: describeError(e) }));
     } finally {
       setCompacting(false);
     }
@@ -228,32 +228,32 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
   const switchModel = (profile: { id: string; name: string }) => {
     setInput("");
     setChatModelChoice(tabKey, profile.id);
-    pushToast("success", t("本对话改用模型：{name}", { name: profile.name }));
+    pushToast("success", t("This conversation now uses model: {name}", { name: profile.name }));
   };
 
   const slashCommands: SlashItem[] = [
-    { key: "new", label: "/new", hint: t("新建对话"), run: () => { setInput(""); newConversation(); } },
+    { key: "new", label: "/new", hint: t("New chat"), run: () => { setInput(""); newConversation(); } },
     {
       key: "plan",
       label: "/plan",
-      hint: planMode ? t("关闭计划模式") : t("开启计划模式：先提供方案，确认后再执行"),
+      hint: planMode ? t("Turn off plan mode") : t("Plan mode on: the AI proposes a plan first and runs it after you confirm"),
       run: () => {
         setInput("");
         setPlanMode((value) => !value);
-        pushToast("info", planMode ? t("已关闭计划模式") : t("已开启计划模式"));
+        pushToast("info", planMode ? t("Plan mode turned off") : t("Plan mode turned on"));
       },
     },
-    { key: "model", label: "/model", hint: t("切换模型"), run: () => setInput("/model ") },
+    { key: "model", label: "/model", hint: t("Switch model"), run: () => setInput("/model ") },
     {
       key: "compact",
       label: "/compact",
-      hint: compacting ? t("正在压缩…") : t("将当前对话压缩为摘要，节省上下文空间"),
+      hint: compacting ? t("Compacting…") : t("Compress the current conversation into a summary to save context space"),
       run: () => {
         setInput("");
         void compactConversation();
       },
     },
-    { key: "permissions", label: "/permissions", hint: t("打开 AI 权限与免确认授权"), run: () => { setInput(""); setPermOpen(true); } },
+    { key: "permissions", label: "/permissions", hint: t("Open AI permissions and no-confirmation authorizations"), run: () => { setInput(""); setPermOpen(true); } },
   ];
   const slashMenuOpen = slashQuery !== null || modelQuery !== null;
   const slashItems: SlashItem[] =
@@ -263,7 +263,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
           .map((profile) => ({
             key: `model:${profile.id}`,
             label: profile.name,
-            hint: profile.active ? t("{model} · 当前", { model: profile.model }) : profile.model,
+            hint: profile.active ? t("{model} · current", { model: profile.model }) : profile.model,
             run: () => switchModel(profile),
           }))
       : slashQuery !== null
@@ -277,15 +277,15 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
   const slashEmptyText =
     modelQuery !== null
       ? modelOptions === null
-        ? t("正在读取模型…")
+        ? t("Reading models…")
         : modelOptions.length === 0
-          ? t("尚未配置模型")
-          : t("无匹配的模型")
-      : t("无匹配的命令或技能");
+          ? t("No model configured yet")
+          : t("No matching models")
+      : t("No matching commands or skills");
 
   const pickRef = (ref: RefChip) => {
     if (!refs.some((r) => r.id === ref.id) && refs.length >= MAX_MESSAGE_REFS) {
-      pushToast("info", t("每条消息最多引用 {MAX_MESSAGE_REFS} 项，请先移除一个引用", { MAX_MESSAGE_REFS }));
+      pushToast("info", t("A message can reference up to {MAX_MESSAGE_REFS} items. Remove one reference first.", { MAX_MESSAGE_REFS }));
       setAtOpen(false);
       return;
     }
@@ -357,10 +357,10 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
       takeoverPausedRef.current = false;
       onTerminal();
       settleRestoredRun(run.generation);
-      if (type === "error" && result.accepted) pushToast("error", t("终端接管出错：{value}", { value: ev.message as string }));
+      if (type === "error" && result.accepted) pushToast("error", t("Terminal takeover error: {value}", { value: ev.message as string }));
       // A reclaim already reported itself; an AI-ended takeover surfaces its outcome even with the AI panel hidden.
       if (type === "done" && result.accepted && ev.status !== "stopped") {
-        pushToast("info", t("接管结束：{answer}", { answer: (ev.answer as string) || t("（无回答）") }));
+        pushToast("info", t("Takeover ended: {answer}", { answer: (ev.answer as string) || t("(no answer)") }));
       }
       dispose();
     };
@@ -386,7 +386,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
       !banner ||
       banner.jobId !== jobId
     ) {
-      throw new Error(t("接管任务已不在此对话中，请重新打开对应终端"));
+      throw ownError(t("The takeover task is no longer in this conversation; reopen the terminal"));
     }
     const next = createTakeoverChannel(current, () => clearTakeoverForJob(jobId));
     try {
@@ -396,7 +396,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
         jobId,
         channel: next.channel,
       });
-      if (result.jobId !== jobId) throw new Error(t("接管恢复失败：返回的任务与当前任务不一致"));
+      if (result.jobId !== jobId) throw ownError(t("Takeover resume failed: the returned task does not match the current task"));
       const latest = activeRunRef.current;
       if (!isLifecycleActive() || !isCurrentAiRun(latest, generation) || latest.settled) {
         next.dispose();
@@ -469,29 +469,29 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
 
   const runTakeover = async () => {
     if (!tabId) {
-      pushToast("error", t("终端接管需要先打开一个终端标签页"));
+      pushToast("error", t("A terminal takeover requires an open terminal tab first"));
       return;
     }
     const instruction = await promptText(
-      t("终端接管任务（例如：安装并启动 nginx）"),
+      t("Terminal takeover task (for example: install and start nginx)"),
       "",
       { multiLine: true },
     );
     if (!instruction || !isLifecycleActive()) return;
-    const choice = await askChoice(t("确定要允许 AI 直接操作此终端吗？"), {
-      title: t("终端接管（实验性功能）"),
+    const choice = await askChoice(t("Allow the AI to operate this terminal directly?"), {
+      title: t("Terminal takeover (experimental)"),
       level: "warning",
       choices: [
-        { key: "allow", label: t("允许"), hint: t("AI 可以执行命令"), primary: true },
-        { key: "readonly", label: t("只读"), hint: t("AI 只能查看，不能执行命令") },
-        { key: "abort", label: t("取消"), hint: t("不启动接管"), danger: true },
+        { key: "allow", label: t("Allow"), hint: t("The AI can run commands"), primary: true },
+        { key: "readonly", label: t("Read-only"), hint: t("The AI can only view and cannot run commands") },
+        { key: "abort", label: t("Cancel"), hint: t("Do not start takeover"), danger: true },
       ],
     });
     if ((choice !== "allow" && choice !== "readonly") || !isLifecycleActive()) return;
     const allowWrite = choice === "allow";
 
     if (anyAiBusy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止再接管终端"));
+      pushToast("info", t("The AI is replying. Stop it before taking over the terminal."));
       return;
     }
     takeoverPausedRef.current = false;
@@ -512,7 +512,7 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
     try {
       ownershipToken = (await aiApi.takeoverEnter(tabId)).token;
       if (!isLifecycleActive() || !isCurrentAiRun(activeRunRef.current, run.generation)) {
-        await aiApi.takeoverExit(tabId, ownershipToken, t("接管页面已关闭")).catch(() => undefined);
+        await aiApi.takeoverExit(tabId, ownershipToken, t("The takeover page was closed")).catch(() => undefined);
         dispose();
         return;
       }
@@ -550,12 +550,12 @@ export function useChatAgentsAndHistory(p: AiChatBase & UseChatRunSessionOut & U
       pushToast(
         "info",
         bindings.reclaimTakeover
-          ? t("接管已启动，可通过顶部横幅或 {reclaimKeyLabel} 收回控制权。", { reclaimKeyLabel })
-          : t("接管已启动，可通过顶部横幅收回控制权。"),
+          ? t("Takeover started. Take back control from the top banner or with {reclaimKeyLabel}.", { reclaimKeyLabel })
+          : t("Takeover started. Take back control from the top banner."),
       );
     } catch (e) {
       if (ownershipToken) {
-        await aiApi.takeoverExit(tabId, ownershipToken, t("接管启动失败")).catch(() => undefined);
+        await aiApi.takeoverExit(tabId, ownershipToken, t("Failed to start takeover")).catch(() => undefined);
       }
       const current = activeRunRef.current;
       if (isLifecycleActive() && isCurrentAiRun(current, run.generation)) {

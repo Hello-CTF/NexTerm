@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -149,7 +150,7 @@ func (e *Engine) pendingDone(objectID string) {
 func (e *Engine) tombstoneWins(ctx context.Context, objectID string, revision int64, report *SyncReport, what string) (bool, bool) {
 	tombstone, found, err := e.syncTombstoneGet(ctx, objectID)
 	if err != nil {
-		report.warnf("无法检查%s %s 的删除标记：%v", what, objectID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for %s %s: %v"), what, objectID, err)
 		return false, false
 	}
 	return found && tombstone.DeletedAt >= revision, true
@@ -158,22 +159,22 @@ func (e *Engine) tombstoneWins(ctx context.Context, objectID string, revision in
 func (e *Engine) applyStateRuleObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload stateRuleObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("状态规则数据已损坏：%v", err)
+		report.warnf(msg.T("The status rule data is corrupted: %v"), err)
 		return false, false
 	}
 	local, exists, err := e.store.StateRuleGet(ctx, payload.ID)
 	if err != nil {
-		report.warnf("无法检查状态规则 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check status rule %s: %v"), payload.ID, err)
 		return false, false
 	}
-	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, "状态规则"); !ok || deleted {
+	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, msg.T("Status rules")); !ok || deleted {
 		return false, false
 	}
 	var expected *store.StateRuleRow
 	if exists {
 		localPayload, err := marshalObject(stateRulePayload(local))
 		if err != nil {
-			report.warnf("状态规则 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode the local data of status rule %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -194,29 +195,29 @@ func (e *Engine) applyStateRuleObject(ctx context.Context, plaintext []byte, rep
 		e.pendingDone(payload.ID)
 		return true, false
 	case errors.Is(err, store.ErrStateRuleAssetDeleted):
-		report.warnf("状态规则 %s 的主机 %s 已在本机删除，规则未应用", payload.ID, payload.AssetID)
+		report.warnf(msg.T("Status rule %s: host %s has been deleted locally, so the rule was not applied"), payload.ID, payload.AssetID)
 	case errors.Is(err, store.ErrStateRuleAssetMissing):
 		if tombstone, found, tombstoneErr := e.syncTombstoneGet(ctx, payload.AssetID); tombstoneErr == nil && found && tombstone.Kind == KindAsset {
-			report.warnf("状态规则 %s 的主机 %s 已删除，规则未应用", payload.ID, payload.AssetID)
+			report.warnf(msg.T("Status rule %s: host %s has been deleted, so the rule was not applied"), payload.ID, payload.AssetID)
 			return false, false
 		}
 		// The host may arrive in a later round; stay unreconciled for a bounded number of rounds.
 		if e.holdPending(report, payload.ID) {
-			report.warnf("状态规则 %s 的主机 %s 尚未同步，稍后重试", payload.ID, payload.AssetID)
+			report.warnf(msg.T("Status rule %s: host %s has not been synced yet. Try again later."), payload.ID, payload.AssetID)
 		} else {
-			report.warnf("状态规则 %s 的主机 %s 在 %d 轮同步后仍未到达，已跳过；主机同步后请重新保存该规则", payload.ID, payload.AssetID, maxPendingRounds)
+			report.warnf(msg.T("Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs."), payload.ID, payload.AssetID, maxPendingRounds)
 		}
 	case errors.Is(err, store.ErrStateRuleLimit):
 		// Removing rules may make room; keep it pending and visible for a bounded number of rounds.
 		if e.holdPending(report, payload.ID) {
-			report.warnf("状态规则 %s 超出本机规则上限，删除部分规则后会重试：%v", payload.ID, err)
+			report.warnf(msg.T("Status rule %s exceeds the local rule limit. It will be retried after some rules are deleted: %v"), payload.ID, err)
 		} else {
-			report.warnf("状态规则 %s 超出本机规则上限，在 %d 轮同步后已跳过；腾出空间后请重新保存该规则", payload.ID, maxPendingRounds)
+			report.warnf(msg.T("Status rule %s exceeds the local rule limit and was skipped after %d sync rounds. Save the rule again after freeing up space."), payload.ID, maxPendingRounds)
 		}
 	case errors.Is(err, store.ErrWriteConflict):
 		report.markUnresolvedRef(payload.ID)
 	default:
-		report.warnf("状态规则 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply status rule %s: %v"), payload.ID, err)
 	}
 	return false, false
 }
@@ -224,7 +225,7 @@ func (e *Engine) applyStateRuleObject(ctx context.Context, plaintext []byte, rep
 func (e *Engine) applyStateRuleTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	applied, err := e.store.StateRuleSyncDelete(ctx, objectID, deletedAt)
 	if err != nil {
-		report.warnf("应用状态规则 %s 的删除标记失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for status rule %s: %v"), objectID, err)
 		return false, false
 	}
 	return applied, false
@@ -233,16 +234,16 @@ func (e *Engine) applyStateRuleTombstone(ctx context.Context, objectID string, d
 func (e *Engine) applySkillObject(ctx context.Context, objectID string, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload skillObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 技能数据已损坏：%v", err)
+		report.warnf(msg.T("AI skill data is corrupted: %v"), err)
 		return false, false
 	}
 	if objectID != skills.SyncObjectID(payload.Name) {
-		report.warnf("AI 技能对象 %s 与技能名称 %q 不一致", objectID, payload.Name)
+		report.warnf(msg.T("AI skill object %s does not match skill name %q"), objectID, payload.Name)
 		return false, false
 	}
 	manager, err := e.skillManager(ctx)
 	if err != nil {
-		report.warnf("AI 技能 %s 无法应用：%v", payload.Name, err)
+		report.warnf(msg.T("AI skill %s cannot be applied: %v"), payload.Name, err)
 		return false, false
 	}
 	override := skills.Override{
@@ -250,15 +251,15 @@ func (e *Engine) applySkillObject(ctx context.Context, objectID string, plaintex
 		Disabled: payload.Disabled, UpdatedAt: payload.UpdatedAt,
 	}
 	if err := manager.ValidateSynced(override); err != nil {
-		report.warnf("AI 技能 %s 未应用：%v", payload.Name, err)
+		report.warnf(msg.T("AI skill %s was not applied: %v"), payload.Name, err)
 		return false, false
 	}
-	if deleted, ok := e.tombstoneWins(ctx, objectID, payload.UpdatedAt, report, " AI 技能"); !ok || deleted {
+	if deleted, ok := e.tombstoneWins(ctx, objectID, payload.UpdatedAt, report, msg.T(" AI skills")); !ok || deleted {
 		return false, false
 	}
 	overrides, err := manager.Overrides(ctx)
 	if err != nil {
-		report.warnf("无法检查 AI 技能 %s: %v", payload.Name, err)
+		report.warnf(msg.T("Unable to check AI skill %s: %v"), payload.Name, err)
 		return false, false
 	}
 	var expected *skills.Override
@@ -269,7 +270,7 @@ func (e *Engine) applySkillObject(ctx context.Context, objectID string, plaintex
 		local := overrides[index]
 		localPayload, err := marshalObject(skillPayload(local))
 		if err != nil {
-			report.warnf("AI 技能 %s 本机数据编码失败：%v", payload.Name, err)
+			report.warnf(msg.T("Failed to encode local data for AI skill %s: %v"), payload.Name, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -284,13 +285,13 @@ func (e *Engine) applySkillObject(ctx context.Context, objectID string, plaintex
 	switch {
 	case err == nil:
 		if err := e.clearTombstone(ctx, objectID); err != nil {
-			report.warnf("AI 技能 %s 的删除标记清除失败：%v", payload.Name, err)
+			report.warnf(msg.T("Failed to clear the deletion marker for AI skill %s: %v"), payload.Name, err)
 		}
 		return true, false
 	case errors.Is(err, skills.ErrSyncConflict):
 		report.markUnresolvedRef(objectID)
 	default:
-		report.warnf("AI 技能 %s 应用失败: %v", payload.Name, err)
+		report.warnf(msg.T("Failed to apply AI skill %s: %v"), payload.Name, err)
 	}
 	return false, false
 }
@@ -298,24 +299,24 @@ func (e *Engine) applySkillObject(ctx context.Context, objectID string, plaintex
 func (e *Engine) applySkillTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	name, ok := strings.CutPrefix(objectID, skills.SyncObjectPrefix)
 	if !ok {
-		report.warnf("AI 技能删除标记 %s 的 ID 不受支持", objectID)
+		report.warnf(msg.T("The ID of AI skill deletion marker %s is not supported"), objectID)
 		return false, false
 	}
 	manager, err := e.skillManager(ctx)
 	if err != nil {
-		report.warnf("应用 AI 技能 %s 的删除标记失败：%v", name, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for AI skill %s: %v"), name, err)
 		return false, false
 	}
 	removed, err := manager.RemoveSynced(ctx, name, deletedAt)
 	if err != nil {
-		report.warnf("应用 AI 技能 %s 的删除标记失败：%v", name, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for AI skill %s: %v"), name, err)
 		return false, false
 	}
 	if !removed {
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindSkill, deletedAt); err != nil {
-		report.warnf("AI 技能 %s 的删除标记记录失败：%v", name, err)
+		report.warnf(msg.T("Failed to record the deletion marker for AI skill %s: %v"), name, err)
 		return false, false
 	}
 	return true, false

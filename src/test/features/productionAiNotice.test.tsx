@@ -166,10 +166,10 @@ describe("AI scope production warning", () => {
     await flush();
     await flushUntil(() => notice() !== null);
     const text = notice()?.textContent ?? "";
-    expect(text).toContain("生产环境写入风险");
+    expect(text).toContain("Production write risk");
     expect(text).toContain("production");
     expect(text).toContain("AI");
-    expect(text).toContain("不会记住授权");
+    expect(text).toContain("the authorization is not remembered for this session");
   });
 
   it("stays silent for a non-production scope and clears on account switch", async () => {
@@ -185,7 +185,7 @@ describe("AI scope production warning", () => {
     });
     await flush();
     await flushUntil(() => notice() !== null);
-    expect(notice()?.textContent).toContain("生产环境写入风险");
+    expect(notice()?.textContent).toContain("Production write risk");
 
     mocks.assetList.mockResolvedValue([{ id: "a-s1", tags: "env:staging" }]);
     act(() => {

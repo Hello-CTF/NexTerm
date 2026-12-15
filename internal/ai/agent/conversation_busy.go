@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -15,15 +16,15 @@ import (
 const CodeConversationBusy ipc.Code = "conversation_busy"
 
 var (
-	ErrConversationBusy       = ipc.NewError(CodeConversationBusy, "该对话仍有任务在运行或等待确认，请在任务结束后再压缩")
-	ErrConversationRunBusy    = ipc.NewError(CodeConversationBusy, "该对话仍有任务在运行或等待确认，请先停止该任务或等待它结束后再发送")
-	ErrConversationDeleteBusy = ipc.NewError(CodeConversationBusy, "该对话仍有任务在运行或等待确认，请先停止该任务或等待它结束后再删除")
+	ErrConversationBusy       = ipc.NewError(CodeConversationBusy, msg.T("This conversation still has a task running or waiting for confirmation. Compact it after the task ends."))
+	ErrConversationRunBusy    = ipc.NewError(CodeConversationBusy, msg.T("This conversation still has a task running or awaiting confirmation; stop it or wait for it to finish before sending"))
+	ErrConversationDeleteBusy = ipc.NewError(CodeConversationBusy, msg.T("This conversation still has a task running or awaiting confirmation; stop it or wait for it to finish before deleting"))
 )
 
 // staleRunMessage records a run whose row stayed unfinished although no job or
 // pending interaction exists for it any more, for example after a failed
 // status write.
-const staleRunMessage = "AI 任务已中断（运行状态未能正常保存），可重试"
+var staleRunMessage = msg.T("AI task interrupted (its run status could not be saved); you can retry")
 
 // IsConversationBusy reports whether err refuses a request because the
 // conversation still has an active run.
@@ -127,7 +128,7 @@ func (r *Runner) finishStaleRun(ctx context.Context, row store.RunRow) {
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := r.finishRecoveredRun(writeCtx, row, store.RunStatusInterrupted, staleRunMessage, true); err != nil {
-		slog.Warn("AI 过期运行状态修复失败", "run", row.ID, "error", err)
+		slog.Warn("Failed to repair a stale AI run status", "run", row.ID, "error", err)
 	}
 }
 

@@ -133,12 +133,12 @@ describe("snippet insert and execute actions", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
     const expectedTitles: Record<string, string> = {
-      插入: "插入到当前终端",
-      执行: "在当前终端执行",
+      Insert: "Insert into the current terminal",
+      Run: "Run in the current terminal",
     };
     for (const name of ["check container status", "disk usage"]) {
-      for (const action of ["插入", "执行"]) {
-        const button = buttonByLabel(mounted.container, `${action}片段「${name}」`);
+      for (const action of ["Insert", "Run"]) {
+        const button = buttonByLabel(mounted.container, `${action} snippet "${name}"`);
         expect(button).toBeInstanceOf(HTMLButtonElement);
         expect(button.title).toBe(expectedTitles[action]);
         button.focus();
@@ -154,14 +154,14 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsHost, { onClosed }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByLabel(mounted.container, "插入片段「check container status」"));
+    click(buttonByLabel(mounted.container, "Insert snippet \"check container status\""));
     await flush();
 
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.write).toHaveBeenCalledTimes(1);
     expect(mocks.write.mock.calls[0]?.[0]).toBe("term-1");
     expect(writtenText()).toBe("docker ps");
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已插入"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Inserted \""));
     expect(onClosed).toHaveBeenCalledTimes(1);
   });
 
@@ -170,12 +170,12 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsHost));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByLabel(mounted.container, "执行片段「check container status」"));
+    click(buttonByLabel(mounted.container, "Run snippet \"check container status\""));
     await flush();
 
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(writtenText()).toBe("docker ps\r");
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已执行"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Ran \""));
   });
 
   it("execute keeps a body that already ends with a newline instead of adding another", async () => {
@@ -186,7 +186,7 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("restart service"));
 
-    click(buttonByLabel(mounted.container, "执行片段「restart service」"));
+    click(buttonByLabel(mounted.container, "Run snippet \"restart service\""));
     await flush();
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
@@ -203,11 +203,11 @@ describe("snippet insert and execute actions", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("two lines"));
 
     mocks.ask.mockResolvedValueOnce(false);
-    click(buttonByLabel(mounted.container, "插入片段「two lines」"));
+    click(buttonByLabel(mounted.container, "Insert snippet \"two lines\""));
     await flush();
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("仍要插入吗"),
+      expect.stringContaining("Do you still want to insert it?"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.write).not.toHaveBeenCalled();
@@ -222,11 +222,11 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("completion"));
 
-    click(buttonByLabel(mounted.container, "执行片段「completion」"));
+    click(buttonByLabel(mounted.container, "Run snippet \"completion\""));
     await flush();
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("仍要执行吗"),
+      expect.stringContaining("Do you still want to run it?"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(writtenText()).toBe("docker ps\t\r");
@@ -237,9 +237,9 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsHost, { onClosed }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    const button = buttonByLabel(mounted.container, "插入片段「check container status」");
+    const button = buttonByLabel(mounted.container, "Insert snippet \"check container status\"");
     expect(button.disabled).toBe(true);
-    expect(button.title).toContain("请先打开一个终端");
+    expect(button.title).toContain("Open a terminal first");
     click(button);
     await flush();
 
@@ -252,9 +252,9 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    const button = buttonByLabel(mounted.container, "执行片段「check container status」");
+    const button = buttonByLabel(mounted.container, "Run snippet \"check container status\"");
     expect(button.disabled).toBe(true);
-    expect(button.title).toContain("当前终端已断开或已结束");
+    expect(button.title).toContain("The current terminal is disconnected or has ended");
     click(button);
     await flush();
 
@@ -268,12 +268,12 @@ describe("snippet insert and execute actions", () => {
     mounted = mountPanel(createElement(SnippetsHost, { onClosed }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByLabel(mounted.container, "执行片段「check container status」"));
+    click(buttonByLabel(mounted.container, "Run snippet \"check container status\""));
     await flush();
 
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("执行失败"),
+      expect.stringContaining("Failed to run the snippet"),
     );
     expect(onClosed).not.toHaveBeenCalled();
   });

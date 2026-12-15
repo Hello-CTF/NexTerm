@@ -81,7 +81,7 @@ function asset(id: string, name: string, kind = "ssh"): Asset {
   };
 }
 
-const ASSETS = [asset("asset-1", "生产 Web"), asset("asset-2", "数据库", "mysql")];
+const ASSETS = [asset("asset-1", "生产 Web"), asset("asset-2", "Databases", "mysql")];
 
 function accountOf(role: AccountUser["role"]): AccountUser {
   return {
@@ -125,7 +125,7 @@ async function toggle(label: string): Promise<void> {
 
 async function mountPanel(currentAssetId?: string): Promise<void> {
   view = mount(createElement(GrantPanel, { currentAssetId }));
-  await flushUntil(() => !text().includes("读取授权…"));
+  await flushUntil(() => !text().includes("Reading authorizations…"));
   await flush();
 }
 
@@ -156,37 +156,37 @@ describe("GrantPanel lists only what matters", () => {
     mocks.grantList.mockResolvedValue(null);
     mocks.ruleList.mockResolvedValue(null);
     await mountPanel("asset-1");
-    expect(text()).toContain("当前主机");
-    expect(text()).not.toContain("读取授权失败");
+    expect(text()).toContain("Current host");
+    expect(text()).not.toContain("Could not read grants");
   });
 
   it("shows the current host and authorized hosts, never every asset", async () => {
     mocks.grantList.mockResolvedValue([{ deviceId: "asset-4", kinds: ["session_exec"], updatedAt: 1 }]);
     await mountPanel("asset-1");
-    expect(text()).toContain("当前主机");
+    expect(text()).toContain("Current host");
     expect(text()).toContain("生产 Web");
     expect(text()).toContain("dev-m4");
-    expect(text()).toContain("执行命令");
+    expect(text()).toContain("Run commands");
     expect(text()).not.toContain("dev-k1");
     expect(text()).not.toContain("oirush-be");
   });
 
   it("finds another host through search and grants it", async () => {
     await mountPanel();
-    expect(text()).toContain("暂无其他主机开启免确认授权");
-    const search = view!.container.querySelector<HTMLInputElement>('input[aria-label="搜索要授权的主机"]')!;
+    expect(text()).toContain("No other hosts have confirmation-free authorization enabled.");
+    const search = view!.container.querySelector<HTMLInputElement>('input[aria-label="Search hosts to authorize"]')!;
     setInputValue(search, "oirush");
     await flush();
     expect(text()).not.toContain("dev-k1");
     expect(view!.container.querySelector('[role="option"], [role="listbox"]')).toBeNull();
     clickButton(view!.container, "oirush-beSSH");
     await flush();
-    const cancel = view!.container.querySelector<HTMLButtonElement>('button[aria-label="取消选择 oirush-be"]');
+    const cancel = view!.container.querySelector<HTMLButtonElement>('button[aria-label="Deselect oirush-be"]');
     expect(cancel).not.toBeNull();
-    await toggle("oirush-be：执行命令免确认");
+    await toggle("oirush-be: Run commands without confirmation");
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.grantSet).toHaveBeenCalledWith("asset-5", ["session_exec"]);
-    expect(text()).toContain("已授权主机1");
+    expect(text()).toContain("Authorized hosts1");
   });
 
   it("does not offer revoked fleet devices and keys devices by device/<id>", async () => {
@@ -198,9 +198,9 @@ describe("GrantPanel lists only what matters", () => {
     });
     await mountPanel("device/d1");
     expect(text()).toContain("edge-live");
-    await toggle("edge-live：执行命令免确认");
+    await toggle("edge-live: Run commands without confirmation");
     expect(mocks.grantSet).toHaveBeenCalledWith("device/d1", ["session_exec"]);
-    const search = view!.container.querySelector<HTMLInputElement>('input[aria-label="搜索要授权的主机"]')!;
+    const search = view!.container.querySelector<HTMLInputElement>('input[aria-label="Search hosts to authorize"]')!;
     setInputValue(search, "edge");
     await flush();
     expect(text()).not.toContain("edge-gone");
@@ -211,7 +211,7 @@ describe("GrantPanel remote desktops", () => {
   it("does not offer rdp or vnc assets as grant targets", async () => {
     mocks.assetList.mockResolvedValue([asset("a1", "web-1"), asset("r1", "win-desktop", "rdp"), asset("v1", "vnc-box", "vnc")]);
     await mountPanel("a1");
-    const search = view!.container.querySelector<HTMLInputElement>('input[aria-label="搜索要授权的主机"]')!;
+    const search = view!.container.querySelector<HTMLInputElement>('input[aria-label="Search hosts to authorize"]')!;
     setInputValue(search, "win");
     await flush();
     expect(text()).not.toContain("win-desktop");
@@ -225,22 +225,20 @@ describe("GrantPanel switches", () => {
   it("asks before enabling and does nothing when canceled", async () => {
     mocks.ask.mockResolvedValueOnce(false);
     await mountPanel("asset-1");
-    await toggle("生产 Web：执行命令免确认");
+    await toggle("生产 Web: Run commands without confirmation");
     const prompt = String(mocks.ask.mock.calls[0][0]);
-    expect(prompt).not.toContain("只读模式下同样生效");
-    expect(prompt).toContain("只读模式");
-    expect(prompt).toContain("定时任务");
-    expect(prompt).toContain("生产环境");
+    expect(prompt).not.toContain("also applies in read-only mode");
+    expect(prompt).toContain("Does not apply in read-only mode, scheduled tasks or production");
     expect(mocks.grantSet).not.toHaveBeenCalled();
   });
 
   it("adds kinds one at a time and keeps the others when one is turned off", async () => {
     await mountPanel("asset-1");
-    await toggle("生产 Web：执行命令免确认");
-    await toggle("生产 Web：终端输入免确认");
+    await toggle("生产 Web: Run commands without confirmation");
+    await toggle("生产 Web: Terminal input without confirmation");
     expect(mocks.grantSet).toHaveBeenLastCalledWith("asset-1", ["session_exec", "terminal_write"]);
     mocks.ask.mockClear();
-    await toggle("生产 Web：执行命令免确认");
+    await toggle("生产 Web: Run commands without confirmation");
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.grantSet).toHaveBeenLastCalledWith("asset-1", ["terminal_write"]);
   });
@@ -248,28 +246,28 @@ describe("GrantPanel switches", () => {
   it("revokes the grant when the last kind is turned off, without asking", async () => {
     mocks.grantList.mockResolvedValue([{ deviceId: "asset-1", kinds: ["session_exec"], updatedAt: 1 }]);
     await mountPanel("asset-1");
-    expect(checkbox("生产 Web：执行命令免确认").checked).toBe(true);
-    await toggle("生产 Web：执行命令免确认");
+    expect(checkbox("生产 Web: Run commands without confirmation").checked).toBe(true);
+    await toggle("生产 Web: Run commands without confirmation");
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.grantRevoke).toHaveBeenCalledWith("asset-1");
-    expect(checkbox("生产 Web：执行命令免确认").checked).toBe(false);
+    expect(checkbox("生产 Web: Run commands without confirmation").checked).toBe(false);
   });
 
   it("offers only database queries for database assets and no path rules", async () => {
     await mountPanel("asset-2");
-    expect(view!.container.querySelector('input[aria-label="数据库：数据库查询免确认"]')).not.toBeNull();
-    expect(view!.container.querySelector('input[aria-label="数据库：执行命令免确认"]')).toBeNull();
-    expect(text()).not.toContain("添加路径规则");
-    await toggle("数据库：数据库查询免确认");
+    expect(view!.container.querySelector('input[aria-label="Databases: Database query without confirmation"]')).not.toBeNull();
+    expect(view!.container.querySelector('input[aria-label="Databases: Run commands without confirmation"]')).toBeNull();
+    expect(text()).not.toContain("Add path rule");
+    await toggle("Databases: Database query without confirmation");
     expect(mocks.grantSet).toHaveBeenCalledWith("asset-2", ["db_query"]);
   });
 
   it("surfaces a failed grant and leaves the switch off", async () => {
     mocks.grantSet.mockRejectedValueOnce(new Error("资产不属于当前账号"));
     await mountPanel("asset-1");
-    await toggle("生产 Web：执行命令免确认");
+    await toggle("生产 Web: Run commands without confirmation");
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("资产不属于当前账号"));
-    expect(checkbox("生产 Web：执行命令免确认").checked).toBe(false);
+    expect(checkbox("生产 Web: Run commands without confirmation").checked).toBe(false);
   });
 });
 
@@ -281,10 +279,10 @@ describe("GrantPanel rules", () => {
       { id: "r2", deviceId: "asset-1", action: "exec_commands", path: "", expiresAt: now - 1000, createdAt: 1 },
     ]);
     await mountPanel("asset-1");
-    expect(text()).toContain("修改文件 /etc/nginx/**");
-    expect(text()).toContain("永久");
-    expect(text()).toContain("已过期");
-    click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="撤销规则：修改文件 /etc/nginx/**"]')!);
+    expect(text()).toContain("Modify files /etc/nginx/**");
+    expect(text()).toContain("Permanent");
+    expect(text()).toContain("Expired");
+    click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="Revoke rule: Modify files /etc/nginx/**"]')!);
     await flush();
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.ruleRevoke).toHaveBeenCalledWith("r1");
@@ -295,34 +293,34 @@ describe("GrantPanel rules", () => {
       Promise.resolve({ id: "r9", deviceId, action, path, expiresAt, createdAt: 1 }),
     );
     await mountPanel("asset-1");
-    clickButton(view!.container, "添加路径规则");
+    clickButton(view!.container, "Add path rule");
     await flush();
-    const add = [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "添加")!;
+    const add = [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Add")!;
     expect(add.disabled).toBe(true);
-    setInputValue(view!.container.querySelector<HTMLInputElement>('input[aria-label="规则路径范围"]')!, "/var/www/**");
+    setInputValue(view!.container.querySelector<HTMLInputElement>('input[aria-label="Rule path scope"]')!, "/var/www/**");
     await flush();
     click(add);
     await flush();
     await flush();
-    expect(mocks.ask.mock.calls[0][0]).toContain("范围：修改文件 /var/www/**");
-    expect(mocks.ask.mock.calls[0][0]).toContain("有效期：1 天");
+    expect(mocks.ask.mock.calls[0][0]).toContain("Scope: Modify files /var/www/**");
+    expect(mocks.ask.mock.calls[0][0]).toContain("Valid for: 1 day");
     const [, action, path, expiresAt] = mocks.ruleSet.mock.calls[0];
     expect([action, path]).toEqual(["edit_file", "/var/www/**"]);
     expect(expiresAt).toBeGreaterThan(Date.now());
-    expect(text()).toContain("修改文件 /var/www/**");
+    expect(text()).toContain("Modify files /var/www/**");
   });
 
   it("offers only file rules; command rules cannot be added by hand", async () => {
     await mountPanel("asset-1");
-    clickButton(view!.container, "添加路径规则");
+    clickButton(view!.container, "Add path rule");
     await flush();
-    const trigger = view!.container.querySelector<HTMLElement>('[aria-label="规则操作"]');
-    expect(trigger?.textContent).toContain("修改文件");
-    expect(() => chooseSelectOption(view!.container, "规则操作", "执行命令")).toThrow();
-    expect(() => chooseSelectOption(view!.container, "规则操作", "发送按键")).toThrow();
-    chooseSelectOption(view!.container, "规则操作", "写入文件");
+    const trigger = view!.container.querySelector<HTMLElement>('[aria-label="Rule actions"]');
+    expect(trigger?.textContent).toContain("Modify files");
+    expect(() => chooseSelectOption(view!.container, "Rule actions", "Run commands")).toThrow();
+    expect(() => chooseSelectOption(view!.container, "Rule actions", "Send keys")).toThrow();
+    chooseSelectOption(view!.container, "Rule actions", "Write files");
     await flush();
-    expect(view!.container.querySelector('input[aria-label="规则路径范围"]')).not.toBeNull();
+    expect(view!.container.querySelector('input[aria-label="Rule path scope"]')).not.toBeNull();
   });
 
   it("passes unattended only when the scheduled-task box is ticked, and says so in the confirmation", async () => {
@@ -330,20 +328,20 @@ describe("GrantPanel rules", () => {
       Promise.resolve({ id: "r7", deviceId, action, path, expiresAt, unattended, createdAt: 1 }),
     );
     await mountPanel("asset-1");
-    clickButton(view!.container, "添加路径规则");
+    clickButton(view!.container, "Add path rule");
     await flush();
-    expect(checkbox("允许定时任务使用此规则").checked).toBe(false);
-    setInputValue(view!.container.querySelector<HTMLInputElement>('input[aria-label="规则路径范围"]')!, "/srv/**");
+    expect(checkbox("Allow scheduled jobs to use this rule").checked).toBe(false);
+    setInputValue(view!.container.querySelector<HTMLInputElement>('input[aria-label="Rule path scope"]')!, "/srv/**");
     await flush();
-    click(checkbox("允许定时任务使用此规则"));
+    click(checkbox("Allow scheduled jobs to use this rule"));
     await flush();
-    click([...view!.container.querySelectorAll("button")].find((b) => b.textContent === "添加")!);
+    click([...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Add")!);
     await flush();
     await flush();
-    expect(String(mocks.ask.mock.calls[0][0])).toContain("定时任务运行时也会自动放行匹配的操作");
-    expect(String(mocks.ask.mock.calls[0][0])).not.toContain("只读模式下同样生效");
+    expect(String(mocks.ask.mock.calls[0][0])).toContain("Matching actions will also be allowed automatically when scheduled tasks run.");
+    expect(String(mocks.ask.mock.calls[0][0])).not.toContain("also applies in read-only mode");
     expect(mocks.ruleSet.mock.calls[0][4]).toBe(true);
-    expect(text()).toContain("定时任务可用");
+    expect(text()).toContain("Scheduled tasks allowed");
   });
 
   it("passes unattended=false by default", async () => {
@@ -351,34 +349,34 @@ describe("GrantPanel rules", () => {
       Promise.resolve({ id: "r6", deviceId, action, path, expiresAt, createdAt: 1 }),
     );
     await mountPanel("asset-1");
-    clickButton(view!.container, "添加路径规则");
+    clickButton(view!.container, "Add path rule");
     await flush();
-    setInputValue(view!.container.querySelector<HTMLInputElement>('input[aria-label="规则路径范围"]')!, "/srv/**");
+    setInputValue(view!.container.querySelector<HTMLInputElement>('input[aria-label="Rule path scope"]')!, "/srv/**");
     await flush();
-    click([...view!.container.querySelectorAll("button")].find((b) => b.textContent === "添加")!);
+    click([...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Add")!);
     await flush();
     await flush();
     expect(mocks.ruleSet.mock.calls[0][4]).toBe(false);
-    expect(String(mocks.ask.mock.calls[0][0])).not.toContain("定时任务运行时也会自动放行");
+    expect(String(mocks.ask.mock.calls[0][0])).not.toContain("also be allowed automatically when scheduled tasks run");
   });
 
-  it("shows Chinese labels for kinds and programs of a scoped command rule", async () => {
+  it("shows readable labels for kinds and programs of a scoped command rule", async () => {
     mocks.ruleList.mockResolvedValue([
       { id: "k1", deviceId: "asset-1", action: "exec_commands", path: "", kinds: ["service", "program", "weird_kind"], programs: ["git", "make"], unattended: true, expiresAt: 0, createdAt: 1 },
     ]);
     await mountPanel("asset-1");
-    expect(text()).toContain("服务与系统设置变更");
-    expect(text()).toContain("git、make 命令");
+    expect(text()).toContain("Service and system settings changes");
+    expect(text()).toContain("git, make");
     expect(text()).toContain("weird_kind");
-    expect(text()).toContain("定时任务可用");
+    expect(text()).toContain("Scheduled tasks allowed");
   });
 
   it("revokes a host's grant and every rule together", async () => {
     mocks.grantList.mockResolvedValue([{ deviceId: "asset-4", kinds: ["session_exec", "terminal_write"], updatedAt: 1 }]);
     mocks.ruleList.mockResolvedValue([{ id: "r1", deviceId: "asset-4", action: "edit_file", path: "/etc/**", expiresAt: 0, createdAt: 1 }]);
     await mountPanel();
-    expect(text()).toContain("执行命令、终端输入、1 条规则");
-    clickButton(view!.container, "撤销");
+    expect(text()).toContain("Run commands, Terminal input, 1 rule");
+    clickButton(view!.container, "Revoke");
     await flush();
     await flush();
     expect(mocks.grantRevoke).toHaveBeenCalledWith("asset-4");
@@ -396,26 +394,26 @@ describe("GrantPanel rules", () => {
 describe("GrantPanel scope and loading", () => {
   it("states the instance-wide scope without an account and the account scope with one", async () => {
     await mountPanel();
-    expect(text()).toContain("对当前 NexTerm 实例的所有会话生效");
+    expect(text()).toContain("The authorization applies to all sessions of this NexTerm instance.");
     view!.unmount();
     useAuth.setState({ user: accountOf("user") });
     await mountPanel();
-    expect(text()).toContain("只对当前账号生效");
+    expect(text()).toContain("The authorization applies to the current account only.");
   });
 
   it("shows load errors and retries", async () => {
     mocks.grantList.mockRejectedValueOnce(new Error("network down"));
     await mountPanel();
-    expect(text()).toContain("未能读取授权：network down");
-    clickButton(view!.container, "重试");
-    await flushUntil(() => text().includes("已授权主机"));
+    expect(text()).toContain("Could not read grants: network down");
+    clickButton(view!.container, "Retry");
+    await flushUntil(() => text().includes("Authorized hosts"));
   });
 
   it("keeps asset targets when fleet devices fail to load", async () => {
     mocks.fleetDevices.mockRejectedValue(new Error("fleet offline"));
     await mountPanel("asset-1");
     expect(text()).toContain("生产 Web");
-    expect(text()).not.toContain("授权加载失败");
+    expect(text()).not.toContain("Could not read grants");
   });
 });
 
@@ -423,12 +421,12 @@ describe("GrantPanel records", () => {
   it("lists only current grants and offers no legacy section or clear action", async () => {
     mocks.grantList.mockResolvedValue([{ deviceId: "asset-1", kinds: ["session_exec"], permanent: true, updatedAt: 1 }]);
     await mountPanel("asset-1");
-    expect(checkbox("生产 Web：执行命令免确认").checked).toBe(true);
-    expect(text()).not.toContain("旧格式");
+    expect(checkbox("生产 Web: Run commands without confirmation").checked).toBe(true);
+    expect(text().toLowerCase()).not.toContain("legacy");
     expect(text()).not.toContain("1.3.0");
-    expect(view!.container.querySelector('[aria-label="旧格式授权"]')).toBeNull();
-    expect(Array.from(view!.container.querySelectorAll("button")).some((b) => b.textContent === "清除")).toBe(false);
-    await toggle("生产 Web：终端输入免确认");
-    expect(mocks.ask.mock.calls[0][0]).not.toContain("替换");
+    expect(view!.container.querySelector('[aria-label="Legacy grants"]')).toBeNull();
+    expect(Array.from(view!.container.querySelectorAll("button")).some((b) => b.textContent === "Clear")).toBe(false);
+    await toggle("生产 Web: Terminal input without confirmation");
+    expect(mocks.ask.mock.calls[0][0]).not.toContain("Replace");
   });
 });

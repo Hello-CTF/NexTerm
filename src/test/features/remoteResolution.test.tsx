@@ -141,7 +141,7 @@ const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>("
 const notice = () => document.querySelector<HTMLElement>("[data-testid='remote-resolution-notice']");
 
 function pick(label: string) {
-  act(() => toolbarButton("分辨率").click());
+  act(() => toolbarButton("Resolution").click());
   act(() => menuItem(label).click());
 }
 
@@ -168,10 +168,10 @@ describe("RDP resolution in the pane", () => {
     resizeOutcome = "unavailable";
     pick("1366 x 768");
     await flush();
-    expect(notice()?.textContent).toContain("不支持在线调整分辨率");
+    expect(notice()?.textContent).toContain("does not support changing the resolution live");
     // The reconnected session comes up at the requested size.
     size = { width: 1366, height: 768 };
-    act(() => [...notice()!.querySelectorAll("button")].find((b) => b.textContent === "重新连接")!.click());
+    act(() => [...notice()!.querySelectorAll("button")].find((b) => b.textContent === "Reconnect")!.click());
     await flush();
     await flush();
     expect(clients).toHaveLength(2);
@@ -213,12 +213,12 @@ describe("RDP resolution in the pane", () => {
     arrange("rdp", {});
     await mountPane();
     mocks.prompt.mockResolvedValueOnce("50x50").mockResolvedValueOnce("1500 x 800");
-    act(() => toolbarButton("分辨率").click());
-    act(() => menuItem("自定义").click());
+    act(() => toolbarButton("Resolution").click());
+    act(() => menuItem("Custom").click());
     await flush();
     await flush();
     expect(mocks.prompt).toHaveBeenCalledTimes(2);
-    expect(String(mocks.prompt.mock.calls[1][0])).toContain("分辨率不能小于");
+    expect(String(mocks.prompt.mock.calls[1][0])).toContain("The resolution cannot be smaller than");
     expect(clients[0].resize).toHaveBeenCalledWith(1500, 800);
   });
 
@@ -240,10 +240,10 @@ describe("failure overlay", () => {
       clients[0].callbacks.onDisconnected({ protocol: "rdp", stage: "closed", wasConnected: true, message: "CredSSP: InvalidToken", detail: raw, rdpKind: 0 });
     });
     const overlay = document.querySelector<HTMLElement>("[data-testid='remote-disconnect-overlay']")!;
-    expect(overlay.textContent).toContain("登录被拒绝");
-    expect(overlay.textContent).toContain("这类失败不会自动重试");
+    expect(overlay.textContent).toContain("Sign-in denied");
+    expect(overlay.textContent).toContain("This kind of failure is not retried automatically");
     const detail = overlay.querySelector("details")!;
-    expect(detail.querySelector("summary")?.textContent).toBe("详情");
+    expect(detail.querySelector("summary")?.textContent).toBe("Details");
     expect(detail.querySelector("pre")?.textContent).toContain("0xc00700ea");
     const headline = overlay.querySelector("#nx-remote-overlay-title")!.textContent;
     expect(headline).not.toContain("runner");
@@ -254,8 +254,8 @@ describe("VNC resolution", () => {
   it("says the server decides and offers nothing to pick", async () => {
     arrange("vnc", {});
     await mountPane();
-    act(() => toolbarButton("分辨率").click());
-    expect(menuItem("VNC 的分辨率由服务器决定").textContent).toContain("1920 x 1080");
+    act(() => toolbarButton("Resolution").click());
+    expect(menuItem("VNC resolution is decided by the server").textContent).toContain("1920 x 1080");
     expect(document.querySelectorAll("[role='menuitem']")).toHaveLength(1);
   });
 });

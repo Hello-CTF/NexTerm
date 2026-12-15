@@ -58,8 +58,16 @@ function text(): string {
   return view!.container.textContent ?? "";
 }
 
+function queryButton(label: string): HTMLButtonElement | null {
+  return (
+    Array.from(view!.container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (b) => b.getAttribute("aria-label") === label,
+    ) ?? null
+  );
+}
+
 function button(label: string): HTMLButtonElement {
-  const found = view!.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const found = queryButton(label);
   if (!found) throw new Error(`button not found: ${label}`);
   return found;
 }
@@ -69,37 +77,37 @@ describe("WatchPanel", () => {
     const api = new SyntheticApi();
     api.watches = [watch({ id: "w-state", name: "", condition: { type: "state", pattern: "just_finished" } })];
     view = mount(createElement(WatchPanel, { api, owner }));
-    await flushUntil(() => text().includes("命令结束"));
-    expect(text()).toContain("终端 dev-1命令结束时唤醒 AI");
+    await flushUntil(() => text().includes("finishes a command"));
+    expect(text()).toContain("Wake the AI when Terminal dev-1 finishes a command");
     expect(text()).not.toContain("just_finished");
   });
 
-  it("explains what a watch is in plain Chinese and never shows raw owner ids or English titles", async () => {
+  it("explains what a watch is in plain language and never shows raw owner ids or condition codes", async () => {
     const api = new SyntheticApi();
     api.watches = [watch({ id: "w-1", name: "等待构建" })];
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("等待构建"));
-    expect(text()).toContain("AI 持续观察指定终端，出现指定输出或进程结束时会收到通知");
-    expect(text()).toContain("终端 dev-1出现「ready」时通知 AI");
-    expect(text()).toContain("等待中");
-    expect(text()).not.toContain("Watch");
+    expect(text()).toContain("The AI keeps watching a terminal and is notified when given output appears or the process ends.");
+    expect(text()).toContain("Waiting");
+    expect(text()).not.toContain("contains");
     expect(text()).not.toContain(owner);
-    expect(text()).not.toContain("锚点");
+    expect(text()).not.toMatch(/anchor/i);
+    expect(text()).toContain('Notify the AI when "ready" appears in Terminal dev-1');
   });
 
   it("explains why a repeat watch that reached its fire cap ended", async () => {
     const api = new SyntheticApi();
     api.watches = [watch({ id: "w-cap", name: "错误日志", status: "expired", repeat: true, lastError: "repeat_fire_limit" })];
     view = mount(createElement(WatchPanel, { api, owner }));
-    await flushUntil(() => text().includes("已结束（1）"));
-    expect(text()).toContain("已达重复触发上限，监视已结束");
+    await flushUntil(() => text().includes("Ended (1)"));
+    expect(text()).toContain("Repeat limit reached; the watch has ended");
     expect(text()).not.toContain("repeat_fire_limit");
   });
 
   it("shows an empty state when nothing is armed", async () => {
     const api = new SyntheticApi();
     view = mount(createElement(WatchPanel, { api, owner }));
-    await flushUntil(() => text().includes("暂无进行中的监视"));
+    await flushUntil(() => text().includes("No active watches"));
   });
 
   it("shows a spinner on refresh and ignores the response of a superseded load", async () => {
@@ -108,15 +116,15 @@ describe("WatchPanel", () => {
     await flush();
     const gate = deferred<WatchSummary[]>();
     api.listWatches = () => gate.promise;
-    click(button("刷新监视列表"));
+    click(button("Refresh watch list"));
     await flush();
-    expect(button("刷新监视列表").getAttribute("aria-busy")).toBe("true");
-    expect(button("刷新监视列表").disabled).toBe(true);
+    expect(button("Refresh watch list").getAttribute("aria-busy")).toBe("true");
+    expect(button("Refresh watch list").disabled).toBe(true);
     await act(async () => {
       gate.resolve([]);
     });
     await flush();
-    expect(button("刷新监视列表").getAttribute("aria-busy")).toBe("false");
+    expect(button("Refresh watch list").getAttribute("aria-busy")).toBe("false");
   });
 
   it("cancels with pressed feedback, blocks double submit, and moves the watch into the collapsed ended section", async () => {
@@ -127,11 +135,11 @@ describe("WatchPanel", () => {
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("等待构建"));
 
-    click(button("取消监视「等待构建」"));
+    click(button('Stop watching "等待构建"'));
     await flush();
-    const pending = button("取消监视「等待构建」");
+    const pending = button('Stop watching "等待构建"');
     expect(pending.disabled).toBe(true);
-    expect(pending.textContent).toContain("正在取消");
+    expect(pending.textContent).toContain("Canceling…");
     click(pending);
     await flush();
     expect(api.cancelCalls).toEqual([{ watchId: "w-1", expectedRevision: 7 }]);
@@ -141,13 +149,13 @@ describe("WatchPanel", () => {
       gate.resolve();
     });
     await flush();
-    expect(text()).toContain("已取消监视「等待构建」");
-    expect(text()).toContain("暂无进行中的监视");
+    expect(text()).toContain('Stopped watching "等待构建"');
+    expect(text()).toContain("No active watches");
     const ended = view!.container.querySelector("details");
     expect(ended).not.toBeNull();
     expect(ended!.open).toBe(false);
-    expect(ended!.textContent).toContain("已结束（1）");
-    expect(view!.container.querySelector('button[aria-label="取消监视「等待构建」"]')).toBeNull();
+    expect(ended!.textContent).toContain("Ended (1)");
+    expect(queryButton('Stop watching "等待构建"')).toBeNull();
   });
 
   it("keeps the watch active and shows a persistent error when cancel fails", async () => {
@@ -156,9 +164,9 @@ describe("WatchPanel", () => {
     api.cancelImpl = () => Promise.reject(new Error("后端不可用"));
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("等待构建"));
-    click(button("取消监视「等待构建」"));
-    await flushUntil(() => text().includes("未能取消监视：后端不可用"));
-    expect(button("取消监视「等待构建」").disabled).toBe(false);
+    click(button('Stop watching "等待构建"'));
+    await flushUntil(() => text().includes("Failed to cancel watch: 后端不可用"));
+    expect(button('Stop watching "等待构建"').disabled).toBe(false);
     expect(view!.container.querySelector("details")).toBeNull();
   });
 
@@ -168,12 +176,12 @@ describe("WatchPanel", () => {
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("等待构建"));
     vi.useFakeTimers();
-    click(button("取消监视「等待构建」"));
+    click(button('Stop watching "等待构建"'));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     const notice = view!.container.querySelector('[role="status"]') as HTMLElement;
-    expect(notice.textContent).toContain("已取消监视");
+    expect(notice.textContent).toContain("Stopped watching");
     act(() => {
       notice.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
       notice.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
@@ -195,6 +203,6 @@ describe("WatchPanel", () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     expect(text()).toContain("等待构建");
-    expect(button("取消监视「等待构建」").disabled).toBe(false);
+    expect(button('Stop watching "等待构建"').disabled).toBe(false);
   });
 });

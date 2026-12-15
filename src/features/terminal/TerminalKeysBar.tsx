@@ -127,7 +127,7 @@ function BarDialog({
         <div className="nx-modal-header">
           <span className="truncate">{label}</span>
           <div className="nx-spacer" />
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭{label}", { label })} onClick={onClose}>
+          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close {label}", { label })} onClick={onClose}>
             <IconClose size={12} />
           </button>
         </div>
@@ -195,7 +195,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
 
   const saveLayout = (next: string[]) => {
     saveTerminalKeyConfig(next).catch((error: unknown) => {
-      pushToast("error", t("按键布局同步失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Key layout sync failed: {value}", { value: describeError(error) }));
     });
   };
 
@@ -216,7 +216,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
 
   const resetKeys = () => {
     resetTerminalKeyConfig().catch((error: unknown) => {
-      pushToast("error", t("按键布局同步失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Key layout sync failed: {value}", { value: describeError(error) }));
     });
   };
 
@@ -337,7 +337,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm"
-            aria-label={t("上移 {title}", { title: key.title })}
+            aria-label={t("Move {title} up", { title: key.title })}
             disabled={index === 0}
             onClick={() => moveKey(key.id, -1)}
           >
@@ -346,7 +346,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm"
-            aria-label={t("下移 {title}", { title: key.title })}
+            aria-label={t("Move {title} down", { title: key.title })}
             disabled={index === enabledIds.length - 1}
             onClick={() => moveKey(key.id, 1)}
           >
@@ -361,7 +361,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
       <input
         type="checkbox"
         className="h-4 w-4 shrink-0"
-        aria-label={t("在按键条中显示「{title}」", { title: key.title })}
+        aria-label={t("Show \"{title}\" in the key bar", { title: key.title })}
         checked={enabledSet.has(key.id)}
         onChange={() => toggleKey(key.id)}
       />
@@ -370,7 +370,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
 
   const configDialog = configOpen ? (
     <BarDialog
-      label={t("终端按键配置")}
+      label={t("Terminal key settings")}
       onClose={closeConfig}
       skipReturnFocus={keyboardOpenAtDialog}
       initialFocus={doneButtonRef}
@@ -381,7 +381,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
             className="nx-btn nx-btn-ghost"
             onClick={resetKeys}
           >
-            {t("恢复默认")}
+            {t("Restore defaults")}
           </button>
           <button
             ref={doneButtonRef}
@@ -389,26 +389,26 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
             className="nx-btn nx-btn-primary"
             onClick={closeConfig}
           >
-            {t("完成")}
+            {t("Done")}
           </button>
         </>
       }
     >
       <div ref={configBodyRef}>
         <p className="nx-hint mb-3">
-          {t("勾选要显示的按键，可上下调整顺序；登录后随账号同步。")}
+          {t("Check the keys to show; use the arrows to reorder them. Synced with your account after sign-in.")}
         </p>
-        <div role="group" aria-label={t("已启用按键")} className="mb-1 text-[11px] text-neutral-400">
-          {t("已启用")}
+        <div role="group" aria-label={t("Key enabled")} className="mb-1 text-[11px] text-neutral-400">
+          {t("Enabled")}
         </div>
         <div className="mb-3 flex max-h-[180px] flex-col gap-1 overflow-y-auto">
           {keys.map((key, index) => renderConfigRow(key, index))}
           {keys.length === 0 && (
-            <div className="nx-hint px-1 py-2">{t("暂无已启用的按键，可在下方勾选添加。")}</div>
+            <div className="nx-hint px-1 py-2">{t("No keys enabled yet. Select keys below to add them.")}</div>
           )}
         </div>
-        <div role="group" aria-label={t("未启用按键")} className="mb-1 text-[11px] text-neutral-400">
-          {t("未启用")}
+        <div role="group" aria-label={t("No keys enabled")} className="mb-1 text-[11px] text-neutral-400">
+          {t("Not enabled")}
         </div>
         <div className="flex max-h-[180px] flex-col gap-1 overflow-y-auto">
           {disabledKeys.map((key) => renderConfigRow(key, null))}
@@ -419,7 +419,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
 
   const quickDialog = quickOpen ? (
     <BarDialog
-      label={t("快捷命令")}
+      label={t("Quick commands")}
       onClose={() => closeBarDialog(() => setQuickOpen(null))}
       skipReturnFocus={keyboardOpenAtDialog}
       footer={
@@ -428,30 +428,30 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
           className="nx-btn nx-btn-ghost"
           onClick={() => setQuickOpen(quickOpen === "send" ? "manage" : "send")}
         >
-          {quickOpen === "send" ? t("管理快捷命令") : t("返回发送")}
+          {quickOpen === "send" ? t("Manage quick commands") : t("Back to sending")}
         </button>
       }
     >
       {quickOpen === "manage" ? (
         <QuickCommandsEditor />
       ) : quickCommands.length === 0 ? (
-        <p className="nx-hint">{t("暂无快捷命令。选择「管理快捷命令」添加；使用同一账号登录的桌面端和手机端共享。")}</p>
+        <p className="nx-hint">{t("No quick commands yet. Choose \"Manage quick commands\" to add some. They are shared between the desktop and mobile apps signed in to the same account.")}</p>
       ) : (
-        <div className="flex flex-col gap-1" role="list" aria-label={t("发送快捷命令")}>
+        <div className="flex flex-col gap-1" role="list" aria-label={t("Send quick command")}>
           {quickCommands.map((command, index) => (
             <button
               key={`${index}:${command.label}`}
               type="button"
               role="listitem"
               className="flex min-h-[40px] items-center gap-2 rounded-md border border-neutral-800/60 bg-neutral-900/50 px-2 py-1.5 text-left"
-              aria-label={t("发送快捷命令 {label}", { label: command.label })}
+              aria-label={t("Send quick command {label}", { label: command.label })}
               onClick={() => void runQuickCommand(command)}
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-[12.5px] text-neutral-200">{command.label}</span>
                 <span className="truncate font-mono text-[11px] text-neutral-500">{command.text}</span>
               </span>
-              {command.appendEnter && <span className="nx-badge shrink-0">{t("回车")}</span>}
+              {command.appendEnter && <span className="nx-badge shrink-0">{t("Enter")}</span>}
             </button>
           ))}
         </div>
@@ -462,7 +462,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
   return (
     <>
       {buffered && (
-        <div className="nx-terminal-composer" role="group" aria-label={t("缓冲输入")}>
+        <div className="nx-terminal-composer" role="group" aria-label={t("Buffered input")}>
           <input
             ref={(element) => {
               composer.current = element;
@@ -473,8 +473,8 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
             value={draft}
             enterKeyHint="send"
             autoCapitalize="none"
-            aria-label={t("缓冲输入内容")}
-            placeholder={t("编辑整行后发送，支持听写")}
+            aria-label={t("Buffered input content")}
+            placeholder={t("Edit the whole line, then send; dictation supported")}
             onChange={(event) => setDraft(event.target.value)}
             onCompositionStart={() => {
               composing.current = true;
@@ -493,39 +493,39 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
           <button
             type="button"
             className="nx-terminal-key"
-            title={t("发送该行，不追加回车")}
-            aria-label={t("发送但不回车")}
+            title={t("Send this line without pressing Enter")}
+            aria-label={t("Send without Enter")}
             onPointerDown={keepFocus}
             onClick={() => submitLine(false)}
           >
-            {t("不回车")}
+            {t("No Enter")}
           </button>
           <button
             type="button"
             className="nx-terminal-key is-active"
-            title={t("发送该行并回车")}
-            aria-label={t("发送并回车")}
+            title={t("Send this line and press Enter")}
+            aria-label={t("Send and press Enter")}
             onPointerDown={keepFocus}
             onClick={() => submitLine(true)}
           >
-            {t("发送")}
+            {t("Send")}
           </button>
         </div>
       )}
-      <div className="nx-terminal-keys" aria-label={t("终端辅助按键")}>
+      <div className="nx-terminal-keys" aria-label={t("Terminal helper keys")}>
         {broadcastCount != null && broadcastCount > 0 && (
           <span
             className="nx-badge nx-badge-red shrink-0"
-            title={t("命令广播已开启：这里的按键将同时发送到多个终端")}
+            title={t("Command broadcast is on: keystrokes here are sent to multiple terminals at once")}
           >
-            {t("广播 {broadcastCount}", { broadcastCount })}
+            {t("Broadcast {broadcastCount}", { broadcastCount })}
           </span>
         )}
         <button
           type="button"
           className={`nx-terminal-key ${ctrlActive ? "is-active" : ""} ${ctrlLocked ? "is-locked" : ""}`}
-          title={ctrlLocked ? t("Ctrl 已锁定：单击解除") : t("下一个按键使用 Ctrl 修饰；双击锁定")}
-          aria-label={ctrlLocked ? t("Ctrl 修饰键（已锁定）") : t("Ctrl 修饰键")}
+          title={ctrlLocked ? t("Ctrl locked: tap to release") : t("Apply Ctrl to the next key; double-tap to lock")}
+          aria-label={ctrlLocked ? t("Ctrl modifier (locked)") : t("Ctrl modifier")}
           aria-pressed={ctrlActive}
           onPointerDown={keepFocus}
           onClick={() => tapStickyModifier("ctrl")}
@@ -535,8 +535,8 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
         <button
           type="button"
           className={`nx-terminal-key ${altActive ? "is-active" : ""} ${altLocked ? "is-locked" : ""}`}
-          title={altLocked ? t("Alt 已锁定：单击解除") : t("下一个按键使用 Alt 修饰；双击锁定")}
-          aria-label={altLocked ? t("Alt 修饰键（已锁定）") : t("Alt 修饰键")}
+          title={altLocked ? t("Alt locked: tap to release") : t("Apply Alt to the next key; double-tap to lock")}
+          aria-label={altLocked ? t("Alt modifier (locked)") : t("Alt modifier")}
           aria-pressed={altActive}
           onPointerDown={keepFocus}
           onClick={() => tapStickyModifier("alt")}
@@ -569,8 +569,8 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
         <button
           type="button"
           className="nx-terminal-key"
-          title={t("快捷命令")}
-          aria-label={t("快捷命令")}
+          title={t("Quick commands")}
+          aria-label={t("Quick commands")}
           aria-haspopup="dialog"
           aria-expanded={quickOpen !== null}
           onPointerDown={keepFocus}
@@ -581,13 +581,13 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
             setQuickOpen((open) => (open ? null : "send"));
           }}
         >
-          {t("命令")}
+          {t("Commands")}
         </button>
         <button
           type="button"
           className="nx-terminal-key"
-          title={t("配置终端按键")}
-          aria-label={t("配置终端按键")}
+          title={t("Configure terminal keys")}
+          aria-label={t("Configure terminal keys")}
           aria-haspopup="dialog"
           aria-expanded={configOpen}
           onPointerDown={keepFocus}
@@ -605,19 +605,19 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
           <button
             type="button"
             className={`nx-terminal-key nx-terminal-keyboard ${buffered ? "is-active" : ""}`}
-            title={buffered ? t("缓冲输入已开启：单击可改回直接输入") : t("缓冲输入：编辑整行后再发送，适用于听写和自动更正")}
-            aria-label={t("缓冲输入")}
+            title={buffered ? t("Buffered input is on: click to switch back to direct input") : t("Buffered input: edit the whole line before sending; useful for dictation and autocorrect")}
+            aria-label={t("Buffered input")}
             aria-pressed={buffered}
             onPointerDown={keepFocus}
             onClick={toggleInputMode}
           >
-            {t("整行")}
+            {t("Entire line")}
           </button>
           <button
             type="button"
             className="nx-terminal-key nx-terminal-keyboard"
-            title={buffered ? t("聚焦输入框并打开系统键盘") : t("聚焦终端并打开系统键盘")}
-            aria-label={t("聚焦终端并打开系统键盘")}
+            title={buffered ? t("Focus the input and open the system keyboard") : t("Focus the terminal and open the system keyboard")}
+            aria-label={t("Focus the terminal and open the system keyboard")}
             onPointerDown={keepFocus}
             onClick={() => {
               clearModifiers();
@@ -625,13 +625,13 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
               else onFocus();
             }}
           >
-            {t("键盘")}
+            {t("Keyboard")}
           </button>
           <button
             type="button"
             className="nx-terminal-key nx-terminal-keyboard"
-            title={t("收起系统键盘")}
-            aria-label={t("收起系统键盘")}
+            title={t("Hide the system keyboard")}
+            aria-label={t("Hide the system keyboard")}
             onPointerDown={keepFocus}
             onClick={() => {
               clearModifiers();

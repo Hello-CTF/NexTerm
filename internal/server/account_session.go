@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/realip"
 )
 
@@ -26,9 +26,11 @@ const (
 
 	// Session and CSRF failures uniformly give the next step (refresh or re-login); wording stays consistent across server and fleet.
 	// The CSRF text must keep the "CSRF" keyword: the frontend isCsrfRejection (src/ipc/commands.ts, webFiles.ts) relies on it to detect and auto-refresh/retry.
-	sessionReloginMessage = "会话无效或缺失，请重新登录"
-	csrfRefreshMessage    = "CSRF 校验失败：页面已过期，请刷新后重试"
 )
+
+var csrfRefreshMessage = msg.T("CSRF check failed: the page has expired; refresh and try again")
+
+var sessionReloginMessage = msg.T("The session is invalid or missing; sign in again")
 
 type accountIdentityContextKey struct{}
 
@@ -128,28 +130,28 @@ func clientIP(r *http.Request) string {
 func sessionClientName(r *http.Request) string {
 	switch strings.ToLower(strings.TrimSpace(r.Header.Get("X-NexTerm-Client"))) {
 	case "desktop":
-		return "NexTerm 桌面端"
+		return msg.T("NexTerm desktop")
 	case "browser":
-		return "浏览器"
+		return msg.T("Browser")
 	case "mobile":
-		return "NexTerm 移动端"
+		return msg.T("NexTerm mobile")
 	}
 	userAgent := strings.ToLower(r.UserAgent())
 	switch {
 	case strings.Contains(userAgent, "nexterm") || strings.Contains(userAgent, "wails"):
-		return "NexTerm 桌面端"
+		return msg.T("NexTerm desktop")
 	case strings.Contains(userAgent, "edg/"):
 		return "Microsoft Edge"
 	case strings.Contains(userAgent, "chrome/") || strings.Contains(userAgent, "chromium/"):
-		return "Chrome 浏览器"
+		return msg.T("Chrome browser")
 	case strings.Contains(userAgent, "firefox/"):
-		return "Firefox 浏览器"
+		return msg.T("Firefox browser")
 	case strings.Contains(userAgent, "safari/"):
-		return "Safari 浏览器"
+		return msg.T("Safari browser")
 	case userAgent != "":
-		return "浏览器或客户端"
+		return msg.T("Browser or client")
 	default:
-		return "未识别会话"
+		return msg.T("Unrecognized session")
 	}
 }
 
@@ -192,7 +194,7 @@ func (s *Server) accountGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s.accountClosed() {
-			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "当前为共享工作区模式（未启用账号登录），账号功能不可用"))
+			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.Code("accounts_off"), msg.T("Shared workspace mode is active (account sign-in is not enabled), so account features are unavailable")))
 			return
 		}
 		if token, ok := sessionCookie(r); ok {
@@ -246,7 +248,7 @@ func (s *Server) requireAccountSession(next http.Handler) http.Handler {
 			return
 		}
 		if resetRequiredLocked(r) {
-			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "必须先完成密码重置"))
+			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Complete the password reset first")))
 			return
 		}
 		locked, err := s.mfaEnrollLocked(r)
@@ -266,7 +268,7 @@ func (s *Server) requireSuperadmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := accountIdentityFrom(r.Context())
 		if identity == nil || identity.Role != account.RoleSuperadmin {
-			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "需要超级管理员权限"))
+			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Super administrator permission is required")))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -302,7 +304,7 @@ func ValidateAuthOffBounds(ctx context.Context, accounts *account.Accounts) erro
 		return err
 	}
 	if count > 0 {
-		return fmt.Errorf("--auth=off 拒绝启动：数据库已存在 %d 个用户账号；请改用 --auth=on 或清理账号数据", count)
+		return msg.Errorf("--auth=off refused to start: the database already has %d user accounts; use --auth=on or clear the account data", count)
 	}
 	return nil
 }

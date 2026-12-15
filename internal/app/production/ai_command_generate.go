@@ -8,7 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 )
@@ -132,40 +134,59 @@ func parseAICommand(reply string) (string, error) {
 	}
 	command := strings.TrimSpace(strings.Join(lines, "\n"))
 	if command == "" {
-		return "", errors.New("AI 没有给出命令")
+		return "", msg.New("AI did not return a command")
 	}
 	if len(command) > aiCommandMaxBytes {
-		return "", errors.New("AI 给出的命令过长")
+		return "", msg.New("The command returned by AI is too long")
 	}
 	return command, nil
 }
 
 func (r *aiCommandRuntime) generate(ctx context.Context, request aiCommandGenerateRequest) (aiCommandGenerateDTO, error) {
 	if strings.TrimSpace(request.Prompt) == "" {
-		return aiCommandGenerateDTO{}, ipc.BadParam(errors.New("请描述要执行的操作"))
+		return aiCommandGenerateDTO{}, ipc.BadParam(msg.New("Describe what to do"))
 	}
 	if r == nil || r.model == nil {
-		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeUnsupported, "AI 模型不可用")
+		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("AI model is unavailable"))
 	}
 	ctx, cancel := context.WithTimeout(ctx, aiCommandGenerateTimeout)
 	defer cancel()
 	chatModel, _, err := r.model(ctx)
 	if err != nil {
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeUnsupported, "AI 模型不可用: "+err.Error(), err)
+		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf("AI model is unavailable: %s", err.Error()), err)
 	}
 	response, err := chatModel.Generate(ctx, []*schema.Message{schema.UserMessage(aiCommandPrompt(request))})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeTimeout, "AI 生成命令超时", err)
+			return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI command generation timed out"), err)
 		}
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeIO, "AI 生成命令失败: "+err.Error(), err)
+		return aiCommandGenerateDTO{}, aiCallError(msg.Sprintf("AI command generation failed: %s", aiCallReason(err)), err)
 	}
 	if response == nil {
-		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeIO, "AI 返回空响应")
+		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeInternal, msg.T("AI returned an empty response"))
 	}
 	command, err := parseAICommand(response.Content)
 	if err != nil {
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeIO, err.Error(), err)
+		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeInternal, err.Error(), err)
 	}
 	return aiCommandGenerateDTO{Command: command}, nil
+}
+
+// aiCallReason is why a model call failed, for a message that names the operation: the sentence for a known kind of
+// failure (a rejected key, an unreachable service), or else the provider's own text.
+func aiCallReason(err error) string {
+	if summary := provider.FailureSummary(err); summary != "" {
+		return summary
+	}
+	return err.Error()
+}
+
+// aiCallError reports a failed model call. The failure is the provider's, not a file or the app, so it carries the
+// catch-all code; the provider's own text stays in the detail when the message gives the plain sentence instead.
+func aiCallError(message string, err error) *ipc.Error {
+	appErr := ipc.WrapError(ipc.CodeInternal, message, err)
+	if provider.FailureSummary(err) != "" {
+		return appErr.WithDetail(err.Error())
+	}
+	return appErr
 }

@@ -4,8 +4,8 @@ import { toolCategory } from "../../features/ai/toolGroups";
 
 describe("search tool labels", () => {
   it("names the search tools in words instead of raw tool names", () => {
-    expect(toolLabel("find_files")).toBe("查找文件");
-    expect(toolLabel("grep_files")).toBe("搜索文件内容");
+    expect(toolLabel("find_files")).toBe("Find files");
+    expect(toolLabel("grep_files")).toBe("Search file contents");
     expect(toolLabel("unknown_tool")).toBe("unknown_tool");
   });
 

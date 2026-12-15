@@ -18,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/termtext"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -161,12 +162,12 @@ func (s *terminalCommandService) exportTranscriptArchive(ctx context.Context, in
 		input.Content = transcriptArchiveContentCast
 	}
 	if input.Format != transcriptArchiveZip && input.Format != transcriptArchiveTarGz {
-		return transcriptExportArchiveResult{}, ipc.BadParam(fmt.Errorf("不支持的压缩格式：%s", truncateForError(input.Format)))
+		return transcriptExportArchiveResult{}, ipc.BadParam(msg.Errorf("Unsupported archive format: %s", truncateForError(input.Format)))
 	}
 	switch input.Content {
 	case transcriptArchiveContentCast, transcriptArchiveContentText, transcriptArchiveContentBoth:
 	default:
-		return transcriptExportArchiveResult{}, ipc.BadParam(fmt.Errorf("不支持的导出内容：%s", truncateForError(input.Content)))
+		return transcriptExportArchiveResult{}, ipc.BadParam(msg.Errorf("Unsupported export content: %s", truncateForError(input.Content)))
 	}
 	if input.AssetID != "" {
 		if err := ensureTranscriptAssetID(input.AssetID); err != nil {
@@ -174,7 +175,7 @@ func (s *terminalCommandService) exportTranscriptArchive(ctx context.Context, in
 		}
 	}
 	if input.StartedFrom < 0 || input.StartedBefore < 0 || (input.StartedBefore > 0 && input.StartedBefore <= input.StartedFrom) {
-		return transcriptExportArchiveResult{}, ipc.BadParam(errors.New("时间范围无效"))
+		return transcriptExportArchiveResult{}, ipc.BadParam(msg.New("Invalid time range"))
 	}
 	location, err := viewerLocation(input.TimeZone, input.UTCOffsetMinutes)
 	if err != nil {
@@ -188,7 +189,7 @@ func (s *terminalCommandService) exportTranscriptArchive(ctx context.Context, in
 		return plan.result, nil
 	}
 	if plan.result.Exported == 0 {
-		return plan.result, ipc.BadParam(errors.New("所选范围内没有可导出的记录"))
+		return plan.result, ipc.BadParam(msg.New("There are no records to export in the selected range"))
 	}
 	path, maxBytes, release, err := resolveStagedWriteTarget(ctx, s.stagedBlobs, input.Path)
 	if err != nil {
@@ -206,11 +207,11 @@ func (s *terminalCommandService) exportTranscriptArchive(ctx context.Context, in
 	})
 	if errors.Is(err, base.ErrTransferTooLarge) {
 		// Browser mode only: the archive, or a tar.gz entry spooled on the server, passed the account's staging budget.
-		return transcriptExportArchiveResult{}, ipc.WrapError(ipc.CodeIO, "压缩包超过服务端允许的暂存大小上限，已停止导出，未保存文件。请缩小时间范围后重试", err).
+		return transcriptExportArchiveResult{}, ipc.WrapError(ipc.CodeIO, msg.T("The archive exceeds the server's staging size limit; the export stopped and no file was saved. Narrow the time range and try again"), err).
 			WithDetail(map[string]any{"resource": "local_staging", "reason": "too_large"})
 	}
 	if errors.Is(err, context.Canceled) {
-		return transcriptExportArchiveResult{}, ipc.WrapError(ipc.Code("cancelled"), "已取消导出", err)
+		return transcriptExportArchiveResult{}, ipc.WrapError(ipc.Code("cancelled"), msg.T("Export cancelled"), err)
 	}
 	if err != nil {
 		return transcriptExportArchiveResult{}, err
@@ -474,11 +475,11 @@ func sanitizeExportName(name string) string {
 // ensureTranscriptArchiveTaskID accepts the client-generated ids (UUIDs, ULIDs and similar).
 func ensureTranscriptArchiveTaskID(taskID string) error {
 	if taskID == "" || len(taskID) > maxTranscriptArchiveTaskIDBytes {
-		return ipc.BadParam(errors.New("taskId 无效"))
+		return ipc.BadParam(msg.New("Invalid taskId"))
 	}
 	for _, r := range taskID {
 		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
-			return ipc.BadParam(errors.New("taskId 无效"))
+			return ipc.BadParam(msg.New("Invalid taskId"))
 		}
 	}
 	return nil
@@ -540,7 +541,7 @@ func (s *terminalCommandService) runTranscriptArchive(ctx context.Context, tasks
 	}
 	exportCtx, taskID, finish, err := tasks.begin(ctx, input.TaskID, "")
 	if errors.Is(err, context.Canceled) {
-		return transcriptExportArchiveResult{}, ipc.WrapError(ipc.Code("cancelled"), "已取消导出", err)
+		return transcriptExportArchiveResult{}, ipc.WrapError(ipc.Code("cancelled"), msg.T("Export cancelled"), err)
 	}
 	if err != nil {
 		return transcriptExportArchiveResult{}, err

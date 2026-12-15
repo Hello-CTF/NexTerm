@@ -277,7 +277,7 @@ func TestManagerCancellationNoticeClearsOnNextAction(t *testing.T) {
 	manager, _, installation, _ := managedFixture(t)
 	ctx := privacyAdmin(t, "alice")
 	manager.mu.Lock()
-	manager.downloads["alice"] = DownloadState{Precision: FP32, Error: "下载已取消", Canceled: true}
+	manager.downloads["alice"] = DownloadState{Precision: FP32, Error: "Download canceled", Canceled: true}
 	manager.mu.Unlock()
 	status, err := manager.Configure(ctx, false, FP32, installation.Revision)
 	if err != nil {
@@ -357,16 +357,16 @@ func TestCatalogStalledTransferFailsAndShortCircuitsInstalledModel(t *testing.T)
 	}
 }
 
-func TestDescribeDownloadErrorUsesChineseSummaries(t *testing.T) {
+func TestDescribeDownloadErrorUsesReadableSummaries(t *testing.T) {
 	for _, test := range []struct {
 		err     error
 		summary string
 	}{
-		{fmt.Errorf("write: %w", syscall.ENOSPC), "磁盘空间不足"},
-		{fmt.Errorf("%w: model.onnx", ErrIntegrity), "校验失败"},
+		{fmt.Errorf("write: %w", syscall.ENOSPC), "Not enough disk space"},
+		{fmt.Errorf("%w: model.onnx", ErrIntegrity), "verification failed"},
 		{&HTTPStatusError{Code: 503}, "HTTP 503"},
-		{ErrStalled, "没有进度"},
-		{&netError{}, "无法连接"},
+		{ErrStalled, "no progress"},
+		{&netError{}, "Unable to connect"},
 	} {
 		summary, detail := describeDownloadError(test.err)
 		if !strings.Contains(summary, test.summary) || detail == "" {

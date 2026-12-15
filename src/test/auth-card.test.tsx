@@ -55,7 +55,7 @@ describe("AuthCard signed-out account card", () => {
     useAuth.setState({ gate: "loading" });
     mounted = mountCard();
     await flush();
-    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain("正在检查登录状态");
+    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain("Checking sign-in status");
     expect(mounted.container.querySelector("button")).toBeNull();
   });
 
@@ -63,10 +63,10 @@ describe("AuthCard signed-out account card", () => {
     seed({ initialized: false, auth: "off" });
     mounted = mountCard();
     await flush();
-    expect(mounted.container.textContent).toContain("服务端已关闭账号功能（--auth=off）");
+    expect(mounted.container.textContent).toContain("Accounts are turned off on this server (--auth=off)");
     const buttons = [...mounted.container.querySelectorAll("button")];
-    expect(buttons.some((b) => b.textContent?.includes("初始化账号"))).toBe(false);
-    expect(buttons.some((b) => b.textContent?.includes("登录"))).toBe(false);
+    expect(buttons.some((b) => b.textContent?.includes("Initialize account"))).toBe(false);
+    expect(buttons.some((b) => b.textContent?.includes("Sign in"))).toBe(false);
     expect(useAuth.getState().gate).toBe("ready");
   });
 
@@ -74,9 +74,9 @@ describe("AuthCard signed-out account card", () => {
     seed({ initialized: false, auth: "loopback" });
     mounted = mountCard();
     await flush();
-    expect(mounted.container.textContent).toContain("此服务端尚无账号");
-    expect(mounted.container.textContent).toContain("当前允许匿名使用");
-    clickButton(mounted.container, "初始化账号");
+    expect(mounted.container.textContent).toContain("This server has no accounts yet");
+    expect(mounted.container.textContent).toContain(", and anonymous use is currently allowed");
+    clickButton(mounted.container, "Initialize account");
     expect(useAuth.getState().gate).toBe("setup");
   });
 
@@ -84,9 +84,9 @@ describe("AuthCard signed-out account card", () => {
     seed({ initialized: false, auth: "on" });
     mounted = mountCard();
     await flush();
-    expect(mounted.container.textContent).toContain("此服务端尚无账号");
-    expect(mounted.container.textContent).not.toContain("当前允许匿名使用");
-    clickButton(mounted.container, "初始化账号");
+    expect(mounted.container.textContent).toContain("This server has no accounts yet");
+    expect(mounted.container.textContent).not.toContain(", and anonymous use is currently allowed");
+    clickButton(mounted.container, "Initialize account");
     expect(useAuth.getState().gate).toBe("setup");
   });
 
@@ -94,9 +94,9 @@ describe("AuthCard signed-out account card", () => {
     seed({ initialized: true, auth: "on" });
     mounted = mountCard();
     await flush();
-    expect(mounted.container.textContent).toContain("未登录。");
-    expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.includes("初始化账号"))).toBe(false);
-    clickButton(mounted.container, "登录");
+    expect(mounted.container.textContent).toContain("Not signed in.");
+    expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.includes("Initialize account"))).toBe(false);
+    clickButton(mounted.container, "Sign in");
     expect(useAuth.getState().gate).toBe("login");
   });
 
@@ -105,8 +105,8 @@ describe("AuthCard signed-out account card", () => {
     mounted = mountCard();
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("账号未登录");
-    expect(text).toContain("登录后数据自动在本机与服务端同步；未登录仍可本机使用");
-    expect(text).not.toContain("读取服务端副本进行对比，不会自动推送或应用，需手动触发");
+    expect(text).toContain("Not signed in");
+    expect(text).toContain("After sign-in, data syncs automatically between this machine and the server. Local use works without signing in.");
+    expect(text).not.toContain("Reads the server copy for comparison; nothing is pushed or applied automatically");
   });
 });

@@ -115,11 +115,11 @@ afterEach(() => {
 
 describe("workspace status non-color distinctions", () => {
   const cases: { status: SessionInfo["status"]; label: string; tone: string }[] = [
-    { status: "connected", label: "已连接", tone: "is-ok" },
-    { status: "failed", label: "连接失败", tone: "is-bad" },
-    { status: "connecting", label: "连接中", tone: "is-warn" },
-    { status: "reconnecting", label: "重新连接中", tone: "is-warn" },
-    { status: "disconnected", label: "已断开", tone: "is-warn" },
+    { status: "connected", label: "Connected", tone: "is-ok" },
+    { status: "failed", label: "Connection failed", tone: "is-bad" },
+    { status: "connecting", label: "Connecting", tone: "is-warn" },
+    { status: "reconnecting", label: "Reconnecting", tone: "is-warn" },
+    { status: "disconnected", label: "Disconnected", tone: "is-warn" },
   ];
 
   it.each(cases)("renders $label as an icon with text alternative", async ({ status, label, tone }) => {

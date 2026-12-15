@@ -27,10 +27,10 @@ const CLASS_LABELS: Record<CharClass, string> = {
 };
 
 const STRENGTH_META: Record<PasswordStrength, { label: () => string; tone: string; width: string }> = {
-  weak: { label: () => t("弱"), tone: "bg-red-500", width: "25%" },
-  fair: { label: () => t("中"), tone: "bg-amber-500", width: "50%" },
-  strong: { label: () => t("强"), tone: "bg-emerald-500", width: "75%" },
-  very_strong: { label: () => t("很强"), tone: "bg-emerald-400", width: "100%" },
+  weak: { label: () => t("Weak"), tone: "bg-red-500", width: "25%" },
+  fair: { label: () => t("Medium"), tone: "bg-amber-500", width: "50%" },
+  strong: { label: () => t("Strong"), tone: "bg-emerald-500", width: "75%" },
+  very_strong: { label: () => t("Very strong"), tone: "bg-emerald-400", width: "100%" },
 };
 
 export function PasswordGenerator({
@@ -69,9 +69,9 @@ export function PasswordGenerator({
   const copy = async () => {
     try {
       await copyText(password);
-      pushToast("success", t("已复制密码"));
+      pushToast("success", t("Password copied"));
     } catch (e) {
-      pushToast("error", t("复制失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Copy failed: {value}", { value: describeError(e) }));
     }
   };
 
@@ -79,7 +79,7 @@ export function PasswordGenerator({
     <div
       className="mt-2 rounded-md border border-neutral-800/80 bg-neutral-900/40 p-2.5"
       role="group"
-      aria-label={t("随机密码生成器")}
+      aria-label={t("Random password generator")}
     >
       <div className="flex items-start gap-1.5">
         <code
@@ -91,8 +91,8 @@ export function PasswordGenerator({
         <button
           type="button"
           className="nx-btn nx-btn-sm shrink-0 px-2"
-          title={t("重新生成")}
-          aria-label={t("重新生成")}
+          title={t("Regenerate")}
+          aria-label={t("Regenerate")}
           onClick={() => setPassword(generatePassword(options))}
         >
           <IconRefresh size={12} />
@@ -100,8 +100,8 @@ export function PasswordGenerator({
         <button
           type="button"
           className="nx-btn nx-btn-sm shrink-0 px-2"
-          title={t("复制")}
-          aria-label={t("复制")}
+          title={t("Copy")}
+          aria-label={t("Copy")}
           onClick={() => void copy()}
         >
           <IconCopy size={12} />
@@ -113,13 +113,13 @@ export function PasswordGenerator({
           <div className={`h-full ${strength.tone}`} style={{ width: strength.width }} />
         </div>
         <span className="shrink-0" data-testid="password-strength">
-          {t("强度：{label} · {bits} 位熵", { label: strength.label(), bits: Math.floor(bits) })}
+          {t("Strength: {label} · {bits} bits of entropy", { label: strength.label(), bits: Math.floor(bits) })}
         </span>
       </div>
 
       <div className="mt-2 flex items-center gap-2">
         <label className="shrink-0 text-[11.5px] text-neutral-400" htmlFor={lengthId}>
-          {t("长度")}
+          {t("Length")}
         </label>
         <input
           type="range"
@@ -127,7 +127,7 @@ export function PasswordGenerator({
           min={MIN_PASSWORD_LENGTH}
           max={MAX_PASSWORD_LENGTH}
           value={options.length}
-          aria-label={t("密码长度")}
+          aria-label={t("Password length")}
           onChange={(e) => setLength(Number(e.target.value))}
         />
         <input
@@ -149,7 +149,7 @@ export function PasswordGenerator({
         />
       </div>
 
-      <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label={t("字符类型")}>
+      <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label={t("Character types")}>
         {CHAR_CLASSES.map((cls) => {
           const on = options.classes.includes(cls);
           return (
@@ -179,11 +179,11 @@ export function PasswordGenerator({
             checked={options.excludeAmbiguous}
             onChange={(e) => apply({ ...options, excludeAmbiguous: e.target.checked })}
           />
-          <span className="truncate">{t("排除易混淆字符（{chars}）", { chars: AMBIGUOUS_CHARS })}</span>
+          <span className="truncate">{t("Exclude ambiguous characters ({chars})", { chars: AMBIGUOUS_CHARS })}</span>
         </label>
         <button type="button" className="nx-btn nx-btn-primary nx-btn-sm shrink-0" onClick={() => onUse(password)}>
           <IconCheck size={12} />
-          {useLabel ?? t("使用此密码")}
+          {useLabel ?? t("Use this password")}
         </button>
       </div>
     </div>
@@ -207,7 +207,7 @@ export function GeneratorToggle({
       aria-expanded={open}
       onClick={onToggle}
     >
-      {open ? t("收起生成器") : label}
+      {open ? t("Hide generator") : label}
     </button>
   );
 }

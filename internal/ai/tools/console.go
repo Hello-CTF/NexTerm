@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
@@ -33,7 +34,7 @@ type DurableReadiness struct {
 }
 
 // DurableTerminals is the seam terminal_create uses to prefer or require a
-// 持久终端. A nil seam keeps the plain create path (no wait, no durable claim).
+// Persistent terminal. A nil seam keeps the plain create path (no wait, no durable claim).
 type DurableTerminals interface {
 	// WaitCap is the per-user upper bound of the wait for durable readiness
 	// (setting ai.durable_wait_seconds, default 15 s). Zero or negative means
@@ -44,20 +45,20 @@ type DurableTerminals interface {
 	// DurableStatePreparing. A zero timeout reports the current readiness
 	// without waiting.
 	WaitDurable(ctx context.Context, sessionID string, timeout time.Duration) (DurableReadiness, error)
-	// CreateDurable opens a tab that must be a 持久终端. When none can be provided
+	// CreateDurable opens a tab that must be a Persistent terminal. When none can be provided
 	// it returns an error wrapping session.ErrDurableUnavailable before any
 	// startup command is written and leaves no tab behind.
 	CreateDurable(ctx context.Context, sessionID string, options CreateTerminalOptions) (CreatedTab, error)
-	// CreateRegular opens a tab that is guaranteed to be a regular 临时终端.
+	// CreateRegular opens a tab that is guaranteed to be a regular Temporary terminal.
 	CreateRegular(ctx context.Context, sessionID string, options CreateTerminalOptions) (CreatedTab, error)
 }
 
 // terminalKindName is the user-facing name of the terminal kind.
 func terminalKindName(durable bool) string {
 	if durable {
-		return "持久终端"
+		return msg.T("Persistent terminal")
 	}
-	return "临时终端"
+	return msg.T("Temporary terminal")
 }
 
 // durableCreation is the outcome of the durable-aware terminal creation.
@@ -114,7 +115,7 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 	}
 	if seam == nil {
 		if mode == DurableModeRequire {
-			return durableCreation{}, errors.New("无法保证持久终端：持久终端服务未配置，未创建终端")
+			return durableCreation{}, msg.New("Cannot guarantee a persistent terminal: the persistent terminal service is not configured, no terminal was created")
 		}
 		created, err := terminal.Create(ctx, sessionID, options)
 		return durableCreation{created: created}, err
@@ -132,7 +133,7 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 	reason := ""
 	switch {
 	case err != nil:
-		reason = "无法确认持久终端状态: " + err.Error()
+		reason = msg.Sprintf("Cannot confirm the persistent terminal status: %s", err.Error())
 	case readiness.State == DurableStateReady:
 		created, createErr := seam.CreateDurable(ctx, sessionID, options)
 		if createErr == nil {
@@ -143,16 +144,16 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 			// command, so a regular retry could run it twice: report the failure.
 			return durableCreation{}, createErr
 		}
-		reason = "持久终端创建失败: " + createErr.Error()
+		reason = msg.Sprintf("Persistent terminal creation failed: %s", createErr.Error())
 	case readiness.State == DurableStateDisabled:
-		reason = nonEmpty(readiness.Reason, "此资产或账号已选择临时终端，未启用持久终端")
+		reason = nonEmpty(readiness.Reason, msg.T("This asset or account uses a temporary terminal; persistent terminal is not enabled"))
 	case readiness.State == DurableStatePreparing:
-		reason = fmt.Sprintf("等待持久终端就绪超时（已等待 %d ms，上限 %d ms）", waited.Milliseconds(), budget.Milliseconds())
+		reason = msg.Sprintf("Timed out waiting for the persistent terminal to be ready (waited %d ms, limit %d ms)", waited.Milliseconds(), budget.Milliseconds())
 	default:
-		reason = nonEmpty(readiness.Reason, "持久终端不可用")
+		reason = nonEmpty(readiness.Reason, msg.T("Persistent terminal is unavailable"))
 	}
 	if mode == DurableModeRequire {
-		return durableCreation{}, fmt.Errorf("需要持久终端但无法提供，未创建终端: %s", reason)
+		return durableCreation{}, msg.Errorf("A persistent terminal is required but cannot be provided, no terminal was created: %s", reason)
 	}
 	return regular(reason, waited)
 }
@@ -170,9 +171,9 @@ func durableSummary(result durableCreation) string {
 	if !result.reported {
 		return ""
 	}
-	text := fmt.Sprintf("，durable=%t（%s），waited_ms=%d", result.created.Durable, terminalKindName(result.created.Durable), result.waited.Milliseconds())
+	text := fmt.Sprintf(", durable=%t (%s), waited_ms=%d", result.created.Durable, terminalKindName(result.created.Durable), result.waited.Milliseconds())
 	if result.fallbackReason != "" {
-		text += "，fallback_reason=" + fmt.Sprintf("%q", result.fallbackReason)
+		text += ", fallback_reason=" + fmt.Sprintf("%q", result.fallbackReason)
 	}
 	return text
 }
@@ -184,10 +185,10 @@ func normalizeDurableMode(mode string, waitMS *int) (string, error) {
 		mode = DurableModePrefer
 	case DurableModePrefer, DurableModeRequire, DurableModeOff:
 	default:
-		return "", invalid("durable 必须是 prefer、require 或 off")
+		return "", invalid("%s", msg.T("durable must be prefer, require or off"))
 	}
 	if waitMS != nil && *waitMS < 0 {
-		return "", invalid("durable_wait_ms 不能为负数")
+		return "", invalid("%s", msg.T("durable_wait_ms cannot be negative"))
 	}
 	return mode, nil
 }
@@ -197,19 +198,19 @@ func normalizeDurableMode(mode string, waitMS *int) (string, error) {
 // session_id; a host-bound scope keeps its own session and may only repeat it.
 func checkTerminalCreateTarget(scope Scope, assetID, sessionID string) error {
 	if sessionID != "" && strings.TrimSpace(sessionID) != sessionID {
-		return invalid("session_id 不能包含首尾空白")
+		return invalid("%s", msg.T("session_id cannot have leading or trailing whitespace"))
 	}
 	if scope.Console() {
 		switch {
 		case assetID == "" && sessionID == "":
-			return invalid("AI 控制台没有默认主机，必须指定 asset_id 或 session_id")
+			return invalid("%s", msg.T("The AI console has no default host; specify asset_id or session_id"))
 		case assetID != "" && sessionID != "":
-			return invalid("asset_id 与 session_id 只能指定一个")
+			return invalid("%s", msg.T("Specify only one of asset_id and session_id"))
 		}
 		return nil
 	}
 	if sessionID != "" && sessionID != scope.SessionID {
-		return errors.New("session_id 只在 AI 控制台中可以指向其他会话；当前对话请使用 asset_id（需要确认）")
+		return msg.New("session_id can point to another session only in the AI console; in the current conversation use asset_id (confirmation required)")
 	}
 	return nil
 }

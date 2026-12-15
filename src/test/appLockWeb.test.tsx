@@ -31,7 +31,7 @@ beforeEach(() => {
   resetAppLockForTest();
   useUi.setState({ pushToast: mocks.toast });
   mocks.verifyPassword.mockImplementation((password: string) =>
-    password === "account-pass" ? Promise.resolve() : Promise.reject(new Error("解密失败")),
+    password === "account-pass" ? Promise.resolve() : Promise.reject(new Error("Decryption failed")),
   );
   useAuth.setState({
     gate: "ready",
@@ -56,12 +56,12 @@ describe("app lock in browser server mode", () => {
     expect(document.body.textContent).toContain("alice");
 
     setInputValue(lockPassword()!, "nope");
-    clickButton(document.body, "解锁");
+    clickButton(document.body, "Unlock");
     await flushUntil(() => mocks.verifyPassword.mock.calls.length === 1 && lockPassword()?.value === "");
     expect(isAppLocked()).toBe(true);
 
     setInputValue(lockPassword()!, "account-pass");
-    clickButton(document.body, "解锁");
+    clickButton(document.body, "Unlock");
     await flushUntil(() => !isAppLocked());
 
     expect(mocks.verifyPassword).toHaveBeenLastCalledWith("account-pass");
@@ -86,6 +86,6 @@ describe("app lock in browser server mode", () => {
     });
     expect(result).toBe(false);
     expect(isAppLocked()).toBe(false);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("账号"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("server account"));
   });
 });

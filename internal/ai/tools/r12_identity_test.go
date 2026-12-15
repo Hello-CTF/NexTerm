@@ -57,12 +57,12 @@ func TestExecCommandsRequiresIdentityForEveryTarget(t *testing.T) {
 		bound      []AssetIdentity
 		want       string
 	}{
-		"missing":    {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA}, bound: []AssetIdentity{identityA, identityB}, want: "数量不一致"},
-		"extra":      {sessionIDs: []string{"s1"}, identities: []AssetIdentity{identityA, identityB}, bound: []AssetIdentity{identityA}, want: "数量不一致"},
-		"duplicate":  {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityA}, bound: []AssetIdentity{identityA, identityB}, want: "重复"},
-		"empty":      {sessionIDs: []string{"s1"}, identities: []AssetIdentity{{}}, bound: []AssetIdentity{{}}, want: "身份为空"},
-		"order":      {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityB, identityA}, bound: []AssetIdentity{identityA, identityB}, want: "被替换"},
-		"multisetOK": {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityB}, bound: []AssetIdentity{identityB, identityA}, want: "被替换"},
+		"missing":    {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA}, bound: []AssetIdentity{identityA, identityB}, want: "does not match the number of sessions"},
+		"extra":      {sessionIDs: []string{"s1"}, identities: []AssetIdentity{identityA, identityB}, bound: []AssetIdentity{identityA}, want: "does not match the number of sessions"},
+		"duplicate":  {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityA}, bound: []AssetIdentity{identityA, identityB}, want: "Duplicate target asset identity"},
+		"empty":      {sessionIDs: []string{"s1"}, identities: []AssetIdentity{{}}, bound: []AssetIdentity{{}}, want: "is empty"},
+		"order":      {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityB, identityA}, bound: []AssetIdentity{identityA, identityB}, want: "was replaced"},
+		"multisetOK": {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityB}, bound: []AssetIdentity{identityB, identityA}, want: "was replaced"},
 		"match":      {sessionIDs: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityB}, bound: []AssetIdentity{identityA, identityB}, want: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -108,7 +108,7 @@ func TestTerminalCreateRejectsConnectedSessionForDifferentAsset(t *testing.T) {
 	if result.OK || !strings.Contains(result.Text, "a2") || !strings.Contains(result.Text, "a1") {
 		t.Fatalf("connected session for a different asset = %+v", result)
 	}
-	if !strings.Contains(result.Text, "残留资源") || !strings.Contains(result.Text, "session_id=s9") {
+	if !strings.Contains(result.Text, "leftover resource") || !strings.Contains(result.Text, "session_id=s9") {
 		t.Fatalf("residual session not visible: %+v", result)
 	}
 	if result.OperationID == "" {
@@ -151,7 +151,7 @@ func TestTerminalCreateConnectedIdentityBoundIntoOperation(t *testing.T) {
 		t.Fatalf("connector calls = %d, want 1", connector.callCount())
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !strings.Contains(second.Text, "调用已执行过") {
+	if !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("connected create retry did not replay: %+v", second)
 	}
 	if connector.callCount() != 1 {

@@ -91,7 +91,7 @@ func TestTestAssetClosedPortIsRefusedForEveryKind(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			service := testconnService(testconnAsset(kind, closedTCPPort(t), ""))
 			got, message := describeAsset(t, service, kind, 2*time.Second)
-			if got != TestKindRefused || !strings.Contains(message, "拒绝了连接") {
+			if got != TestKindRefused || !strings.Contains(message, "was refused") {
 				t.Fatalf("kind=%q message=%q", got, message)
 			}
 		})
@@ -160,7 +160,7 @@ func TestTestAssetRedisWrongPasswordIsAuthFailure(t *testing.T) {
 	}()
 	service := testconnService(testconnAsset("redis", listener.Addr().(*net.TCPAddr).Port, ""))
 	got, message := describeAsset(t, service, "redis", 2*time.Second)
-	if got != TestKindAuth || !strings.Contains(message, "凭据") {
+	if got != TestKindAuth || !strings.Contains(message, "credential bound to the asset") {
 		t.Fatalf("kind=%q message=%q", got, message)
 	}
 }
@@ -176,7 +176,7 @@ func TestTestAssetUntrustedCertificateIsTLSFailureNotAutoTrusted(t *testing.T) {
 	}
 	service := testconnService(testconnAsset("redis", port, `{"tls":{"mode":"required"}}`))
 	got, message := describeAsset(t, service, "redis", 2*time.Second)
-	if got != TestKindTLS || !strings.Contains(message, "不会自动信任") {
+	if got != TestKindTLS || !strings.Contains(message, "does not trust certificates automatically") {
 		t.Fatalf("kind=%q message=%q", got, message)
 	}
 }

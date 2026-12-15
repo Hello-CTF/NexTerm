@@ -3,7 +3,6 @@ package production
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -93,10 +93,10 @@ func (s *terminalCommandService) registerSSHDiagnostics(dispatcher *ipc.Dispatch
 					return hostKeyProbeDTO{}, err
 				}
 				if kind != session.KindSSH && kind != session.KindDocker {
-					return hostKeyProbeDTO{}, ipc.BadParam(fmt.Errorf("%s 类型的资产不使用 SSH 主机指纹", kind))
+					return hostKeyProbeDTO{}, ipc.BadParam(msg.Errorf("Assets of type %s do not use SSH host keys", kind))
 				}
 				if s.hostKeys == nil || s.sshConnector == nil {
-					return hostKeyProbeDTO{}, ipc.NewError(ipc.CodeUnsupported, "SSH 主机指纹诊断不可用")
+					return hostKeyProbeDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("SSH host key diagnostics are unavailable"))
 				}
 				options, err := productionAssetOptionsFromRow(row)
 				if err != nil {
@@ -138,7 +138,7 @@ func (s *terminalCommandService) registerSSHDiagnostics(dispatcher *ipc.Dispatch
 
 func (s *terminalCommandService) sshProbeAsset(ctx context.Context, assetID string) (store.ResolvedAsset, string, error) {
 	if assetID == "" {
-		return store.ResolvedAsset{}, "", ipc.BadParam(errors.New("资产 ID 不能为空"))
+		return store.ResolvedAsset{}, "", ipc.BadParam(msg.New("The asset ID cannot be empty"))
 	}
 	row, err := s.database.AssetGetLiveResolved(ctx, assetID)
 	if err != nil {
@@ -166,10 +166,10 @@ func probeTimeout(timeoutMS, assetTimeoutSeconds int64, fallback time.Duration) 
 
 func (s *terminalCommandService) probeAssetBatch(ctx context.Context, input assetProbeBatchRequest) (assetProbeBatchDTO, error) {
 	if len(input.AssetIDs) == 0 {
-		return assetProbeBatchDTO{}, ipc.BadParam(errors.New("资产检测至少需要一个资产 ID"))
+		return assetProbeBatchDTO{}, ipc.BadParam(msg.New("Asset probe needs at least one asset ID"))
 	}
 	if len(input.AssetIDs) > maxAssetProbeBatch {
-		return assetProbeBatchDTO{}, ipc.BadParam(fmt.Errorf("单次资产检测最多 %d 个资产", maxAssetProbeBatch))
+		return assetProbeBatchDTO{}, ipc.BadParam(msg.Errorf("A single asset probe covers at most %d assets", maxAssetProbeBatch))
 	}
 	timeout := clampProbeTimeout(input.TimeoutMS, 5*time.Second)
 	limit := input.MaxConcurrent
@@ -226,7 +226,7 @@ func (s *terminalCommandService) resolveAssetProbeTarget(ctx context.Context, as
 	target := assetProbeTarget{assetID: assetID}
 	live, err := s.database.AssetGetLive(ctx, assetID)
 	if err != nil {
-		target.failure = &assetProbeResultDTO{AssetID: assetID, Kind: "not_found", Error: "资产不存在或已删除"}
+		target.failure = &assetProbeResultDTO{AssetID: assetID, Kind: "not_found", Error: msg.T("The asset does not exist or has been deleted")}
 		return target
 	}
 	row, err := s.database.ResolveAsset(ctx, live)
@@ -238,7 +238,7 @@ func (s *terminalCommandService) resolveAssetProbeTarget(ctx context.Context, as
 	target.kind = row.Kind
 	options, err := productionAssetOptionsFromRow(row)
 	if err != nil {
-		target.failure = &assetProbeResultDTO{AssetID: assetID, Kind: "config", Error: "资产连接选项无效"}
+		target.failure = &assetProbeResultDTO{AssetID: assetID, Kind: "config", Error: msg.T("Invalid asset connection options")}
 		return target
 	}
 	target.options = options
@@ -253,7 +253,7 @@ func (s *terminalCommandService) resolveAssetProbeTarget(ctx context.Context, as
 // probeViaJump checks that the target port accepts a TCP connection through the jump session.
 func (s *terminalCommandService) probeViaJump(ctx context.Context, target assetProbeTarget, timeout time.Duration) error {
 	if s.sessions == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "跳板会话未配置")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The jump session is not configured"))
 	}
 	dial, err := newSessionAssetDialer(s.database, s.sessions, true)(ctx, target.viaAssetID)
 	if err != nil {
@@ -298,12 +298,12 @@ func (s *terminalCommandService) probeAssetTarget(ctx context.Context, target as
 	case session.KindSSH, session.KindDocker, session.KindWinRM, session.KindTelnet, session.KindRDP, session.KindVNC, "mysql", "postgres", "redis":
 	default:
 		result.Kind = "unsupported"
-		result.Error = fmt.Sprintf("%s 类型的资产不支持连通性检测", target.kind)
+		result.Error = msg.Sprintf("Assets of type %s cannot be probed for reachability", target.kind)
 		return result
 	}
 	if target.options.Host == "" {
 		result.Kind = "config"
-		result.Error = "资产缺少主机地址"
+		result.Error = msg.T("The asset has no host address")
 		return result
 	}
 	err := s.probeReachability(ctx, target, timeout)
@@ -347,7 +347,7 @@ func probeFailureKind(err error) string {
 func (s *terminalCommandService) probeSSHReachability(ctx context.Context, target assetProbeTarget, timeout time.Duration) error {
 	if target.options.JumpAssetID != "" {
 		if s.sshConnector == nil {
-			return ipc.NewError(ipc.CodeUnsupported, "SSH 跳板链诊断不可用")
+			return ipc.NewError(ipc.CodeUnsupported, msg.T("SSH jump chain diagnostics are unavailable"))
 		}
 		config, err := s.sshConnector.sshConfig(ctx, target.options, 0, []string{target.assetID})
 		if err != nil {
@@ -387,7 +387,7 @@ func (s *terminalCommandService) probeSSHReachability(ctx context.Context, targe
 }
 
 func canceledAssetProbeResult(assetID string) assetProbeResultDTO {
-	return assetProbeResultDTO{AssetID: assetID, Kind: "canceled", Error: "资产检测已取消"}
+	return assetProbeResultDTO{AssetID: assetID, Kind: "canceled", Error: msg.T("Asset probe canceled")}
 }
 
 func dedupeAssetIDs(assetIDs []string) []string {

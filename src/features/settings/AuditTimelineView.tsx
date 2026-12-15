@@ -29,23 +29,23 @@ type OriginFilter = "" | AuditTimelineOrigin;
 type RangePreset = "all" | "24h" | "7d" | "30d" | "custom";
 
 const ORIGIN_FILTERS: { value: OriginFilter; label: string }[] = [
-  { value: "", label: t("全部") },
-  { value: "user", label: t("用户") },
+  { value: "", label: t("All") },
+  { value: "user", label: t("User") },
   { value: "ai", label: "AI" },
-  { value: "device", label: t("设备") },
+  { value: "device", label: t("Device") },
 ];
 
 const RANGE_PRESETS: { value: RangePreset; label: string }[] = [
-  { value: "all", label: t("全部时间") },
-  { value: "24h", label: t("24 小时") },
-  { value: "7d", label: t("7 天") },
-  { value: "30d", label: t("30 天") },
+  { value: "all", label: t("All time") },
+  { value: "24h", label: t("24 hours") },
+  { value: "7d", label: t("7 days") },
+  { value: "30d", label: t("30 days") },
 ];
 
 function originLabel(origin: string): string {
   if (origin === "ai") return "AI";
-  if (origin === "device") return t("设备");
-  return t("用户");
+  if (origin === "device") return t("Device");
+  return t("User");
 }
 
 function originBadge(origin: string): string {
@@ -229,13 +229,13 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
       }
       if (!saved) return;
       if (truncated) {
-        setExportNote({ tone: "warn", text: t("已导出 {length} 条。仅导出最新 {TIMELINE_EXPORT_MAX} 条，请缩小时间范围或筛选条件", { length: all.length, TIMELINE_EXPORT_MAX }) });
+        setExportNote({ tone: "warn", text: t("Exported {length}. Only the latest {TIMELINE_EXPORT_MAX} are exported; narrow the time range or filters", { length: all.length, TIMELINE_EXPORT_MAX }) });
       } else {
-        setExportNote({ tone: "ok", text: t("已导出 {length} 条", { length: all.length }) });
-        pushToast("success", t("已导出 {length} 条时间线记录", { length: all.length }));
+        setExportNote({ tone: "ok", text: t("Exported {length}", { length: all.length }) });
+        pushToast("success", t("Exported {length} timeline records", { length: all.length }));
       }
     } catch (e) {
-      setExportNote({ tone: "error", text: t("导出失败：{value}", { value: describeError(e) }) });
+      setExportNote({ tone: "error", text: t("Export failed: {value}", { value: describeError(e) }) });
     } finally {
       setExporting(false);
     }
@@ -243,7 +243,7 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
 
   const hostOptions = useMemo(
     () => [
-      { value: "", label: t("全部主机") },
+      { value: "", label: t("All hosts") },
       ...(assets ?? []).map((a) => ({ value: a.id, label: a.name })),
       ...(devices ?? []).map((d) => ({ value: d.id, label: d.name })),
     ],
@@ -258,38 +258,38 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
     e.exitCode === null ? (
       <span className="text-neutral-500">—</span>
     ) : e.exitCode === 0 ? (
-      <span className="text-green-300" title={t("成功")}>✓ 0</span>
+      <span className="text-green-300" title={t("Success")}>✓ 0</span>
     ) : (
-      <span className="text-red-300" title={t("失败")}>✗ {e.exitCode}</span>
+      <span className="text-red-300" title={t("Failed")}>✗ {e.exitCode}</span>
     );
 
-  const scopeText = !WEB ? t("显示本机全部记录") : user ? t("只显示你账户下的记录") : t("显示本服务端的全部记录");
+  const scopeText = !WEB ? t("Showing all records on this device") : user ? t("Shows only records under your account") : t("Showing all records on this server");
 
   const retry = (
     <button className="nx-btn nx-btn-ghost nx-btn-sm ml-2" onClick={() => void loadFirstPage(filters)} disabled={loading}>
       <IconRefresh size={12} />
-      {t("重试")}
+      {t("Retry")}
     </button>
   );
-  const emptyText = t("暂无记录。连接主机、执行命令或运行 AI 操作后将出现记录。");
+  const emptyText = t("No records yet. They appear after you connect to a host, run a command or run an AI action.");
 
   return (
     <div className="nx-pane">
       <div className="nx-toolbar flex-wrap">
         <IconHistory size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{t("审计时间线")}</span>
+        <span className="nx-toolbar-title">{t("Audit timeline")}</span>
         <div className="nx-segment">
-          <button className="nx-segment-item" onClick={onShowAudit}>{t("审计")}</button>
-          <button className="nx-segment-item" onClick={onShowCommand}>{t("命令")}</button>
-          <button className="nx-segment-item is-active" disabled>{t("时间线")}</button>
+          <button className="nx-segment-item" onClick={onShowAudit}>{t("Audit")}</button>
+          <button className="nx-segment-item" onClick={onShowCommand}>{t("Commands")}</button>
+          <button className="nx-segment-item is-active" disabled>{t("Timeline")}</button>
         </div>
         <span className="nx-hint">
-          {error && items.length === 0 ? t("未能加载时间线") : t("已加载 {length} 条", { length: items.length })}
+          {error && items.length === 0 ? t("Failed to load timeline") : t("Loaded {length}", { length: items.length })}
         </span>
         <div className="nx-spacer" />
         <Select
           className="w-[140px] shrink-0"
-          ariaLabel={t("按主机过滤")}
+          ariaLabel={t("Filter by host")}
           value={filters.assetId}
           onChange={(v) => patch({ assetId: v })}
           options={hostOptions}
@@ -297,8 +297,8 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
         <div
           className="nx-segment"
           role="group"
-          aria-label={t("来源过滤")}
-          title={t("命令日志没有 AI 来源标记，AI 发起的终端命令显示为用户")}
+          aria-label={t("Source filter")}
+          title={t("The command log has no AI source marker; terminal commands started by AI appear as the user")}
         >
           {ORIGIN_FILTERS.map((f) => (
             <button
@@ -310,7 +310,7 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
             </button>
           ))}
         </div>
-        <div className="nx-segment" role="group" aria-label={t("时间范围")}>
+        <div className="nx-segment" role="group" aria-label={t("Time range")}>
           {RANGE_PRESETS.map((r) => (
             <button
               key={r.value}
@@ -324,35 +324,35 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
         <input
           type="date"
           className="nx-input w-[130px]"
-          aria-label={t("开始日期")}
+          aria-label={t("Start date")}
           value={filters.fromDate}
           onChange={(e) => patch({ fromDate: e.target.value, range: "custom" })}
         />
         <input
           type="date"
           className="nx-input w-[130px]"
-          aria-label={t("结束日期")}
+          aria-label={t("End date")}
           value={filters.toDate}
           onChange={(e) => patch({ toDate: e.target.value, range: "custom" })}
         />
         <button className="nx-btn nx-btn-ghost" onClick={() => void loadFirstPage(filters)} disabled={loading}>
           <IconRefresh size={13} className={loading ? "animate-spin" : ""} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
         <button className="nx-btn nx-btn-ghost" onClick={() => void exportTimeline("csv")} disabled={exporting}>
           <IconDownload size={13} />
-          {t("导出 CSV")}
+          {t("Export CSV")}
         </button>
         <button className="nx-btn nx-btn-ghost" onClick={() => void exportTimeline("json")} disabled={exporting}>
           <IconDownload size={13} />
-          {t("导出 JSON")}
+          {t("Export JSON")}
         </button>
-        <span className="nx-hint min-w-0 break-words">{t("导出文件可能包含命令行中的敏感内容")}</span>
+        <span className="nx-hint min-w-0 break-words">{t("The exported file may contain sensitive content from command lines")}</span>
       </div>
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto">
         {compact ? (
-          <ul className="m-0 flex list-none flex-col p-0" aria-label={t("审计时间线")} data-testid="timeline-cards">
+          <ul className="m-0 flex list-none flex-col p-0" aria-label={t("Audit timeline")} data-testid="timeline-cards">
             {items.map((e) => (
               <li key={`${e.stream}:${e.id}`} className="flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -367,10 +367,10 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
                 <div className="nx-mono line-clamp-3 break-all text-[11.5px] text-neutral-400">{payloadText(e.payload)}</div>
               </li>
             ))}
-            {items.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("正在加载…")}</li>}
+            {items.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("Loading…")}</li>}
             {items.length === 0 && !loading && error && (
               <li className="px-3 py-4 text-center text-[12px]">
-                <span className="break-words text-red-300">{t("未能加载时间线：{error}", { error })}</span>
+                <span className="break-words text-red-300">{t("Could not load the timeline: {error}", { error })}</span>
                 {retry}
               </li>
             )}
@@ -380,13 +380,13 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
           <table className="nx-table nx-table-fixed">
             <thead>
               <tr>
-                <th style={{ width: 168 }}>{t("时间")}</th>
-                <th style={{ width: 72 }}>{t("来源")}</th>
-                <th style={{ width: 140 }}>{t("主机")}</th>
-                <th style={{ width: 200 }}>{t("操作")}</th>
-                <th>{t("详情")}</th>
-                <th style={{ width: 84 }} className="nx-right">{t("退出码")}</th>
-                <th style={{ width: 84 }} className="nx-right">{t("耗时")}</th>
+                <th style={{ width: 168 }}>{t("Time")}</th>
+                <th style={{ width: 72 }}>{t("Source")}</th>
+                <th style={{ width: 140 }}>{t("Host")}</th>
+                <th style={{ width: 200 }}>{t("Actions")}</th>
+                <th>{t("Details")}</th>
+                <th style={{ width: 84 }} className="nx-right">{t("Exit code")}</th>
+                <th style={{ width: 84 }} className="nx-right">{t("Duration")}</th>
               </tr>
             </thead>
             <tbody>
@@ -407,12 +407,12 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
               ))}
               {items.length === 0 && loading ? (
                 <tr>
-                  <td colSpan={7} className="nx-table-empty">{t("正在加载…")}</td>
+                  <td colSpan={7} className="nx-table-empty">{t("Loading…")}</td>
                 </tr>
               ) : items.length === 0 && error ? (
                 <tr>
                   <td colSpan={7} className="nx-table-empty">
-                    <span className="text-red-300">{t("未能加载时间线：{error}", { error })}</span>
+                    <span className="text-red-300">{t("Could not load the timeline: {error}", { error })}</span>
                     {retry}
                   </td>
                 </tr>
@@ -428,22 +428,22 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
 
       {items.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
-          <span className="nx-hint min-w-0 truncate">{t("已显示 {length} 条", { length: items.length })}</span>
+          <span className="nx-hint min-w-0 truncate">{t("Showing {length}", { length: items.length })}</span>
           <div className="nx-spacer" />
           {moreError ? (
             <>
-              <span className="min-w-0 break-words text-red-300">{t("未能加载更多：{moreError}", { moreError })}</span>
+              <span className="min-w-0 break-words text-red-300">{t("Could not load more: {moreError}", { moreError })}</span>
               <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void loadMore()} disabled={loadingMore}>
-                {t("重试")}
+                {t("Retry")}
               </button>
             </>
           ) : cursor ? (
             <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void loadMore()} disabled={loadingMore}>
               {loadingMore ? <IconRefresh size={11} className="animate-spin" /> : null}
-              {t("加载更多")}
+              {t("Load more")}
             </button>
           ) : (
-            <span>{t("已加载全部")}</span>
+            <span>{t("All loaded")}</span>
           )}
         </div>
       )}
@@ -461,7 +461,7 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
         <span className="min-w-0 break-words">
-          {t("时间线合并审计、命令和设备上下线记录，{scopeText}。AI 发起的终端命令因无来源标记而显示为用户。", { scopeText })}
+          {t("The timeline merges audit, command and device online/offline records; {scopeText}. Terminal commands started by AI show as User because the command log has no AI source mark.", { scopeText })}
         </span>
       </div>
     </div>

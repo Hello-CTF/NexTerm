@@ -9,7 +9,7 @@ const STATUS_DOT: Record<ReturnType<typeof commandBlockStatus>, string> = {
 };
 
 export function commandBlockDuration(block: Pick<CommandBlock, "startedAt" | "endedAt">): string {
-  if (block.endedAt === null) return t("运行中");
+  if (block.endedAt === null) return t("Running");
   const s = (block.endedAt - block.startedAt) / 1000;
   return s < 1 ? `${Math.round(s * 1000)}ms` : `${s.toFixed(1)}s`;
 }
@@ -24,7 +24,7 @@ export function StickyCommandHeader({ block, onLocate }: { block: CommandBlock; 
       data-testid="sticky-command-header"
       data-status={status}
       className="absolute top-1 left-1.5 z-10 flex max-w-[min(640px,calc(100%-24px))] items-center gap-1.5 rounded-md border border-neutral-700/70 bg-neutral-900/90 px-2 py-0.5 text-left font-mono text-[11px] text-neutral-200 shadow-md backdrop-blur-sm hover:border-neutral-500 hover:bg-neutral-800/95"
-      title={t("滚动到命令 #{index}", { index: block.index })}
+      title={t("Scroll to command #{index}", { index: block.index })}
       onClick={() => onLocate(block.index)}
     >
       <span className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[status]}`} aria-hidden />

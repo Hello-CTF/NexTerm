@@ -4,7 +4,7 @@ import { useUi } from "../store";
 import { vaultApi } from "../../ipc/commands";
 import { useDesktopSyncHealth } from "../../features/auth/syncStatusAccess";
 import { WEB } from "../../ipc/env";
-import { describeError, describeErrorSource } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
 import { trackWebSyncRequests, WEB_SYNC_ERROR_EVENT, WEB_SYNC_RESULT_EVENT } from "../syncEvents";
 import { t } from "../../i18n";
@@ -33,15 +33,15 @@ export function useVaultStatus() {
         uninitialized: !vaultQuery.data.initialized,
         passwordless: vaultQuery.data.passwordless,
         text: !vaultQuery.data.initialized
-          ? t("凭据库未初始化")
+          ? t("Credential vault not initialized")
           : vaultQuery.data.passwordless
-            ? t("已启用 · 未设密码")
+            ? t("Enabled · no password set")
             : vaultQuery.data.unlocked
-              ? t("凭据库已解锁")
-              : t("凭据库已锁定"),
+              ? t("Credential vault unlocked")
+              : t("Credential vault locked"),
       }
     : vaultQuery.isError
-      ? { text: t("凭据库状态未知"), attention: "unknown", uninitialized: false, passwordless: false }
+      ? { text: t("Credential vault status unknown"), attention: "unknown", uninitialized: false, passwordless: false }
       : { text: "…", attention: null, uninitialized: false, passwordless: false };
   const refetchVault = vaultQuery.refetch;
   const retryVault = useCallback(() => void refetchVault(), [refetchVault]);
@@ -49,21 +49,21 @@ export function useVaultStatus() {
   const managed = vaultQuery.data?.managed === true;
   const lockVault = useCallback(async () => {
     if (managed) {
-      pushToast("info", t("服务端凭据库由服务端托管，无需锁定"));
+      pushToast("info", t("The server credential vault is managed by the server and does not need to be locked"));
       return;
     }
     if (vaultStatus.uninitialized) {
-      pushToast("info", t("凭据库尚未初始化"));
+      pushToast("info", t("The credential vault is not initialized yet"));
       return;
     }
     if (vaultStatus.passwordless) {
-      pushToast("info", t("空密码凭据库无需锁定"));
+      pushToast("info", t("A credential vault with no password does not need locking"));
       return;
     }
     try {
       await vaultApi.lock();
       void queryClient.invalidateQueries({ queryKey: ["vault-status"] });
-      pushToast("info", t("凭据库已锁定"));
+      pushToast("info", t("Credential vault locked"));
     } catch (e) {
       pushToast("error", describeError(e));
     }
@@ -87,9 +87,10 @@ function syncPauseReason(error: unknown): SyncPauseReason | null {
     if (code === "vault_locked") return "locked";
     if (code === "vault_not_init") return "uninitialized";
   }
-  const message = describeErrorSource(error);
-  if (message.includes("凭据库已锁定")) return "locked";
-  if (message.includes("凭据库尚未初始化") || message.includes("凭据库未初始化")) return "uninitialized";
+  const message = errorSearchText(error);
+  // Older backends wrote these messages in Chinese.
+  if (/The credential vault is locked|凭据库已锁定/.test(message)) return "locked";
+  if (/The credential vault (?:has not been|is not) initialized|凭据库尚未初始化|凭据库未初始化/.test(message)) return "uninitialized";
   return null;
 }
 
@@ -152,7 +153,7 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
         webErrorSignatureRef.current.clear();
       } else if (!webErrorSignatureRef.current.has(signature)) {
         webErrorSignatureRef.current.add(signature);
-        pushToast("error", t("同步失败：{message}", { message }));
+        pushToast("error", t("Sync failed: {message}", { message }));
       }
     };
     const onResult = (event: Event) => {
@@ -195,26 +196,26 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
     (lastSuccessAt === null || lastAttemptAt === null || lastAttemptAt >= lastSuccessAt);
   const text = WEB
     ? pauseReason
-      ? t("同步已暂停：{value}", { value: pauseReason === "locked" ? t("凭据库已锁定") : t("凭据库未初始化") })
+      ? t("Sync paused: {value}", { value: pauseReason === "locked" ? t("Credential vault locked") : t("Credential vault not initialized") })
       : syncFailed
-        ? t("同步失败")
-        : t("服务端：浏览器模式")
+        ? t("Sync failed")
+        : t("Server: browser mode")
     : pauseReason && syncConfigured
-      ? t("同步已暂停：{value}", { value: pauseReason === "locked" ? t("凭据库已锁定") : t("凭据库未初始化") })
+      ? t("Sync paused: {value}", { value: pauseReason === "locked" ? t("Credential vault locked") : t("Credential vault not initialized") })
       : syncFailed
-        ? t("同步失败")
+        ? t("Sync failed")
         : syncLink.isError && !syncStatus.data
-          ? t("同步：不可用")
+          ? t("Sync: unavailable")
           : syncLink.data === undefined && !syncStatus.data
-            ? t("同步：…")
+            ? t("Sync: …")
             : syncConfigured
-              ? t("同步：已配置")
-              : t("同步：本地模式");
+              ? t("Sync: configured")
+              : t("Sync: local mode");
   const title = syncFailed
-    ? `${lastError}${lastAttemptAt ? t(" · 上次尝试：{value}", { value: formatTime(lastAttemptAt) }) : ""}`
+    ? `${lastError}${lastAttemptAt ? t(" · Last attempt: {value}", { value: formatTime(lastAttemptAt) }) : ""}`
     : [
-        lastSuccessAt ? t("上次成功：{value}", { value: formatTime(lastSuccessAt) }) : null,
-        lastAttemptAt ? t("上次尝试：{value}", { value: formatTime(lastAttemptAt) }) : null,
+        lastSuccessAt ? t("Last success: {value}", { value: formatTime(lastSuccessAt) }) : null,
+        lastAttemptAt ? t("Last attempt: {value}", { value: formatTime(lastAttemptAt) }) : null,
       ].filter(Boolean).join(" · ") || undefined;
   const warnings = WEB ? webSyncHealth.warnings : syncStatus.data?.warnings ?? [];
   const showWarnings = warnings.length > 0 && !pauseReason;

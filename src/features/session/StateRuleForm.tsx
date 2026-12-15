@@ -103,7 +103,7 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
     <div className="flex flex-col gap-3">
       <div>
         <label className="nx-setting-label mb-1 block" htmlFor={`${id}-pattern`}>
-          {t("匹配模式（RE2 正则）")}
+          {t("Match pattern (RE2 regex)")}
         </label>
         <textarea
           id={`${id}-pattern`}
@@ -125,20 +125,20 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="nx-setting-label mb-1 block" htmlFor={`${id}-region`}>
-            {t("匹配区域")}
+            {t("Match area")}
           </label>
           <div className="flex gap-2">
             <Select
               id={`${id}-region`}
               className="min-w-0 flex-1"
-              ariaLabel={t("匹配区域")}
+              ariaLabel={t("Match area")}
               ariaInvalid={Boolean(linesError)}
               ariaDescribedBy={describedBy(linesError, `${id}-lines-error`)}
               value={form.region}
               onChange={(value) => set({ region: value === "title" ? "title" : "bottom" })}
               options={[
-                { value: "bottom", label: t("屏幕底部") },
-                { value: "title", label: t("窗口标题") },
+                { value: "bottom", label: t("Bottom of screen") },
+                { value: "title", label: t("Window title") },
               ]}
             />
             {form.region === "bottom" && (
@@ -147,7 +147,7 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
                 type="number"
                 min={1}
                 max={STATE_RULE_MAX_LINES}
-                aria-label={t("底部行数")}
+                aria-label={t("Bottom lines")}
                 aria-invalid={linesError ? true : undefined}
                 aria-describedby={describedBy(linesError, `${id}-lines-error`)}
                 value={form.lines}
@@ -159,12 +159,12 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
         </div>
         <div>
           <label className="nx-setting-label mb-1 block" htmlFor={`${id}-state`}>
-            {t("匹配时视为")}
+            {t("When matched, treat as")}
           </label>
           <Select
             id={`${id}-state`}
             className="w-full"
-            ariaLabel={t("匹配时视为")}
+            ariaLabel={t("When matched, treat as")}
             ariaInvalid={Boolean(stateError)}
             ariaDescribedBy={describedBy(stateError, `${id}-state-error`)}
             value={form.state}
@@ -175,12 +175,12 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
         </div>
         <div>
           <label className="nx-setting-label mb-1 block" htmlFor={`${id}-scope`}>
-            {t("适用范围")}
+            {t("Applies to")}
           </label>
           <Select
             id={`${id}-scope`}
             className="w-full"
-            ariaLabel={t("适用范围")}
+            ariaLabel={t("Applies to")}
             ariaInvalid={Boolean(scopeError)}
             ariaDescribedBy={describedBy(scopeError, `${id}-scope-error`)}
             value={form.scope === "host" ? form.assetId || "host:" : "global"}
@@ -189,24 +189,24 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
               else set({ scope: "host", assetId: value === "host:" ? "" : value });
             }}
             options={[
-              { value: "global", label: t("所有主机") },
-              ...(form.scope === "host" && !form.assetId ? [{ value: "host:", label: t("选择主机…") }] : []),
+              { value: "global", label: t("All hosts") },
+              ...(form.scope === "host" && !form.assetId ? [{ value: "host:", label: t("Choose host…") }] : []),
               ...(form.scope === "host" && form.assetId && !hosts.some((host) => host.id === form.assetId)
                 ? [{ value: form.assetId, label: hostLabel?.(form.assetId) || fallbackHostLabel(form.assetId) }]
                 : []),
-              ...hosts.map((host) => ({ value: host.id, label: t("仅 {name}", { name: host.name }) })),
+              ...hosts.map((host) => ({ value: host.id, label: t("{name} only", { name: host.name }) })),
             ]}
           />
           <FieldError id={`${id}-scope-error`} message={scopeError} />
         </div>
         <div>
           <label className="nx-setting-label mb-1 block" htmlFor={`${id}-name`}>
-            {t("名称")}
+            {t("Name")}
           </label>
           <input
             id={`${id}-name`}
             className="nx-input w-full"
-            placeholder={t("留空时使用匹配模式")}
+            placeholder={t("Leave empty to use the match pattern")}
             aria-invalid={nameError ? true : undefined}
             aria-describedby={describedBy(nameError, `${id}-name-error`)}
             value={form.name}
@@ -218,24 +218,24 @@ export function StateRuleForm({ form, onChange, hosts, hostLabel, validation, sa
       {form.state === "needs_me" && (
         <div>
           <label className="nx-setting-label mb-1 block" htmlFor={`${id}-keys`}>
-            {t("回应按键（可选）")}
+            {t("Response key (optional)")}
           </label>
           <input
             id={`${id}-keys`}
             className="nx-input nx-mono w-full"
-            placeholder={t("例如 y")}
+            placeholder={t("For example y")}
             aria-invalid={keysError ? true : undefined}
             aria-describedby={describedBy(keysError, `${id}-keys-error`, `${id}-keys-hint`)}
             value={form.keys}
             onChange={(event) => set({ keys: event.target.value })}
           />
-          <p id={`${id}-keys-hint`} className="nx-hint mt-1">{t("状态为「需要处理」时显示为按钮，仅在单击后发送。")}</p>
+          <p id={`${id}-keys-hint`} className="nx-hint mt-1">{t("When the status is \"Needs attention\", it is shown as a button and sent only after you click it.")}</p>
           <FieldError id={`${id}-keys-error`} message={keysError} />
         </div>
       )}
       <label className="flex items-center gap-2 text-[12.5px] text-neutral-200">
         <input type="checkbox" checked={form.enabled} onChange={(event) => set({ enabled: event.target.checked })} />
-        {t("启用")}
+        {t("Enable")}
       </label>
       <RuleCheckStatus
         validation={validation}
@@ -261,7 +261,7 @@ function RuleCheckStatus({
   const result = validation.result;
   return (
     <div className="flex flex-col gap-2" aria-live="polite">
-      {fieldMessage && <span className="sr-only">{t("规则有误：{fieldMessage}", { fieldMessage })}</span>}
+      {fieldMessage && <span className="sr-only">{t("Invalid rule: {fieldMessage}", { fieldMessage })}</span>}
       {generalError && (
         <div className="nx-alert nx-alert-danger text-[12px]" role="alert">
           {generalError}
@@ -269,23 +269,23 @@ function RuleCheckStatus({
       )}
       {validation.error && (
         <div className="nx-alert nx-alert-danger text-[12px]" role="alert">
-          {t("无法检查规则：{error}", { error: validation.error })}
+          {t("Unable to check the rule: {error}", { error: validation.error })}
         </div>
       )}
       {saveError && (
         <div className="nx-alert nx-alert-danger text-[12px]" role="alert">
-          {t("保存失败：{saveError}", { saveError })}
+          {t("Save failed: {saveError}", { saveError })}
         </div>
       )}
       {result?.valid && result.tested && (
         <div className={`nx-alert text-[12px] ${result.matched ? "nx-alert-success" : ""}`} data-rule-test={result.matched ? "match" : "miss"}>
-          <div>{result.matched ? t("匹配当前屏幕。") : t("不匹配当前屏幕。")}</div>
+          <div>{result.matched ? t("Matches the current screen.") : t("Does not match the current screen.")}</div>
           {result.region !== undefined && (
-            <pre className="nx-code mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap break-all text-[11px]">{result.region || t("（区域为空）")}</pre>
+            <pre className="nx-code mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap break-all text-[11px]">{result.region || t("(region is empty)")}</pre>
           )}
         </div>
       )}
-      {validation.pending && <div className="nx-hint text-[11.5px]">{t("正在检查…")}</div>}
+      {validation.pending && <div className="nx-hint text-[11.5px]">{t("Checking…")}</div>}
     </div>
   );
 }

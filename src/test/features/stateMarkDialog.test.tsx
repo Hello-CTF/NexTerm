@@ -37,7 +37,7 @@ const request: StateMarkRequest = {
 // pattern's literal text is on the screen.
 function validateLikeBackend(rule: StateRuleSaveRequest, screen?: StateRuleScreenDTO) {
   if (rule.pattern.includes("(?=")) {
-    return Promise.resolve({ valid: false, field: "pattern", error: "匹配模式无效: invalid or unsupported Perl syntax: `(?=`", tested: false, matched: false });
+    return Promise.resolve({ valid: false, field: "pattern", error: "Match pattern is invalid: invalid or unsupported Perl syntax: `(?=`", tested: false, matched: false });
   }
   const literal = rule.pattern.replace(/\\(.)/g, "$1");
   const text = screen?.lines.join("\n") ?? "";
@@ -59,7 +59,7 @@ function patternInput(): HTMLTextAreaElement {
 }
 
 function saveButton(): HTMLButtonElement {
-  return [...mounted!.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "保存规则")!;
+  return [...mounted!.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Save rule")!;
 }
 
 async function open() {
@@ -104,7 +104,7 @@ describe("state marking dialog", () => {
       expect.objectContaining({ cursorRow: 1 }),
     );
 
-    clickButton(mounted!.container, "保存规则");
+    clickButton(mounted!.container, "Save rule");
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(
       expect.objectContaining({ pattern: "Overwrite app\\.js\\? \\[y/N\\]", scope: "host", assetId: "A1", state: "needs_me", enabled: true }),
@@ -115,7 +115,7 @@ describe("state marking dialog", () => {
   it("shows an invalid AI draft with its error and does not save it", async () => {
     mocks.draft.mockResolvedValue({ name: "bad", region: "bottom", lines: 3, pattern: "(?=Overwrite)", state: "needs_me" });
     await open();
-    clickButton(mounted!.container, "AI 起草");
+    clickButton(mounted!.container, "Draft with AI");
     await flush();
     expect(mocks.draft).toHaveBeenCalledWith("this_is_it", "running", expect.objectContaining({ lines: expect.any(Array) }));
     expect(patternInput().value).toBe("(?=Overwrite)");
@@ -123,39 +123,39 @@ describe("state marking dialog", () => {
 
     const describedBy = patternInput().getAttribute("aria-describedby")!;
     const error = mounted!.container.querySelector(`#${CSS.escape(describedBy.split(" ")[0])}`)!;
-    expect(error.textContent).toContain("匹配模式无效");
+    expect(error.textContent).toContain("Match pattern is invalid");
     expect(error.getAttribute("role")).toBeNull();
     expect(patternInput().getAttribute("aria-invalid")).toBe("true");
     expect(saveButton().disabled).toBe(true);
-    clickButton(mounted!.container, "保存规则");
+    clickButton(mounted!.container, "Save rule");
     await flush();
     expect(mocks.save).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it("keeps the manual path when no AI model is configured", async () => {
-    mocks.draft.mockRejectedValue({ code: "unsupported", message: "AI 模型不可用: 尚未选择要使用的 AI 模型档案" });
+    mocks.draft.mockRejectedValue({ code: "unsupported", message: "AI model is unavailable: No AI model profile has been selected" });
     await open();
-    clickButton(mounted!.container, "AI 起草");
+    clickButton(mounted!.container, "Draft with AI");
     await flush();
-    expect(mounted!.container.querySelector("[data-ai-draft-error]")?.textContent).toContain("AI 模型不可用");
+    expect(mounted!.container.querySelector("[data-ai-draft-error]")?.textContent).toContain("AI model is unavailable");
     expect(patternInput().value).toBe("Overwrite app\\.js\\? \\[y/N\\]");
 
     setInputValue(patternInput(), "Overwrite .*\\? \\[y/N\\]");
     await settleValidation();
     expect(saveButton().disabled).toBe(false);
-    clickButton(mounted!.container, "保存规则");
+    clickButton(mounted!.container, "Save rule");
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ pattern: "Overwrite .*\\? \\[y/N\\]" }));
   });
 
   it("reports a rejected save inline and stays open", async () => {
-    mocks.save.mockRejectedValue({ code: "bad_param", message: "状态规则最多 64 条" });
+    mocks.save.mockRejectedValue({ code: "bad_param", message: "At most 64 status rules are allowed" });
     await open();
-    clickButton(mounted!.container, "保存规则");
+    clickButton(mounted!.container, "Save rule");
     await flush();
     const alerts = [...mounted!.container.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent ?? "");
-    expect(alerts.some((text) => text.startsWith("保存失败") && text.includes("状态规则最多 64 条"))).toBe(true);
+    expect(alerts.some((text) => text.startsWith("Save failed") && text.includes("At most 64 status rules are allowed"))).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -173,10 +173,10 @@ describe("state marking dialog", () => {
     mocks.draft.mockResolvedValue({ name: "n", region: "bottom", lines: 3, pattern: "Overwrite", state: "needs_me", redacted: true });
     await open();
     expect(mounted!.container.querySelector("[data-ai-sent-rows]")?.textContent).toBe("$ export TOKEN=abc123secret\nOverwrite app.js? [y/N] ");
-    expect(mounted!.container.textContent).not.toContain("发送前已对疑似密钥或密码脱敏");
-    clickButton(mounted!.container, "AI 起草");
+    expect(mounted!.container.textContent).not.toContain("Suspected keys or passwords were masked");
+    clickButton(mounted!.container, "Draft with AI");
     await flush();
-    expect(mounted!.container.textContent).toContain("已对疑似密钥或密码脱敏");
+    expect(mounted!.container.textContent).toContain("Suspected keys or passwords were masked");
   });
 
   it("warns when the heuristic draft had to mask a secret", async () => {
@@ -192,19 +192,19 @@ describe("state marking dialog", () => {
     });
     await open();
     expect(patternInput().value).not.toContain("abc123secret");
-    expect(mounted!.container.textContent).toContain("已对疑似密钥或密码脱敏");
+    expect(mounted!.container.textContent).toContain("Suspected keys or passwords were masked");
   });
 
   it("keeps the chosen scope and typed keys when the AI drafts", async () => {
     mocks.draft.mockResolvedValue({ name: "n", region: "bottom", lines: 3, pattern: "Overwrite", state: "needs_me" });
     await open();
-    chooseSelectOption(mounted!.container, "适用范围", "所有主机");
-    const keys = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="例如 y"]')!;
+    chooseSelectOption(mounted!.container, "Applies to", "All hosts");
+    const keys = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="For example y"]')!;
     setInputValue(keys, "y");
-    clickButton(mounted!.container, "AI 起草");
+    clickButton(mounted!.container, "Draft with AI");
     await flush();
     expect(patternInput().value).toBe("Overwrite");
-    expect(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="例如 y"]')!.value).toBe("y");
+    expect(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="For example y"]')!.value).toBe("y");
     await settleValidation();
     expect(mocks.validate).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "global", keys: "y" }), expect.anything());
   });
@@ -214,9 +214,9 @@ describe("state marking dialog", () => {
     const warning = () => mounted!.container.querySelector("[data-pattern-warning]")?.textContent ?? null;
     expect(warning()).toBeNull();
     setInputValue(patternInput(), "ok");
-    expect(warning()).toContain("很短");
+    expect(warning()).toContain("very short");
     setInputValue(patternInput(), ".*");
-    expect(warning()).toContain("几乎匹配任何内容");
+    expect(warning()).toContain("matches almost anything");
     setInputValue(patternInput(), "Overwrite");
     expect(warning()).toBeNull();
   });

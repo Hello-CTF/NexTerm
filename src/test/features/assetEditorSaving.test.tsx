@@ -97,14 +97,14 @@ describe("AssetEditor duplicate-save prevention", () => {
     fillName("web-01");
     fillHost("10.0.0.8");
     const saveBtn = [...mounted!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "保存",
+      (b) => b.textContent?.trim() === "Save",
     ) as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(false);
     click(saveBtn);
-    await flushUntil(() => text().includes("正在保存…"));
+    await flushUntil(() => text().includes("Saving…"));
     expect(saveBtn.disabled).toBe(true);
     const cancelBtn = [...mounted!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "取消",
+      (b) => b.textContent?.trim() === "Cancel",
     ) as HTMLButtonElement;
     expect(cancelBtn.disabled).toBe(true);
     click(saveBtn);
@@ -121,10 +121,10 @@ describe("AssetEditor duplicate-save prevention", () => {
     mocks.create.mockRejectedValueOnce(new Error("name already exists"));
     fillName("web-01");
     fillHost("10.0.0.8");
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flushUntil(() => text().includes("name already exists"));
     const saveBtn = [...mounted!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "保存",
+      (b) => b.textContent?.trim() === "Save",
     ) as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(false);
     mocks.create.mockResolvedValueOnce({ id: "a1" });
@@ -172,7 +172,7 @@ describe("AssetEditor edits of a connected asset", () => {
     mounted = withClient(createElement(AssetEditor, { kind: "asset", initial, onClose: vi.fn(), onSaved }));
     await flush();
     edit();
-    clickButton(mounted.container, "保存");
+    clickButton(mounted.container, "Save");
     await flushUntil(() => onSaved.mock.calls.length > 0);
   }
 
@@ -184,6 +184,6 @@ describe("AssetEditor edits of a connected asset", () => {
 
   it("says the live connection keeps the old settings after a host change", async () => {
     await saveEdit(() => fillHost("10.0.0.9"));
-    expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["已保存，当前连接仍使用旧设置"]);
+    expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["Saved; the current connection still uses the old settings"]);
   });
 });

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,16 +35,16 @@ func normalizeForwardRuleInput(input ForwardRuleInput) (ForwardRuleInput, error)
 	input.TargetHost = strings.TrimSpace(input.TargetHost)
 	input.TargetHost = strings.TrimPrefix(strings.TrimSuffix(input.TargetHost, "]"), "[")
 	if input.AssetID == "" {
-		return ForwardRuleInput{}, badParam(errString("转发资产不能为空"))
+		return ForwardRuleInput{}, badParam(errString(msg.T("The forwarding asset cannot be empty")))
 	}
 	if input.TargetHost == "" {
-		return ForwardRuleInput{}, badParam(errString("目标主机不能为空"))
+		return ForwardRuleInput{}, badParam(errString(msg.T("The target host cannot be empty")))
 	}
 	if input.ListenPort < 1 || input.ListenPort > 65535 {
-		return ForwardRuleInput{}, badParam(errString("监听端口必须在 1-65535 之间"))
+		return ForwardRuleInput{}, badParam(errString(msg.T("The listening port must be between 1 and 65535")))
 	}
 	if input.TargetPort < 1 || input.TargetPort > 65535 {
-		return ForwardRuleInput{}, badParam(errString("目标端口必须在 1-65535 之间"))
+		return ForwardRuleInput{}, badParam(errString(msg.T("The target port must be between 1 and 65535")))
 	}
 	if input.Name == "" {
 		input.Name = net.JoinHostPort(input.TargetHost, strconv.Itoa(int(input.TargetPort)))
@@ -58,16 +59,16 @@ func (s *Store) forwardRuleAssetAvailable(ctx context.Context, db *gorm.DB, asse
 		Where(asset.ID.Eq(assetID)).
 		First()
 	if isNoRows(err) {
-		return badParam(errString("转发资产不存在"))
+		return badParam(errString(msg.T("The forwarding asset does not exist")))
 	}
 	if err != nil {
 		return dbError(err)
 	}
 	if row.OwnerID != ipc.OwnerID(ctx) {
-		return ipc.NewError(ipc.CodeForbidden, "转发资产不属于当前用户")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The forwarding asset does not belong to the current user"))
 	}
 	if row.DeletedAt != nil {
-		return badParam(errString("转发资产已删除，不能保存或启动规则"))
+		return badParam(errString(msg.T("The forwarding asset has been deleted, so the rule cannot be saved or started")))
 	}
 	return nil
 }
@@ -75,7 +76,7 @@ func (s *Store) forwardRuleAssetAvailable(ctx context.Context, db *gorm.DB, asse
 func (s *Store) ForwardRuleAssetAvailable(ctx context.Context, assetID string) error {
 	assetID = strings.TrimSpace(assetID)
 	if assetID == "" {
-		return badParam(errString("转发资产不能为空"))
+		return badParam(errString(msg.T("The forwarding asset cannot be empty")))
 	}
 	return s.forwardRuleAssetAvailable(ctx, s.db, assetID)
 }
@@ -85,23 +86,23 @@ func (s *Store) ForwardRuleAssetAvailable(ctx context.Context, assetID string) e
 func (s *Store) ForwardRuleAssetEnvironment(ctx context.Context, assetID string) (string, error) {
 	assetID = strings.TrimSpace(assetID)
 	if assetID == "" {
-		return "", badParam(errString("转发资产不能为空"))
+		return "", badParam(errString(msg.T("The forwarding asset cannot be empty")))
 	}
 	asset := s.q.AssetRow
 	row, err := asset.WithContext(ctx).
 		Where(asset.ID.Eq(assetID)).
 		First()
 	if isNoRows(err) {
-		return "", badParam(errString("转发资产不存在"))
+		return "", badParam(errString(msg.T("The forwarding asset does not exist")))
 	}
 	if err != nil {
 		return "", dbError(err)
 	}
 	if row.OwnerID != ipc.OwnerID(ctx) {
-		return "", ipc.NewError(ipc.CodeForbidden, "转发资产不属于当前用户")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The forwarding asset does not belong to the current user"))
 	}
 	if row.DeletedAt != nil {
-		return "", badParam(errString("转发资产已删除，不能保存或启动规则"))
+		return "", badParam(errString(msg.T("The forwarding asset has been deleted, so the rule cannot be saved or started")))
 	}
 	return AssetEnvironment(*row), nil
 }
@@ -125,7 +126,7 @@ func (s *Store) ForwardRuleGet(ctx context.Context, id string) (ForwardRuleRow, 
 		Where(rule.ID.Eq(strings.TrimSpace(id)), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 		First()
 	if isNoRows(err) {
-		return ForwardRuleRow{}, notFound("转发规则")
+		return ForwardRuleRow{}, notFound(msg.T("Forwarding rule"))
 	}
 	if err != nil {
 		return ForwardRuleRow{}, dbError(err)
@@ -176,7 +177,7 @@ func (s *Store) forwardRuleUpdate(ctx context.Context, input ForwardRuleInput) (
 			Where(rule.ID.Eq(input.ID), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			First()
 		if isNoRows(err) {
-			return notFound("转发规则")
+			return notFound(msg.T("Forwarding rule"))
 		}
 		if err != nil {
 			return err
@@ -220,7 +221,7 @@ func (s *Store) forwardRuleUpdate(ctx context.Context, input ForwardRuleInput) (
 func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStart bool) (ForwardRuleRow, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return ForwardRuleRow{}, badParam(errString("转发规则 ID 不能为空"))
+		return ForwardRuleRow{}, badParam(errString(msg.T("The forwarding rule ID cannot be empty")))
 	}
 	if err := EnsureID(id); err != nil {
 		return ForwardRuleRow{}, err
@@ -232,7 +233,7 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where(rule.ID.Eq(id), rule.OwnerID.Eq(ipc.OwnerID(ctx))).
 			First(); isNoRows(err) {
-			return notFound("转发规则")
+			return notFound(msg.T("Forwarding rule"))
 		} else if err != nil {
 			return err
 		}
@@ -268,7 +269,7 @@ func (s *Store) ForwardRuleDelete(ctx context.Context, id string) error {
 		return dbError(err)
 	}
 	if info.RowsAffected == 0 {
-		return notFound("转发规则")
+		return notFound(msg.T("Forwarding rule"))
 	}
 	return nil
 }

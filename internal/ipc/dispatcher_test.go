@@ -152,7 +152,7 @@ func TestNormalizeErrorLogsPlainErrorAndHidesDetails(t *testing.T) {
 
 	plain := errors.New("plain")
 	got := NormalizeError(plain)
-	if got.Code != CodeInternal || got.Message != "内部错误，请稍后重试" {
+	if got.Code != CodeInternal || got.Message != "Internal error; try again later" {
 		t.Fatalf("normalized error = %+v, want generic internal error", got)
 	}
 	if strings.Contains(got.Message, plain.Error()) {

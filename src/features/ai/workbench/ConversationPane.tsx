@@ -32,7 +32,7 @@ export function ConversationPane({
         <span className="nx-empty-icon">
           <IconBot size={19} />
         </span>
-        <div className="nx-hint">{t("选择左侧的对话查看内容")}</div>
+        <div className="nx-hint">{t("Select a conversation on the left to view it")}</div>
       </div>
     );
   }
@@ -58,26 +58,26 @@ export function ConversationPane({
         <button
           type="button"
           className="nx-btn nx-btn-primary nx-btn-xs"
-          title={t("在 AI 侧边栏中继续此对话")}
+          title={t("Continue this conversation in the AI sidebar")}
           onClick={() => openConversationInDock(summary.id, summary.title)}
         >
           <IconPanelRight size={12} />
-          {t("在侧边栏继续")}
+          {t("Continue in sidebar")}
         </button>
         <button
           type="button"
           className="nx-btn nx-btn-ghost nx-btn-xs"
-          title={t("将此对话导出为 Markdown 文件")}
+          title={t("Export this conversation as a Markdown file")}
           onClick={() => void exportConversationMarkdown(summary, hostLabel)}
         >
           <IconDownload size={12} />
-          {t("导出 Markdown")}
+          {t("Export Markdown")}
         </button>
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("删除对话")}
-          aria-label={t("删除对话「{value}」", { value: conversationTitle(summary.title) })}
+          title={t("Delete conversation")}
+          aria-label={t("Delete conversation \"{value}\"", { value: conversationTitle(summary.title) })}
           onClick={() => void remove()}
         >
           <IconTrash size={12} />

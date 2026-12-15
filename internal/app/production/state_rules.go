@@ -20,6 +20,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/staterule"
@@ -419,7 +420,7 @@ func validateStateRule(request stateRuleValidateRequest) stateRuleValidateResult
 	}
 	set, err := staterule.NewSet([]staterule.Rule{rule})
 	if err != nil {
-		return stateRuleValidateResult{Error: fmt.Sprintf("匹配模式过于复杂或区域行数过多: %v", err), Field: stateRuleCostField(rule)}
+		return stateRuleValidateResult{Error: msg.Sprintf("The match pattern is too complex or the region has too many rows: %v", err), Field: stateRuleCostField(rule)}
 	}
 	result := stateRuleValidateResult{Valid: true, Lines: normalized.Lines}
 	if request.Screen == nil {
@@ -427,7 +428,7 @@ func validateStateRule(request stateRuleValidateRequest) stateRuleValidateResult
 	}
 	compiled, err := staterule.Compile(set)
 	if err != nil {
-		return stateRuleValidateResult{Error: fmt.Sprintf("匹配模式过于复杂或区域行数过多: %v", err), Field: "pattern"}
+		return stateRuleValidateResult{Error: msg.Sprintf("The match pattern is too complex or the region has too many rows: %v", err), Field: "pattern"}
 	}
 	screen := request.Screen.screen()
 	_, result.Matched = compiled.Match(screen)
@@ -597,7 +598,7 @@ func (r *stateRulesRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "state_rule_import", func(ctx context.Context, _ *ipc.Call, input stateRuleImportRequest) (stateRuleImportResultDTO, error) {
 				if input.Format != stateRuleExportFormat || input.Version != stateRuleExportVersion {
-					return stateRuleImportResultDTO{}, ipc.BadParam(fmt.Errorf("不是可识别的状态规则文件（格式 %q，版本 %d）", input.Format, input.Version))
+					return stateRuleImportResultDTO{}, ipc.BadParam(msg.Errorf("Not a recognized status rules file (format %q, version %d)", input.Format, input.Version))
 				}
 				inputs := make([]store.StateRuleInput, len(input.Rules))
 				for i, rule := range input.Rules {

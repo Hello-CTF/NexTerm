@@ -1,8 +1,7 @@
 package winrm
 
 import (
-	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"net"
 	"net/netip"
 	"strconv"
@@ -26,7 +25,7 @@ func (c Config) normalizedKerberos() (KerberosConfig, error) {
 	k := c.Kerberos
 	username, realm := splitKerberosUser(c.User)
 	if username == "" {
-		return KerberosConfig{}, errors.New("Kerberos 用户名为空")
+		return KerberosConfig{}, msg.New("Kerberos user name is empty")
 	}
 	if realm == "" {
 		realm = c.Domain
@@ -36,10 +35,10 @@ func (c Config) normalizedKerberos() (KerberosConfig, error) {
 	}
 	realm = strings.ToUpper(strings.TrimSpace(realm))
 	if realm == "" {
-		return KerberosConfig{}, errors.New("Kerberos 需要域（realm）：请以 user@域名 的形式填写用户名，或在 Kerberos 设置中填写域")
+		return KerberosConfig{}, msg.New("Kerberos needs a realm: enter the user name as user@domain, or enter the realm in the Kerberos settings")
 	}
 	if strings.ContainsAny(realm, " \t/@\\") {
-		return KerberosConfig{}, fmt.Errorf("Kerberos 域 %q 无效：应为域的 DNS 名称，如 CORP.EXAMPLE.COM", realm)
+		return KerberosConfig{}, msg.Errorf("Invalid Kerberos realm %q: expected the domain's DNS name, such as CORP.EXAMPLE.COM", realm)
 	}
 	spn, err := kerberosSPN(c.Host, k.SPN)
 	if err != nil {
@@ -58,7 +57,7 @@ func (c Config) normalizedKerberos() (KerberosConfig, error) {
 		kdcs = append(kdcs, kdc)
 	}
 	if c.Password == "" {
-		return KerberosConfig{}, errors.New("Kerberos 认证需要密码凭据：请为资产选择或填写密码")
+		return KerberosConfig{}, msg.New("Kerberos authentication needs a password credential: select or enter a password for the asset")
 	}
 	return KerberosConfig{Realm: realm, KDCs: kdcs, SPN: spn, username: username}, nil
 }
@@ -82,16 +81,16 @@ func kerberosSPN(host, override string) (string, error) {
 	if override != "" {
 		service, instance, ok := strings.Cut(override, "/")
 		if !ok || service == "" || instance == "" || strings.ContainsAny(override, " \t@") {
-			return "", fmt.Errorf("Kerberos SPN %q 无效：应为 服务/主机 的形式，如 HTTP/server.corp.example.com，且不含 @域", override)
+			return "", msg.Errorf("Invalid Kerberos SPN %q: expected the form service/host, such as HTTP/server.corp.example.com, without @realm", override)
 		}
 		return override, nil
 	}
 	host = strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), ".")
 	if _, err := netip.ParseAddr(host); err == nil {
-		return "", errors.New("Kerberos 需要主机名：IP 地址没有默认的 SPN，请改用主机的完整域名，或在 Kerberos 设置中指定 SPN")
+		return "", msg.New("Kerberos needs a host name: an IP address has no default SPN; use the host's fully qualified domain name instead, or specify the SPN in the Kerberos settings")
 	}
 	if host == "" {
-		return "", errors.New("Kerberos 需要主机名")
+		return "", msg.New("Kerberos needs a host name")
 	}
 	return "HTTP/" + strings.ToLower(host), nil
 }
@@ -103,11 +102,11 @@ func normalizeKDCAddress(raw string) (string, error) {
 		host, port = strings.Trim(raw, "[]"), defaultKDCPort
 	}
 	if host == "" || strings.ContainsAny(host, " \t/@") {
-		return "", fmt.Errorf("KDC 地址 %q 无效：应为 主机 或 主机:端口", raw)
+		return "", msg.Errorf("Invalid KDC address %q: expected host or host:port", raw)
 	}
 	number, err := strconv.Atoi(port)
 	if err != nil || number < 1 || number > 65535 {
-		return "", fmt.Errorf("KDC 地址 %q 的端口无效", raw)
+		return "", msg.Errorf("Invalid port in KDC address %q", raw)
 	}
 	return net.JoinHostPort(host, port), nil
 }

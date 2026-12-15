@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/docker"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -135,7 +136,7 @@ func (s *terminalCommandService) registerDockerMaintenance(dispatcher *ipc.Dispa
 				if err != nil {
 					_ = stream.Close()
 					if errors.Is(err, docker.ErrComposeChanged) {
-						return "", ipc.BadParam(err)
+						return "", composeChangedError()
 					}
 					return "", terminalIPCError(err)
 				}
@@ -208,7 +209,7 @@ func (s *terminalCommandService) authorizeComposeRedeploy(ctx context.Context, i
 		return nil, docker.ComposeStack{}, terminalIPCError(err)
 	}
 	if !composeEditPathAllowed(stack, input.Path) {
-		return nil, docker.ComposeStack{}, ipc.BadParam(errors.New("compose 编辑路径无效"))
+		return nil, docker.ComposeStack{}, ipc.BadParam(msg.New("The compose edit path is invalid"))
 	}
 	return connected, stack, nil
 }
@@ -220,21 +221,21 @@ func (s *terminalCommandService) composeRedeployWrite(ctx context.Context, input
 	}
 	upCommand := stack.UpCommand
 	if upCommand == "" {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(errors.New("无法确定将执行的 Compose 命令"))
+		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(msg.New("Unable to determine the Compose command to be run"))
 	}
 	if input.ConfirmedCommand != upCommand {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(docker.ErrComposeChanged)
+		return dockerComposeRedeployPrepareResult{}, composeChangedError()
 	}
 	baseContent, err := base64.StdEncoding.DecodeString(input.BaseContentBase64)
 	if err != nil {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(errors.New("compose 磁盘基线不是有效的 Base64"))
+		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(msg.New("The compose disk baseline is not valid Base64"))
 	}
 	content, err := base64.StdEncoding.DecodeString(input.ContentBase64)
 	if err != nil {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(errors.New("compose 新内容不是有效的 Base64"))
+		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(msg.New("The new compose content is not valid Base64"))
 	}
 	if len(baseContent) > fsReadDefaultMaxBytes || len(content) > fsReadDefaultMaxBytes {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(errors.New("compose 文件超过允许的大小"))
+		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(msg.New("The compose file exceeds the allowed size"))
 	}
 	transport, err := s.sessions.TransportFor(productionSessionRequestContext(ctx), input.SessionID)
 	if err != nil {
@@ -253,7 +254,7 @@ func (s *terminalCommandService) composeRedeployWrite(ctx context.Context, input
 		return dockerComposeRedeployPrepareResult{}, fsIPCError(transport.Kind(), err)
 	}
 	if !bytes.Equal(current, baseContent) {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(errors.New("compose 文件在确认前已被外部修改，请重新读取并合并"))
+		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(msg.New("The compose file was modified externally before confirmation; read it again and merge"))
 	}
 	operation := dockerMutationOperation{
 		Kind: "compose_redeploy", Project: input.Project, Path: input.Path,
@@ -325,11 +326,11 @@ func consumeDockerRedeployTicket(sessionID, project, path, token string) (docker
 	defer dockerRedeployTickets.Unlock()
 	ticket, ok := dockerRedeployTickets.items[token]
 	if !ok || ticket.sessionID != sessionID || ticket.project != project || ticket.path != path {
-		return dockerRedeployTicket{}, errors.New("redeploy 票据无效或已使用，请重新保存")
+		return dockerRedeployTicket{}, msg.New("The redeploy ticket is invalid or already used; save again")
 	}
 	delete(dockerRedeployTickets.items, token)
 	if !ticket.expiresAt.After(time.Now()) {
-		return dockerRedeployTicket{}, errors.New("redeploy 票据已过期，请重新保存")
+		return dockerRedeployTicket{}, msg.New("The redeploy ticket has expired; save again")
 	}
 	return ticket, nil
 }
@@ -352,4 +353,10 @@ func validDockerContentHash(value string) bool {
 	}
 	decoded, err := hex.DecodeString(value)
 	return err == nil && len(decoded) == 32
+}
+
+// composeChangedError reports that the stack no longer matches the confirmed command, under its own code so the
+// interface recognizes it without reading the message.
+func composeChangedError() error {
+	return ipc.WrapError(ipc.Code("compose_changed"), docker.ErrComposeChanged.Error(), docker.ErrComposeChanged)
 }

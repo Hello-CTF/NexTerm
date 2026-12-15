@@ -4,11 +4,11 @@ import { endTabDrag, tabDragFrom, useTabDrag } from "./tabDrag";
 import { t } from "../../i18n";
 
 const REGION_LABEL: Record<DropRegion, string> = {
-  left: t("放下以在左侧新建窗格"),
-  right: t("放下以在右侧新建窗格"),
-  top: t("放下以在上方新建窗格"),
-  bottom: t("放下以在下方新建窗格"),
-  center: t("放下以移到该窗格"),
+  left: t("Drop to create a pane on the left"),
+  right: t("Drop to create a pane on the right"),
+  top: t("Drop to create a pane above"),
+  bottom: t("Drop to create a pane below"),
+  center: t("Drop to move to this pane"),
 };
 
 function percent(value: number): string {

@@ -148,7 +148,7 @@ function setRowWidths(row: HTMLElement, available: number, nameWidth: number): v
   const area = row.querySelector<HTMLElement>(".nx-row-name");
   const name = row.querySelector<HTMLElement>(".nx-asset-row-name-measure");
   const actions = row.querySelector<HTMLElement>(".nx-row-actions");
-  const more = row.querySelector<HTMLElement>('button[title="更多操作"]');
+  const more = row.querySelector<HTMLElement>('button[title="More actions"]');
   if (!area || !name || !more) throw new Error("Asset row layout nodes not found");
   const actionWidth = () => actions ? actions.children.length * 24 - 2 : 22;
   Object.defineProperty(area, "clientWidth", {
@@ -199,7 +199,7 @@ describe("asset row actions on fine pointers", () => {
     const labels = [...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map(
       (b) => b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["连接 web-1", "更多操作 web-1"]);
+    expect(labels).toEqual(["Connect web-1", "More actions for web-1"]);
     expect(row.querySelector(".nx-row-more")).toBeNull();
     expect(row.querySelector(".nx-asset-row-name")?.textContent).toBe("web-1");
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
@@ -213,12 +213,12 @@ describe("asset row actions on fine pointers", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("web-1"));
 
     const more = rowByName(mounted!.container, "web-1").querySelector<HTMLButtonElement>(
-      'button[aria-label="更多操作 web-1"]',
+      'button[aria-label="More actions for web-1"]',
     );
     if (!more) throw new Error("more button not found");
     click(more);
     await flush();
-    expect(menuLabels()).toEqual(["连接", "主机详情", "编辑", "克隆", "复制 SSH 命令", "复制资产链接", "在列表中隐藏", "删除资产…"]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
   });
 
   it("uses the full overflow menu when the sidebar becomes too narrow for the action strip", async () => {
@@ -232,12 +232,12 @@ describe("asset row actions on fine pointers", () => {
     expect(row.querySelectorAll(".nx-row-actions button")).toHaveLength(1);
     openOverflow(row);
     await flush();
-    expect(menuLabels()).toEqual(["连接", "主机详情", "编辑", "克隆", "复制 SSH 命令", "复制资产链接", "在列表中隐藏", "删除资产…"]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
 
     act(() => useUi.setState({ leftWidth: 248 }));
     setRowWidths(row, 260, 75);
     expect([...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map((button) => button.getAttribute("aria-label"))).toEqual([
-      "连接 web-1", "更多操作 web-1",
+      "Connect web-1", "More actions for web-1",
     ]);
   });
 });
@@ -252,16 +252,16 @@ describe("asset name priority in narrow sidebars", () => {
     setRowWidths(root, 170, 75);
     setRowWidths(grouped, 240, 75);
     expect([...root.querySelectorAll(".nx-row-actions button")].map((button) => button.getAttribute("title")))
-      .toEqual(["连接", "更多操作"]);
+      .toEqual(["Connect", "More actions"]);
     expect(root.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
     void act(() => window.dispatchEvent(new Event("resize")));
     expect([...root.querySelectorAll(".nx-row-actions button")].map((button) => button.getAttribute("title")))
-      .toEqual(["连接", "更多操作"]);
+      .toEqual(["Connect", "More actions"]);
     expect([...grouped.querySelectorAll(".nx-row-actions button")].map((button) => button.getAttribute("title")))
-      .toEqual(["连接", "更多操作"]);
-    click(root.querySelector<HTMLButtonElement>('button[title="更多操作"]')!);
+      .toEqual(["Connect", "More actions"]);
+    click(root.querySelector<HTMLButtonElement>('button[title="More actions"]')!);
     await flush();
-    expect(menuLabels()).toEqual(["连接", "主机详情", "编辑", "克隆", "复制 SSH 命令", "复制资产链接", "在列表中隐藏", "删除资产…"]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
   });
 
   it("updates root and grouped asset identities as available row width changes", async () => {
@@ -314,18 +314,18 @@ describe("asset name priority in narrow sidebars", () => {
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
     setRowWidths(row, 260, 36);
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="视图"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="View mode"]')!);
     const compact = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("紧凑显示"),
+      b.textContent?.includes("Compact view"),
     );
     if (!compact) throw new Error("Compact display item not found");
     click(compact);
     expect(row.querySelector(".nx-asset-row-name")?.textContent).toBe("web-1");
     expect(row.querySelector(".nx-asset-row-identity")).toBeNull();
 
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="视图"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="View mode"]')!);
     const detailed = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("显示主机地址"),
+      b.textContent?.includes("Show host address"),
     );
     if (!detailed) throw new Error("Detailed display item not found");
     click(detailed);
@@ -366,7 +366,7 @@ describe("asset row actions on coarse pointers", () => {
     const row = rowByName(mounted!.container, "web-1");
     expect(row.querySelector(".nx-row-actions")).toBeNull();
     const more = row.querySelector<HTMLButtonElement>(".nx-row-more");
-    expect(more?.getAttribute("aria-label")).toBe("更多操作 web-1");
+    expect(more?.getAttribute("aria-label")).toBe("More actions for web-1");
     expect(row.querySelector(".nx-asset-row-name")?.textContent).toBe("web-1");
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
     expect(row.querySelector(".nx-row-target")).toBeNull();
@@ -381,8 +381,8 @@ describe("asset row actions on coarse pointers", () => {
 
     openOverflow(rowByName(mounted!.container, "web-1"));
     await flush();
-    expect(menuLabels()).toEqual(["连接", "主机详情", "编辑", "克隆", "复制 SSH 命令", "复制资产链接", "在列表中隐藏", "删除资产…"]);
-    await waitForRendered(() => expect(document.activeElement?.textContent).toContain("连接"));
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
+    await waitForRendered(() => expect(document.activeElement?.textContent).toContain("Connect"));
   });
 
   it("connects only through the explicit menu item", async () => {
@@ -398,7 +398,7 @@ describe("asset row actions on coarse pointers", () => {
     openOverflow(row);
     await flush();
     const connectItem = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("连接"),
+      b.textContent?.includes("Connect"),
     );
     if (!connectItem) throw new Error("connect item not found");
     click(connectItem);
@@ -415,7 +415,7 @@ describe("asset row actions on coarse pointers", () => {
     await flush();
     mocks.ask.mockResolvedValueOnce(false);
     const deleteItem = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.querySelector(".nx-menu-label")?.textContent === "删除资产…",
+      b.querySelector(".nx-menu-label")?.textContent === "Delete asset...",
     );
     if (!deleteItem) throw new Error("delete item not found");
     click(deleteItem);
@@ -431,7 +431,7 @@ describe("asset row actions on coarse pointers", () => {
 
     openOverflow(rowByName(mounted!.container, "local terminal"));
     await flush();
-    expect(menuLabels()).toEqual(["连接", "主机详情", "编辑", "克隆", "复制资产链接", "在列表中隐藏"]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy asset link", "Hide from list"]);
   });
 
   it("closes the menu with Escape", async () => {
@@ -462,7 +462,7 @@ describe("asset row actions on coarse pointers", () => {
       );
     });
     await flush();
-    expect(menuLabels()).toEqual(["连接", "主机详情", "编辑", "克隆", "复制 SSH 命令", "复制资产链接", "在列表中隐藏", "删除资产…"]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
   });
 
   it("collapses group row actions into an overflow menu as well", async () => {
@@ -477,10 +477,10 @@ describe("asset row actions on coarse pointers", () => {
     expect(groupRow.querySelector(".nx-row-actions")).toBeNull();
     openOverflow(groupRow);
     await flush();
-    expect(menuLabels()).toEqual(["在此分组内新建资产", "新建子分组", "重命名分组", "连接默认值…", "删除分组…"]);
+    expect(menuLabels()).toEqual(["New asset in this group", "New subgroup", "Rename group", "Connection defaults…", "Delete group..."]);
 
     const rename = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("重命名分组"),
+      b.textContent?.includes("Rename group"),
     );
     if (!rename) throw new Error("rename item not found");
     click(rename);
@@ -516,12 +516,12 @@ describe("one menu for right-click, overflow button and keyboard", () => {
     await flush();
     const viaContext = menuSnapshot();
     expect(viaContext.map((item) => item.label)).toEqual(
-      ["连接", "主机详情", "编辑", "克隆", "复制 SSH 命令", "复制资产链接", "在列表中隐藏", "删除资产…"],
+      ["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."],
     );
-    expect(viaContext.find((item) => item.label === "在列表中隐藏")?.hint).not.toBe("");
+    expect(viaContext.find((item) => item.label === "Hide from list")?.hint).not.toBe("");
     await closeMenu();
 
-    const more = row.querySelector<HTMLButtonElement>('button[aria-label="更多操作 web-1"]');
+    const more = row.querySelector<HTMLButtonElement>('button[aria-label="More actions for web-1"]');
     if (!more) throw new Error("more button not found");
     click(more);
     await flush();
@@ -585,9 +585,9 @@ describe("asset row keyboard and remote desktop menu", () => {
       row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
     await flush();
-    expect(menuLabels()).toContain("新建连接");
+    expect(menuLabels()).toContain("New connection");
     const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (candidate) => candidate.textContent?.includes("新建连接"),
+      (candidate) => candidate.textContent?.includes("New connection"),
     );
     click(item!);
     await waitForRendered(() => expect(useUi.getState().workspaces).toHaveLength(2));
@@ -602,6 +602,6 @@ describe("asset row keyboard and remote desktop menu", () => {
       rowByName(mounted!.container, "web-1").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
     await flush();
-    expect(menuLabels()).not.toContain("新建连接");
+    expect(menuLabels()).not.toContain("New connection");
   });
 });

@@ -84,8 +84,8 @@ describe("saving an asset that has a live connection", () => {
     seed("connected");
     noticeLiveAssetEdit(before, { ...before, host: "10.0.0.9" });
     const toast = useUi.getState().toasts.at(-1);
-    expect(toast?.text).toBe("已保存，当前连接仍使用旧设置");
-    expect(toast?.action?.label).toBe("重新连接");
+    expect(toast?.text).toBe("Saved; the current connection still uses the old settings");
+    expect(toast?.action?.label).toBe("Reconnect");
 
     toast?.action?.onSelect();
     await vi.waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("ws1"));
@@ -129,7 +129,7 @@ describe("saving an asset that has a live connection", () => {
           assetKind: "rdp",
           panes: [
             { id: "p0", tabs: [{ id: "x", kind: "files", title: "x", closable: true }], activeTabId: "x" },
-            { id: "p1", tabs: [{ id: "r-old", kind: "remote", title: "远程桌面", assetId: "a1", closable: true }], activeTabId: "r-old" },
+            { id: "p1", tabs: [{ id: "r-old", kind: "remote", title: "Remote desktop", assetId: "a1", closable: true }], activeTabId: "r-old" },
           ],
           activePaneId: "p1",
           closable: true,
@@ -139,8 +139,8 @@ describe("saving an asset that has a live connection", () => {
     });
     noticeLiveAssetEdit(rdp, { ...rdp, host: "10.0.0.9" });
     const toast = useUi.getState().toasts.at(-1);
-    expect(toast?.text).toBe("已保存，当前连接仍使用旧设置");
-    expect(toast?.action?.label).toBe("重新连接");
+    expect(toast?.text).toBe("Saved; the current connection still uses the old settings");
+    expect(toast?.action?.label).toBe("Reconnect");
 
     toast?.action?.onSelect();
     await vi.waitFor(() => {

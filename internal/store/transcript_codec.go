@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -186,7 +187,7 @@ func transcriptVarintError(n int) error {
 var ErrTranscriptFormat = errors.New("transcript block format")
 
 func transcriptFormatError(err error) error {
-	const message = "会话记录格式不受支持或数据已损坏"
+	message := msg.T("The session recording format is unsupported or the data is corrupted")
 	if err == nil {
 		return ipc.WrapError(ipc.CodeUnsupported, message, ErrTranscriptFormat)
 	}

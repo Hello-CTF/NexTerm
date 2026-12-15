@@ -33,7 +33,7 @@ describe("script prompts", () => {
     const container = view!.container;
     expect(container.querySelector("img, b, a, i")).toBeNull();
     expect(container.querySelector('[data-testid="runbook-script-prompt-text"]')?.textContent).toBe(hostile);
-    expect(container.textContent).toContain("由主机「<i>evil</i>」上运行的脚本提供，不是 NexTerm 的系统提示");
+    expect(container.textContent).toContain('comes from a script running on host "<i>evil</i>" and is not a NexTerm system prompt');
   });
 
   it("submits the default for a plain input and applies to all only when other hosts share the prompt", async () => {
@@ -45,7 +45,7 @@ describe("script prompts", () => {
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="text"]');
     expect(inputs[0].value).toBe("8080");
     setInputValue(inputs[0], "9090");
-    clickButton(container.querySelectorAll("form")[0], "提交");
+    clickButton(container.querySelectorAll("form")[0], "Submit");
     await flush();
     expect(onRespond).toHaveBeenCalledTimes(1);
     expect(onRespond.mock.calls[0][0].id).toBe("p1");
@@ -66,10 +66,10 @@ describe("script prompts", () => {
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
     const field = container.querySelector<HTMLInputElement>('input[type="password"]')!;
     expect(field.autocomplete).toBe("new-password");
-    expect(container.textContent).toContain("保密输入");
+    expect(container.textContent).toContain("Secret input: not saved or recorded");
     setInputValue(field, "hunter2");
     expect(container.textContent).not.toContain("hunter2");
-    clickButton(container.querySelectorAll("form")[0], "提交");
+    clickButton(container.querySelectorAll("form")[0], "Submit");
     await flush();
     expect(onRespond.mock.calls[0].slice(1)).toEqual(["hunter2", false]);
     expect(field.value).toBe("");
@@ -77,7 +77,7 @@ describe("script prompts", () => {
 
   it("answers a confirm prompt yes or no", async () => {
     const onRespond = mountPrompts([prompt({ kind: "confirm", variable: undefined, default: undefined, text: "Restart?" })]);
-    clickButton(view!.container, "否");
+    clickButton(view!.container, "No");
     await flush();
     expect(onRespond.mock.calls[0].slice(1)).toEqual(["no", false]);
   });
@@ -94,8 +94,8 @@ describe("script activity", () => {
     }));
     const container = view.container;
     expect(container.querySelector("script, b")).toBeNull();
-    expect(container.textContent).toContain("脚本步骤：<script>x</script>");
-    expect(container.textContent).toContain("[警告] <b>disk full</b>");
+    expect(container.textContent).toContain("script step: <script>x</script>");
+    expect(container.textContent).toContain("[Warning] <b>disk full</b>");
     expect(container.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("40");
     expect(container.textContent).toContain("port = 9090");
   });

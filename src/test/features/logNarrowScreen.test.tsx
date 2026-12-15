@@ -128,7 +128,7 @@ describe("log views on narrow screens", () => {
 
   it("puts the include filter on its own full-width row", () => {
     mounted = mountWithClient(createElement(MultiHostLogTail, { sessions }));
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="包含正则"]')!;
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Matches regex"]')!;
     expect(input.className).toContain("max-[560px]:basis-full");
     expect(input.className).toContain("max-[560px]:order-last");
   });
@@ -138,10 +138,10 @@ describe("log views on narrow screens", () => {
     mounted = mountWithClient(createElement(MultiHostLogTail, { sessions, initialSelected: ["s1"] }));
     const log = logArea(mounted.container);
     expect(log.dataset.wrap).toBe("true");
-    const toggle = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="更多选项"]')!;
+    const toggle = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="More options"]')!;
     click(toggle);
     const box = Array.from(mounted.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(
-      (input) => input.closest("label")?.textContent?.includes("自动换行"),
+      (input) => input.closest("label")?.textContent?.includes("Word wrap"),
     )!;
     expect(box.checked).toBe(true);
     click(box);
@@ -157,16 +157,16 @@ describe("log views on narrow screens", () => {
   it("offers a jump-to-latest button once the user scrolls away, and hides it again on tap", async () => {
     setNarrow(false);
     mounted = mountWithClient(createElement(MultiHostLogTail, { sessions, initialSelected: ["s1"] }));
-    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="选择主机与来源"]')!);
-    const sourceInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="来源 host-one"]')!;
+    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Choose hosts and sources"]')!);
+    const sourceInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Source host-one"]')!;
     setInputValue(sourceInput, "/var/log/one.log");
-    clickButton(mounted.container, "开始跟随");
+    clickButton(mounted.container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
     act(() => {
       mocks.onEvent?.({ runId: "run-test", timeMs: 1, sequence: 1, type: "line", sourceId: "s1", sessionId: "s1", text: "hello" });
     });
     await flushUntil(() => (mounted?.container.textContent ?? "").includes("hello"));
-    expect(mounted.container.textContent).not.toContain("跳到最新");
+    expect(mounted.container.textContent).not.toContain("Jump to latest");
     const log = logArea(mounted.container);
     Object.defineProperty(log, "scrollHeight", { value: 1000, configurable: true });
     Object.defineProperty(log, "clientHeight", { value: 200, configurable: true });
@@ -174,10 +174,10 @@ describe("log views on narrow screens", () => {
       log.scrollTop = 0;
       log.dispatchEvent(new Event("scroll", { bubbles: true }));
     });
-    const jump = clickButton(mounted.container, "跳到最新");
+    const jump = clickButton(mounted.container, "Jump to latest");
     expect(jump).toBeTruthy();
     expect(log.scrollTop).toBe(1000);
-    expect(mounted.container.textContent).not.toContain("跳到最新");
+    expect(mounted.container.textContent).not.toContain("Jump to latest");
   });
 });
 
@@ -187,11 +187,11 @@ describe("ServiceJournal on narrow screens", () => {
   it("lets the filters share a row and wraps lines by default on a phone", () => {
     setNarrow(true);
     mounted = mountWithClient(createElement(ServiceJournal, { session, host: "host-one", unit: "nginx.service", onClose: vi.fn() }));
-    const include = mounted.container.querySelector<HTMLInputElement>('input[aria-label="日志匹配正则"]')!;
+    const include = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Log match regex"]')!;
     expect(include.className).toContain("flex-1");
     expect(include.className).not.toMatch(/(^|\s)w-52(\s|$)/);
     expect(logArea(mounted.container).dataset.wrap).toBe("true");
-    const wrapButton = Array.from(mounted.container.querySelectorAll("button")).find((b) => b.textContent === "自动换行")!;
+    const wrapButton = Array.from(mounted.container.querySelectorAll("button")).find((b) => b.textContent === "Word wrap")!;
     click(wrapButton);
     expect(logArea(mounted.container).dataset.wrap).toBe("false");
   });

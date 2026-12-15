@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,7 +19,7 @@ import (
 const aiProfilesStoreVersion = 1
 
 // errAIProfilesCorrupt distinguishes "corrupt profile data" (skip and warn) from database errors (fail the whole round).
-var errAIProfilesCorrupt = errors.New("AI 模型档案数据损坏")
+var errAIProfilesCorrupt = msg.New("AI model profile data is corrupted")
 
 // aiProfileRecord is the persisted form in the ai.models setting (no revision); fields exactly match profiles.Profile.
 type aiProfileRecord struct {
@@ -158,14 +159,14 @@ func (e *Engine) aiProfilesLoad(ctx context.Context) (aiProfilesState, int64, bo
 		return aiProfilesState{Version: aiProfilesStoreVersion, Profiles: []aiProfileRecord{}}, 0, false, nil
 	}
 	if err != nil {
-		return aiProfilesState{}, 0, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return aiProfilesState{}, 0, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	var state aiProfilesState
 	if err := json.Unmarshal([]byte(row.Value), &state); err != nil {
 		return aiProfilesState{}, 0, true, fmt.Errorf("%w: %v", errAIProfilesCorrupt, err)
 	}
 	if state.Version <= 0 || state.Version > aiProfilesStoreVersion {
-		return aiProfilesState{}, 0, true, fmt.Errorf("%w: 不支持的版本 %d", errAIProfilesCorrupt, state.Version)
+		return aiProfilesState{}, 0, true, msg.Errorf("%w: unsupported version %d", errAIProfilesCorrupt, state.Version)
 	}
 	if state.Profiles == nil {
 		state.Profiles = []aiProfileRecord{}
@@ -180,14 +181,14 @@ func (e *Engine) aiProfilesSave(ctx context.Context, state aiProfilesState, upda
 	}
 	encoded, err := json.Marshal(state)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "无法编码 AI 模型档案", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the AI model profile"), err)
 	}
 	return e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
 		}).Create(&store.Setting{Key: store.AIProfilesSettingKeyForUser(ipc.OwnerID(ctx)), Value: string(encoded), UpdatedAt: updatedAt}).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		if clearTombstoneID != "" {
 			tombstone := e.store.Query().SyncTombstone
@@ -195,7 +196,7 @@ func (e *Engine) aiProfilesSave(ctx context.Context, state aiProfilesState, upda
 				Where(tombstone.ID.Eq(clearTombstoneID)).
 				Where(ownerConditions(ctx, tombstone.TableName())...).
 				Delete(); err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 		}
 		return nil
@@ -212,7 +213,7 @@ func (e *Engine) revealAIProfileKey(ctx context.Context, stored string) (string,
 		return "", nil
 	}
 	if e.vault == nil {
-		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法读取 AI 模型档案密钥")
+		return "", ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is unavailable; the AI model profile key cannot be read"))
 	}
 	return e.vault.DecryptSecret(ctx, stored)
 }
@@ -238,7 +239,7 @@ func (e *Engine) knownHostByID(ctx context.Context, id string) (store.KnownHostR
 		return store.KnownHostRow{}, false, nil
 	}
 	if err != nil {
-		return store.KnownHostRow{}, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return store.KnownHostRow{}, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return *row, true, nil
 }
@@ -281,7 +282,7 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 		}),
 		Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 	}).Create(&store.SyncTombstone{ID: id, Kind: KindKnownHost, DeletedAt: deletedAt, OwnerID: ipc.OwnerID(ctx)}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	tombstone := e.store.Query().SyncTombstone
 	merged, err := store.QueryOn(e.store.GORM(), tx, tombstone.WithContext(ctx)).
@@ -289,7 +290,7 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		First()
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	if deletedAt < merged.DeletedAt {
 		return nil
@@ -297,19 +298,19 @@ func (e *Engine) knownHostTombstoneRecordTx(ctx context.Context, tx *gorm.DB, id
 	if conflict != nil {
 		encoded, err := json.Marshal(conflict)
 		if err != nil {
-			return ipc.WrapError(ipc.CodeInternal, "无法编码冲突项删除标记元数据", err)
+			return ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the conflict deletion marker metadata"), err)
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
 		}).Create(&store.Setting{Key: knownHostTombstoneMetaKeyForUser(ctx, id), Value: string(encoded), UpdatedAt: deletedAt}).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		return nil
 	}
 	setting := e.store.Query().Setting
 	if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, id))).Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -350,13 +351,13 @@ func (e *Engine) knownHostTombstoneLoser(ctx context.Context, payload knownHostO
 				Where(knownHost.ID.Eq(incarnation.ID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				UpdateColumns(map[string]any{"id": newID}); err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 		} else if _, err := store.QueryOn(e.store.GORM(), tx, knownHost.WithContext(ctx)).
 			Where(knownHost.ID.Eq(payload.ID), knownHost.Host.Eq(payload.Host), knownHost.Port.Eq(payload.Port), knownHost.KeyType.Eq(payload.KeyType)).
 			Where(ownerConditions(ctx, knownHost.TableName())...).
 			Delete(); err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		return e.knownHostTombstoneRecordTx(ctx, tx, payload.ID, winnerAddedAt, &knownHostTombstoneMeta{Host: payload.Host, Port: payload.Port, KeyType: payload.KeyType})
 	})
@@ -399,7 +400,7 @@ func (e *Engine) knownHostUpsert(ctx context.Context, payload knownHostObject, d
 				Where(knownHost.ID.Eq(displacedID)).
 				Where(ownerConditions(ctx, knownHost.TableName())...).
 				Delete(); err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 			if err := e.knownHostTombstoneRecordTx(ctx, tx, displacedID, payload.AddedAt, &knownHostTombstoneMeta{Host: payload.Host, Port: payload.Port, KeyType: payload.KeyType}); err != nil {
 				return err
@@ -428,11 +429,11 @@ func (e *Engine) knownHostUpsert(ctx context.Context, payload knownHostObject, d
 			Where(tombstone.ID.Eq(payload.ID)).
 			Where(ownerConditions(ctx, tombstone.TableName())...).
 			Delete(); err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		setting := e.store.Query().Setting
 		if _, err := store.QueryOn(e.store.GORM(), tx, setting.WithContext(ctx)).Where(setting.Key.Eq(knownHostTombstoneMetaKeyForUser(ctx, payload.ID))).Delete(); err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		return nil
 	})

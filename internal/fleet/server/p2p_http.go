@@ -7,6 +7,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 )
 
@@ -44,7 +45,7 @@ func (s *Service) serveP2PGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	clientPub, err := grant.ParseKey(request.ClientPub)
 	if err != nil {
-		writeFleetFailure(w, ipc.BadParam(errors.New("client_pub 必须是 base64url 编码的 Ed25519 公钥")))
+		writeFleetFailure(w, ipc.BadParam(msg.New("client_pub must be a base64url-encoded Ed25519 public key")))
 		return
 	}
 	var token string
@@ -75,7 +76,7 @@ func (s *Service) serveP2PKeyConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	public, err := grant.ParseKey(request.PublicKey)
 	if err != nil {
-		writeFleetFailure(w, ipc.BadParam(errors.New("public_key 必须是 base64url 编码的 Ed25519 公钥")))
+		writeFleetFailure(w, ipc.BadParam(msg.New("public_key must be a base64url-encoded Ed25519 public key")))
 		return
 	}
 	if err := s.ConfirmP2PDeviceKey(r.Context(), identityFrom(r), r.PathValue("id"), public); err != nil {
@@ -91,7 +92,7 @@ func (s *Service) serveAgentP2PConfig(w http.ResponseWriter, r *http.Request) {
 	deviceID := strings.TrimSpace(r.Header.Get(agent.HeaderDeviceID))
 	secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if deviceID == "" || !ok || secret == "" {
-		writeFleetFailure(w, ipc.NewError(ipc.CodeForbidden, "设备凭据无效"))
+		writeFleetFailure(w, ipc.NewError(ipc.CodeForbidden, msg.T("The device credential is invalid")))
 		return
 	}
 	if _, err := s.AuthenticateAgent(r.Context(), deviceID, secret); err != nil {
@@ -124,7 +125,7 @@ func (s *Service) serveAgentP2PKey(w http.ResponseWriter, r *http.Request) {
 	}
 	public, err := grant.ParseKey(request.PublicKey)
 	if err != nil {
-		writeFleetFailure(w, ipc.BadParam(errors.New("public_key 必须是 base64url 编码的 Ed25519 公钥")))
+		writeFleetFailure(w, ipc.BadParam(msg.New("public_key must be a base64url-encoded Ed25519 public key")))
 		return
 	}
 	response, err := s.RegisterP2PDeviceKey(r.Context(), request.DeviceID, public)
@@ -147,7 +148,7 @@ func (s *Service) serveAgentP2PAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.p2p.audits.allow(request.DeviceID, s.now()) {
-		writeFleetJSON(w, http.StatusTooManyRequests, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "上报过于频繁，请稍后再试")))
+		writeFleetJSON(w, http.StatusTooManyRequests, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("Reports are too frequent; try again later"))))
 		return
 	}
 	response, err := s.RecordP2PAudit(r.Context(), request.DeviceID, ownerID, request)

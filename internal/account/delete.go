@@ -7,6 +7,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 )
@@ -15,7 +16,7 @@ import (
 const memoryUserTenant = "user"
 
 // errUserDeleting refuses an administrator action on an account whose deletion has not finished purging.
-var errUserDeleting = ipc.NewError(ipc.CodeBadParam, "该用户正在删除，只能重新执行删除")
+var errUserDeleting = ipc.NewError(ipc.CodeBadParam, msg.T("This user is being deleted; the only option is to run the deletion again"))
 
 // BeginDeleteUser is the first step of an administrator deleting an account: it checks the target exists
 // and is not the last active superadmin, then disables it, marks it pending deletion and revokes its login
@@ -25,14 +26,14 @@ var errUserDeleting = ipc.NewError(ipc.CodeBadParam, "该用户正在删除，�
 // after the commit, while the account's device rows still exist.
 func (a *Accounts) BeginDeleteUser(ctx context.Context, userID, actorID string) (*User, error) {
 	if !ids.Valid(userID) {
-		return nil, ipc.NewError(ipc.CodeNotFound, "用户不存在")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 	}
 	var target *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		appUser := a.q.AppUser
 		row, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		if err != nil {
 			return dbError(err)
@@ -47,7 +48,7 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID, actorID string) 
 				return dbError(err)
 			}
 			if others == 0 {
-				return ipc.NewError(ipc.CodeBadParam, "不能删除最后一个可用的超级管理员")
+				return ipc.NewError(ipc.CodeBadParam, msg.T("You cannot delete the last active super administrator"))
 			}
 		}
 		now := a.now()
@@ -119,7 +120,7 @@ func (a *Accounts) PurgeUser(ctx context.Context, userID string) error {
 func (a *Accounts) purgeUser(ctx context.Context, userID string, keepAccount bool) error {
 	// Every account ID is a ULID; anything else could match unrelated setting key segments (".user.").
 	if !ids.Valid(userID) {
-		return ipc.NewError(ipc.CodeBadParam, "参数错误: 用户 ID 无效")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("Invalid parameter: the user ID is invalid"))
 	}
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return a.purgeUserRows(ctx, tx, userID, keepAccount)

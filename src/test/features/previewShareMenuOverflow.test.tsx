@@ -52,15 +52,15 @@ describe("PreviewShareMenu toolbar integration", () => {
   it("opens the panel when openRequest increases and ignores the initial value", async () => {
     mocks.fetch.mockImplementation(async () => respond({ links: [] }));
     await render({ openRequest: 3 });
-    expect(container!.textContent).not.toContain("创建链接");
+    expect(container!.textContent).not.toContain("Create link");
     await render({ openRequest: 4 });
-    expect(container!.textContent).toContain("创建链接");
+    expect(container!.textContent).toContain("Create link");
   });
 
   it("keeps the standalone button on desktop only and opens the panel as a dialog from the overflow menu", async () => {
     mocks.fetch.mockImplementation(async () => respond({ links: [] }));
     await render({ openRequest: 0 });
-    const button = container!.querySelector("button[title='创建预览链接']")!;
+    const button = container!.querySelector("button[title='Create preview link']")!;
     expect(button.className).toContain("@max-[560px]:hidden");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     await render({ openRequest: 1 });
@@ -102,7 +102,7 @@ describe("PreviewShareMenu toolbar integration", () => {
       vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
         if (this.classList.contains("nx-pane")) return toRect(rects.pane);
         if (this.classList.contains("nx-toolbar")) return toRect(rects.toolbar);
-        if (this.getAttribute("title") === "创建预览链接") return toRect(rects.trigger ?? [0, 0, 0, 0]);
+        if (this.getAttribute("title") === "Create preview link") return toRect(rects.trigger ?? [0, 0, 0, 0]);
         if (this.getAttribute("role") === "dialog") {
           const style = (this as HTMLElement).style;
           return toRect([origin.x + (Number.parseFloat(style.left) || 0), origin.y + (Number.parseFloat(style.top) || 0), 320, 200]);
@@ -151,7 +151,7 @@ describe("PreviewShareMenu toolbar integration", () => {
       layOut({ pane: [0, 0, 1400, 860], toolbar: [0, 0, 1400, 38], trigger: [1300, 6, 80, 26] });
       vi.stubGlobal("innerWidth", 1400);
       await renderInPane({});
-      await act(async () => container!.querySelector<HTMLButtonElement>("button[title='创建预览链接']")!.click());
+      await act(async () => container!.querySelector<HTMLButtonElement>("button[title='Create preview link']")!.click());
       await flush();
       const panel = container!.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(panel.style.left).toBe(`${1400 - 12 - 320}px`);

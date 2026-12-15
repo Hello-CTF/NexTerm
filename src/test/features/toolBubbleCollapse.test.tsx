@@ -76,9 +76,9 @@ describe("tool bubble", () => {
   });
 
   it("keeps the reason of a refusal visible while closed", () => {
-    mountBubble(toolItem({ ok: false, exitCode: null, summary: "权限策略已拒绝: 命中危险规则", text: "权限策略已拒绝: 命中危险规则" }));
-    expect(view!.container.textContent).toContain("拦截原因：命中危险规则");
-    expect(view!.container.textContent).toContain("已拦截");
+    mountBubble(toolItem({ ok: false, exitCode: null, summary: "Denied by permission policy: matched a dangerous rule", text: "Denied by permission policy: matched a dangerous rule" }));
+    expect(view!.container.textContent).toContain("Blocked because: matched a dangerous rule");
+    expect(view!.container.textContent).toContain("Blocked");
   });
 
   it("has no body while the call is still running", () => {

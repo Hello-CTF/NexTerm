@@ -60,9 +60,9 @@ const WINDOWS_RESERVED_STEM = /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[
 
 function unusableNameReason(name: string): string {
   if (isWindows() && WINDOWS_RESERVED_STEM.test(name.split(".")[0]) && !/[\\/\0<>:"|?*]/.test(name)) {
-    return t("名称是 Windows 保留设备名");
+    return t("The name is a reserved Windows device name");
   }
-  return t("名称无法在本机使用");
+  return t("Name cannot be used on this computer");
 }
 
 function localSeparator(root: string): string {
@@ -99,18 +99,18 @@ async function collectRemoteTree(sessionId: string, entries: FileEntryDto[], sig
       return;
     }
     if (entry.kind === "symlink") {
-      skip(entry.path, t("符号链接不会被跟随"));
+      skip(entry.path, t("Symbolic links are not followed"));
       return;
     }
     if (entry.kind !== "dir") {
-      skip(entry.path, t("不是普通文件"));
+      skip(entry.path, t("Not a regular file"));
       return;
     }
     let children: FileEntryDto[];
     try {
       children = await fsApi.list(sessionId, entry.path);
     } catch (error) {
-      skip(entry.path, t("无法列出目录：{value}", { value: describeError(error) }));
+      skip(entry.path, t("Cannot list folder: {value}", { value: describeError(error) }));
       return;
     }
     tree.dirs.push(segments);
@@ -140,16 +140,16 @@ async function inspectLocalDirs(token: string, paths: string[]): Promise<Map<str
 async function askDownloadConflictPolicy(conflicts: number, sample: string): Promise<DownloadConflictPolicy | null> {
   const key = await askChoice(
     conflicts === 1
-      ? t("本机目标文件夹中已存在「{sample}」。如何处理？", { sample })
-      : t("本机目标文件夹中已有 {conflicts} 个同名项（如「{sample}」）。对本次下载统一如何处理？", { conflicts, sample }),
+      ? t("\"{sample}\" already exists in the local folder. What should happen?", { sample })
+      : t("{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?", { conflicts, sample }),
     {
-      title: t("下载冲突"),
+      title: t("Download conflict"),
       level: "warning",
       choices: [
-        { key: "skip", label: t("跳过"), hint: t("保留本机现有文件"), primary: true },
-        { key: "newer", label: t("较新或大小不同时覆盖"), hint: t("远端修改时间更新或大小不同才替换本机文件") },
-        { key: "overwrite", label: t("覆盖"), hint: t("用远端文件替换本机同名文件"), danger: true },
-        { key: "rename", label: t("保留两者"), hint: t("本机自动重命名（如 a (1).txt）后下载") },
+        { key: "skip", label: t("Skip"), hint: t("Keep the existing local file"), primary: true },
+        { key: "newer", label: t("Overwrite if newer or a different size"), hint: t("Replace the local file only when the remote one is newer or a different size") },
+        { key: "overwrite", label: t("Overwrite"), hint: t("Replace the local file with the remote one"), danger: true },
+        { key: "rename", label: t("Keep both"), hint: t("Rename locally (e.g. a (1).txt) and download") },
       ],
     },
   );
@@ -234,8 +234,8 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
     const blocker = blockedAncestor(file.segments);
     if (blocker) {
       const reason = blocked.get(blocker) === "symlink"
-        ? t("本机「{blocker}」是符号链接，不会写入其中", { blocker })
-        : t("本机「{blocker}」不是文件夹", { blocker });
+        ? t("Local \"{blocker}\" is a symbolic link; nothing is written into it", { blocker })
+        : t("Local \"{blocker}\" is not a folder", { blocker });
       skipped.push({ remotePath: file.remotePath, localPath: "", reason });
       continue;
     }
@@ -264,15 +264,15 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
         continue;
       }
       if (policy === "skip") {
-        skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("本机已存在") });
+        skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("Already exists locally") });
         continue;
       }
       if (existing.kind !== "file") {
-        skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("本机同名项不是普通文件") });
+        skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("The local item with this name is not a regular file") });
         continue;
       }
       if (policy === "newer" && file.mtime <= existing.mtimeMs && file.size === existing.size) {
-        skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("本机文件已是最新") });
+        skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("Local file is already up to date") });
         continue;
       }
       ready.push({ remotePath: file.remotePath, localPath: joinLocal(dir, [existing.name]) });
@@ -303,7 +303,7 @@ export async function downloadToFolder(args: {
   try {
     root = await pickLocalFolder();
   } catch (error) {
-    const message = t("无法选择本机文件夹：{value}", { value: describeError(error) });
+    const message = t("Cannot choose a local folder: {value}", { value: describeError(error) });
     pushToast("error", message);
     return { status: "failed", error: message };
   }
@@ -314,39 +314,39 @@ export async function downloadToFolder(args: {
     token = grant.token;
     root = grant.root;
   } catch (error) {
-    const message = t("无法使用所选本机文件夹：{value}", { value: describeError(error) });
+    const message = t("Cannot use the selected local folder: {value}", { value: describeError(error) });
     pushToast("error", message);
     return { status: "failed", error: message };
   }
-  pushToast("info", t("正在列出要下载的文件…"), args.onCancel ? { label: t("取消"), onSelect: args.onCancel } : undefined);
+  pushToast("info", t("Listing files to download…"), args.onCancel ? { label: t("Cancel"), onSelect: args.onCancel } : undefined);
   let tree: RemoteTree;
   try {
     tree = await collectRemoteTree(args.sessionId, args.entries, args.signal);
   } catch (error) {
     if (error instanceof FolderDownloadAborted) {
-      pushToast("info", t("已取消下载，本机文件保持原样"));
+      pushToast("info", t("Download cancelled; local files are unchanged"));
       return { status: "cancelled" };
     }
     const message = error instanceof FolderDownloadTooLarge
-      ? t("所选内容超过 {limit} 项，请分批下载", { limit: FOLDER_DOWNLOAD_MAX_ENTRIES })
-      : t("列出远端文件失败：{value}", { value: describeError(error) });
+      ? t("The selection has more than {limit} items; download it in smaller batches", { limit: FOLDER_DOWNLOAD_MAX_ENTRIES })
+      : t("Failed to list remote files: {value}", { value: describeError(error) });
     pushToast("error", message);
     return { status: "failed", error: message };
   }
   if (aborted(args.signal)) {
-    pushToast("info", t("已取消下载，本机文件保持原样"));
+    pushToast("info", t("Download cancelled; local files are unchanged"));
     return { status: "cancelled" };
   }
   let plan: Awaited<ReturnType<typeof planFolderDownload>>;
   try {
     plan = await planFolderDownload(root, token, tree);
   } catch (error) {
-    const message = t("无法读取本机文件夹：{value}", { value: describeError(error) });
+    const message = t("Cannot read local folder: {value}", { value: describeError(error) });
     pushToast("error", message);
     return { status: "failed", error: message };
   }
   if (!plan || aborted(args.signal)) {
-    pushToast("info", t("已取消下载，本机文件保持原样"));
+    pushToast("info", t("Download cancelled; local files are unchanged"));
     return { status: "cancelled" };
   }
   let { ready } = plan;
@@ -365,14 +365,14 @@ export async function downloadToFolder(args: {
         const dir = under(parentLocal(item.localPath));
         if (!dir) return true;
         const reason = failed.find((entry) => entry.path === dir)?.error ?? "";
-        skipped.push({ ...item, reason: t("无法创建本机文件夹「{dir}」：{reason}", { dir, reason }) });
+        skipped.push({ ...item, reason: t("Cannot create local folder \"{dir}\": {reason}", { dir, reason }) });
         return false;
       });
-      pushToast("error", t("部分本机文件夹创建失败：{value}", { value: failedPaths[0] }));
+      pushToast("error", t("Some local folders could not be created: {value}", { value: failedPaths[0] }));
     }
   }
   if (ready.length === 0 && skipped.length === 0) {
-    pushToast("info", t("所选内容里没有可下载的文件，已在 {root} 创建对应文件夹", { root }));
+    pushToast("info", t("The selection has no files to download; matching folders were created in {root}", { root }));
     return { status: "queued", queued: 0, skipped: 0, batchId: null };
   }
   const batchId = enqueueDownloadBatch(args.sessionId, ready, skipped);
@@ -380,8 +380,8 @@ export async function downloadToFolder(args: {
     pushToast(
       "success",
       skipped.length > 0
-        ? t("已加入 {queued} 个下载任务到 {root}，{skipped} 项已跳过", { queued: ready.length, root, skipped: skipped.length })
-        : t("已加入 {queued} 个下载任务到 {root}", { queued: ready.length, root }),
+        ? t("Added {queued} downloads to {root}; {skipped}", { queued: ready.length, root, skipped: t("{count} items skipped", { count: skipped.length }) })
+        : t("Added {queued} downloads to {root}", { queued: ready.length, root }),
     );
   }
   return { status: "queued", queued: ready.length, skipped: skipped.length, batchId };

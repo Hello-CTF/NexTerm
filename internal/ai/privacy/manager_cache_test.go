@@ -167,7 +167,7 @@ func TestManagerRemoveRefusesModelEnabledByOtherAccounts(t *testing.T) {
 	}
 	admin := privacyAdmin(t, "alice")
 	_, err := manager.Remove(admin, revisions[1], FP32)
-	if err == nil || !strings.Contains(err.Error(), "2 个账号") {
+	if err == nil || !strings.Contains(err.Error(), "2 accounts") {
 		t.Fatalf("remove of a model other accounts use: %v", err)
 	}
 	if _, err := manager.Remove(admin, revisions[0], FP32); err != nil {

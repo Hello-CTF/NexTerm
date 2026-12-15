@@ -10,6 +10,7 @@ import { apiBase, httpUrl, WEB } from "../../ipc/env";
 import { t } from "../../i18n";
 import { decodeBase64 } from "../terminal/transcriptText";
 import { encryptReplay, ShareFormatError, type ShareRecord } from "./transcriptShareFormat";
+import { ownError, ownText } from "../../ui/errorText";
 
 export interface TranscriptLinkView {
   id: string;
@@ -31,11 +32,11 @@ export function transcriptReplayUrl(token: string, key: string): string {
 export function shareFormatMessage(error: ShareFormatError): string {
   switch (error.code) {
     case "insecure":
-      return t("当前页面不是安全连接（HTTPS），浏览器无法加密回放，请通过 HTTPS 访问后重试");
+      return t("This page is not on a secure connection (HTTPS), so the browser cannot encrypt the replay. Open it over HTTPS and try again");
     case "too_large":
-      return t("回放内容加密后超过 32 MiB 上限，无法分享");
+      return t("The encrypted replay exceeds the 32 MiB limit and cannot be shared");
     default:
-      return t("无法生成分享内容");
+      return t("Could not build the shared content");
   }
 }
 
@@ -68,7 +69,7 @@ async function uploadWeb(transcriptId: string, ttlMs: number, envelope: Uint8Arr
       body: envelope as Uint8Array<ArrayBuffer>,
     });
   } catch (error) {
-    throw new AuthApiError("disconnected", t("无法连接服务端：{value}", { value: error instanceof Error ? error.message : String(error) }), 0);
+    throw new AuthApiError("disconnected", ownText(t("Cannot connect to the server: {value}", { value: error instanceof Error ? error.message : String(error) })), 0);
   }
   let payload: unknown = null;
   try {
@@ -79,7 +80,7 @@ async function uploadWeb(transcriptId: string, ttlMs: number, envelope: Uint8Arr
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     const failure = payload as { error?: { code?: string; message?: string } } | null;
-    throw new AuthApiError(failure?.error?.code ?? "internal", failure?.error?.message ?? t("请求未成功，请稍后重试"), response.status);
+    throw new AuthApiError(failure?.error?.code ?? "internal", failure?.error?.message ?? ownText(t("The request did not succeed. Try again later.")), response.status);
   }
   return payload as { token: string };
 }
@@ -88,7 +89,7 @@ async function uploadWeb(transcriptId: string, ttlMs: number, envelope: Uint8Arr
 export async function createTranscriptLink(summary: TranscriptSummary, ttlMs: number): Promise<string> {
   if (!WEB) {
     const created = await call("remote_share_transcript_create", { args: { transcriptId: summary.id, ttlMs } });
-    if (!created?.url) throw new Error(t("无法生成分享内容"));
+    if (!created?.url) throw ownError(t("Could not build the shared content"));
     return created.url;
   }
   let encrypted: { envelope: Uint8Array; key: string };

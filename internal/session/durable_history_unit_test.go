@@ -12,7 +12,7 @@ import (
 // gapNotice is the part of the notice a recording carries where the helper
 // dropped skipped bytes of output before this process saw them.
 func gapNotice(skipped int) []byte {
-	return []byte(fmt.Sprintf("此处有 %d 字节输出", skipped))
+	return []byte(fmt.Sprintf("%d bytes of output exceeded the persistent terminal history limit", skipped))
 }
 
 type replayAttachment struct {

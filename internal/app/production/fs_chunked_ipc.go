@@ -19,6 +19,7 @@ import (
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -126,7 +127,7 @@ func newFSChunkUploadRegistry(loggers ...*slog.Logger) *fsChunkUploadRegistry {
 
 func (r *fsChunkUploadRegistry) begin(ctx context.Context, transfers *fsTransferRegistry, input fsChunkUploadRequest) (fsChunkUploadBeginDTO, error) {
 	if input.TaskID == "" || input.AttemptID == "" {
-		return fsChunkUploadBeginDTO{}, ipc.BadParam(fmt.Errorf("taskId 和 attemptId 不能为空"))
+		return fsChunkUploadBeginDTO{}, ipc.BadParam(msg.Errorf("taskId and attemptId cannot be empty"))
 	}
 	chunkSize := input.ChunkSize
 	if chunkSize == 0 {
@@ -144,7 +145,7 @@ func (r *fsChunkUploadRegistry) begin(ctx context.Context, transfers *fsTransfer
 	closed := r.closed || r.closingSessions[input.SessionID] > 0
 	r.mu.Unlock()
 	if closed {
-		return fsChunkUploadBeginDTO{}, ipc.NewError(ipc.Code("conflict"), "上传会话或注册表正在关闭")
+		return fsChunkUploadBeginDTO{}, ipc.NewError(ipc.Code("conflict"), msg.T("The upload session or registry is closing"))
 	}
 	upload, uploadID, done, err := r.resumeOrCreate(ctx, input, fresh, owner, chunkSize)
 	if err != nil {
@@ -200,7 +201,7 @@ func (r *fsChunkUploadRegistry) begin(ctx context.Context, transfers *fsTransfer
 	r.mu.Lock()
 	if r.closed || r.closingSessions[input.SessionID] > 0 || r.sessionVersions[input.SessionID] != version || r.entries[key] != nil {
 		r.mu.Unlock()
-		return fsChunkUploadBeginDTO{}, ipc.NewError(ipc.Code("conflict"), "上传会话 ID 冲突或会话正在关闭")
+		return fsChunkUploadBeginDTO{}, ipc.NewError(ipc.Code("conflict"), msg.T("The upload session ID conflicts or the session is closing"))
 	}
 	r.entries[key] = entry
 	r.mu.Unlock()
@@ -429,10 +430,10 @@ func (r *fsChunkUploadRegistry) lookup(ctx context.Context, input fsChunkUploadR
 	closed := r.closed
 	r.mu.Unlock()
 	if closed || entry == nil {
-		return nil, ipc.NewError(ipc.CodeNotFound, "上传会话不存在或已结束")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The upload session does not exist or has ended"))
 	}
 	if entry.taskID != input.TaskID || entry.attemptID != input.AttemptID {
-		return nil, ipc.NewError(ipc.Code("conflict"), "上传会话任务标识不匹配")
+		return nil, ipc.NewError(ipc.Code("conflict"), msg.T("The upload session task identifier does not match"))
 	}
 	return entry, nil
 }
@@ -551,11 +552,11 @@ func registerFSChunkedCommands(dispatcher *ipc.Dispatcher, filesystem fsFilesyst
 				done := entry.enter()
 				defer done()
 				if input.Size < 0 || input.Size > chunked.MaxChunkSize || len(input.ContentBase64) > base64.StdEncoding.EncodedLen(chunked.MaxChunkSize) {
-					return fsChunkUploadProgressDTO{}, ipc.BadParam(fmt.Errorf("块大小超过 %d 字节上限", chunked.MaxChunkSize))
+					return fsChunkUploadProgressDTO{}, ipc.BadParam(msg.Errorf("The chunk size exceeds the limit of %d bytes", chunked.MaxChunkSize))
 				}
 				data, err := base64.StdEncoding.DecodeString(input.ContentBase64)
 				if err != nil {
-					return fsChunkUploadProgressDTO{}, ipc.BadParam(fmt.Errorf("块内容不是有效的 Base64: %w", err))
+					return fsChunkUploadProgressDTO{}, ipc.BadParam(msg.Errorf("The chunk content is not valid Base64: %w", err))
 				}
 				remote, kind, err := filesystem(entry.transferCtx, input.SessionID)
 				if err != nil {
@@ -598,7 +599,7 @@ func registerFSChunkedCommands(dispatcher *ipc.Dispatcher, filesystem fsFilesyst
 					if abortErr == nil {
 						entry.finish()
 					} else {
-						resultErr = errors.Join(commitErr, fmt.Errorf("清理上传临时文件失败: %w", abortErr))
+						resultErr = errors.Join(commitErr, msg.Errorf("Failed to clean up the temporary upload file: %w", abortErr))
 					}
 				}
 				progress := fslocal.Progress{TaskID: input.TaskID, Transferred: committed, Total: entry.upload.Total(), Done: true}

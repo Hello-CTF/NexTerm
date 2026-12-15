@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 )
@@ -31,13 +32,13 @@ func AgentOutcomeFinal(state string) bool {
 // twice never rewrites the original attempt's record.
 func (s *Store) AgentOutcomeBegin(ctx context.Context, row AgentOutcomeRow) (AgentOutcomeRow, bool, error) {
 	if strings.TrimSpace(row.OperationID) == "" {
-		return AgentOutcomeRow{}, false, ipc.NewError(ipc.CodeBadParam, "outcome operation_id 不能为空")
+		return AgentOutcomeRow{}, false, ipc.NewError(ipc.CodeBadParam, msg.T("outcome operation_id cannot be empty"))
 	}
 	if strings.TrimSpace(row.Kind) == "" {
-		return AgentOutcomeRow{}, false, ipc.NewError(ipc.CodeBadParam, "outcome kind 不能为空")
+		return AgentOutcomeRow{}, false, ipc.NewError(ipc.CodeBadParam, msg.T("outcome kind cannot be empty"))
 	}
 	if row.State != AgentOutcomeStateInitiated {
-		return AgentOutcomeRow{}, false, ipc.NewError(ipc.CodeBadParam, "outcome 必须以 initiated 开始")
+		return AgentOutcomeRow{}, false, ipc.NewError(ipc.CodeBadParam, msg.T("An outcome must start with initiated"))
 	}
 	row.OwnerID = ipc.OwnerID(ctx)
 	now := ids.NowMS()
@@ -66,7 +67,7 @@ func (s *Store) AgentOutcomeGet(ctx context.Context, operationID string) (AgentO
 	err := s.db.WithContext(ctx).Model(&AgentOutcomeRow{}).
 		Where("owner_id = ? AND operation_id = ?", ipc.OwnerID(ctx), operationID).First(&row).Error
 	if isNoRows(err) {
-		return AgentOutcomeRow{}, notFound("outcome 记录")
+		return AgentOutcomeRow{}, notFound(msg.T("outcome record"))
 	}
 	if err != nil {
 		return AgentOutcomeRow{}, dbError(err)
@@ -83,7 +84,7 @@ func (s *Store) AgentOutcomeGet(ctx context.Context, operationID string) (AgentO
 // prefix would enumerate the owner's whole ledger and is rejected.
 func (s *Store) AgentOutcomeListByPrefix(ctx context.Context, prefix string, limit int) ([]AgentOutcomeRow, error) {
 	if prefix == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "outcome 前缀不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("outcome prefix cannot be empty"))
 	}
 	if limit <= 0 {
 		limit = agentOutcomePrefixDefaultLimit
@@ -130,10 +131,10 @@ func escapeOutcomePrefix(prefix string) string {
 func (s *Store) AgentOutcomeComplete(ctx context.Context, operationID string, updates map[string]any) (AgentOutcomeRow, error) {
 	state, _ := updates["state"].(string)
 	if !AgentOutcomeFinal(state) {
-		return AgentOutcomeRow{}, ipc.NewError(ipc.CodeBadParam, "outcome 完成状态必须是 succeeded 或 failed")
+		return AgentOutcomeRow{}, ipc.NewError(ipc.CodeBadParam, msg.T("outcome completion status must be succeeded or failed"))
 	}
 	if len(updates) == 0 {
-		return AgentOutcomeRow{}, ipc.NewError(ipc.CodeBadParam, "outcome 完成内容不能为空")
+		return AgentOutcomeRow{}, ipc.NewError(ipc.CodeBadParam, msg.T("outcome completion content cannot be empty"))
 	}
 	updates["updated_at"] = ids.NowMS()
 	result := s.db.WithContext(ctx).Model(&AgentOutcomeRow{}).
@@ -147,7 +148,7 @@ func (s *Store) AgentOutcomeComplete(ctx context.Context, operationID string, up
 		err := s.db.WithContext(ctx).Model(&AgentOutcomeRow{}).
 			Where("owner_id = ? AND operation_id = ?", ipc.OwnerID(ctx), operationID).First(&stored).Error
 		if isNoRows(err) {
-			return AgentOutcomeRow{}, notFound("outcome 记录")
+			return AgentOutcomeRow{}, notFound(msg.T("outcome record"))
 		}
 		if err != nil {
 			return AgentOutcomeRow{}, dbError(err)
@@ -179,10 +180,10 @@ func AgentOutcomeClaimRowID(family string) string {
 // AgentOutcomeCompleteAttempt.
 func (s *Store) AgentOutcomeClaimAttempt(ctx context.Context, family, kind string) (bool, error) {
 	if strings.TrimSpace(family) == "" {
-		return false, ipc.NewError(ipc.CodeBadParam, "outcome family 不能为空")
+		return false, ipc.NewError(ipc.CodeBadParam, msg.T("outcome family cannot be empty"))
 	}
 	if strings.TrimSpace(kind) == "" {
-		return false, ipc.NewError(ipc.CodeBadParam, "outcome kind 不能为空")
+		return false, ipc.NewError(ipc.CodeBadParam, msg.T("outcome kind cannot be empty"))
 	}
 	row := AgentOutcomeRow{
 		OperationID: AgentOutcomeClaimRowID(family), Kind: kind, State: AgentOutcomeStateInitiated,
@@ -208,7 +209,7 @@ func (s *Store) AgentOutcomeClaimAttempt(ctx context.Context, family, kind strin
 // completed claim.
 func (s *Store) AgentOutcomeProgress(ctx context.Context, family, residualSessionID string) error {
 	if strings.TrimSpace(family) == "" {
-		return ipc.NewError(ipc.CodeBadParam, "outcome family 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("outcome family cannot be empty"))
 	}
 	result := s.db.WithContext(ctx).Model(&AgentOutcomeRow{}).
 		Where("owner_id = ? AND operation_id = ? AND state = ?", ipc.OwnerID(ctx), AgentOutcomeClaimRowID(family), AgentOutcomeStateInitiated).
@@ -217,7 +218,7 @@ func (s *Store) AgentOutcomeProgress(ctx context.Context, family, residualSessio
 		return dbError(result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return notFound("outcome 进行中的尝试记录")
+		return notFound(msg.T("outcome attempt record in progress"))
 	}
 	return nil
 }
@@ -228,7 +229,7 @@ func (s *Store) AgentOutcomeProgress(ctx context.Context, family, residualSessio
 // between its adjudication and its claim.
 func (s *Store) AgentOutcomeReleaseClaim(ctx context.Context, family string) error {
 	if strings.TrimSpace(family) == "" {
-		return ipc.NewError(ipc.CodeBadParam, "outcome family 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("outcome family cannot be empty"))
 	}
 	result := s.db.WithContext(ctx).Where("owner_id = ? AND operation_id = ?", ipc.OwnerID(ctx), AgentOutcomeClaimRowID(family)).
 		Delete(&AgentOutcomeRow{})
@@ -236,7 +237,7 @@ func (s *Store) AgentOutcomeReleaseClaim(ctx context.Context, family string) err
 		return dbError(result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return notFound("outcome 进行中的尝试记录")
+		return notFound(msg.T("outcome attempt record in progress"))
 	}
 	return nil
 }
@@ -249,16 +250,16 @@ func (s *Store) AgentOutcomeReleaseClaim(ctx context.Context, family string) err
 // it double-execute.
 func (s *Store) AgentOutcomeCompleteAttempt(ctx context.Context, family string, row AgentOutcomeRow) error {
 	if strings.TrimSpace(family) == "" {
-		return ipc.NewError(ipc.CodeBadParam, "outcome family 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("outcome family cannot be empty"))
 	}
 	if strings.TrimSpace(row.OperationID) == "" {
-		return ipc.NewError(ipc.CodeBadParam, "outcome operation_id 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("outcome operation_id cannot be empty"))
 	}
 	if strings.TrimSpace(row.Kind) == "" {
-		return ipc.NewError(ipc.CodeBadParam, "outcome kind 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("outcome kind cannot be empty"))
 	}
 	if !AgentOutcomeFinal(row.State) {
-		return ipc.NewError(ipc.CodeBadParam, "outcome 完成状态必须是 succeeded 或 failed")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("outcome completion status must be succeeded or failed"))
 	}
 	row.OwnerID = ipc.OwnerID(ctx)
 	now := ids.NowMS()
@@ -280,7 +281,7 @@ func (s *Store) AgentOutcomeCompleteAttempt(ctx context.Context, family string, 
 				return dbError(err)
 			}
 			if stored.State != row.State || stored.ResultJSON != row.ResultJSON {
-				return ipc.NewError(ipc.CodeInternal, "outcome 尝试记录已存在且内容不一致")
+				return ipc.NewError(ipc.CodeInternal, msg.T("The outcome attempt record already exists with different content"))
 			}
 			// A replay must not release the claim of a later attempt.
 			return nil

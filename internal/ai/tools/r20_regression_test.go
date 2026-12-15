@@ -74,7 +74,7 @@ func TestTerminalCreateDurableFailedRetryReconnectsAfterSessionLoss(t *testing.T
 	if !second.OK {
 		t.Fatalf("failed retry with a lost session did not execute fresh: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") || strings.Contains(second.Text, "injected create failure") {
+	if strings.Contains(second.Text, "The call has already been run") || strings.Contains(second.Text, "injected create failure") {
 		t.Fatalf("failed retry replayed the old failure: %+v", second)
 	}
 	if len(fake.created) != 1 {
@@ -98,7 +98,7 @@ func TestTerminalCreateDurableFailedRetryReconnectsAfterSessionLoss(t *testing.T
 	}
 	// A later retry replays the fresh success without reconnecting again.
 	third := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("post-success retry did not replay: %+v", third)
 	}
 	if len(fake.created) != 1 || connector.callCount() != 2 {
@@ -153,7 +153,7 @@ func TestTerminalCreateDurableFailedRetryReconnectsAfterSessionLossLegacy(t *tes
 	if !second.OK {
 		t.Fatalf("failed retry with a lost session did not execute fresh: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") || strings.Contains(second.Text, "injected create failure") {
+	if strings.Contains(second.Text, "The call has already been run") || strings.Contains(second.Text, "injected create failure") {
 		t.Fatalf("failed retry replayed the old failure: %+v", second)
 	}
 	if len(fake.created) != 1 {
@@ -174,7 +174,7 @@ func TestTerminalCreateDurableFailedRetryReconnectsAfterSessionLossLegacy(t *tes
 	}
 	// A later retry replays the fresh success without reconnecting again.
 	third := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("post-success retry did not replay: %+v", third)
 	}
 	if len(fake.created) != 1 || connector.callCount() != 2 {

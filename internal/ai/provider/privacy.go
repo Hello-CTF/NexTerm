@@ -2,12 +2,11 @@ package provider
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 )
@@ -82,9 +81,9 @@ func resolvePrivacy(resolve func(context.Context) (*privacy.Exchange, error), ov
 // other causes such as a locked vault keep a neutral prefix.
 func privacyFailure(err error) error {
 	if privacy.IsModelError(err) {
-		return fmt.Errorf("AI 脱敏失败，请求未发送（请检查本地隐私模型）：%w", err)
+		return msg.Errorf("AI data masking failed and the request was not sent (check the local privacy model): %w", err)
 	}
-	return fmt.Errorf("AI 脱敏失败，请求未发送：%w", err)
+	return msg.Errorf("AI data masking failed and the request was not sent: %w", err)
 }
 
 func (c *Client) runNative(ctx context.Context, input []*schema.Message, options []model.Option, preferStream bool, onFrame nativeFrameHandler) (nativeResult, error) {
@@ -136,7 +135,7 @@ func (c *Client) runNative(ctx context.Context, input []*schema.Message, options
 		arguments, err := exchange.RestoreJSON(result.completion.ToolCalls[i].Function.Arguments)
 		if err != nil {
 			result.completion.ToolCalls = nil
-			return result, fmt.Errorf("AI 工具参数还原失败：%w", err)
+			return result, msg.Errorf("Failed to restore AI tool arguments: %w", err)
 		}
 		result.completion.ToolCalls[i].Function.Arguments = arguments
 	}
@@ -314,12 +313,12 @@ func protectNativeMessages(ctx context.Context, e *privacy.Exchange, input []*sc
 func privacyTextResponse(message *schema.Message) error {
 	for _, part := range message.MultiContent {
 		if part.Type != "" && part.Type != schema.ChatMessagePartTypeText {
-			return errors.New("AI 隐私保护暂不支持多媒体回复")
+			return msg.New("AI privacy protection does not support multimedia replies yet")
 		}
 	}
 	for _, part := range message.AssistantGenMultiContent {
 		if part.Type != "" && part.Type != schema.ChatMessagePartTypeText {
-			return errors.New("AI 隐私保护暂不支持多媒体回复")
+			return msg.New("AI privacy protection does not support multimedia replies yet")
 		}
 	}
 	return nil

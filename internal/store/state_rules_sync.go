@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -55,9 +56,9 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 	if err := EnsureID(input.ID); err != nil {
 		return StateRuleRow{}, err
 	}
-	normalized, err := normalizeStateRuleInput(input, "")
+	normalized, err := normalizeStateRuleInput(input)
 	if err != nil {
-		return StateRuleRow{}, err
+		return StateRuleRow{}, badParam(err)
 	}
 	var row StateRuleRow
 	err = retryStateRulePosition(func() error {
@@ -105,7 +106,7 @@ func (s *Store) StateRuleSyncPut(ctx context.Context, input StateRuleInput, crea
 					if IsUniqueErr(err) && !isBusyErr(err) {
 						taken, countErr := s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(normalized.ID), rule.OwnerID.Neq(ipc.OwnerID(ctx))).Count()
 						if countErr == nil && taken > 0 {
-							return badParam(errors.New("状态规则 ID 已被其他用户占用"))
+							return badParam(msg.New("The status rule ID is already used by another user"))
 						}
 					}
 					return err

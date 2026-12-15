@@ -1,5 +1,6 @@
 import { IconAlert } from "../../ui/icons";
 import { t } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 // Reusable production visual warning for workspace, terminal, and AI scopes.
 // The warning is purely presentational and never infers authorization from
@@ -10,8 +11,8 @@ import { t } from "../../i18n";
 
 export function ProductionEnvironmentBadge({ environment, production }: { environment: string; production: boolean }) {
   return (
-    <span className={production ? "nx-badge nx-badge-amber" : "nx-badge"} title={production ? t("生产环境") : undefined}>
-      {production ? t("生产 · ") : ""}
+    <span className={production ? "nx-badge nx-badge-amber" : "nx-badge"} title={production ? t("Production environment") : undefined}>
+      {production ? t("Production · ") : ""}
       {environment}
     </span>
   );
@@ -36,11 +37,15 @@ export function ProductionWriteRiskNotice({
     >
       <span className="flex items-center gap-1.5">
         <IconAlert size={14} />
-        {t("生产环境写入风险")}
+        {t("Production write risk")}
       </span>
       <span className="mt-1 block text-neutral-200">
-        {t("当前目标环境为")} <code className="text-amber-300">{environment}</code>
-        {t("{value}；本会话不会记住授权。", { value: operation ? t("，{operation}写入将需要逐次输入实际环境名确认", { operation }) : t("，写入将需要逐次输入实际环境名确认") })}
+        {rich(
+          operation
+            ? t("The current target environment is {environment}; {operation} writes will require typing the actual environment name each time, and the authorization is not remembered for this session.", { operation })
+            : t("The current target environment is {environment}; writes will require typing the actual environment name each time, and the authorization is not remembered for this session."),
+          { environment: <code className="text-amber-300">{environment}</code> },
+        )}
       </span>
     </div>
   );

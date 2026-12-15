@@ -13,6 +13,7 @@ import type { UseChatRunSessionOut } from "./useChatRunSession";
 import type { UseChatPanelStateOut } from "./useChatPanelState";
 import type { UseChatRunRecoveryOut } from "./useChatRunRecovery";
 import { t } from "../../../i18n";
+import { withNote } from "../../../ui/listText";
 
 export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPanelStateOut & UseChatRunRecoveryOut) {
   const { input, images, refs, planMode, busyRef, tabKey, activeRunRef, permOpen, setPermOpen, beginRun, requestSnapshotsRef, setBusy, setInput, setRefs, setAtOpen, setImages, stream, isLifecycleActive, clearResyncState, pushAgentEvent, resyncRun, maybeOpenAiCreatedTerminal, settleRestoredRun, pushToast, runChannelRef, conversationId, aiScope, composeMessage, deletedConversationIdsRef, updateConversationId, setActiveRun, driveCancellation, hydrateMessageIds, unconfirmCancellation, conv, setPlanMode, busy, conversationRuns, inputRef, conversationIdRef, disposeRestoredChannel, submittingCardIdRef, setSubmittingCardId, restoredChannelRef, replayHitl, replayRestoredIfBound, confirmCard, submittingCardId, currentProductionConfirm, questionCard, questionInput, clearExpiryWatch, noteLiveDelivery } = p;
@@ -72,7 +73,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       maybeOpenAiCreatedTerminal(run.generation, ev, result);
       if (!result.terminal) return;
       settleRestoredRun(run.generation);
-      if (type === "error" && result.accepted && ev.maxIterations !== true) pushToast("error", t("AI 回答出错：{value}", { value: ev.message as string }));
+      if (type === "error" && result.accepted && ev.maxIterations !== true) pushToast("error", t("AI response error: {value}", { value: ev.message as string }));
     });
 
     const offHitlReopen = onChannelReopen(channel, () => {
@@ -97,7 +98,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
         kind: r.kind,
         id: r.refId,
         // Terminal titles repeat across hosts; the detail names the host and workspace.
-        label: r.kind === "tab" ? `${r.label}（${r.detail}）` : r.label,
+        label: r.kind === "tab" ? withNote(r.label, r.detail) : r.label,
         path: r.path,
         sessionId: r.sessionId,
         text: r.text,
@@ -165,21 +166,21 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       return;
     }
     if (run.spawnPending) {
-      pushToast("info", t("任务正在启动，请稍后再试"));
+      pushToast("info", t("The task is starting; try again shortly"));
       return;
     }
     if (images.length > 0) {
-      pushToast("info", t("补充指令不支持附带图片，请先移除"));
+      pushToast("info", t("Extra instructions cannot include images; remove them first"));
       return;
     }
     const target = run;
     const jobId = run.jobId;
     if (run.kind !== "chat" || !jobId) {
-      pushToast("info", t("终端接管期间不支持追加指令"));
+      pushToast("info", t("Adding instructions is not supported during a terminal takeover"));
       return;
     }
     if (refs.length > 0) {
-      pushToast("info", t("补充指令不支持引用，请先移除，或在回答结束后发送"));
+      pushToast("info", t("Extra instructions cannot include references; remove them, or send after the answer ends"));
       return;
     }
     if (permOpen) setPermOpen(false);
@@ -216,7 +217,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
 
   const approvePlan = () => {
     if (latestPlanApproved(conv.items)) {
-      pushToast("info", t("该计划已执行，不会重复；需调整请让 AI 重新生成方案"));
+      pushToast("info", t("This plan has already run and will not run again; ask the AI for a new plan to change it"));
       return;
     }
     setPlanMode(false);
@@ -229,7 +230,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
   const retryRun = (item: ChatItem) => {
     if (item.role !== "outcome" || item.outcome !== "error" || !item.retryable) return;
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请先停止再重试"));
+      pushToast("info", t("The AI is replying. Stop it before retrying."));
       return;
     }
     const jobId = item.attempt === null
@@ -249,11 +250,11 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
         )
       : undefined);
     if (!source) {
-      pushToast("info", t("未找到原消息内容，请手动重新发送"));
+      pushToast("info", t("The original message was not found. Send it again manually."));
       return;
     }
     if (source.text.trim() === PLAN_EXECUTE_MESSAGE) {
-      pushToast("info", t("该计划已执行，无法重试；需调整请让 AI 重新生成方案"));
+      pushToast("info", t("This plan has already run and cannot be retried; ask the AI for a new plan to change it"));
       return;
     }
     const snapshot = item.attempt === null ? undefined : requestSnapshotsRef.current.get(item.attempt);
@@ -265,11 +266,11 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     const { refs: droppedRefs, body } = splitUserRefs(source.text);
     const droppedImages = source.imageCount ?? 0;
     if (!body.trim()) {
-      pushToast("info", t("无法恢复原消息的图片或引用，请重新添加"));
+      pushToast("info", t("The original message's images or references could not be restored; add them again"));
       return;
     }
-    if (droppedRefs.length > 0) pushToast("info", t("无法恢复原消息的 {length} 个引用，请重新 @ 添加", { length: droppedRefs.length }));
-    if (droppedImages > 0) pushToast("info", t("无法恢复原消息的 {count} 张图片，请重新添加", { count: droppedImages }));
+    if (droppedRefs.length > 0) pushToast("info", t("{length} references in the original message could not be restored; add them again with @", { length: droppedRefs.length }));
+    if (droppedImages > 0) pushToast("info", t("{count} image(s) in the original message could not be restored; add them again", { count: droppedImages }));
     void send({ message: body, images: [], refs: [], planMode });
   };
   const retryRunRef = useRef(retryRun);
@@ -284,7 +285,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     setEditing({ itemId: item.id, messageId: item.messageId });
     const { refs: droppedRefs, body } = splitUserRefs(item.text);
     setInput(body);
-    if (droppedRefs.length > 0) pushToast("info", t("编辑不会保留原消息的 {length} 个引用，请重新 @ 添加", { length: droppedRefs.length }));
+    if (droppedRefs.length > 0) pushToast("info", t("Editing does not keep the {length} references of the original message; add them again with @", { length: droppedRefs.length }));
     setAtOpen(false);
     inputRef.current?.focus();
   };
@@ -298,7 +299,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     const conversationId = conversationIdRef.current;
     if (!edit || !text || editSubmittingRef.current) return;
     if (!conversationId) {
-      pushToast("error", t("编辑并重新发送需要先打开一个对话"));
+      pushToast("error", t("Editing and resending requires an open conversation first"));
       return;
     }
     editSubmittingRef.current = true;
@@ -308,7 +309,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     } catch (e) {
       editSubmittingRef.current = false;
       setEditSubmitting(false);
-      pushToast("error", t("未能编辑并重新发送：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to edit and resend: {value}", { value: describeError(e) }));
       return;
     }
     try {
@@ -336,7 +337,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
   // closed with a calm notice instead of an error.
   const settleStaleInteraction = useCallback(
     (generation: number, card: InteractionItem) => {
-      pushToast("info", t("此请求已在别处处理或已失效"));
+      pushToast("info", t("This request was handled elsewhere or is no longer valid"));
       if (isCurrentAiRun(activeRunRef.current, generation)) {
         stream.resolveInteraction(generation, card.id, card.nonce, INTERACTION_HANDLED_ELSEWHERE);
       }
@@ -358,7 +359,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       const run = activeRunRef.current;
       const id = run?.jobId;
       if (!run || !id) {
-        pushToast("info", t("任务正在启动，请稍后再试"));
+        pushToast("info", t("The task is starting; try again shortly"));
         return false;
       }
       if (submittingCardIdRef.current) return false;
@@ -382,7 +383,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
         if (stale) {
           settleStaleInteraction(run.generation, card);
         } else {
-          pushToast("error", t("未能提交选择：{value}", { value: describeError(e) }));
+          pushToast("error", t("Failed to submit choice: {value}", { value: describeError(e) }));
         }
         if (run.kind === "chat" && isCurrentAiRun(activeRunRef.current, run.generation)) {
           void replayHitl(run.generation, id);
@@ -406,7 +407,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     const card = confirmCard;
     const id = run?.jobId;
     if (!run || !id || !card) {
-      pushToast("info", t("任务正在启动，请稍后再试"));
+      pushToast("info", t("The task is starting; try again shortly"));
       return;
     }
     if (submittingCardId) return;
@@ -429,11 +430,11 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     const id = run?.jobId;
     const text = option ?? questionInput;
     if (!run || !id || !card) {
-      pushToast("info", t("任务正在启动，请稍后再试"));
+      pushToast("info", t("The task is starting; try again shortly"));
       return;
     }
     if (!text.trim()) {
-      pushToast("info", t("请输入回答或选择选项"));
+      pushToast("info", t("Enter an answer or choose an option"));
       return;
     }
     if (submittingCardId) return;
@@ -450,7 +451,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
       if (isStaleInteractionError(e)) {
         settleStaleInteraction(run.generation, card);
       } else {
-        pushToast("error", t("未能提交回答：{value}", { value: describeError(e) }));
+        pushToast("error", t("Failed to submit answer: {value}", { value: describeError(e) }));
       }
       if (run.kind === "chat" && isCurrentAiRun(activeRunRef.current, run.generation)) {
         void replayHitl(run.generation, id);
@@ -462,7 +463,7 @@ export function useChatActions(p: AiChatBase & UseChatRunSessionOut & UseChatPan
     }
     clearExpiryWatch(id);
     if (isCurrentAiRun(activeRunRef.current, run.generation)) {
-      stream.resolveInteraction(run.generation, card.id, card.nonce, t("已回答：{text}", { text }));
+      stream.resolveInteraction(run.generation, card.id, card.nonce, t("Answered: {text}", { text }));
     }
   };
 

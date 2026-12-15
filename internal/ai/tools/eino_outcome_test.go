@@ -148,7 +148,7 @@ func TestOutcomeDispatcherReplayDoesNotDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("replay result = %+v", second)
 	}
 	if got := transport.calls(); got != 1 {
@@ -172,7 +172,7 @@ func TestOutcomeDispatcherUnknownStaysHonest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !first.OK || first.ExitCode != 1 || !strings.Contains(first.Text, "[执行失败:") {
+	if !first.OK || first.ExitCode != 1 || !strings.Contains(first.Text, "[Execution failed:") {
 		t.Fatalf("first result = %+v", first)
 	}
 	record := recordedOutcome(t, sqliteStore, OutcomeKey("job-1", "call-1"))
@@ -263,7 +263,7 @@ func TestOutcomeDispatcherRejectsConflictingAuthorization(t *testing.T) {
 	second := execCall("call-1", "echo hi")
 	second.AuthorizationID = "guard:bbbb"
 	result := registry.Execute(context.Background(), "job-1", Scope{SessionID: "session-1"}, second, nil)
-	if result.OK || !strings.Contains(result.Text, "冲突") {
+	if result.OK || !strings.Contains(result.Text, "conflicts with the recorded execution") {
 		t.Fatalf("conflicting redispatch must be rejected: %+v", result)
 	}
 	if got := transport.calls(); got != 1 {
@@ -284,7 +284,7 @@ func TestExecFailureMarkerProductionAndParsingCompatibility(t *testing.T) {
 		Transport: func(context.Context, string) (base.Transport, error) { return transport, nil },
 	})
 	result := registry.Execute(context.Background(), "job-1", Scope{SessionID: "session-1"}, execCall("call-1", "echo hi"), nil)
-	if !result.OK || !strings.Contains(result.Text, "[执行失败: 连接中断]") {
+	if !result.OK || !strings.Contains(result.Text, "[Execution failed: 连接中断]") {
 		t.Fatalf("exec failure result = %+v", result)
 	}
 	if _, err := completionFromOutput(result); err == nil {

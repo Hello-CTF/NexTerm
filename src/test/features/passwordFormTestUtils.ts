@@ -1,6 +1,6 @@
 import { click, flush, setInputValue } from "./reactTestUtils";
 
-type PasswordField = "当前密码" | "新密码" | "确认新密码";
+type PasswordField = "Current password" | "New password" | "Confirm new password";
 
 export function passwordField(root: ParentNode, label: PasswordField): HTMLInputElement | null {
   return root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
@@ -17,10 +17,10 @@ export async function submitPasswordForm(
   values: { current?: string; next?: string; confirm?: string },
   submitLabel: string,
 ): Promise<void> {
-  if (values.current !== undefined) setInputValue(passwordField(root, "当前密码")!, values.current);
-  if (values.next !== undefined) setInputValue(passwordField(root, "新密码")!, values.next);
+  if (values.current !== undefined) setInputValue(passwordField(root, "Current password")!, values.current);
+  if (values.next !== undefined) setInputValue(passwordField(root, "New password")!, values.next);
   if (values.next !== undefined || values.confirm !== undefined) {
-    setInputValue(passwordField(root, "确认新密码")!, values.confirm ?? values.next ?? "");
+    setInputValue(passwordField(root, "Confirm new password")!, values.confirm ?? values.next ?? "");
   }
   await flush();
   const submit = buttonWithText(root, submitLabel);

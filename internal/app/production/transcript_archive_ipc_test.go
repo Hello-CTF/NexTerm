@@ -630,7 +630,7 @@ func TestTranscriptExportArchiveStopsAtTheStagingBudget(t *testing.T) {
 				Path: "staged-id/history." + format, Format: format, Content: transcriptArchiveContentBoth, TimeZone: "UTC",
 			}, nil)
 			ipcErr := requireArchiveErrorCode(t, err, ipc.CodeIO)
-			if !strings.Contains(ipcErr.Message, "暂存大小上限") {
+			if !strings.Contains(ipcErr.Message, "staging size limit") {
 				t.Fatalf("message = %q", ipcErr.Message)
 			}
 			requireEmptyDir(t, dir)

@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gen"
@@ -365,7 +366,7 @@ func (s *SQLStore) validateAccess(ctx context.Context) error {
 	if ipc.OwnerID(ctx) != "" || internalAccess(ctx) || s.shared || owner.OpenAccess(ctx) {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "定时任务请求缺少账号身份")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The scheduled task request has no account identity"))
 }
 
 func (s *SQLStore) ownerConditions(ctx context.Context, table string) []gen.Condition {

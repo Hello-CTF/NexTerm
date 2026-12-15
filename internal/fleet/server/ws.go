@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/version"
 	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
@@ -46,10 +47,10 @@ type controlMessage struct {
 // forbiddenFrame is the handshake denial frame. It stays code forbidden for every cause so old agents stop;
 // an unavailable owner account additionally carries reason owner_unavailable for agents that can wait for recovery.
 func forbiddenFrame(err error) controlMessage {
-	frame := controlMessage{Type: "error", Code: "forbidden", Message: "设备凭据无效"}
+	frame := controlMessage{Type: "error", Code: "forbidden", Message: msg.T("The device credential is invalid")}
 	if isOwnerUnavailable(err) {
 		frame.Reason = agent.ErrorCodeOwnerUnavailable
-		frame.Message = "设备所属账号暂不可用"
+		frame.Message = msg.T("The account that owns the device is temporarily unavailable")
 	}
 	return frame
 }
@@ -80,7 +81,7 @@ func (s *Service) serveDeviceWS(w http.ResponseWriter, r *http.Request) {
 	if hello.Protocol != agent.ProtocolVersion {
 		_ = writeControlJSON(r.Context(), conn, controlMessage{
 			Type: "error", Code: "version_mismatch",
-			Message:       "控制通道协议版本不兼容",
+			Message:       msg.T("The control channel protocol version is incompatible"),
 			ServerVersion: version.Version,
 		})
 		_ = conn.Close(websocket.StatusProtocolError, "version mismatch")
@@ -163,7 +164,7 @@ func (s *Service) serveDeviceBridge(conn *websocket.Conn, hello agent.HelloMessa
 	deliver, err := s.registry.PairBridge(hello.DeviceID, hello.BridgeID, hello.Purpose, bridge)
 	if err != nil {
 		_ = writeControlJSON(context.Background(), conn, controlMessage{
-			Type: "error", Code: "not_found", Message: "桥接请求不存在或已超时",
+			Type: "error", Code: "not_found", Message: msg.T("The bridge request does not exist or has timed out"),
 		})
 		_ = conn.Close(websocket.StatusPolicyViolation, "unknown bridge")
 		return

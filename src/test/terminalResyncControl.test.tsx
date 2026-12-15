@@ -173,7 +173,7 @@ function recording(patch: Record<string, unknown> = {}): Record<string, unknown>
 
 function clickTerminalMenuItem(label: string): void {
   const overflow = mounted?.container.querySelector<HTMLButtonElement>(
-    'button[aria-label="更多终端操作"]',
+    'button[aria-label="More terminal actions"]',
   );
   if (!overflow) throw new Error("toolbar overflow button not found");
   click(overflow);
@@ -325,14 +325,14 @@ describe("terminal control resync compensation", () => {
     await act(async () => {
       await flush();
     });
-    expect(overlayText("终端进程已结束")).toBeNull();
+    expect(overlayText("The terminal process has ended")).toBeNull();
 
     fireResync();
     await act(async () => {
       await flush();
     });
 
-    expect(overlayText("终端进程已结束")).not.toBeNull();
+    expect(overlayText("The terminal process has ended")).not.toBeNull();
     const tab = useUi
       .getState()
       .workspaces[0]?.panes[0]?.tabs.find((candidate) => candidate.id === "t1");
@@ -347,14 +347,14 @@ describe("terminal control resync compensation", () => {
     await act(async () => {
       await flush();
     });
-    expect(overlayText("终端进程已结束")).not.toBeNull();
+    expect(overlayText("The terminal process has ended")).not.toBeNull();
 
     fireResync();
     await act(async () => {
       await flush();
     });
 
-    expect(overlayText("终端进程已结束")).toBeNull();
+    expect(overlayText("The terminal process has ended")).toBeNull();
     const tab = useUi
       .getState()
       .workspaces[0]?.panes[0]?.tabs.find((candidate) => candidate.id === "t1");
@@ -419,7 +419,7 @@ describe("terminal control resync compensation", () => {
     });
 
     expect(harness.xtermProps?.canResize).toBe(true);
-    expect(overlayText("终端进程已结束")).toBeNull();
+    expect(overlayText("The terminal process has ended")).toBeNull();
   });
 
   it("applies a backend custom tab title from control events to the tab strip", async () => {
@@ -456,7 +456,7 @@ describe("terminal control resync compensation", () => {
     await act(async () => {
       await flush();
     });
-    expect(overlayText("录制中")).not.toBeNull();
+    expect(overlayText("Recording")).not.toBeNull();
 
     harness.recordingStatus.mockResolvedValue(
       recording({ state: "failed", bytes: 7, safeError: "disk full", generation: 1 }),
@@ -476,15 +476,15 @@ describe("terminal control resync compensation", () => {
       await flush();
     });
 
-    expect(overlayText("录制中")).toBeNull();
+    expect(overlayText("Recording")).toBeNull();
     expect(mounted.container.textContent).toContain("disk full");
     expect(mounted.container.textContent).toContain("/tmp/recording.log");
     expect(harness.recordStart).not.toHaveBeenCalled();
     const copyError = mounted.container.querySelector<HTMLButtonElement>(
-      'button[title="复制录制错误"]',
+      'button[title="Copy recording error"]',
     );
     const copyPath = mounted.container.querySelector<HTMLButtonElement>(
-      'button[title="复制录制路径"]',
+      'button[title="Copy recording path"]',
     );
     expect(copyError).not.toBeNull();
     expect(copyPath).not.toBeNull();
@@ -501,7 +501,7 @@ describe("terminal control resync compensation", () => {
       await flush();
     });
     expect(harness.recordingStatus).toHaveBeenCalledTimes(1);
-    expect(overlayText("录制中")).not.toBeNull();
+    expect(overlayText("Recording")).not.toBeNull();
 
     harness.recordingStatus.mockResolvedValue(
       recording({ state: "failed", bytes: 9, safeError: "write failed", generation: 1 }),
@@ -512,7 +512,7 @@ describe("terminal control resync compensation", () => {
     });
 
     expect(harness.recordingStatus).toHaveBeenCalledTimes(2);
-    expect(overlayText("录制中")).toBeNull();
+    expect(overlayText("Recording")).toBeNull();
     expect(mounted.container.textContent).toContain("write failed");
     expect(mounted.container.textContent).toContain("/tmp/recording.log");
   });
@@ -525,7 +525,7 @@ describe("terminal control resync compensation", () => {
     await act(async () => {
       await flush();
     });
-    expect(overlayText("录制中")).toBeNull();
+    expect(overlayText("Recording")).toBeNull();
     expect(mounted.container.textContent).toContain("old failure");
     expect(harness.recordStart).not.toHaveBeenCalled();
 
@@ -535,13 +535,13 @@ describe("terminal control resync compensation", () => {
         recording({ state: "running", bytes: 0, path: "/tmp/restarted.log", generation: 2 }),
       );
     });
-    clickTerminalMenuItem("重新开始录制…");
+    clickTerminalMenuItem("Restart recording…");
     await act(async () => {
       await flush();
     });
 
     expect(harness.recordStart).toHaveBeenCalledWith("kernel-1", "/tmp/restarted.log");
-    expect(overlayText("录制中")).not.toBeNull();
+    expect(overlayText("Recording")).not.toBeNull();
     expect(mounted.container.textContent).not.toContain("old failure");
     expect(
       mounted.container.querySelector('.nx-toolbar .nx-badge[title="/tmp/restarted.log"]'),
@@ -574,8 +574,8 @@ describe("terminal control resync compensation", () => {
       await flush();
     });
 
-    expect(overlayText("资产配置已修改，重新连接后生效")).not.toBeNull();
-    const reconnect = mounted.container.querySelector<HTMLButtonElement>('button[title="使用新的资产配置重新连接，保留当前终端"]');
+    expect(overlayText("The asset configuration was changed and takes effect after reconnecting")).not.toBeNull();
+    const reconnect = mounted.container.querySelector<HTMLButtonElement>('button[title="Reconnect with the new asset configuration and keep the current terminal"]');
     expect(reconnect).not.toBeNull();
     expect(reconnect?.disabled).toBe(false);
     click(reconnect!);

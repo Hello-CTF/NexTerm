@@ -141,7 +141,7 @@ describe("AccountCard superadmin user management", () => {
     useAuth.setState({ user: { ...SELF, role: "user" } });
     mounted = mountCard();
     await flush();
-    expect(mounted.container.textContent ?? "").not.toContain("用户管理");
+    expect(mounted.container.textContent ?? "").not.toContain("User management");
   });
 
   it("lists users and their states without allowing self-disable or self-reset", async () => {
@@ -150,7 +150,7 @@ describe("AccountCard superadmin user management", () => {
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("root");
     expect(text).toContain("alice");
-    expect(text).toContain("（我）");
+    expect(text).toContain("(you)");
     expect(openUserMenu(mounted.container, "root")).toEqual([]);
   });
 
@@ -169,21 +169,21 @@ describe("AccountCard superadmin user management", () => {
       return labels;
     };
     expect(actionLabels("root")).toEqual([]);
-    expect(actionLabels("alice")).toEqual(["禁用", "重置", "删除"]);
-    expect(actionLabels("disabled")).toEqual(["重置", "删除"]);
-    expect(actionLabels("reset")).toEqual(["重置", "删除"]);
+    expect(actionLabels("alice")).toEqual(["Disable", "Reset", "Delete"]);
+    expect(actionLabels("disabled")).toEqual(["Reset", "Delete"]);
+    expect(actionLabels("reset")).toEqual(["Reset", "Delete"]);
   });
 
   it("submits the username and initial password when creating a user", async () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    clickButton(mounted.container, "添加用户");
-    await flushUntil(() => mounted!.container.querySelector('input[placeholder="用户名"]') !== null);
+    clickButton(mounted.container, "Add user");
+    await flushUntil(() => mounted!.container.querySelector('input[placeholder="Username"]') !== null);
 
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="用户名"]')!, "bob");
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="初始密码（至少 8 位）"]')!, "bob-pw-123");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Username"]')!, "bob");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Initial password (at least 8 characters)"]')!, "bob-pw-123");
     await flush();
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await flushUntil(() => mocks.createUser.mock.calls.length > 0);
     expect(mocks.createUser).toHaveBeenCalledWith("bob", "bob-pw-123", "");
     await flushUntil(() => mocks.users.mock.calls.length >= 2);
@@ -192,7 +192,7 @@ describe("AccountCard superadmin user management", () => {
   it("confirms before disabling a user, then calls the API and refreshes", async () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    chooseUserAction(mounted.container, "alice", "禁用");
+    chooseUserAction(mounted.container, "alice", "Disable");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("alice");
     await flushUntil(() => mocks.disableUser.mock.calls.length > 0);
@@ -203,7 +203,7 @@ describe("AccountCard superadmin user management", () => {
     mocks.ask.mockResolvedValue(false);
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    chooseUserAction(mounted.container, "alice", "禁用");
+    chooseUserAction(mounted.container, "alice", "Disable");
     await flush();
     expect(mocks.disableUser).not.toHaveBeenCalled();
   });
@@ -211,13 +211,13 @@ describe("AccountCard superadmin user management", () => {
   it("explains data keys, sessions, MFA bindings, and cloud ciphertext recovery in the reset confirmation", async () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    chooseUserAction(mounted.container, "alice", "重置");
+    chooseUserAction(mounted.container, "alice", "Reset");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     const question = String(mocks.ask.mock.calls[0]?.[0]);
-    expect(question).toContain("数据密钥");
-    expect(question).toContain("所有会话");
-    expect(question).toContain("两步验证绑定");
-    expect(question).toContain("服务端密文需从仍持有数据的设备重新同步");
+    expect(question).toContain("Their data key");
+    expect(question).toContain("all sessions");
+    expect(question).toContain("two-factor binding are cleared");
+    expect(question).toContain("server ciphertext must be re-synced from a device that still holds the data");
     await flushUntil(() => mocks.resetUser.mock.calls.length > 0);
     expect(mocks.resetUser).toHaveBeenCalledWith("u-alice");
   });
@@ -228,8 +228,8 @@ describe("AccountCard user deletion", () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
     expect(openUserMenu(mounted.container, "root")).toEqual([]);
-    expect(openUserMenu(mounted.container, "alice")).toContain("删除");
-    expect(mounted.container.textContent).toContain("删除永久移除该用户及其服务端全部数据");
+    expect(openUserMenu(mounted.container, "alice")).toContain("Delete");
+    expect(mounted.container.textContent).toContain("Deleting permanently removes the user and all their server data");
   });
 
   it("offers delete for a disabled user and removes its row once deleted", async () => {
@@ -239,15 +239,15 @@ describe("AccountCard user deletion", () => {
     mocks.deleteUser.mockImplementation(() => pending.promise);
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("bob"));
-    expect(userRow(mounted.container, "bob")?.textContent).toContain("已禁用");
+    expect(userRow(mounted.container, "bob")?.textContent).toContain("Disabled");
 
     mocks.users.mockResolvedValue({ users: [SELF] });
-    chooseUserAction(mounted.container, "bob", "删除");
+    chooseUserAction(mounted.container, "bob", "Delete");
     await flushUntil(() => mocks.deleteUser.mock.calls.length > 0);
     expect(mocks.deleteUser).toHaveBeenCalledWith("u-bob");
     // While the server purges, the row reads as being deleted, not as a disabled account.
-    expect(userRow(mounted.container, "bob")?.textContent).toContain("正在删除…");
-    expect(userRow(mounted.container, "bob")?.textContent).not.toContain("已禁用");
+    expect(userRow(mounted.container, "bob")?.textContent).toContain("Deleting…");
+    expect(userRow(mounted.container, "bob")?.textContent).not.toContain("Disabled");
 
     await act(async () => { pending.resolve({ ok: true, warnings: [] }); });
     await flushUntil(() => userRow(mounted!.container, "bob") === undefined);
@@ -260,22 +260,22 @@ describe("AccountCard user deletion", () => {
     mocks.users.mockResolvedValue({ users: [SELF, stuck] });
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    expect(userRow(mounted.container, "alice")?.textContent).toContain("正在删除…");
-    expect(userRow(mounted.container, "alice")?.textContent).not.toContain("已禁用");
-    expect(openUserMenu(mounted.container, "alice")).toEqual(["删除"]);
+    expect(userRow(mounted.container, "alice")?.textContent).toContain("Deleting…");
+    expect(userRow(mounted.container, "alice")?.textContent).not.toContain("Disabled");
+    expect(openUserMenu(mounted.container, "alice")).toEqual(["Delete"]);
   });
 
   it("warns that deletion is irreversible, names the user, then deletes and refreshes", async () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    chooseUserAction(mounted.container, "alice", "删除");
+    chooseUserAction(mounted.container, "alice", "Delete");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     const [question, options] = mocks.ask.mock.calls[0] as [string, { kind?: string; confirmLabel?: string }];
     expect(question).toContain("alice");
-    expect(question).toContain("无法恢复");
-    expect(question).toContain("服务端全部数据");
+    expect(question).toContain("cannot be recovered");
+    expect(question).toContain("all its server data");
     expect(options.kind).toBe("warning");
-    expect(options.confirmLabel).toBe("永久删除");
+    expect(options.confirmLabel).toBe("Delete permanently");
     await flushUntil(() => mocks.deleteUser.mock.calls.length > 0);
     expect(mocks.deleteUser).toHaveBeenCalledWith("u-alice");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
@@ -287,20 +287,20 @@ describe("AccountCard user deletion", () => {
     mocks.ask.mockResolvedValue(false);
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    chooseUserAction(mounted.container, "alice", "删除");
+    chooseUserAction(mounted.container, "alice", "Delete");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     await flush();
     expect(mocks.deleteUser).not.toHaveBeenCalled();
-    expect(userRow(mounted.container, "alice")?.textContent).toContain("正常");
+    expect(userRow(mounted.container, "alice")?.textContent).toContain("Normal");
   });
 
   it("surfaces cleanup steps the server could not finish", async () => {
-    mocks.deleteUser.mockResolvedValue({ ok: true, warnings: ["部分服务端暂存或持久化文件未能删除，请检查数据目录"] });
+    mocks.deleteUser.mockResolvedValue({ ok: true, warnings: ["Some staged or persisted files on the server could not be deleted; check the data directory"] });
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
-    chooseUserAction(mounted.container, "alice", "删除");
+    chooseUserAction(mounted.container, "alice", "Delete");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("部分服务端暂存或持久化文件未能删除"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Some staged or persisted files on the server could not be deleted"));
   });
 });
 
@@ -308,8 +308,8 @@ describe("AccountCard registration toggle", () => {
   it("clears the prior admin's list, registration draft, and password when the account switches", async () => {
     mounted = mountCard();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
-    clickButton(mounted.container, "添加用户");
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="初始密码（至少 8 位）"]')!, "private-draft-123");
+    clickButton(mounted.container, "Add user");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Initial password (at least 8 characters)"]')!, "private-draft-123");
     act(() => mounted!.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
 
     const oldUsers = deferred<{ users: (typeof SELF | typeof ALICE)[] }>();
@@ -317,13 +317,13 @@ describe("AccountCard registration toggle", () => {
     mocks.users.mockResolvedValue({ users: [{ ...SELF, id: "u-admin-b", username: "root-b" }] });
     mocks.settingsGet.mockResolvedValueOnce({ registration_open: true, mfa_required: true });
     mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false });
-    clickButton(mounted.container, "刷新");
+    clickButton(mounted.container, "Refresh");
     await flushUntil(() => mocks.users.mock.calls.length === 2);
 
     act(() => useAuth.setState({ user: { ...SELF, id: "u-admin-b", username: "root-b" } }));
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("root-b"));
     expect(mounted.container.textContent).not.toContain("alice");
-    expect(mounted.container.querySelector('input[placeholder="初始密码（至少 8 位）"]')).toBeNull();
+    expect(mounted.container.querySelector('input[placeholder="Initial password (at least 8 characters)"]')).toBeNull();
     expect(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false);
 
     await act(async () => { oldUsers.resolve({ users: [SELF, ALICE] }); });
@@ -341,11 +341,11 @@ describe("AccountCard registration toggle", () => {
     expect(checkbox.checked).toBe(true);
     await flushUntil(() => {
       const btn = [...mounted!.container.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === "保存",
+        (b) => b.textContent?.trim() === "Save",
       ) as HTMLButtonElement | undefined;
       return !!btn && !btn.disabled;
     });
-    clickButton(mounted.container, "保存");
+    clickButton(mounted.container, "Save");
     await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
     expect(mocks.settingsPut).toHaveBeenCalledWith(
       expect.objectContaining({ registrationOpen: true }),
@@ -360,11 +360,11 @@ describe("AccountCard registration toggle", () => {
     expect(checkbox.checked).toBe(true);
     await flushUntil(() => {
       const btn = [...mounted!.container.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === "保存",
+        (b) => b.textContent?.trim() === "Save",
       ) as HTMLButtonElement | undefined;
       return !!btn && !btn.disabled;
     });
-    clickButton(mounted.container, "保存");
+    clickButton(mounted.container, "Save");
     await flushUntil(() => mocks.status.mock.calls.length > 0);
     expect(useAuth.getState().status?.registration_open).toBe(true);
   });

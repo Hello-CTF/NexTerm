@@ -140,13 +140,13 @@ func TestDevicePermissionCommandFallbacks(t *testing.T) {
 
 	for _, args := range []string{`{"followGlobal":true}`, `{"config":{"mode":"silent"},"hostOnly":true}`} {
 		orphan := dispatchGrant(t, dispatcher, "ai_set_permission", args)
-		if orphan.OK || orphan.Error == nil || !strings.Contains(orphan.Error.Message, "无法确定当前主机") {
+		if orphan.OK || orphan.Error == nil || !strings.Contains(orphan.Error.Message, "The current host cannot be identified") {
 			t.Fatalf("%s without host = %+v", args, orphan)
 		}
 	}
 
 	invalid := dispatchGrant(t, dispatcher, "ai_set_permission", `{"config":{"mode":"yolo"},"scope":{"sessionId":"sess-1"},"hostOnly":true}`)
-	if invalid.OK || invalid.Error == nil || !strings.Contains(invalid.Error.Message, "权限模式仅支持") {
+	if invalid.OK || invalid.Error == nil || !strings.Contains(invalid.Error.Message, "Permission mode must be one of") {
 		t.Fatalf("invalid device mode = %+v", invalid)
 	}
 	if _, ok := mustAgentDeviceMode(t, manager, "asset-a"); ok {
@@ -175,7 +175,7 @@ func TestPermissionStateWithUnresolvableHost(t *testing.T) {
 		t.Fatalf("global mode = %+v", got)
 	}
 	hostOnly := dispatchGrant(t, dispatcher, "ai_set_permission", `{"config":{"mode":"read_only","dangerRules":[]},"scope":{"sessionId":"sess-gone"},"hostOnly":true}`)
-	if hostOnly.OK || hostOnly.Error == nil || !strings.Contains(hostOnly.Error.Message, "无法确定当前主机") {
+	if hostOnly.OK || hostOnly.Error == nil || !strings.Contains(hostOnly.Error.Message, "The current host cannot be identified") {
 		t.Fatalf("host override with unresolvable host = %+v", hostOnly)
 	}
 }
@@ -188,7 +188,7 @@ func TestDevicePermissionCommandsUnavailableWithoutManager(t *testing.T) {
 		"ai_permission_state": `{}`,
 	} {
 		response := dispatchGrant(t, dispatcher, command, args)
-		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "权限设置未配置") {
+		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "Permission settings are not configured") {
 			t.Fatalf("%s without manager = %+v", command, response)
 		}
 	}

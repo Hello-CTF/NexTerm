@@ -27,16 +27,16 @@ export function AppBanners({ ws, onOpenSettings, onPickOtherAsset }: AppBannersP
       <DekUnlockBanner />
       {layoutRestore.pending && !layoutRestore.preview && (
         <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-blue-500/30 bg-blue-950/30 px-4 py-2 text-xs text-blue-100">
-          <span>{t("账号中有 {count} 个工作区待确认恢复；本机暂不覆盖服务端布局。", { count: layoutRestore.count })}</span>
+          <span>{t("{count} workspaces in the account are waiting for restore confirmation; this machine will not overwrite the server layout for now.", { count: layoutRestore.count })}</span>
           <button type="button" className="nx-btn-ghost" onClick={() => void reviewPendingLayoutRestore()}>
-            {t("查看并恢复")}
+            {t("View and restore")}
           </button>
         </div>
       )}
       {newerLayout !== null && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-950/30 px-4 py-2 text-xs text-amber-300">
           <span>
-            {t("账号布局由更新版本保存（格式 v{newerLayout}），布局同步已暂停；请升级 NexTerm。", { newerLayout })}
+            {t("The account layout was saved by a newer version (format v{newerLayout}), so layout sync is paused. Please upgrade NexTerm.", { newerLayout })}
           </span>
         </div>
       )}
@@ -47,12 +47,12 @@ export function AppBanners({ ws, onOpenSettings, onPickOtherAsset }: AppBannersP
       </div>
       {ws?.deletedTarget && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-950/30 px-4 py-2 text-xs text-amber-300">
-          <span>{t("「{title}」的资产已删除。现有标签页可继续查看，但此工作区无法重新连接。", { title: ws.title })}</span>
+          <span>{t("The asset for \"{title}\" has been deleted. Existing tabs can still be viewed, but this workspace cannot reconnect.", { title: ws.title })}</span>
           <button type="button" className="nx-btn-ghost" onClick={onPickOtherAsset}>
-            {t("选择其他资产")}
+            {t("Choose another asset")}
           </button>
           <button type="button" className="nx-btn-ghost" onClick={() => void closeWorkspace(ws.id)}>
-            {t("关闭工作区")}
+            {t("Close workspace")}
           </button>
         </div>
       )}

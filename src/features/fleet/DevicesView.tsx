@@ -46,6 +46,7 @@ import { EnrollPanel, ENROLL_TTL_OPTIONS, type IssuedEnrollCode } from "./Enroll
 import { releaseOrNull, shellQuote } from "./installCommand";
 import { showSettingsSection } from "../settings/settingsNavigation";
 import { t, translateMessage } from "../../i18n";
+import { rich } from "../../ui/richText";
 
 
 function enrollCommand(baseUrl: string, insecure: boolean, code: string): string {
@@ -58,8 +59,8 @@ function installCommand(): string {
 
 function copyText(text: string, pushToast: (kind: "info" | "error" | "success", text: string) => void, what: string): void {
   void copyToClipboard(text)
-    .then(() => pushToast("success", t("{what}已复制", { what })))
-    .catch(() => pushToast("error", t("复制失败，请手动复制")));
+    .then(() => pushToast("success", t("{what} copied", { what })))
+    .catch(() => pushToast("error", t("Copy failed. Copy it manually.")));
 }
 
 function FleetUnsupported() {
@@ -67,7 +68,7 @@ function FleetUnsupported() {
     <div className="nx-pane">
       <div className="nx-toolbar flex-wrap">
         <IconMonitor size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{t("设备管理")}</span>
+        <span className="nx-toolbar-title">{t("Devices")}</span>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">
         <div className="flex w-full max-w-[340px] flex-col items-center gap-3 rounded-xl border border-neutral-800/70 bg-neutral-950/45 px-6 py-7 text-center">
@@ -76,16 +77,16 @@ function FleetUnsupported() {
           </div>
           <div>
             <div className="text-[13.5px] font-semibold tracking-tight text-neutral-100">
-              {t("登录服务端账号后可用")}
+              {t("Available after signing in to a server account")}
             </div>
-            <div className="mt-1 text-[11.5px] leading-relaxed text-neutral-500">{t("登录服务端账号后可管理设备。")}</div>
+            <div className="mt-1 text-[11.5px] leading-relaxed text-neutral-500">{t("Sign in to a server account to manage devices.")}</div>
           </div>
           <button
             type="button"
             className="nx-btn nx-btn-outline nx-btn-sm"
             onClick={() => openAccountSyncSettings()}
           >
-            {t("前往「设置 → 账号与同步」登录")}
+            {t("Go to \"Settings > Account and sync\" to sign in")}
           </button>
         </div>
       </div>
@@ -95,7 +96,7 @@ function FleetUnsupported() {
 
 // openAccountSyncSettings opens the settings tab on the "account sync" section.
 function openAccountSyncSettings(): void {
-  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true });
+  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true });
   showSettingsSection("settings-account");
 }
 
@@ -126,13 +127,16 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 
 // A version is comparable only when it looks like a release (x.y.z); "dev", "0.0.0" and empty values are not.
 // splitServiceError separates the automatic upgrade failures an agent appends to its service error (each starts
-// with "自动升级到 ", joined with "; ") from the service error itself.
+// with "Automatic upgrade to ", or "自动升级到 " from agents released before English became the source language,
+// joined with "; ") from the service error itself.
+const UPGRADE_MARKERS = ["Automatic upgrade to ", "自动升级到 "];
+
 export function splitServiceError(text: string | undefined | null): { service: string; upgrade: string } {
   const value = text ?? "";
-  const marker = "自动升级到 ";
-  if (value.startsWith(marker)) return { service: "", upgrade: value };
-  const index = value.indexOf("; " + marker);
-  if (index < 0) return { service: value, upgrade: "" };
+  if (UPGRADE_MARKERS.some((marker) => value.startsWith(marker))) return { service: "", upgrade: value };
+  const indexes = UPGRADE_MARKERS.map((marker) => value.indexOf("; " + marker)).filter((index) => index >= 0);
+  if (indexes.length === 0) return { service: value, upgrade: "" };
+  const index = Math.min(...indexes);
   return { service: value.slice(0, index), upgrade: value.slice(index + 2) };
 }
 
@@ -178,14 +182,14 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
 
   const revoke = async () => {
     const ok = await ask(
-      t("确定要撤销设备「{name}」的接入吗？\n\n撤销后，该设备的登录凭据将立即失效，远程连接将断开，且无法恢复。设备上的文件和程序不会被删除；如需再次使用，请重新生成接入码并接入。", { name: device.name }),
-      { title: t("撤销接入"), kind: "warning" },
+      t("Revoke enrollment of the device \"{name}\"?\n\nOnce revoked, the device's sign-in credentials become invalid immediately and remote connections are disconnected. This cannot be undone. Files and programs on the device are not deleted. To use it again, generate a new enrollment code and enroll it.", { name: device.name }),
+      { title: t("Revoke enrollment"), kind: "warning" },
     );
     if (!ok) return;
     setBusy(true);
     try {
       await fleetClient().revoke(device.id);
-      pushToast("success", t("已撤销「{name}」的接入", { name: device.name }));
+      pushToast("success", t("Revoked enrollment of \"{name}\"", { name: device.name }));
       onRevoked(device.id);
     } catch (e) {
       pushToast("error", describeError(e));
@@ -199,8 +203,8 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     const desired = !agent.desired_autostart;
     if (!online) {
       const ok = await ask(
-        t("设备「{name}」当前离线。\n\n设置已保存，设备下次连接服务端后生效。", { name: device.name }),
-        { title: t("设备离线"), kind: "info" },
+        t("Device \"{name}\" is currently offline.\n\nThe settings are saved and take effect the next time the device connects to the server.", { name: device.name }),
+        { title: t("Device offline"), kind: "info" },
       );
       if (!ok) return;
     }
@@ -208,7 +212,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     try {
       const r = await fleetClient().setAutostart(device.id, desired);
       onPatch(device.id, { agent: { ...agent, desired_autostart: r.desired_autostart } });
-      pushToast("success", t("已{value}「{name}」的随登录自动启动", { value: r.desired_autostart ? t("开启") : t("关闭"), name: device.name }));
+      pushToast("success", t("Start at sign-in for \"{name}\": {value}", { value: r.desired_autostart ? t("Turn on") : t("Close"), name: device.name }));
     } catch (e) {
       pushToast("error", describeError(e));
     } finally {
@@ -221,14 +225,14 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     const enabled = !agent.terminal_enabled;
     if (!enabled) {
       const ok = await ask(
-        t("确定要关闭「{name}」的远程终端吗？\n\n关闭后设备拒绝新的远程终端、文件和转发连接，已有连接保留，可随时重新开启。{value}", { name: device.name, value: online ? "" : t("\n\n设备当前离线，将在下次连接服务端后生效。") }),
-        { title: t("关闭远程终端"), kind: "warning" },
+        t("Turn off the remote terminal for \"{name}\"?\n\nOnce off, the device rejects new remote terminal, file and forwarding connections. Existing connections are kept, and you can turn it back on at any time. {value}", { name: device.name, value: online ? "" : t("\n\nThe device is currently offline. This takes effect the next time it connects to the server.") }),
+        { title: t("Close remote terminal"), kind: "warning" },
       );
       if (!ok) return;
     } else if (!online) {
       const ok = await ask(
-        t("设备「{name}」当前离线。\n\n此次修改会先保存在服务端，设备下次连接服务端后生效。", { name: device.name }),
-        { title: t("设备离线"), kind: "info" },
+        t("Device \"{name}\" is currently offline.\n\nThis change is saved on the server first and takes effect the next time the device connects to the server.", { name: device.name }),
+        { title: t("Device offline"), kind: "info" },
       );
       if (!ok) return;
     }
@@ -236,7 +240,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
     try {
       const r = await fleetClient().setTerminalAccess(device.id, enabled);
       onPatch(device.id, { agent: { ...agent, terminal_enabled: r.terminal_enabled } });
-      pushToast("success", t("已{value}「{name}」的远程终端", { value: r.terminal_enabled ? t("开启") : t("关闭"), name: device.name }));
+      pushToast("success", t("Remote terminal for \"{name}\": {value}", { value: r.terminal_enabled ? t("Turn on") : t("Close"), name: device.name }));
     } catch (e) {
       pushToast("error", describeError(e));
     } finally {
@@ -256,7 +260,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
   const serviceState = agent?.service_state;
   const hasServiceReport = Boolean(serviceState && (serviceState.installed || serviceState.enabled || serviceState.active || serviceState.last_reconcile_at));
   const autostartActual = Boolean(serviceState?.installed && serviceState?.enabled);
-  const runningText = !hasServiceReport ? t("未上报") : serviceState?.active ? t("运行中") : t("未运行");
+  const runningText = !hasServiceReport ? t("Not reported") : serviceState?.active ? t("Running") : t("Not running");
   // A desktop exposing its local terminals runs inside the desktop app and has no autostart service.
   const localHelper = device.kind === "local-helper";
   const autostartDrift = Boolean(agent && hasServiceReport && agent.desired_autostart !== autostartActual && !revoked && !localHelper);
@@ -265,31 +269,31 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
   const openMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const items: MenuItem[] = [];
-    items.push({ kind: "item", label: t("主机详情"), hint: t("会话、容器和指标"), onSelect: () => openHostDetail(deviceAssetId(device.id)) });
-    items.push({ kind: "item", label: t("复制设备名称"), onSelect: () => copyText(device.name, pushToast, t("设备名称")) });
+    items.push({ kind: "item", label: t("Host details"), hint: t("Sessions, containers and metrics"), onSelect: () => openHostDetail(deviceAssetId(device.id)) });
+    items.push({ kind: "item", label: t("Copy device name"), onSelect: () => copyText(device.name, pushToast, t("Device name")) });
     if (agent?.current_url) {
       const url = agent.current_url;
-      items.push({ kind: "item", label: t("复制接入地址"), onSelect: () => copyText(url, pushToast, t("接入地址")) });
+      items.push({ kind: "item", label: t("Copy enrollment address"), onSelect: () => copyText(url, pushToast, t("Enrollment address")) });
     }
     items.push({ kind: "separator" });
-    items.push({ kind: "item", label: t("撤销接入…"), icon: <IconTrash size={12} />, danger: true, disabled: busy, onSelect: () => void revoke() });
+    items.push({ kind: "item", label: t("Revoke enrollment…"), icon: <IconTrash size={12} />, danger: true, disabled: busy, onSelect: () => void revoke() });
     setMenu({ x: rect.left, y: rect.bottom + 4, items, title: device.name });
   };
 
-  const statusLabel = revoked ? t("已撤销接入") : agent ? (online ? t("在线") : t("离线")) : t("未安装设备代理");
+  const statusLabel = revoked ? t("Enrollment revoked") : agent ? (online ? t("Online") : t("Offline")) : t("Device agent not installed");
   const statusTone = revoked ? "text-red-300" : online ? "text-green-300" : "text-neutral-300";
   const statusTitle = !agent || revoked
     ? undefined
     : online
-      ? heartbeatOnline ? t("最近 3 分钟内与服务端有联系") : t("与服务端保持连接")
-      : t("最近一次上报：{value}", { value: lastSeenAt ? formatTime(lastSeenAt) : t("从未") });
+      ? heartbeatOnline ? t("Contacted the server within the last 3 minutes") : t("Stay connected to the server")
+      : t("Last report: {value}", { value: lastSeenAt ? formatTime(lastSeenAt) : t("Never") });
 
   const lastSeenText = lastSeenAt ? (
     <time dateTime={new Date(lastSeenAt).toISOString()} title={formatTime(lastSeenAt)}>
-      {t("{value}上报", { value: relativeTime(lastSeenAt, now) })}
+      {t("Reported by {value}", { value: relativeTime(lastSeenAt, now) })}
     </time>
   ) : (
-    <span>{t("尚未上报")}</span>
+    <span>{t("Not reported yet")}</span>
   );
 
   return (
@@ -304,11 +308,11 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
         {agent?.platform && <span className="nx-hint shrink-0">{platformLabel(agent.platform)}</span>}
         {!revoked && alertCount > 0 && (
           <span className="nx-badge nx-badge-amber shrink-0" data-testid="device-alert-badge">
-            {t("{alertCount} 条告警", { alertCount })}
+            {t("{alertCount} alerts", { alertCount })}
           </span>
         )}
         {isAdmin && device.owner && (
-          <span className="nx-badge nx-badge-blue shrink-0" title={t("所有者 {username}", { username: device.owner.username })}>
+          <span className="nx-badge nx-badge-blue shrink-0" title={t("Owner {username}", { username: device.owner.username })}>
             {device.owner.username}
           </span>
         )}
@@ -317,11 +321,11 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
           <button
             type="button"
             className="nx-btn nx-btn-primary nx-btn-sm shrink-0"
-            title={t("在该设备上打开工作区")}
+            title={t("Open a workspace on this device")}
             onClick={() => void connectDevice(device)}
           >
             <IconTerminal size={11} />
-            {t("打开工作区")}
+            {t("Open workspace")}
           </button>
         )}
         {!revoked && agent && !online && (
@@ -331,14 +335,14 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
             aria-expanded={reasonOpen}
             onClick={() => setReasonOpen(!reasonOpen)}
           >
-            {t("离线原因")}
+            {t("Offline reason")}
           </button>
         )}
         {!revoked && (
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
-            aria-label={t("更多操作")}
+            aria-label={t("More actions")}
             aria-haspopup="menu"
             onClick={openMenu}
           >
@@ -349,36 +353,40 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
 
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-neutral-400">
         {revoked ? (
-          <span className="text-red-300">{t("撤销于 {value}", { value: formatTime(device.revoked_at) })}</span>
+          <span className="text-red-300">{t("Revoked on {value}", { value: formatTime(device.revoked_at) })}</span>
         ) : agent ? (
           <>
             {lastSeenText}
             {agent.app_version && <span>· v{agent.app_version.replace(/^v/i, "")}</span>}
             <span className={agent.terminal_enabled ? "" : "text-amber-300"}>
-              {t("· 远程终端{value}", { value: agent.terminal_enabled ? t("已开启") : t("已关闭") })}
+              {agent.terminal_enabled ? t("· remote terminal on") : t("· remote terminal off")}
             </span>
             {sharedHelper && (
-              <span title={t("这两台设备共用同一个持久终端组件，终端只列出一次；各自的设置互不影响。")}>· {sharedHelper}</span>
+              <span title={t("These two devices share one persistent terminal component, so their terminals are listed once; each keeps its own settings.")}>· {sharedHelper}</span>
             )}
           </>
         ) : (
-          <span>{t("{value} · 创建于 {value2}", { value: device.kind === "browser" ? t("浏览器设备") : device.kind === "local-helper" ? t("桌面本机终端") : device.kind, value2: formatTime(device.created_at) })}</span>
+          <span>{t("{value} · created {value2}", { value: device.kind === "browser" ? t("Browser device") : device.kind === "local-helper" ? t("Desktop local terminal") : device.kind, value2: formatTime(device.created_at) })}</span>
         )}
       </div>
 
       {versionBehind && (
         <div className="nx-hint mt-1 text-[11px]" role="note">
-          {t("设备代理版本过旧（设备 {agentRelease}，服务端 {serverRelease}）。v1.4.6 起的设备代理连上服务端后会自动升级到服务端的正式版本；若一直停留在旧版本（更早的设备代理、服务端为 RC 版本或自动升级失败），可在设备上运行 nexterm-agent update --version {serverRelease}（1.2.x 需使用安装脚本重新安装一次）。", { agentRelease, serverRelease })}
+          {t("The device agent is too old (device {agentRelease}, server {serverRelease}). Device agents from v1.4.6 on upgrade automatically to the server's stable version after connecting. If it stays on the old version (an earlier device agent, an RC server, or a failed automatic upgrade), run nexterm-agent update --version {serverRelease} on the device (1.2.x must be reinstalled once with the install script).", { agentRelease, serverRelease })}
         </div>
       )}
 
       {!revoked && agent && !online && reasonOpen && (
         <div className="nx-alert nx-alert-info mt-2 text-[12px]">
           <div>
-            {t("设备{value}。常见原因：设备关机或断网，或设备代理服务未运行。", { value: lastSeenAt ? t("自 {value} 起未再联系服务端", { value: formatTime(lastSeenAt) }) : t("尚未联系过服务端") })}
+            {lastSeenAt
+              ? t("The device has not contacted the server since {time}. Common causes: the device is powered off or offline, or the device agent service is not running.", { time: formatTime(lastSeenAt) })
+              : t("The device has not contacted the server yet. Common causes: the device is powered off or offline, or the device agent service is not running.")}
           </div>
           <div className="mt-1 text-neutral-400">
-            {t("请先确认设备已开机并联网；若设备代理服务未运行，可在设备上重新执行")} <code className="nx-code font-mono">nexterm-agent install</code>{t("。仍无法恢复时，请通过页面右上角的「接入新设备」重新接入。")}
+            {rich(t("First make sure the device is powered on and online. If the device agent service is not running, run {command} on the device again. If it still cannot recover, use \"Enroll new device\" in the top right of the page to enroll it again."), {
+              command: <code className="nx-code font-mono">nexterm-agent install</code>,
+            })}
           </div>
         </div>
       )}
@@ -387,22 +395,22 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-amber-300" role="status">
           <span>
             {agent?.desired_autostart
-              ? t("已设置随用户登录自动启动，但当前未生效")
-              : t("已设置不自动启动，但设备代理服务当前仍会随登录启动")}
+              ? t("Start at user sign-in is set, but it is not in effect right now")
+              : t("Autostart is off, but the device agent service still starts at sign-in")}
           </span>
-          {!online && <span className="nx-hint">{t("设备离线，上线后生效")}</span>}
+          {!online && <span className="nx-hint">{t("Device offline; takes effect once it is online")}</span>}
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
             onClick={() => setDetailsOpen(true)}
           >
-            {t("查看详情")}
+            {t("View details")}
           </button>
         </div>
       )}
       {!revoked && serviceError && (
         <div className="mt-1 min-w-0 break-all text-[12px] text-red-300" title={serviceError}>
-          {t("设备代理服务出错：{serviceError}", { serviceError })}
+          {t("Device agent service error: {serviceError}", { serviceError })}
         </div>
       )}
       {!revoked && upgradeError && (
@@ -420,65 +428,65 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
             aria-expanded={detailsOpen}
           >
             {detailsOpen ? <IconChevronUp size={11} /> : <IconChevronDown size={11} />}
-            {t("详情")}
+            {t("Details")}
           </button>
         </div>
       )}
 
       {!revoked && agent && detailsOpen && (
         <dl className="m-0 mt-2 flex flex-col gap-1.5">
-          <DetailRow label={t("创建时间")}>{formatTime(device.created_at)}</DetailRow>
-          <DetailRow label={t("设备代理版本")}>{agent.app_version ? `v${agent.app_version.replace(/^v/i, "")}` : t("未上报")}</DetailRow>
-          {agent.platform && <DetailRow label={t("系统平台")}>{platformLabel(agent.platform)}</DetailRow>}
-          <DetailRow label={t("接入地址")}>
+          <DetailRow label={t("Created")}>{formatTime(device.created_at)}</DetailRow>
+          <DetailRow label={t("Device agent version")}>{agent.app_version ? `v${agent.app_version.replace(/^v/i, "")}` : t("Not reported")}</DetailRow>
+          {agent.platform && <DetailRow label={t("Platform")}>{platformLabel(agent.platform)}</DetailRow>}
+          <DetailRow label={t("Enrollment address")}>
             {agent.current_url ? (
               <span className="flex flex-wrap items-center gap-2">
                 <code className="nx-code min-w-0 break-all font-mono text-[11.5px]">{agent.current_url}</code>
                 <button
                   type="button"
                   className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
-                  aria-label={t("复制接入地址")}
-                  onClick={() => copyText(agent.current_url, pushToast, t("接入地址"))}
+                  aria-label={t("Copy enrollment address")}
+                  onClick={() => copyText(agent.current_url, pushToast, t("Enrollment address"))}
                 >
                   <IconCopy size={11} />
-                  {t("复制")}
+                  {t("Copy")}
                 </button>
               </span>
             ) : (
-              <span className="nx-hint">{t("未上报")}</span>
+              <span className="nx-hint">{t("Not reported")}</span>
             )}
           </DetailRow>
-          <DetailRow label={t("远程终端")}>
+          <DetailRow label={t("Remote terminal")}>
             <label className="flex flex-wrap items-center gap-1.5">
               <input
                 type="checkbox"
-                aria-label={t("远程终端")}
+                aria-label={t("Remote terminal")}
                 checked={agent.terminal_enabled}
                 disabled={busy}
                 onChange={() => void toggleTerminal()}
               />
-              <span>{agent.terminal_enabled ? t("已开启") : t("已关闭")}</span>
-              <span className="nx-hint">· {agent.terminal_enabled ? t("允许新建终端、文件和端口转发连接") : t("拒绝新建远程连接，已打开的连接不受影响")}</span>
+              <span>{agent.terminal_enabled ? t("On") : t("Off")}</span>
+              <span className="nx-hint">· {agent.terminal_enabled ? t("Allow new terminals, files and port forwarding connections") : t("Refuse new remote connections; connections that are already open are not affected")}</span>
             </label>
-            {!online && <div className="nx-hint mt-0.5 text-[11px]">{t("设备离线：服务端立即按新设置处理连接请求，设备上线后同步")}</div>}
+            {!online && <div className="nx-hint mt-0.5 text-[11px]">{t("Device offline: the server handles connection requests with the new settings right away, and the device syncs once it is online")}</div>}
           </DetailRow>
-          {!localHelper && <DetailRow label={t("随登录自动启动")}>
+          {!localHelper && <DetailRow label={t("Start automatically at sign-in")}>
             <label className="flex flex-wrap items-center gap-1.5">
               <input
                 type="checkbox"
-                aria-label={t("随登录自动启动")}
+                aria-label={t("Start automatically at sign-in")}
                 checked={agent.desired_autostart}
                 disabled={busy}
                 onChange={() => void toggleAutostart()}
               />
-              <span>{agent.desired_autostart ? t("已设置自动启动") : t("未设置自动启动")}</span>
+              <span>{agent.desired_autostart ? t("Autostart set") : t("Auto-start not set")}</span>
               <span className="nx-hint">
-                {t("· 当前{value}", { value: hasServiceReport ? (autostartActual ? t("已生效") : t("未生效")) : t("未上报") })}
+                {hasServiceReport ? (autostartActual ? t("· currently in effect") : t("· currently not in effect")) : t("· not reported yet")}
               </span>
             </label>
-            {!online && <div className="nx-hint mt-0.5 text-[11px]">{t("设备离线：设置已保存，设备上线后生效")}</div>}
+            {!online && <div className="nx-hint mt-0.5 text-[11px]">{t("Device offline: settings saved; they take effect once the device is online")}</div>}
           </DetailRow>}
-          <DetailRow label={t("设备代理服务")}>{runningText}</DetailRow>
+          <DetailRow label={t("Device agent service")}>{runningText}</DetailRow>
         </dl>
       )}
 
@@ -490,7 +498,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
 
       {!agent && !revoked && (
         <div className="nx-hint mt-2 border-t border-neutral-800/60 pt-2 text-[11px]">
-          {t("该设备未安装设备代理，无运行状态和指标。")}
+          {t("The device agent is not installed on this device, so there is no status or metrics.")}
         </div>
       )}
       {createPortal(<ContextMenu state={menu} onClose={() => setMenu(null)} />, document.body)}
@@ -796,8 +804,8 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
       <div className="nx-pane">
         <div className="nx-toolbar flex-wrap">
           <IconMonitor size={14} className="text-neutral-500" />
-          <span className="nx-toolbar-title">{t("设备管理")}</span>
-          <span className="nx-hint">{t("正在读取账号状态…")}</span>
+          <span className="nx-toolbar-title">{t("Devices")}</span>
+          <span className="nx-hint">{t("Reading account status…")}</span>
         </div>
       </div>
     );
@@ -813,7 +821,7 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
       <div className="nx-pane">
         <div className="nx-toolbar flex-wrap">
           <IconMonitor size={14} className="text-neutral-500" />
-          <span className="nx-toolbar-title">{t("设备管理")}</span>
+          <span className="nx-toolbar-title">{t("Devices")}</span>
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center px-6">
           <div className="flex w-full max-w-[320px] flex-col items-center gap-3 rounded-xl border border-neutral-800/70 bg-neutral-950/45 px-6 py-7 text-center">
@@ -822,9 +830,9 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
             </div>
             <div>
               <div className="text-[13px] text-neutral-300">
-                {authOff ? t("该服务端已关闭账号功能，设备管理不可用。") : t("登录后方可查看与管理设备。")}
+                {authOff ? t("Accounts are turned off on this server, so device management is unavailable.") : t("Sign in to view and manage devices.")}
               </div>
-              {!authOff && <div className="mt-1 text-[11.5px] text-neutral-500">{t("登录入口位于「设置 → 账号与同步」的「账号」卡片。")}</div>}
+              {!authOff && <div className="mt-1 text-[11.5px] text-neutral-500">{t("Sign in from the \"Account\" card under \"Settings > Account and sync\".")}</div>}
             </div>
           </div>
         </div>
@@ -838,23 +846,23 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
 
   const jumpToBaseUrls = () => {
     document.getElementById("fleet-base-urls")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    document.querySelector<HTMLInputElement>(`input[aria-label="${CSS.escape(t("新接入地址"))}"]`)?.focus({ preventScroll: true });
+    document.querySelector<HTMLInputElement>(`input[aria-label="${CSS.escape(t("New enrollment address"))}"]`)?.focus({ preventScroll: true });
   };
 
   const manualRows = (code: string) => ({
     enroll: baseUrls.map((entry) => ({
       key: `enroll:${entry.url}`,
-      label: baseUrls.length > 1 ? t("接入：{url}", { url: entry.url }) : t("接入"),
-      what: t("{url} 的接入命令", { url: entry.url }),
+      label: baseUrls.length > 1 ? t("Enroll: {url}", { url: entry.url }) : t("Enroll"),
+      what: t("Enrollment command for {url}", { url: entry.url }),
       command: enrollCommand(entry.url, Boolean(entry.insecure), code),
     })),
-    install: { key: "install", label: t("安装设备代理服务"), what: t("安装命令"), command: installCommand() },
+    install: { key: "install", label: t("Install device agent service"), what: t("Install command"), command: installCommand() },
   });
   const outdatedNote = (d: FleetDevice): string | null => {
     const agentRelease = releaseVersion(d.agent?.app_version);
     const serverRelease = releaseVersion(listServerVersion ?? serverVersion);
     if (!agentRelease || !serverRelease || !olderRelease(agentRelease, serverRelease)) return null;
-    return t("设备代理版本较旧（v{agentRelease}，服务端为 v{serverRelease}）。v1.4.6 起的设备代理连上服务端后会自动升级到服务端的正式版本；若一直停留在旧版本（更早的设备代理、服务端为 RC 版本或自动升级失败），可在设备上运行 nexterm-agent update --version {serverRelease}；1.2.x 版本需重新运行一次安装命令。", { agentRelease, serverRelease });
+    return t("The device agent is outdated (v{agentRelease}; the server is v{serverRelease}). Device agents from v1.4.6 on upgrade automatically to the server's stable version after connecting. If it stays on the old version (an earlier device agent, an RC server, or a failed automatic upgrade), run nexterm-agent update --version {serverRelease} on the device; version 1.2.x needs the install command run once more.", { agentRelease, serverRelease });
   };
   const closeEnroll = () => {
     setEnrollOpen(false);
@@ -883,11 +891,11 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
     <div className="nx-pane">
       <div className="nx-toolbar flex-wrap">
         <IconMonitor size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{t("设备管理")}</span>
+        <span className="nx-toolbar-title">{t("Devices")}</span>
         <span className="nx-hint">
-          {error && devices === null ? t("未能加载设备列表") : devices === null ? t("正在加载…") : t("共 {length} 台", { length: devices.length })}
+          {error && devices === null ? t("Failed to load device list") : devices === null ? t("Loading…") : t("{length} in total", { length: devices.length })}
         </span>
-        {error && devices !== null && <span className="nx-hint text-red-300">{t("未能刷新设备列表：{error}", { error })}</span>}
+        {error && devices !== null && <span className="nx-hint text-red-300">{t("Could not refresh the device list: {error}", { error })}</span>}
         <div className="nx-spacer" />
         <button
           ref={enrollButtonRef}
@@ -898,11 +906,11 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
           aria-expanded={enrollOpen}
         >
           <IconPlus size={12} />
-          {t("接入新设备")}
+          {t("Enroll a new device")}
         </button>
         <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={load} disabled={loading}>
           <IconRefresh size={13} className={loading ? "animate-spin" : ""} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
 
@@ -914,29 +922,29 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
               className="nx-input min-w-[180px] flex-1"
               style={{ maxWidth: 360 }}
               value={deviceQuery}
-              aria-label={t("搜索设备")}
-              placeholder={t("按名称、平台或地址搜索")}
+              aria-label={t("Search devices")}
+              placeholder={t("Search by name, platform or address")}
               onChange={(e) => setDeviceQuery(e.target.value)}
             />
             <Select
               className="w-[132px] shrink-0"
               value={deviceFilter}
-              ariaLabel={t("设备状态过滤")}
+              ariaLabel={t("Device status filter")}
               onChange={(value) => setDeviceFilter(value as typeof deviceFilter)}
               options={[
-                { value: "all", label: t("全部") },
-                { value: "online", label: t("在线") },
-                { value: "offline", label: t("离线") },
-                { value: "revoked", label: t("已撤销接入") },
+                { value: "all", label: t("All") },
+                { value: "online", label: t("Online") },
+                { value: "offline", label: t("Offline") },
+                { value: "revoked", label: t("Enrollment revoked") },
               ]}
             />
             {(deviceQuery.trim() !== "" || deviceFilter !== "all") && (
               <span className="nx-hint text-[11px]">
-                {t("显示 {value} / {length} 台", { value: visibleDevices?.length ?? 0, length: devices.length })}
+                {t("Showing {value} / {length} hosts", { value: visibleDevices?.length ?? 0, length: devices.length })}
               </span>
             )}
             {deviceFilter !== "revoked" && hiddenRevokedCount > 0 && (
-              <span className="nx-hint text-[11px]">{t("已隐藏 {hiddenRevokedCount} 台已撤销接入的设备（选择「已撤销接入」过滤项可查看）", { hiddenRevokedCount })}</span>
+              <span className="nx-hint text-[11px]">{t("{hiddenRevokedCount} devices with revoked enrollment are hidden (choose the \"Revoked\" filter to see them)", { hiddenRevokedCount })}</span>
             )}
           </div>
         )}
@@ -968,27 +976,27 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
         {error && devices === null && (
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconXCircle size={13} className="mt-0.5 shrink-0" />
-            <span className="min-w-0 flex-1 break-words">{t("未能加载设备列表：{error}", { error })}</span>
+            <span className="min-w-0 flex-1 break-words">{t("Could not load the device list: {error}", { error })}</span>
             <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={load} disabled={loading}>
               <IconRefresh size={12} />
-              {t("重试")}
+              {t("Retry")}
             </button>
           </div>
         )}
 
         {devices !== null && devices.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-4 text-center">
-            <div className="nx-hint text-[12px]">{t("暂无已接入的设备。选择「接入新设备」开始接入。")}</div>
+            <div className="nx-hint text-[12px]">{t("No enrolled devices yet. Choose \"Enroll new device\" to get started.")}</div>
             {!enrollOpen && (
               <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => setEnrollOpen(true)}>
                 <IconPlus size={12} />
-                {t("接入新设备")}
+                {t("Enroll a new device")}
               </button>
             )}
           </div>
         )}
         {devices !== null && devices.length > 0 && visibleDevices?.length === 0 && (
-          <div className="nx-hint py-2 text-center text-[12px]">{t("无符合当前搜索或过滤条件的设备。")}</div>
+          <div className="nx-hint py-2 text-center text-[12px]">{t("No devices match the current search or filter.")}</div>
         )}
 
         {visibleDevices && visibleDevices.length > 0 && (devicesVirtualized ? (
@@ -1032,7 +1040,7 @@ export function DevicesView({ visible = true }: { visible?: boolean }) {
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
         <span>
           <IconCheckCircle size={11} className="mr-1 inline align-[-1px]" />
-          {t("普通用户仅可查看自己接入的设备；超级管理员可查看所有设备。")}
+          {t("Regular users can only see the devices they enrolled. Super administrators can see all devices.")}
         </span>
       </div>
     </div>

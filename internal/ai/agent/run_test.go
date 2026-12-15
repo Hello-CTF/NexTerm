@@ -228,7 +228,7 @@ func TestAskUserWaitsForBoundAnswer(t *testing.T) {
 		}
 		found := false
 		for _, message := range messages {
-			if message.Role == schema.Tool && strings.Contains(message.Content, "用户回答：继续") {
+			if message.Role == schema.Tool && strings.Contains(message.Content, "User answer: 继续") {
 				found = true
 			}
 		}

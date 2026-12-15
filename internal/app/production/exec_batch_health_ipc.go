@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -67,7 +68,7 @@ func (s *execBatchHealthIPCService) register(dispatcher *ipc.Dispatcher) error {
 
 func (s *execBatchHealthIPCService) probe(ctx context.Context, _ *ipc.Call, input execbatch.ExecBatchHealthRequest) (execbatch.ExecBatchHealth, error) {
 	if s.batches == nil {
-		return execbatch.ExecBatchHealth{}, ipc.NewError(ipc.CodeUnsupported, "主机健康探测不可用")
+		return execbatch.ExecBatchHealth{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Host health probing is unavailable"))
 	}
 	ctx = productionSessionRequestContext(ctx)
 	if input.BatchID == "" || len(input.BatchID) > 128 || strings.TrimSpace(input.BatchID) != input.BatchID {
@@ -150,7 +151,7 @@ func (s *execBatchHealthIPCService) recordPendingCancelLocked(key execBatchHealt
 
 func (s *execBatchHealthIPCService) cancel(ctx context.Context, _ *ipc.Call, input execBatchCancelRequest) (execbatch.CancelResult, error) {
 	if s.batches == nil {
-		return execbatch.CancelResult{}, ipc.NewError(ipc.CodeUnsupported, "主机健康探测不可用")
+		return execbatch.CancelResult{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Host health probing is unavailable"))
 	}
 	if strings.TrimSpace(input.BatchID) == "" {
 		return execbatch.CancelResult{}, execBatchIPCError(fmt.Errorf("%w: batchId is required", execbatch.ErrInvalid))
@@ -197,7 +198,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 		if result.SessionID != "" {
 			continue
 		}
-		result.Error = "未连接 SSH，无法采集系统指标"
+		result.Error = msg.T("SSH is not connected; unable to collect system metrics")
 		indexes = append(indexes, index)
 		assetIDs = append(assetIDs, result.AssetID)
 	}
@@ -206,7 +207,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 	}
 	if s.probeAssets == nil {
 		for _, index := range indexes {
-			batch.Results[index].Error = "未连接 SSH，且资产 reachability 探测不可用"
+			batch.Results[index].Error = msg.T("SSH is not connected, and the asset reachability probe is unavailable")
 		}
 		return
 	}
@@ -222,7 +223,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 	}
 	if err != nil {
 		for _, index := range indexes {
-			batch.Results[index].Error = fmt.Sprintf("资产 reachability 探测失败：%v", err)
+			batch.Results[index].Error = msg.Sprintf("Asset reachability probe failed: %v", err)
 		}
 		return
 	}
@@ -234,7 +235,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 		result := &batch.Results[index]
 		probe, exists := byAsset[result.AssetID]
 		if !exists {
-			result.Error = "资产 reachability 探测未返回结果"
+			result.Error = msg.T("The asset reachability probe returned no result")
 			continue
 		}
 		result.Reachable = probe.Reachable
@@ -242,7 +243,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 		if !probe.Reachable {
 			result.Error = probe.Error
 			if result.Error == "" {
-				result.Error = "主机不可达"
+				result.Error = msg.T("Host unreachable")
 			}
 		}
 	}
@@ -250,7 +251,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 
 func (s *execBatchHealthIPCService) attachHistory(ctx context.Context, input execbatch.ExecBatchHealthRequest, batch *execbatch.ExecBatchHealth) {
 	if s.latestHistory == nil {
-		batch.HistoryError = "批量执行历史不可用"
+		batch.HistoryError = msg.T("Batch run history is unavailable")
 		return
 	}
 	assetIDs := make([]string, len(input.Targets))

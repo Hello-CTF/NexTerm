@@ -16,10 +16,10 @@ export function metricsGapThreshold(sampleIntervalMs?: number): number {
 // The server keeps raw samples for 48 hours (rawMetricsRetention) and clamps older since_ms values, so 48 hours is the
 // longest range the API can honour.
 export const METRIC_RANGES = [
-  { id: "1h", label: tr("1 小时"), ms: 3600_000 },
-  { id: "6h", label: tr("6 小时"), ms: 6 * 3600_000 },
-  { id: "24h", label: tr("24 小时"), ms: 24 * 3600_000 },
-  { id: "48h", label: tr("48 小时"), ms: 48 * 3600_000 },
+  { id: "1h", label: tr("1 hour"), ms: 3600_000 },
+  { id: "6h", label: tr("6 hours"), ms: 6 * 3600_000 },
+  { id: "24h", label: tr("24 hours"), ms: 24 * 3600_000 },
+  { id: "48h", label: tr("48 hours"), ms: 48 * 3600_000 },
 ] as const;
 export type MetricRangeId = (typeof METRIC_RANGES)[number]["id"];
 export const DEFAULT_METRIC_RANGE: MetricRangeId = "24h";
@@ -62,10 +62,10 @@ export function formatTick(ts: number, spanMs: number): string {
 
 export function formatAge(ms: number): string {
   const minutes = Math.max(1, Math.floor(ms / 60_000));
-  if (minutes < 60) return tr("{minutes} 分钟", { minutes });
+  if (minutes < 60) return tr("{minutes} min", { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return tr("{hours} 小时", { hours });
-  return tr("{floor} 天", { floor: Math.floor(hours / 24) });
+  if (hours < 48) return tr("{hours} hr", { hours });
+  return tr("{floor} days", { floor: Math.floor(hours / 24) });
 }
 
 // Approximate rendered width of a label: CJK glyphs are about one em wide, Latin digits and letters about 0.6 em.
@@ -105,8 +105,8 @@ function metricPct(kind: MetricKind, s: FleetMetricsSample): number {
 
 const KIND_META: Record<MetricKind, { name: string; stroke: string; fill: string }> = {
   cpu: { name: "CPU", stroke: "stroke-sky-400", fill: "fill-sky-400" },
-  mem: { name: tr("内存"), stroke: "stroke-blue-400", fill: "fill-blue-400" },
-  disk: { name: tr("磁盘"), stroke: "stroke-amber-400", fill: "fill-amber-400" },
+  mem: { name: tr("RAM"), stroke: "stroke-blue-400", fill: "fill-blue-400" },
+  disk: { name: tr("Disk"), stroke: "stroke-amber-400", fill: "fill-amber-400" },
 };
 
 interface Props {
@@ -186,7 +186,7 @@ export function MetricTrendChart({ kind, samples, latest, windowStart, windowEnd
       <svg
         ref={svgRef}
         role="img"
-        aria-label={tr("{name} 趋势，最新 {toFixed}%", { name: meta.name, toFixed: metricPct(kind, latest).toFixed(1) })}
+        aria-label={tr("{name} trend, latest {toFixed}%", { name: meta.name, toFixed: metricPct(kind, latest).toFixed(1) })}
         width={width}
         height={HEIGHT}
         viewBox={`0 0 ${width} ${HEIGHT}`}

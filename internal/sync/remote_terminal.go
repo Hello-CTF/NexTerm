@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	urlpkg "net/url"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux/relayclient"
@@ -35,7 +35,7 @@ import (
 // survives a dropped websocket, re-dialing a bridge and resuming the stream on it. Otherwise it is the raw bridge.
 func (p *RemoteProxy) DialDeviceBridge(ctx context.Context, deviceID, purpose string) (net.Conn, error) {
 	if deviceID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "deviceId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("deviceId cannot be empty"))
 	}
 	conn, stream, err := p.dialDeviceBridgeCarrier(ctx, deviceID, purpose, false)
 	if err != nil {
@@ -46,7 +46,7 @@ func (p *RemoteProxy) DialDeviceBridge(ctx context.Context, deviceID, purpose st
 	}
 	resumable, err := rstream.Open(ctx, conn, purpose, rstream.Options{})
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDisconnected, "无法打开远端设备桥: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Cannot open the remote device bridge: %s", err.Error()), err)
 	}
 	resumable.ResumeWith(func(ctx context.Context) (net.Conn, error) {
 		carrier, stream, err := p.dialDeviceBridgeCarrier(ctx, deviceID, purpose, true)
@@ -105,12 +105,12 @@ func (p *RemoteProxy) dialDeviceBridgeCarrier(ctx context.Context, deviceID, pur
 // declares that the feeder handles relayed viewer control (?input=1).
 func (p *RemoteProxy) RemoteSessionFeedDial(ctx context.Context, sessionID string) (*websocket.Conn, error) {
 	if sessionID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "sessionId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("sessionId cannot be empty"))
 	}
 	path := "/share/remote-sessions/" + urlpkg.PathEscape(sessionID) + "/feed?input=1"
 	var conn *websocket.Conn
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
-		dialed, err := client.dialRemoteWS(ctx, path, "远程会话推流端点")
+		dialed, err := client.dialRemoteWS(ctx, path, msg.T("Remote session streaming endpoint"))
 		if err != nil {
 			return err
 		}
@@ -128,12 +128,12 @@ func (p *RemoteProxy) RemoteSessionFeedDial(ctx context.Context, sessionID strin
 // state back. Authentication and 401 re-login work as for RemoteSessionFeedDial.
 func (p *RemoteProxy) PreviewDeviceOwnerDial(ctx context.Context, sessionID string) (*websocket.Conn, error) {
 	if sessionID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "sessionId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("sessionId cannot be empty"))
 	}
 	path := "/share/previews/device-owner?session_id=" + urlpkg.QueryEscape(sessionID)
 	var conn *websocket.Conn
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
-		dialed, err := client.dialRemoteWS(ctx, path, "设备预览托管通道")
+		dialed, err := client.dialRemoteWS(ctx, path, msg.T("device preview hosting channel"))
 		if err != nil {
 			return err
 		}
@@ -188,14 +188,14 @@ func (p *RemoteProxy) HostShareIdentity(ctx context.Context) (*RemoteHostShareId
 	}
 	p.service.engine.sessionMu.Unlock()
 	if !link.IsConfigured() || userID == "" || generation == "" || sessionKey != link.URL+"\x00"+link.Username {
-		return nil, ipc.NewError(ipc.CodeForbidden, "请先登录服务端账号")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Sign in to a server account first"))
 	}
 	current, err := p.service.LinkGet(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if current.URL != link.URL || current.Username != link.Username {
-		return nil, ipc.NewError(ipc.CodeDisconnected, "账号配置正在变化，请重试")
+		return nil, ipc.NewError(ipc.CodeDisconnected, msg.T("The account configuration is changing. Try again."))
 	}
 	return &RemoteHostShareIdentity{ServerURL: base, UserID: userID, Generation: generation}, nil
 }
@@ -204,7 +204,7 @@ func (p *RemoteProxy) HostShareIdentity(ctx context.Context) (*RemoteHostShareId
 // bridge, so the server authorizes the share and keeps HostGate enforcement on both directions.
 func (p *RemoteProxy) DialHostShareTerminal(ctx context.Context, deviceID string) (*websocket.Conn, error) {
 	if deviceID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "deviceId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("deviceId cannot be empty"))
 	}
 	var conn *websocket.Conn
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
@@ -222,7 +222,7 @@ func (p *RemoteProxy) DialHostShareTerminal(ctx context.Context, deviceID string
 }
 
 func (c *remoteClient) dialHostShareTerminal(ctx context.Context, deviceID string) (*websocket.Conn, error) {
-	conn, err := c.dialRemoteWS(ctx, "/share/devices/"+urlpkg.PathEscape(deviceID)+"/terminal", "主机分享")
+	conn, err := c.dialRemoteWS(ctx, "/share/devices/"+urlpkg.PathEscape(deviceID)+"/terminal", msg.T("Host sharing"))
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +253,7 @@ func (c *remoteClient) dialDeviceBridgeWith(ctx context.Context, deviceID, purpo
 	if encoded := query.Encode(); encoded != "" {
 		path += "?" + encoded
 	}
-	conn, response, err := c.dialRemoteWSResponse(ctx, path, "远端设备桥", wscompress.ForBridge(purpose))
+	conn, response, err := c.dialRemoteWSResponse(ctx, path, msg.T("Remote device bridge"), wscompress.ForBridge(purpose))
 	if err != nil {
 		return nil, false, err
 	}
@@ -295,7 +295,7 @@ func (c *remoteClient) dialRemoteWSResponse(ctx context.Context, path, endpoint 
 		if response != nil {
 			return nil, nil, wsUpgradeError(response, endpoint)
 		}
-		return nil, nil, ipc.WrapError(ipc.CodeDisconnected, "无法连接"+endpoint+": "+err.Error(), err)
+		return nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to %s: %s", endpoint, err.Error()), err)
 	}
 	return conn, response, nil
 }
@@ -324,7 +324,7 @@ func endpointRefusal(status int, rpcErr *ipc.Error, endpoint string) error {
 	if rpcErr != nil {
 		return ipc.NewError(rpcErr.Code, rpcErr.Message)
 	}
-	return ipc.NewError(ipc.CodeDisconnected, fmt.Sprintf("%s暂不可用（HTTP %d）", endpoint, status))
+	return ipc.NewError(ipc.CodeDisconnected, msg.Sprintf("%s is currently unavailable (HTTP %d)", endpoint, status))
 }
 
 // relaySession describes client's login to the relay dialer, with the TLS and proxy settings of its API.
@@ -375,11 +375,11 @@ func (e *Engine) dialDevice(ctx context.Context, client *remoteClient, deviceID,
 		if reply.Code != "" {
 			rpcErr = ipc.NewError(ipc.Code(reply.Code), reply.Message)
 		}
-		return nil, false, endpointRefusal(reply.Status, rpcErr, "远端设备桥")
+		return nil, false, endpointRefusal(reply.Status, rpcErr, msg.T("Remote device bridge"))
 	}
 	var ipcErr *ipc.Error
 	if errors.As(err, &ipcErr) || errors.Is(err, errSessionExpired) || ctx.Err() != nil {
 		return nil, false, err
 	}
-	return nil, false, ipc.WrapError(ipc.CodeDisconnected, "无法连接远端设备桥: "+err.Error(), err)
+	return nil, false, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote device bridge: %s", err.Error()), err)
 }

@@ -8,7 +8,7 @@ import (
 
 func TestWrapErrorMovesRawDatabaseTextToDetail(t *testing.T) {
 	cause := errors.New("SQLITE_BUSY: database is locked")
-	e := WrapError(CodeDB, "数据库错误: "+cause.Error(), cause)
+	e := WrapError(CodeDB, "Database error: "+cause.Error(), cause)
 	if e.Code != CodeDB {
 		t.Fatalf("code changed: %q", e.Code)
 	}

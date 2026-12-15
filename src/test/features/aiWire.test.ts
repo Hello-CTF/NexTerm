@@ -22,14 +22,14 @@ describe("AI interaction wire mapping", () => {
   it("maps question payloads and answers with the same ownership fields", () => {
     expect(
       questionFromEvent({
-        question: { question: "继续吗？", options: ["继续", "停止", 42] },
+        question: { question: "继续吗？", options: ["Continue", "Stop", 42] },
       }),
-    ).toEqual({ question: "继续吗？", options: ["继续", "停止"] });
-    expect(answerInput({ jobId: "job", callId: "call", nonce: "nonce" }, "继续")).toEqual({
+    ).toEqual({ question: "继续吗？", options: ["Continue", "Stop"] });
+    expect(answerInput({ jobId: "job", callId: "call", nonce: "nonce" }, "Continue")).toEqual({
       jobId: "job",
       callId: "call",
       nonce: "nonce",
-      text: "继续",
+      text: "Continue",
     });
   });
 
@@ -56,11 +56,11 @@ describe("AI interaction wire mapping", () => {
     expect(
       confirmationInput({ jobId: "job", callId: "call", nonce: "n", requestId: "req", hitlAttempt: 2 }, "deny"),
     ).toEqual({ jobId: "job", callId: "call", nonce: "n", decision: "deny" });
-    expect(answerInput({ jobId: "job", callId: "call", nonce: "n", requestId: "req" }, "继续")).toEqual({
+    expect(answerInput({ jobId: "job", callId: "call", nonce: "n", requestId: "req" }, "Continue")).toEqual({
       jobId: "job",
       callId: "call",
       nonce: "n",
-      text: "继续",
+      text: "Continue",
     });
   });
 });

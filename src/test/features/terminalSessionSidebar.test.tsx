@@ -213,7 +213,7 @@ afterEach(() => {
 
 const SIDEBAR: KeyboardEventInit = { code: "KeyB", ctrlKey: true, shiftKey: true, altKey: true };
 const sidebar = () => mounted?.container.querySelector('[data-testid="session-sidebar"]') ?? null;
-const toggleButton = () => mounted?.container.querySelector<HTMLButtonElement>("button[aria-pressed][title*='侧栏']") ?? null;
+const toggleButton = () => mounted?.container.querySelector<HTMLButtonElement>("button[aria-pressed][title*='Session sidebar']") ?? null;
 
 describe("session sidebar in the terminal pane", () => {
   it("is closed by default", async () => {
@@ -422,7 +422,7 @@ describe("session sidebar placement", () => {
 
   it("moves the sidebar to a non-host pane from the toolbar instead of closing it", async () => {
     await mountSplit();
-    const buttons = () => Array.from(mounted!.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed][title*='侧栏']"));
+    const buttons = () => Array.from(mounted!.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed][title*='Session sidebar']"));
     // Like PaneGroup, activate the pane on mousedown before the click lands.
     act(() => {
       buttons()[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
@@ -466,7 +466,7 @@ describe("session sidebar placement", () => {
     await mountPane();
     await pressFromTerminal("B", SIDEBAR);
     expect(sidebar()).toBeNull();
-    expect(pushToast).toHaveBeenCalledWith("info", "窗格太窄，无法显示会话侧栏");
+    expect(pushToast).toHaveBeenCalledWith("info", "The pane is too narrow to show the session sidebar");
     expect(localStorage.getItem(SESSION_SIDEBAR_STORAGE_KEY)).not.toBe("1");
   });
 
@@ -480,7 +480,7 @@ describe("session sidebar placement", () => {
   it("shows a single copy of the command blocks when the sidebar is open", async () => {
     setSessionSidebarOpen(true);
     await mountPane();
-    const list = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.includes("命令列表"));
+    const list = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.includes("Command list"));
     await act(async () => list!.click());
     expect(mounted!.container.querySelectorAll("[data-testid='command-blocks']")).toHaveLength(1);
     expect(sidebar()?.querySelector("[data-testid='command-blocks']")).not.toBeNull();

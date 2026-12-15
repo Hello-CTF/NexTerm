@@ -6,6 +6,7 @@ import { describeError } from "../../ui/errorText";
 import type { ForwardRecoverySettings, ForwardRecoverySkip, ForwardSettingsApi } from "./forwardSettingsApi";
 import { createForwardSettingsIpcApi } from "./forwardSettingsIpc";
 import { t } from "../../i18n";
+import { joinClauses } from "../../ui/listText";
 
 export type ForwardStartupRecoveryApi = Pick<ForwardSettingsApi, "getRecoverySettings" | "recoverNow">;
 
@@ -60,13 +61,13 @@ export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStar
   useEffect(() => {
     if (!ready) return;
     const run = startForwardStartupRecovery(api, (error) => {
-      pushToast("error", t("启动恢复失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Failed to restore on startup: {value}", { value: describeError(error) }));
     }, (skips) => {
       pushToast(
         "info",
-        t("已跳过 {count} 个：{items}", {
+        t("Skipped {count}: {items}", {
           count: skips.length,
-          items: skips.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
+          items: joinClauses(skips.map((skip) => `${skip.assetId} — ${skip.reason}`)),
         }),
       );
     });

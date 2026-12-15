@@ -394,7 +394,7 @@ describe("XtermView image paste interception", () => {
 
     expect(onPasteFiles).toHaveBeenCalledTimes(1);
     expect(onPasteFiles.mock.calls[0]?.[0].map((f: File) => f.name)).toEqual(["notes.txt"]);
-    expect(onPasteFiles.mock.calls[0]?.[1]).toEqual(["文件夹「src」"]);
+    expect(onPasteFiles.mock.calls[0]?.[1]).toEqual(["Folder \"src\""]);
     expect(event.defaultPrevented).toBe(true);
   });
 
@@ -407,7 +407,7 @@ describe("XtermView image paste interception", () => {
       host().dispatchEvent(event);
     });
 
-    expect(onPasteFiles).toHaveBeenCalledWith([], ["文件夹「photos」"]);
+    expect(onPasteFiles).toHaveBeenCalledWith([], ["Folder \"photos\""]);
     expect(event.defaultPrevented).toBe(true);
   });
 });

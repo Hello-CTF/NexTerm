@@ -2,11 +2,11 @@ package production
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
@@ -59,7 +59,7 @@ func (b *terminalBridge) bridge(channelID string) (bool, error) {
 		return false, nil
 	}
 	if channelID == "" {
-		return false, ipc.BadParam(errors.New("通道 ID 不能为空"))
+		return false, ipc.BadParam(msg.New("The channel ID cannot be empty"))
 	}
 	b.mu.Lock()
 	if b.ctx == nil {

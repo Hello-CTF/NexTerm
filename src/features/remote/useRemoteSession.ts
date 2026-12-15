@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { assetApi, remoteDesktopApi } from "../../ipc/commands";
 import { ask, promptText } from "../../ui/dialogs";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownText } from "../../ui/errorText";
 import { releaseKeyboard } from "../../app/inputCapture";
 import {
   autoReconnectPaused,
@@ -33,7 +33,12 @@ const flowApi: FlowApi = {
 
 const flowUi: FlowUi = {
   askPassword: (prepared) =>
-    promptText(t("输入「{name}」的登录密码{value}\n密码只用于本次连接，不会被保存。", { name: prepared.name, value: prepared.username ? `（${prepared.username}）` : "" }), "", {
+    promptText(
+      prepared.username
+        ? t("Enter the sign-in password for \"{name}\" ({username})\nThe password is used only for this connection and is not saved.", { name: prepared.name, username: prepared.username })
+        : t("Enter the sign-in password for \"{name}\"\nThe password is used only for this connection and is not saved.", { name: prepared.name }),
+      "",
+      {
       secret: true,
     }),
   confirmCertificate: (status) => {
@@ -196,7 +201,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
         },
         onDisconnected: (raw: EngineFailure | null) => {
           if (gen !== generation.current) return;
-          fail(classifyFailure(raw ?? { protocol: kind, stage: "closed", wasConnected: true, message: t("连接已中断") }), promptedRef.current, gen);
+          fail(classifyFailure(raw ?? { protocol: kind, stage: "closed", wasConnected: true, message: ownText(t("Connection interrupted")) }), promptedRef.current, gen);
         },
       };
       const result = await runConnectFlow(
@@ -235,7 +240,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
             );
             if (gen !== generation.current) {
               client.disconnect();
-              throw new RemoteEngineError({ protocol: kind, stage: "closed", clean: true, message: t("已取消") });
+              throw new RemoteEngineError({ protocol: kind, stage: "closed", clean: true, message: ownText(t("Canceled")) });
             }
             // Registered before it connects, so closing the tab or reconnecting reaches a connect in flight.
             clientRef.current = client;
@@ -278,7 +283,7 @@ export function useRemoteSession(tabId: string, assetId: string, viewportRef: Re
     dropClient();
     settle("disconnected");
     setReconnectPaused(false);
-    setFailure({ kind: "ended", message: t("已断开连接") });
+    setFailure({ kind: "ended", message: ownText(t("Disconnected")) });
   }, [clearTimers, dropClient, settle]);
 
   useEffect(() => {

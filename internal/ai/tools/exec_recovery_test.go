@@ -29,7 +29,7 @@ func TestExecCommandsLaterBatchFailureKeepsPartialResultsWithoutReplay(t *testin
 	})
 	result := registry.Execute(context.Background(), "job", Scope{}, Call{ID: "batch", Name: "exec_commands", Args: json.RawMessage(`{"commands":["echo first","echo second"],"asset_ids":["asset-target"]}`)}, nil)
 	if result.OK || !strings.Contains(result.Text, "echo first") || !strings.Contains(result.Text, "ok") ||
-		!strings.Contains(result.Text, "第 2 条命令未执行") || !strings.Contains(result.Text, "此前命令已经执行") {
+		!strings.Contains(result.Text, "Command 2 was not executed") || !strings.Contains(result.Text, "The earlier commands have already run") {
 		t.Fatalf("partial batch result = %+v", result)
 	}
 	if got := transport.execCalls; len(got) != 1 || got[0] != "echo first" {

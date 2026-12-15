@@ -13,16 +13,17 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
 func (r *Registry) transport(ctx context.Context, scope Scope) (base.Transport, error) {
 	if r.deps.Transport == nil {
-		return nil, errors.New("会话传输未配置")
+		return nil, msg.New("Session transport is not configured")
 	}
 	if scope.SessionID == "" {
-		return nil, errors.New("当前 AI 作用域没有 sessionId")
+		return nil, msg.New("The current AI scope has no sessionId")
 	}
 	return r.deps.Transport(ctx, scope.SessionID)
 }
@@ -34,7 +35,7 @@ func (r *Registry) fileSystem(ctx context.Context, scope Scope) (base.FileSystem
 	}
 	files, ok := transport.(base.FileTransport)
 	if !ok {
-		return nil, errors.New("当前会话不支持文件操作")
+		return nil, msg.New("The current session does not support file operations")
 	}
 	return files.FileSystem(ctx)
 }
@@ -45,18 +46,18 @@ func (r *Registry) execCommands(ctx context.Context, jobID string, scope Scope, 
 		return Fail(err)
 	}
 	if len(args.Commands) == 0 || len(args.Commands) > 20 {
-		return Fail(invalid("commands 必须包含 1-20 条命令"))
+		return Fail(invalid("%s", msg.T("commands must contain 1-20 commands")))
 	}
 	for _, command := range args.Commands {
 		if strings.TrimSpace(command) == "" {
-			return Fail(invalid("命令不能为空"))
+			return Fail(invalid("%s", msg.T("The command cannot be empty")))
 		}
 	}
 	if args.Timeout == 0 {
 		args.Timeout = 60
 	}
 	if args.Timeout < 1 || args.Timeout > 300 {
-		return Fail(invalid("timeout 必须在 1-300 秒之间"))
+		return Fail(invalid("%s", msg.T("timeout must be between 1 and 300 seconds")))
 	}
 	if len(args.AssetIDs) > 0 || len(args.Tags) > 0 {
 		return r.execCommandsBatch(ctx, jobID, call, args)
@@ -98,12 +99,12 @@ func (r *Registry) execCommandsCurrent(ctx context.Context, scope Scope, args Ex
 			if errors.Is(execErr, context.DeadlineExceeded) || deadlineHit {
 				// The command's own deadline expired while the run is still alive: keep what it and the earlier
 				// commands printed, and do not start the rest, which may depend on it or contend with it while it runs.
-				fmt.Fprintf(&footer, "\n[超时（%d 秒），命令可能仍在运行，退出码未知]\n\n", args.Timeout)
+				fmt.Fprintf(&footer, msg.T("\n[timed out (%d s); the command may still be running; exit code unknown]\n\n"), args.Timeout)
 				fmt.Fprintf(&modelFooter, "\n[timeout after %ds; may still be running; exit code unknown]\n\n", args.Timeout)
 				summary.timedOut, summary.timedOutIndex = true, index
 				for _, skipped := range args.Commands[index+1:] {
-					fmt.Fprintf(&footer, "$ %s\n[未执行：前面的命令超时]\n\n", skipped)
-					fmt.Fprintf(&modelFooter, "$ %s\n[not run: an earlier command timed out]\n\n", skipped)
+					fmt.Fprintf(&footer, msg.T("$ %s\n[not run: an earlier command timed out]\n\n"), skipped)
+					fmt.Fprintf(&modelFooter, msg.T("$ %s\n[not run: an earlier command timed out]\n\n"), skipped)
 				}
 				stop = true
 			} else {
@@ -112,7 +113,7 @@ func (r *Registry) execCommandsCurrent(ctx context.Context, scope Scope, args Ex
 				}
 				summary.exit(index, 1)
 				summary.execFailed = true
-				fmt.Fprintf(&footer, "\n[执行失败: %v]\n", execErr)
+				fmt.Fprintf(&footer, msg.T("\n[Execution failed: %v]\n"), execErr)
 				fmt.Fprintf(&modelFooter, "\n[execution failed: %v]\n", execErr)
 			}
 		}
@@ -161,11 +162,11 @@ func (s *execSummary) exit(index, code int) {
 func (s execSummary) notes(total, timeoutSeconds int) (string, string) {
 	var text, model strings.Builder
 	if s.exitCode != 0 && total > 1 {
-		fmt.Fprintf(&text, "[第 %d 条命令最先以非零退出码 %d 结束；exitCode 取第一个非零退出码]\n", s.failedIndex+1, s.exitCode)
+		fmt.Fprintf(&text, msg.T("[Command %d was the first to exit non-zero (%d); exitCode is the first non-zero exit code]\n"), s.failedIndex+1, s.exitCode)
 		fmt.Fprintf(&model, "[command %d was the first to exit non-zero (exit code %d); exitCode reports the first non-zero exit code]\n", s.failedIndex+1, s.exitCode)
 	}
 	if s.timedOut {
-		fmt.Fprintf(&text, "[第 %d 条命令超过 %d 秒超时，可能仍在运行；其后 %d 条命令未执行]\n", s.timedOutIndex+1, timeoutSeconds, total-s.timedOutIndex-1)
+		fmt.Fprintf(&text, msg.T("[Command %d timed out after %d s and may still be running; the %d commands after it were not run]\n"), s.timedOutIndex+1, timeoutSeconds, total-s.timedOutIndex-1)
 		fmt.Fprintf(&model, "[command %d hit the %ds timeout and may still be running; the %d commands after it were not run]\n", s.timedOutIndex+1, timeoutSeconds, total-s.timedOutIndex-1)
 	}
 	return text.String(), model.String()
@@ -173,7 +174,7 @@ func (s execSummary) notes(total, timeoutSeconds int) (string, string) {
 
 func normalizeExecTargetFilters(assetIDs, tags []string) ([]string, []string, error) {
 	if len(assetIDs) > execbatch.MaxTargets || len(tags) > 32 {
-		return nil, nil, invalid("asset_ids 最多 %d 个，tags 最多 32 个", execbatch.MaxTargets)
+		return nil, nil, invalid(msg.T("asset_ids allows at most %d entries and tags at most 32"), execbatch.MaxTargets)
 	}
 	normalize := func(values []string) ([]string, error) {
 		result := make([]string, 0, len(values))
@@ -181,7 +182,7 @@ func normalizeExecTargetFilters(assetIDs, tags []string) ([]string, []string, er
 		for _, value := range values {
 			value = strings.TrimSpace(value)
 			if value == "" {
-				return nil, invalid("asset_ids/tags 不能包含空值")
+				return nil, invalid("%s", msg.T("asset_ids/tags cannot contain empty values"))
 			}
 			if _, exists := seen[value]; exists {
 				continue
@@ -204,7 +205,7 @@ func normalizeExecTargetFilters(assetIDs, tags []string) ([]string, []string, er
 
 func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Call, args ExecCommandsArgs) Output {
 	if (r.deps.ResolveExecTargets == nil && r.deps.ResolveExecTargetIdentities == nil) || r.deps.ExecBatch == nil {
-		return Fail(errors.New("多主机执行未配置"))
+		return Fail(msg.New("Multi-host execution is not configured"))
 	}
 	assetIDs, tags, err := normalizeExecTargetFilters(args.AssetIDs, args.Tags)
 	if err != nil {
@@ -221,19 +222,19 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 			// target fails closed instead of executing under the old
 			// identity.
 			if len(call.AssetIdentities) > 0 {
-				return Fail(fmt.Errorf("目标资产身份已不可验证，与操作绑定身份不一致: %w", ErrAssetIdentityChanged))
+				return Fail(msg.Errorf("The identity of the target asset can no longer be verified and does not match the identity bound to the operation: %w", ErrAssetIdentityChanged))
 			}
 			// The batch's identity genuinely cannot be evidenced: it runs
 			// unbound on the visibly unverifiable path — on the targets the
 			// identity resolver itself resolved when it has them, else on the
 			// plain resolver, never on a nil call.
-			identityNote = "；资产身份不可验证（未配置身份解析，操作未绑定资产身份）"
+			identityNote = msg.T("; the asset identity cannot be verified (identity resolution is not configured, so the operation is not bound to an asset identity)")
 			if len(targets.IdentityExemptSessionIDs) > 0 && len(targets.IdentityBoundSessionIDs()) == 0 {
-				identityNote = "；目标全部为受管设备，没有资产身份指纹，操作未绑定资产身份"
+				identityNote = msg.T("; all targets are managed devices with no asset identity fingerprint, so the operation is not bound to an asset identity")
 			}
 			if len(targets.SessionIDs) == 0 {
 				if r.deps.ResolveExecTargets == nil {
-					return Fail(errors.New("资产身份不可验证且未配置多主机目标解析"))
+					return Fail(msg.New("The asset identity cannot be verified and multi-host target resolution is not configured"))
 				}
 				targets, err = r.deps.ResolveExecTargets(ctx, assetIDs, tags)
 			} else {
@@ -254,7 +255,7 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 				return Fail(err)
 			}
 			if len(targets.IdentityExemptSessionIDs) > 0 {
-				identityNote = "；受管设备目标没有资产身份指纹，未绑定身份（其余 SSH 目标仍校验资产是否被替换）"
+				identityNote = msg.T("; managed device targets have no asset identity fingerprint and are not identity-bound (other SSH targets are still checked for asset replacement)")
 			}
 			if len(call.AssetIdentities) > 0 {
 				// The pre-resolved identities bound to the operation key stay a
@@ -272,27 +273,27 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 			}
 		}
 	} else {
-		identityNote = "；资产身份不可验证（未配置身份解析，操作未绑定资产身份）"
+		identityNote = msg.T("; the asset identity cannot be verified (identity resolution is not configured, so the operation is not bound to an asset identity)")
 		targets, err = r.deps.ResolveExecTargets(ctx, assetIDs, tags)
 		if err != nil {
 			return Fail(err)
 		}
 	}
 	if len(targets.SessionIDs) == 0 || len(targets.SessionIDs) > execbatch.MaxTargets {
-		return Fail(invalid("多主机目标必须包含 1-%d 个已连接 SSH 或设备会话", execbatch.MaxTargets))
+		return Fail(invalid(msg.T("Multi-host targets must contain 1-%d connected SSH or device sessions"), execbatch.MaxTargets))
 	}
 	seen := make(map[string]struct{}, len(targets.SessionIDs))
 	for _, sessionID := range targets.SessionIDs {
 		if strings.TrimSpace(sessionID) == "" {
-			return Fail(invalid("多主机目标包含空 session ID"))
+			return Fail(invalid("%s", msg.T("The multi-host targets contain an empty session ID")))
 		}
 		if _, exists := seen[sessionID]; exists {
-			return Fail(invalid("多主机目标包含重复 session ID %s", sessionID))
+			return Fail(invalid(msg.T("The multi-host targets contain a duplicate session ID %s"), sessionID))
 		}
 		seen[sessionID] = struct{}{}
 	}
 	if len(call.ProductionConfirmations) != 0 && len(call.ProductionConfirmations) != len(args.Commands) {
-		return Fail(invalid("生产确认数量与命令数量不一致"))
+		return Fail(invalid("%s", msg.T("The number of production confirmations does not match the number of commands")))
 	}
 	if targets.Production && len(call.ProductionConfirmations) == 0 {
 		return r.prepareExecBatchProduction(ctx, jobID, call, args, targets)
@@ -327,9 +328,9 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 			if ctx.Err() != nil {
 				return Fail(ctx.Err())
 			}
-			failure := fmt.Sprintf("\n第 %d 条命令未执行: %v\n", index+1, execErr)
+			failure := msg.Sprintf("\nCommand %d was not executed: %v\n", index+1, execErr)
 			if index > 0 {
-				failure += "此前命令已经执行；未从头重试，请检查各主机状态后再决定下一步\n"
+				failure += msg.T("The earlier commands have already run; they were not retried from the start. Check the state of each host before deciding what to do next.\n")
 			}
 			appendFooter(failure, failure)
 			text, modelText, cut := renderExecBlocks(blocks)
@@ -362,16 +363,16 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 			if result.Status == execbatch.StatusTimeout {
 				// The target's deadline expired while the run is alive: the output it printed so far is kept and
 				// the remaining commands are not sent to any target.
-				fmt.Fprintf(&footer, "\n[超时（%d 秒），命令可能仍在运行，退出码未知]\n", args.Timeout)
+				fmt.Fprintf(&footer, msg.T("\n[timed out (%d s); the command may still be running; exit code unknown]\n"), args.Timeout)
 				fmt.Fprintf(&modelFooter, "\n[timeout after %ds; may still be running; exit code unknown]\n", args.Timeout)
 				timedOutAssets = append(timedOutAssets, result.AssetID)
 				timedOutIndex = index
 			} else if result.Status == execbatch.StatusSkipped {
 				// The target cannot run a POSIX command (a Windows host); nothing was sent to it.
-				fmt.Fprintf(&footer, "\n[已跳过，未执行: %s]\n", result.Error)
+				fmt.Fprintf(&footer, msg.T("\n[Skipped, not run: %s]\n"), result.Error)
 				fmt.Fprintf(&modelFooter, "\n[skipped, not run: %s]\n", result.Error)
 			} else if result.Error != "" {
-				fmt.Fprintf(&footer, "\n[执行失败: %s]\n", result.Error)
+				fmt.Fprintf(&footer, msg.T("\n[Execution failed: %s]\n"), result.Error)
 				fmt.Fprintf(&modelFooter, "\n[execution failed: %s]\n", result.Error)
 			}
 			if result.Status != execbatch.StatusSuccess {
@@ -387,7 +388,7 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 		}
 		if len(timedOutAssets) > 0 {
 			for _, skipped := range args.Commands[index+1:] {
-				appendFooter(fmt.Sprintf("$ %s\n[未执行：前面的命令超时]\n\n", skipped), fmt.Sprintf("$ %s\n[not run: an earlier command timed out]\n\n", skipped))
+				appendFooter(msg.Sprintf("$ %s\n[not run: an earlier command timed out]\n\n", skipped), fmt.Sprintf("$ %s\n[not run: an earlier command timed out]\n\n", skipped))
 			}
 			break
 		}
@@ -396,13 +397,13 @@ func (r *Registry) execCommandsBatch(ctx context.Context, jobID string, call Cal
 	text, modelText, cut := renderExecBlocks(blocks)
 	// The summary goes after the cap, so a long output never hides which command failed or timed out.
 	if exitCode != 0 && (len(args.Commands) > 1 || len(targets.SessionIDs) > 1) {
-		text += fmt.Sprintf("[第 %d 条命令在 asset_id=%s 上最先以非零退出码 %d 结束；exitCode 取第一个非零退出码]\n", failedIndex+1, failedAsset, exitCode)
+		text += msg.Sprintf("[Command %d on asset_id=%s was the first to exit non-zero (%d); exitCode is the first non-zero exit code]\n", failedIndex+1, failedAsset, exitCode)
 		modelText += fmt.Sprintf("[command %d on asset_id=%s was the first to exit non-zero (exit code %d); exitCode reports the first non-zero exit code]\n", failedIndex+1, failedAsset, exitCode)
 	}
 	if len(timedOutAssets) > 0 {
 		skipped := len(args.Commands) - timedOutIndex - 1
 		assets := strings.Join(timedOutAssets, ", ")
-		text += fmt.Sprintf("[第 %d 条命令在 %s 上超过 %d 秒超时，可能仍在运行；其后 %d 条命令未在任何主机执行]\n", timedOutIndex+1, assets, args.Timeout, skipped)
+		text += msg.Sprintf("[Command %d on %s timed out after %d s and may still be running; the %d commands after it were not run on any host]\n", timedOutIndex+1, assets, args.Timeout, skipped)
 		modelText += fmt.Sprintf("[command %d hit the %ds timeout on %s and may still be running; the %d commands after it were not run on any host]\n", timedOutIndex+1, args.Timeout, assets, skipped)
 		return Output{Text: text + identityNote, ModelText: modelText, ExitCode: exitCode, ExitUnknown: true, Truncated: truncated || cut, ExecFailed: true, Notes: identityNote}
 	}
@@ -417,9 +418,9 @@ func (r *Registry) prepareExecBatchProduction(ctx context.Context, jobID string,
 		var required *execbatch.ConfirmationRequiredError
 		if !errors.As(err, &required) {
 			if err != nil {
-				return Fail(fmt.Errorf("生产确认预检失败: %w", err))
+				return Fail(msg.Errorf("The production confirmation pre-check failed: %w", err))
 			}
-			return Fail(errors.New("生产目标在确认预检期间发生变化，执行状态不确定；请检查各主机状态，未自动重试"))
+			return Fail(msg.New("The production targets changed during the confirmation pre-check, so the execution state is uncertain. Check the state of each host; nothing was retried automatically."))
 		}
 		challenge.Confirmations[index] = execbatch.ProductionConfirmation{
 			Confirmed: true, TargetSetHash: required.TargetSetHash, CommandHash: required.CommandHash,
@@ -430,10 +431,10 @@ func (r *Registry) prepareExecBatchProduction(ctx context.Context, jobID string,
 	}
 	deviceNote := ""
 	if len(targets.IdentityExemptSessionIDs) > 0 {
-		deviceNote = "；其中受管设备没有环境标签，按生产环境处理，每台主机都需要输入确认"
+		deviceNote = msg.T("; managed devices have no environment label and are treated as production, so every host requires typed confirmation")
 	}
 	return Output{
-		Text:     fmt.Sprintf("生产环境多主机执行需要确认（%d 个目标，%d 条命令）%s；尚未执行任何命令", len(targets.SessionIDs), len(args.Commands), deviceNote),
+		Text:     msg.Sprintf("Multi-host execution in a production environment requires confirmation (%d targets, %d commands)%s. No commands have been run.", len(targets.SessionIDs), len(args.Commands), deviceNote),
 		ExitCode: 1, ProductionChallenge: challenge,
 	}
 }
@@ -461,13 +462,13 @@ func (r *Registry) readFile(ctx context.Context, jobID string, scope Scope, raw 
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.Path) == "" {
-		return Fail(invalid("path 不能为空"))
+		return Fail(invalid("%s", msg.T("path cannot be empty")))
 	}
 	if args.MaxBytes == 0 {
 		args.MaxBytes = 120 << 10
 	}
 	if args.MaxBytes < 1 || args.MaxBytes > 2<<20 {
-		return Fail(invalid("max_bytes 必须在 1 字节到 2 MiB 之间"))
+		return Fail(invalid("%s", msg.T("max_bytes must be between 1 byte and 2 MiB")))
 	}
 	if args.Offset == 0 {
 		args.Offset = 1
@@ -476,7 +477,7 @@ func (r *Registry) readFile(ctx context.Context, jobID string, scope Scope, raw 
 		args.Limit = MaxOutputLines
 	}
 	if args.Offset < 1 || args.Limit < 1 || args.Limit > maxReadFileLines {
-		return Fail(invalid("offset 必须从 1 开始，limit 必须在 1-%d 行之间", maxReadFileLines))
+		return Fail(invalid(msg.T("offset must start at 1 and limit must be 1-%d lines"), maxReadFileLines))
 	}
 	files, err := r.fileSystem(ctx, scope)
 	if err != nil {
@@ -522,7 +523,7 @@ func toolTimeoutError(runCtx, toolCtx context.Context, tool string, timeout time
 	if runCtx.Err() != nil || !errors.Is(toolCtx.Err(), context.DeadlineExceeded) {
 		return nil
 	}
-	return fmt.Errorf("%s 超时（%d 秒）：远端未在时限内响应，已停止等待", tool, int(timeout/time.Second))
+	return msg.Errorf("%s timed out (%d s): the remote side did not respond in time, so waiting stopped", tool, int(timeout/time.Second))
 }
 
 // readFileWindow shows lines offset..offset+limit-1 (1-based) of a file read in full. A whole file that fits keeps
@@ -538,7 +539,7 @@ func readFileWindow(content string, offset, limit int) Output {
 		return Output{OK: true, Text: content}
 	}
 	if offset > total {
-		text := fmt.Sprintf("[文件共 %d 行，offset=%d 超出末尾]", total, offset)
+		text := msg.Sprintf("[The file has %d lines; offset=%d is past the end]", total, offset)
 		model := fmt.Sprintf("[the file has %d lines; offset=%d is past the end]", total, offset)
 		return Output{OK: true, Text: text, ModelText: model}
 	}
@@ -577,14 +578,14 @@ func readFileWindow(content string, offset, limit int) Output {
 	model := text
 	switch {
 	case longLine:
-		text += fmt.Sprintf("[输出已截断：第 %d 行超过 %d 字节，仅显示开头；文件共 %d 行]", last, MaxOutputBytes, total)
+		text += msg.Sprintf("[Output truncated: line %d is longer than %d bytes, only its start is shown; the file has %d lines]", last, MaxOutputBytes, total)
 		model += fmt.Sprintf("[output truncated: line %d exceeds %d bytes and only its start is shown; the file has %d lines]", last, MaxOutputBytes, total)
 	default:
-		text += fmt.Sprintf("[显示第 %d-%d 行，共 %d 行]", offset, last, total)
+		text += msg.Sprintf("[Showing lines %d-%d of %d]", offset, last, total)
 		model += fmt.Sprintf("[showing lines %d-%d of %d]", offset, last, total)
 	}
 	if last < total {
-		text += fmt.Sprintf("\n[输出已截断：继续读取请传 offset=%d limit=%d]", last+1, limit)
+		text += msg.Sprintf("\n[Output truncated: pass offset=%d limit=%d to continue reading]", last+1, limit)
 		model += fmt.Sprintf("\n[output truncated: to continue, call read_file with offset=%d limit=%d]", last+1, limit)
 	}
 	return Output{OK: true, Text: text, ModelText: model, Truncated: last < total || longLine}
@@ -594,7 +595,7 @@ func readFileWindow(content string, offset, limit int) Output {
 // (default 120 KiB limit); no version registration. Display-layer truncation is the caller's job.
 func (r *Registry) ReadRefFile(ctx context.Context, scope Scope, path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
-		return "", invalid("path 不能为空")
+		return "", invalid("%s", msg.T("path cannot be empty"))
 	}
 	files, err := r.fileSystem(ctx, scope)
 	if err != nil {
@@ -615,7 +616,7 @@ func (r *Registry) listDir(ctx context.Context, scope Scope, raw []byte) Output 
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.Path) == "" {
-		return Fail(invalid("path 不能为空"))
+		return Fail(invalid("%s", msg.T("path cannot be empty")))
 	}
 	files, err := r.fileSystem(ctx, scope)
 	if err != nil {
@@ -681,7 +682,7 @@ func (r *Registry) tabSession(ctx context.Context, tabID string) (string, error)
 
 // errConsoleTabRequired is returned when a console call names no terminal: the
 // console has no current tab to default to.
-var errConsoleTabRequired = errors.New("AI 控制台没有默认终端，必须通过 tab_id 指定终端（terminal_list 或 terminal_create 返回的句柄）")
+var errConsoleTabRequired = msg.New("The AI console has no default terminal; specify one with tab_id (a handle returned by terminal_list or terminal_create)")
 
 // resolveConsoleTab resolves an explicit terminal target in the console scope.
 // There is no scope session to compare against, so the only boundary is the
@@ -693,11 +694,11 @@ func (r *Registry) resolveConsoleTab(ctx context.Context, requested string) (str
 		return "", errConsoleTabRequired
 	}
 	if r.deps.Terminal == nil {
-		return "", errors.New("终端服务未配置")
+		return "", msg.New("The terminal service is not configured")
 	}
 	resolver, ok := r.deps.Terminal.(TabSessionTerminal)
 	if !ok {
-		return "", errors.New("终端服务不支持按标签页解析会话")
+		return "", msg.New("The terminal service does not support resolving a session by tab")
 	}
 	if strings.HasPrefix(requested, "t/") {
 		handle, err := ParseTerminalHandle(requested)
@@ -745,7 +746,7 @@ func (r *Registry) resolveTab(ctx context.Context, jobID string, scope Scope, re
 				}
 			}
 			if r.deps.Terminal == nil {
-				return "", errors.New("终端服务未配置")
+				return "", msg.New("The terminal service is not configured")
 			}
 			return requested, nil
 		}
@@ -769,14 +770,14 @@ func (r *Registry) resolveTab(ctx context.Context, jobID string, scope Scope, re
 				}
 			}
 			if r.deps.Terminal == nil {
-				return "", errors.New("终端服务未配置")
+				return "", msg.New("The terminal service is not configured")
 			}
 			return tabID, nil
 		}
 		return "", ErrCrossScope
 	}
 	if scope.TabID == "" {
-		return "", errors.New("当前 AI 作用域没有 tabId")
+		return "", msg.New("The current AI scope has no tabId")
 	}
 	if hasResolver && scope.SessionID != "" {
 		sessionID, err := r.tabSession(ctx, scope.TabID)
@@ -796,7 +797,7 @@ func (r *Registry) resolveTab(ctx context.Context, jobID string, scope Scope, re
 		}
 	}
 	if r.deps.Terminal == nil {
-		return "", errors.New("终端服务未配置")
+		return "", msg.New("The terminal service is not configured")
 	}
 	return scope.TabID, nil
 }
@@ -824,22 +825,22 @@ func (r *Registry) readScreen(ctx context.Context, jobID string, scope Scope, ra
 		return Fail(err)
 	}
 	if args.Full && (args.SinceSeq > 0 || args.Cursor != "" || args.HistoryLines > 0) {
-		return Fail(invalid("full 只用于读取当前屏幕，不能与 since_seq、cursor 或 history_lines 同时使用"))
+		return Fail(invalid("%s", msg.T("full only reads the current screen and cannot be combined with since_seq, cursor, or history_lines")))
 	}
 	if args.HistoryLines > 0 && (args.SinceSeq > 0 || args.Cursor != "" || args.MaxBytes != 0) {
-		return Fail(invalid("history_lines 不能与 since_seq、cursor 或 max_bytes 同时使用；按序号翻页请去掉 history_lines"))
+		return Fail(invalid("%s", msg.T("history_lines cannot be combined with since_seq, cursor or max_bytes; drop history_lines to page by sequence")))
 	}
 	if args.MaxBytes == 0 {
 		args.MaxBytes = defaultDiffBytes
 	}
 	if args.MaxBytes < 1 || args.MaxBytes > MaxOutputBytes {
-		return Fail(invalid("max_bytes 必须在 1-%d 字节之间", MaxOutputBytes))
+		return Fail(invalid(msg.T("max_bytes must be between 1 and %d bytes"), MaxOutputBytes))
 	}
 	if args.HistoryLines < 0 || args.HistoryLines > diffHistoryLines {
-		return Fail(invalid("history_lines 必须在 0-%d 行之间", diffHistoryLines))
+		return Fail(invalid(msg.T("history_lines must be between 0 and %d"), diffHistoryLines))
 	}
 	if args.Cursor != "" && args.SinceSeq > 0 {
-		return Fail(invalid("cursor 与 since_seq 不能同时使用"))
+		return Fail(invalid("%s", msg.T("cursor and since_seq cannot be used together")))
 	}
 	tabID, err := r.resolveReadableTab(ctx, jobID, scope, args.TabID)
 	if err != nil {
@@ -854,11 +855,11 @@ func (r *Registry) readScreen(ctx context.Context, jobID string, scope Scope, ra
 			return Fail(err)
 		}
 		if cursor.TabID != tabID {
-			return Fail(invalid("游标属于终端 %s，不能用于终端 %s", cursor.TabID, tabID))
+			return Fail(invalid(msg.T("The cursor belongs to terminal %s and cannot be used for terminal %s"), cursor.TabID, tabID))
 		}
 		hasResolver := r.hasTabSessionResolver()
 		if cursor.SessionID == "" && hasResolver {
-			return Fail(fmt.Errorf("游标缺少会话绑定，无法确认来源终端；请用 since_seq=%d 重新读取", cursor.Seq))
+			return Fail(msg.Errorf("The cursor has no session binding, so the source terminal cannot be confirmed. Read again with since_seq=%d.", cursor.Seq))
 		}
 		if cursor.SessionID != "" {
 			sessionID, sessionErr := r.tabSession(ctx, tabID)
@@ -869,7 +870,7 @@ func (r *Registry) readScreen(ctx context.Context, jobID string, scope Scope, ra
 				return Fail(sessionErr)
 			}
 			if sessionID != cursor.SessionID {
-				return Fail(fmt.Errorf("游标对应的终端会话身份已变化；请用 since_seq=%d 重新读取（原始流按当前尺寸完整重放）", cursor.Seq))
+				return Fail(msg.Errorf("The terminal session identity for the cursor has changed. Read again with since_seq=%d (the raw stream is replayed in full at the current size).", cursor.Seq))
 			}
 		}
 		// The cursor read must confirm the current geometry: resizing changes
@@ -878,10 +879,10 @@ func (r *Registry) readScreen(ctx context.Context, jobID string, scope Scope, ra
 		// The one validated geometry is then reused for the whole read.
 		screen, snapshotErr := r.deps.Terminal.Snapshot(ctx, tabID)
 		if snapshotErr != nil {
-			return Fail(fmt.Errorf("无法确认终端几何（快照失败: %v）；请用 since_seq=%d 重新读取（原始流按当前尺寸完整重放）", snapshotErr, cursor.Seq))
+			return Fail(msg.Errorf("Unable to confirm the terminal geometry (snapshot failed: %v). Read again with since_seq=%d (the raw stream is replayed in full at the current size).", snapshotErr, cursor.Seq))
 		}
 		if screen.Cols != cursor.Cols || screen.Rows != cursor.Rows {
-			return Fail(fmt.Errorf("终端已从 %dx%d resize 为 %dx%d，游标失效；请用 since_seq=%d 重新读取（原始流按新尺寸完整重放）",
+			return Fail(msg.Errorf("The terminal was resized from %dx%d to %dx%d, so the cursor is invalid. Read again with since_seq=%d (the raw stream is replayed in full at the new size).",
 				cursor.Cols, cursor.Rows, screen.Cols, screen.Rows, cursor.Seq))
 		}
 		return r.readScreenSince(ctx, tabID, cursor.Seq, int(args.MaxBytes), args.Unwrap, screen.Cols, screen.Rows)
@@ -900,18 +901,18 @@ func (r *Registry) readScreen(ctx context.Context, jobID string, scope Scope, ra
 	state, stateErr := r.commandState(ctx, tabID)
 	r.observeArbitrationInput(jobID, tabID, screen, stateErr == nil && state.Running)
 	header := r.screenIdentityHeader(ctx, tabID) +
-		fmt.Sprintf("光标 (%d, %d)，空闲 %dms，屏幕序号 %d", screen.CursorRow, screen.CursorCol, screen.IdleMS, screen.Seq)
+		msg.Sprintf("Cursor (%d, %d), idle %dms, screen number %d", screen.CursorRow, screen.CursorCol, screen.IdleMS, screen.Seq)
 	if screen.AltScreen {
-		header += "，AltScreen"
+		header += ", AltScreen"
 	}
 	if stateErr == nil && state.Sequence > 0 {
-		status := "空闲"
+		status := msg.T("Idle")
 		if state.Running {
-			status = "运行中"
+			status = msg.T("Running")
 		}
-		line := fmt.Sprintf("命令状态：%s，序号 %d", status, state.Sequence)
+		line := msg.Sprintf("Command status: %s, number %d", status, state.Sequence)
 		if state.HasLastExitCode {
-			line += fmt.Sprintf("，上次退出码 %d", state.LastExitCode)
+			line += msg.Sprintf(", last exit code %d", state.LastExitCode)
 		}
 		header += "\n" + line
 	}
@@ -943,9 +944,9 @@ func (r *Registry) readScreen(ctx context.Context, jobID string, scope Scope, ra
 // has not seen is skipped.
 func (r *Registry) screenChangesSince(ctx context.Context, tabID string, since uint64, screen Screen, unwrap bool) (string, bool) {
 	if since == screen.Seq {
-		note := fmt.Sprintf("自上次读取（屏幕序号 %d）以来没有新输出；需要整屏请传 full=true", since)
+		note := msg.Sprintf("No new output since the last read (screen sequence %d); pass full=true for the whole screen", since)
 		if lines, row, ok := screenInputLines(screen); ok {
-			note += "\n当前行：\n" + lines[row]
+			note += msg.Sprintf("\nCurrent line:\n%s", lines[row])
 		}
 		return note, true
 	}
@@ -961,7 +962,7 @@ func (r *Registry) screenChangesSince(ctx context.Context, tabID string, since u
 	if truncated {
 		return "", false
 	}
-	return fmt.Sprintf("自上次读取（屏幕序号 %d）以来的新输出；需要整屏请传 full=true\n%s", since, text), true
+	return msg.Sprintf("New output since the last read (screen sequence %d); pass full=true for the whole screen\n%s", since, text), true
 }
 
 // screenIdentityHeader renders the per-tab identity lines (title, kind, cwd,
@@ -971,9 +972,9 @@ func (r *Registry) screenIdentityHeader(ctx context.Context, tabID string) strin
 	if detail == (TabDetail{}) {
 		return ""
 	}
-	line := "终端"
+	line := msg.T("Terminal")
 	if detail.Title != "" {
-		line += fmt.Sprintf("「%s」", detail.Title)
+		line += fmt.Sprintf(" %q", detail.Title)
 	}
 	if detail.Kind != "" {
 		line += " kind=" + detail.Kind
@@ -1015,18 +1016,18 @@ func (r *Registry) readScreenHistory(ctx context.Context, tabID string, maxLines
 		scrollback = scrollback[len(scrollback)-maxLines:]
 	}
 	evicted := start > from || earliest > 0
-	header := fmt.Sprintf("历史 %d 行（原始窗口 %d → %d，屏幕序号 %d）", len(scrollback), start, windowLatest, latest)
+	header := msg.Sprintf("History %d lines (original window %d → %d, screen number %d)", len(scrollback), start, windowLatest, latest)
 	if evicted {
-		header += "；更早的输出已被淘汰"
+		header += msg.T("; earlier output has been evicted")
 	}
-	header += fmt.Sprintf("；需要完整历史请用 since_seq=%d 向前翻页", earliest)
+	header += msg.Sprintf("; for the full history, page backward with since_seq=%d", earliest)
 	lines := scrollback
 	if unwrap {
 		lines = unwrapLines(lines, cols)
 	}
 	text, _, truncated := capHeadTail(strings.Join(lines, "\n"))
 	if truncated {
-		header += "；本页渲染已截断，用更小的 history_lines 重读"
+		header += msg.T("; this page's rendering was truncated. Read again with a smaller history_lines")
 	}
 	return Output{OK: true, Text: header + "\n" + text, Truncated: truncated}
 }
@@ -1051,27 +1052,27 @@ func (r *Registry) readScreenSince(ctx context.Context, tabID string, sinceSeq u
 		lines = unwrapLines(lines, cols)
 	}
 	next := start + uint64(len(data))
-	header := fmt.Sprintf("新输出（序号 %d → %d，最新 %d）", start, next, latest)
+	header := msg.Sprintf("New output (numbers %d → %d, latest %d)", start, next, latest)
 	if start > sinceSeq {
-		header += "；锚点已过期，改为读取最早保留的输出"
+		header += msg.T("; the anchor has expired, so the earliest retained output was read instead")
 	}
 	more := next < latest
 	if more {
-		header += fmt.Sprintf("；还有未读输出，下一页 since_seq=%d", next)
+		header += msg.Sprintf("; there is unread output. The next page is since_seq=%d", next)
 		// An identity resolver that exists but fails or yields an empty
 		// identity must never produce an unbound cursor; the page still
 		// continues with the plain anchor.
 		hasResolver := r.hasTabSessionResolver()
 		sessionID, sessionErr := r.tabSession(ctx, tabID)
 		if hasResolver && (sessionErr != nil || sessionID == "") {
-			header += "；身份解析失败或返回空身份，本次不提供 cursor，请用 since_seq 翻页"
+			header += msg.T("; identity resolution failed or returned an empty identity, so no cursor is provided this time. Page with since_seq.")
 		} else if cursor := encodeScreenCursor(screenCursor{Version: 1, Kind: "raw", Seq: next, TabID: tabID, SessionID: sessionID, Cols: cols, Rows: rows}); cursor != "" {
-			header += " 或 cursor=" + cursor
+			header += msg.Sprintf(" or cursor=%s", cursor)
 		}
 	}
 	text, _, truncated := capHeadTail(strings.Join(lines, "\n"))
 	if truncated {
-		header += fmt.Sprintf("；本页渲染已截断，用 since_seq=%d 配合更小 max_bytes 重读", start)
+		header += msg.Sprintf("; this page's rendering was truncated. Read again with since_seq=%d and a smaller max_bytes", start)
 	}
 	return Output{OK: true, Text: header + "\n" + text, Truncated: truncated || more}
 }
@@ -1100,13 +1101,13 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 		return Fail(err)
 	}
 	if args.WaitMS < 0 || args.WaitMS > maxSendKeysWaitMS {
-		return Fail(invalid("wait_ms 必须在 0-%d 毫秒之间", maxSendKeysWaitMS))
+		return Fail(invalid(msg.T("wait_ms must be between 0 and %d milliseconds"), maxSendKeysWaitMS))
 	}
 	if args.SubmitDelayMS < 0 || args.SubmitDelayMS > maxSubmitDelayMS {
-		return Fail(invalid("submit_delay_ms 必须在 0-%d 毫秒之间", maxSubmitDelayMS))
+		return Fail(invalid(msg.T("submit_delay_ms must be between 0 and %d milliseconds"), maxSubmitDelayMS))
 	}
 	if args.SubmitDelayMS > 0 && (!args.Paste || !args.Enter) {
-		return Fail(invalid("submit_delay_ms 仅用于 paste 提交（paste=true 且 enter=true）"))
+		return Fail(invalid("%s", msg.T("submit_delay_ms applies only to paste submission (paste=true and enter=true)")))
 	}
 	if args.Paste {
 		if err := validatePasteText(args.Keys, args.AllowControl); err != nil {
@@ -1141,14 +1142,14 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 	arbitrationNote := ""
 	buffered, cursor, predictable := "", 0, false
 	if snapshotErr != nil {
-		arbitrationNote = "；终端输入状态无法校验（快照失败），已直接写入"
+		arbitrationNote = msg.T("; the terminal input state could not be verified (snapshot failed), so the input was written directly")
 	} else {
 		buffered, cursor, predictable = arbitrationInput(screen, before.Running)
 		if predictable && r.state(jobID).pendingInput(tabID, buffered, cursor) {
 			if !args.Force {
 				return Fail(ErrUserInputPending)
 			}
-			arbitrationNote = "；force=true：已在知晓终端新输入的情况下写入"
+			arbitrationNote = msg.T("; force=true: written even though the terminal had new input")
 		}
 	}
 	// Mode-aware newline guard: with bracketed-paste off, the real encoder
@@ -1156,7 +1157,7 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 	// enter=false. The guard must match the actual terminal mode, and a
 	// failed snapshot fails closed (mode unconfirmed).
 	if args.Paste && strings.Contains(args.Keys, "\n") && (snapshotErr != nil || !screen.BracketedPaste) {
-		return Fail(invalid("当前终端未开启 bracketed-paste 模式，paste 中的换行会被编码为回车并提前提交；请拆分为多条 send_keys（或开启 bracketed paste 后再试）"))
+		return Fail(invalid("%s", msg.T("Bracketed paste is not enabled in the current terminal, so newlines in the paste would be encoded as carriage returns and submitted early; split it into multiple send_keys calls (or enable bracketed paste and try again)")))
 	}
 	sameLockSubmit := true
 	literalGuarded := false
@@ -1184,7 +1185,7 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 				// cancellation during the submit delay all land here. The
 				// caller must verify the screen instead of retrying blindly;
 				// the operation ID on the failure marks the uncertainty.
-				err = fmt.Errorf("paste 与 Enter 在同一把写锁内提交，paste 块可能已写入而 Enter 未发送；请检查屏幕且不要盲重发: %w", err)
+				err = msg.Errorf("The paste and Enter are submitted under the same write lock, so the paste block may have been written while Enter was not sent; check the screen and do not blindly resend: %w", err)
 			}
 		} else {
 			sameLockSubmit = false
@@ -1194,7 +1195,7 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 		err = r.deps.Terminal.Write(writeCtx, tabID, encoded)
 	}
 	if err != nil && ctx.Err() == nil && errors.Is(writeCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("发送按键超时：%s 内终端未接受输入，终端可能无响应；按键可能稍后仍会送达，请先读取屏幕确认再决定是否重试: %w", writeBudget, err)
+		err = msg.Errorf("Sending keys timed out: the terminal did not accept input within %s and may be unresponsive; the keys may still arrive later, so read the screen before deciding whether to retry: %w", writeBudget, err)
 	}
 	if err != nil {
 		// The write was initiated: its outcome is uncertain, so the failure
@@ -1216,13 +1217,13 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 	// produce immediately can never land before it.
 	anchor := ""
 	if snapshotErr == nil && screen.Seq > 0 {
-		anchor = fmt.Sprintf("（屏幕序号 %d）", screen.Seq)
+		anchor = msg.Sprintf(" (screen sequence %d)", screen.Seq)
 	}
 	var result Output
 	if args.WaitMS == 0 {
-		result = OK("已发送" + anchor)
+		result = OK(msg.Sprintf("Sent%s", anchor))
 	} else if _, ok := r.deps.Terminal.(CommandStateTerminal); !ok {
-		result = OK("已发送" + anchor + "；该终端不支持 OSC 133 命令跟踪，无法确认命令是否完成，请用 wait_for 校验新输出")
+		result = OK(msg.Sprintf("Sent%s; this terminal does not support OSC 133 command tracking, so whether the command finished cannot be confirmed. Use wait_for to check for new output.", anchor))
 	} else {
 		result = r.waitCommandFinish(ctx, tabID, before, args.WaitMS)
 	}
@@ -1235,11 +1236,11 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 	}
 	if !sameLockSubmit && args.Paste && args.Enter {
 		result.Notes += "; paste and Enter were written as separate writes (terminal lacks the combined paste-submit lock); user input could interleave between them"
-		result.Text += "；paste 与 Enter 为分次写入，之间可能插入用户输入"
+		result.Text += msg.T("; paste and Enter are written separately, so user input may be inserted between them")
 	}
 	if args.Paste && !literalGuarded {
 		result.Notes += "; paste mode guard is a pre-write snapshot only; the terminal has no write-lock guarded literal paste, so an on→off mode flip during the write window is not covered"
-		result.Text += "；paste 模式守卫仅为写入前快照，终端未提供写锁内字面守卫，on→off 切换窗口未覆盖"
+		result.Text += msg.T("; the paste mode guard is only a snapshot taken before writing, and the terminal provides no literal guard under the write lock, so the on-to-off switch window is not covered")
 	}
 	result.Notes += arbitrationNote
 	result.Text += arbitrationNote
@@ -1260,7 +1261,7 @@ func (r *Registry) writePasteSplit(ctx context.Context, tabID, text string, ente
 	} else {
 		terminal, ok := r.deps.Terminal.(PasteTerminal)
 		if !ok {
-			return errors.New("该终端不支持原子 paste 写入")
+			return msg.New("This terminal does not support atomic paste writes")
 		}
 		if err := terminal.WritePaste(ctx, tabID, text); err != nil {
 			return err
@@ -1273,11 +1274,11 @@ func (r *Registry) writePasteSplit(ctx context.Context, tabID, text string, ente
 	select {
 	case <-ctx.Done():
 		_ = timer.Stop()
-		return fmt.Errorf("paste 块已写入，Enter 未发送；请检查屏幕且不要盲重发: %w", ctx.Err())
+		return msg.Errorf("The paste block was written but Enter was not sent; check the screen and do not blindly resend: %w", ctx.Err())
 	case <-timer.C:
 	}
 	if err := r.deps.Terminal.Write(ctx, tabID, []byte("\r")); err != nil {
-		return fmt.Errorf("paste 块已写入，但 Enter 发送失败；请检查屏幕且不要盲重发: %w", err)
+		return msg.Errorf("The paste block was written but sending Enter failed; check the screen and do not blindly resend: %w", err)
 	}
 	return nil
 }
@@ -1316,12 +1317,12 @@ func withSubmissionProof(screen Screen, snapshotErr error, result Output) Output
 	if snapshotErr == nil {
 		seq := screen.Seq
 		result.SubmittedSeq = &seq
-		result.Text += fmt.Sprintf("（submitted_seq=%d）", seq)
+		result.Text += fmt.Sprintf(" (submitted_seq=%d)", seq)
 	} else {
-		result.Text += "；底层输入写入已确认，但输出序号不可用"
+		result.Text += msg.T("; the underlying input write was confirmed, but the output sequence is unavailable")
 		result.Notes += "; the output sequence could not be read after the acknowledged writes"
 	}
-	result.Text += "；submitted_seq 是写入后的终端输出序号锚点，不代表远端程序已受理"
+	result.Text += msg.T("; submitted_seq is the terminal output sequence anchor after the write and does not mean the remote program has accepted the input")
 	return result
 }
 
@@ -1338,7 +1339,7 @@ func (r *Registry) takeoverWriteError(tabID string) error {
 // sequence: the stream would clamp it and silently read nothing.
 func anchorBeyondLatest(sinceSeq, latest uint64) error {
 	if sinceSeq > latest {
-		return invalid("since_seq=%d 超过该终端的最新序号 %d；它可能是另一个终端的锚点，请先 read_screen 获取该终端的屏幕序号", sinceSeq, latest)
+		return invalid(msg.T("since_seq=%d is beyond this terminal's latest sequence %d; it may be an anchor from another terminal, so call read_screen first to get this terminal's screen sequence"), sinceSeq, latest)
 	}
 	return nil
 }
@@ -1369,7 +1370,7 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 	// residual session behind.
 	terminal, ok := r.deps.Terminal.(CreateTerminal)
 	if !ok {
-		return Fail(errors.New("终端服务未配置"))
+		return Fail(msg.New("The terminal service is not configured"))
 	}
 	sessionID := scope.SessionID
 	if args.SessionID != "" {
@@ -1380,10 +1381,10 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 	identityNote := ""
 	if args.AssetID != "" {
 		if strings.TrimSpace(args.AssetID) != args.AssetID {
-			return Fail(invalid("asset_id 不能包含首尾空白"))
+			return Fail(invalid("%s", msg.T("asset_id cannot contain leading or trailing whitespace")))
 		}
 		if r.deps.ResolveAssetSession == nil && r.deps.ResolveAssetSessionIdentity == nil {
-			return Fail(errors.New("按资产创建终端未配置"))
+			return Fail(msg.New("Creating terminals by asset is not configured"))
 		}
 		var identity AssetIdentity
 		if call.ConnectedSessionID != "" {
@@ -1396,7 +1397,7 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 				identity = call.AssetIdentities[0]
 			}
 			if failure, checkErr := r.validateExecutionAssetIdentity(ctx, sessionID, identity, call.AssetIdentities); checkErr != nil {
-				failure.Text += fmt.Sprintf("；已建立的会话 session_id=%s 作为残留资源保留（未自动清理）", sessionID)
+				failure.Text += msg.Sprintf("; the established session session_id=%s was kept as a leftover resource (not cleaned up automatically)", sessionID)
 				failure.OperationID = operation
 				return failure
 			}
@@ -1448,7 +1449,7 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 		}
 	}
 	if sessionID == "" {
-		return Fail(errors.New("当前 AI 作用域没有 sessionId"))
+		return Fail(msg.New("The current AI scope has no sessionId"))
 	}
 	creation, err := r.createWithDurable(ctx, terminal, sessionID, CreateTerminalOptions{Title: args.Title, Command: args.Command}, durableMode, args.WaitMS)
 	created := creation.created
@@ -1462,7 +1463,7 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 			residualSession = sessionID
 		}
 		if residualSession != "" {
-			failure.Text = fmt.Sprintf("标签页创建失败: %v；已建立的连接 session_id=%s 作为残留资源保留（未自动清理）；请先核对终端与连接状态再决定后续操作", err, residualSession)
+			failure.Text = msg.Sprintf("Failed to create the tab: %v. The established connection session_id=%s was kept as a leftover resource (not cleaned up automatically). Check the terminal and connection state before deciding what to do next.", err, residualSession)
 		}
 		// The create was initiated: its outcome is uncertain, so the failure
 		// carries the same operation ID as a success would.
@@ -1473,21 +1474,21 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 	handle := TerminalHandle{TabID: created.TabID, SessionID: sessionID}.String()
 	detail := fmt.Sprintf("tab_id=%s", created.TabID)
 	if args.AssetID != "" {
-		detail += fmt.Sprintf("，asset_id=%s", args.AssetID)
+		detail += fmt.Sprintf(", asset_id=%s", args.AssetID)
 	}
 	if connected || call.ConnectedSessionID != "" {
-		detail += fmt.Sprintf("，已建立新连接 session_id=%s", sessionID)
+		detail += msg.Sprintf(", and a new connection session_id=%s was established", sessionID)
 	}
 	if created.Title != "" {
-		detail += fmt.Sprintf("，标题「%s」", created.Title)
+		detail += msg.Sprintf(", titled \"%s\"", created.Title)
 	}
-	detail += "，handle=" + handle
+	detail += ", handle=" + handle
 	if args.Command != "" {
-		detail += "，启动命令已发送"
+		detail += msg.T(", and the start command was sent")
 	}
 	detail += durableSummary(creation)
 	if durableMode == DurableModeOff && created.Durable {
-		detail += "，注意：已请求 durable=off，但会话层仍创建了持久终端"
+		detail += msg.T(", note: durable=off was requested, but the session layer still created a persistent terminal")
 	}
 	createdTab := &CreatedTerminal{TabID: created.TabID, SessionID: sessionID, Title: created.Title, Handle: handle}
 	if args.Background {
@@ -1495,9 +1496,9 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 		// (the tab opens detached); CreatedTab still carries the identity
 		// for the durable outcome record so replays and result queries can
 		// restore it.
-		return Output{OK: true, Text: fmt.Sprintf("已在后台创建分离终端（%s），AI 可在其中工作，用户可在「后台会话」中接管%s", detail, identityNote), OperationID: operation, Notes: identityNote, CreatedTab: createdTab}
+		return Output{OK: true, Text: msg.Sprintf("Created a detached terminal in the background (%s); AI can work in it, and the user can take over in \"Background sessions\"%s", detail, identityNote), OperationID: operation, Notes: identityNote, CreatedTab: createdTab}
 	}
-	return Output{OK: true, Text: fmt.Sprintf("已创建并在前台展示终端标签页（%s），AI 正在其中工作，用户可随时接管输入%s", detail, identityNote), OperationID: operation, Notes: identityNote,
+	return Output{OK: true, Text: msg.Sprintf("Created a terminal tab and showed it in the foreground (%s); AI is working in it, and the user can take over input at any time%s", detail, identityNote), OperationID: operation, Notes: identityNote,
 		Terminal: createdTab, CreatedTab: createdTab}
 }
 
@@ -1515,14 +1516,14 @@ func (r *Registry) resolveAssetSessionForCreate(ctx context.Context, assetID str
 			return sessionID, identity, err
 		}
 		if sessionID != "" {
-			*identityNote = "；资产身份不可验证（目标会话无资产身份举证，操作未绑定资产身份）"
+			*identityNote = msg.T("; the asset identity cannot be verified (the target session has no asset identity proof, so the operation is not bound to an asset identity)")
 			return sessionID, AssetIdentity{}, nil
 		}
 	}
 	if r.deps.ResolveAssetSession == nil {
-		return "", AssetIdentity{}, errors.New("资产身份不可验证且未配置资产会话解析")
+		return "", AssetIdentity{}, msg.New("The asset identity cannot be verified and asset session resolution is not configured")
 	}
-	*identityNote = "；资产身份不可验证（未配置身份解析，操作未绑定资产身份）"
+	*identityNote = msg.T("; the asset identity cannot be verified (identity resolution is not configured, so the operation is not bound to an asset identity)")
 	sessionID, err := r.deps.ResolveAssetSession(ctx, assetID)
 	return sessionID, AssetIdentity{}, err
 }
@@ -1540,14 +1541,14 @@ func (r *Registry) validateExecutionAssetIdentity(ctx context.Context, sessionID
 	if checker, ok := r.deps.Terminal.(SessionAssetIdentityResolver); ok && resolved.AssetID != "" && resolved.ConfigFingerprint != "" {
 		boundIdentity, err := checker.SessionAssetIdentity(ctx, sessionID)
 		if err != nil {
-			return Fail(fmt.Errorf("资产身份校验失败: %w", err)), err
+			return Fail(msg.Errorf("Asset identity verification failed: %w", err)), err
 		}
 		if boundIdentity != resolved {
-			return Fail(fmt.Errorf("资产在解析与执行之间被替换（%s → %s），未执行", resolved.AssetID, boundIdentity.AssetID)), ErrAssetIdentityChanged
+			return Fail(msg.Errorf("The asset was replaced between resolution and execution (%s -> %s); nothing was run", resolved.AssetID, boundIdentity.AssetID)), ErrAssetIdentityChanged
 		}
 	}
 	if len(bound) > 0 && bound[0] != resolved {
-		return Fail(errors.New("资产在操作记录与执行之间被替换，未执行")), ErrAssetIdentityChanged
+		return Fail(msg.New("The asset was replaced between recording and running the operation; nothing was run")), ErrAssetIdentityChanged
 	}
 	return Output{}, nil
 }
@@ -1562,20 +1563,20 @@ func (r *Registry) validateExecutionAssetIdentity(ctx context.Context, sessionID
 func (r *Registry) connectedSessionAssetIdentity(ctx context.Context, sessionID, assetID string, bound AssetIdentity, hasBound bool) (AssetIdentity, error) {
 	checker, ok := r.deps.Terminal.(SessionAssetIdentityResolver)
 	if !ok {
-		return AssetIdentity{}, fmt.Errorf("资产身份不可验证（终端不支持会话身份读取）: %w", ErrAssetIdentityChanged)
+		return AssetIdentity{}, msg.Errorf("The asset identity cannot be verified (the terminal does not support reading the session identity): %w", ErrAssetIdentityChanged)
 	}
 	identity, err := checker.SessionAssetIdentity(ctx, sessionID)
 	if err != nil {
-		return AssetIdentity{}, fmt.Errorf("资产身份校验失败: %w", err)
+		return AssetIdentity{}, msg.Errorf("Asset identity verification failed: %w", err)
 	}
 	if identity.AssetID == "" || identity.ConfigFingerprint == "" {
-		return AssetIdentity{}, fmt.Errorf("连接建立的会话资产身份不完整（asset_id=%q）: %w", identity.AssetID, ErrAssetIdentityChanged)
+		return AssetIdentity{}, msg.Errorf("The asset identity of the session established by the connection is incomplete (asset_id=%q): %w", identity.AssetID, ErrAssetIdentityChanged)
 	}
 	if identity.AssetID != assetID {
-		return AssetIdentity{}, fmt.Errorf("连接建立的会话属于资产 %s 而非请求的 %s: %w", identity.AssetID, assetID, ErrAssetIdentityChanged)
+		return AssetIdentity{}, msg.Errorf("The session established by the connection belongs to asset %s, not the requested %s: %w", identity.AssetID, assetID, ErrAssetIdentityChanged)
 	}
 	if hasBound && identity != bound {
-		return AssetIdentity{}, fmt.Errorf("连接建立的会话身份（%s@%s）与操作绑定身份（%s@%s）不一致: %w",
+		return AssetIdentity{}, msg.Errorf("The identity of the session established by the connection (%s@%s) does not match the identity bound to the operation (%s@%s): %w",
 			identity.AssetID, identity.ConfigFingerprint, bound.AssetID, bound.ConfigFingerprint, ErrAssetIdentityChanged)
 	}
 	return identity, nil
@@ -1591,11 +1592,11 @@ func (r *Registry) connectedSessionAssetIdentity(ctx context.Context, sessionID,
 // never burns a connect.
 func (r *Registry) connectAssetSession(ctx context.Context, jobID string, call Call, assetID string, resolveErr error, bound AssetIdentity, hasBound bool) (string, AssetIdentity, *Output) {
 	if _, ok := r.deps.Terminal.(CreateTerminal); !ok {
-		failure := Fail(errors.New("终端服务未配置"))
+		failure := Fail(msg.New("The terminal service is not configured"))
 		return "", AssetIdentity{}, &failure
 	}
 	if r.deps.AssetConnector == nil {
-		failure := Fail(fmt.Errorf("解析资产会话失败: %v；当前环境不支持由 AI 自动连接主机", resolveErr))
+		failure := Fail(msg.Errorf("Failed to resolve the asset session: %v. The current environment does not support AI connecting to hosts automatically.", resolveErr))
 		return "", AssetIdentity{}, &failure
 	}
 	connectedID, connectErr := r.deps.AssetConnector.ConnectAsset(ctx, assetID)
@@ -1604,15 +1605,15 @@ func (r *Registry) connectAssetSession(ctx context.Context, jobID string, call C
 		// before identity verification and the create — so a crash before
 		// the final completion still leaves the residual recoverable.
 		if err := r.progressDurableConnectResidual(ctx, jobID, call, connectedID); err != nil {
-			failure := Fail(fmt.Errorf("连接已建立（session_id=%s），但执行记录写入失败: %w；已建立的会话作为残留资源保留（未自动清理）", connectedID, err))
+			failure := Fail(msg.Errorf("The connection was established (session_id=%s), but writing the execution record failed: %w. The established session was kept as a leftover resource (not cleaned up automatically).", connectedID, err))
 			failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 			return connectedID, AssetIdentity{}, &failure
 		}
 	}
 	if connectErr != nil {
-		failure := Fail(fmt.Errorf("解析资产会话失败: %v；建立新连接失败: %w", resolveErr, connectErr))
+		failure := Fail(msg.Errorf("Failed to resolve the asset session: %v. Failed to establish a new connection: %w", resolveErr, connectErr))
 		if connectedID != "" {
-			failure.Text += fmt.Sprintf("；已建立的会话 session_id=%s 作为残留资源保留（未自动清理）", connectedID)
+			failure.Text += msg.Sprintf("; the established session session_id=%s was kept as a leftover resource (not cleaned up automatically)", connectedID)
 		}
 		failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 		return connectedID, AssetIdentity{}, &failure
@@ -1620,7 +1621,7 @@ func (r *Registry) connectAssetSession(ctx context.Context, jobID string, call C
 	identity, identityErr := r.connectedSessionAssetIdentity(ctx, connectedID, assetID, bound, hasBound)
 	if identityErr != nil {
 		failure := Fail(identityErr)
-		failure.Text += fmt.Sprintf("；已建立的会话 session_id=%s 作为残留资源保留（未自动清理）", connectedID)
+		failure.Text += msg.Sprintf("; the established session session_id=%s was kept as a leftover resource (not cleaned up automatically)", connectedID)
 		failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 		return connectedID, AssetIdentity{}, &failure
 	}
@@ -1650,18 +1651,18 @@ func (r *Registry) progressDurableConnectResidual(ctx context.Context, jobID str
 // each go through it independently.
 func validateTargetIdentitySet(sessionIDs []string, identities []AssetIdentity) error {
 	if len(sessionIDs) == 0 {
-		return fmt.Errorf("目标解析为空: %w", ErrAssetIdentityChanged)
+		return msg.Errorf("The target resolved to nothing: %w", ErrAssetIdentityChanged)
 	}
 	if len(identities) != len(sessionIDs) {
-		return fmt.Errorf("目标身份数量与会话数量不一致（%d 个会话，%d 个身份）: %w", len(sessionIDs), len(identities), ErrAssetIdentityChanged)
+		return msg.Errorf("The number of target identities does not match the number of sessions (%d sessions, %d identities): %w", len(sessionIDs), len(identities), ErrAssetIdentityChanged)
 	}
 	seen := make(map[AssetIdentity]struct{}, len(identities))
 	for index, identity := range identities {
 		if identity.AssetID == "" || identity.ConfigFingerprint == "" {
-			return fmt.Errorf("目标 %s 的资产身份为空: %w", sessionIDs[index], ErrAssetIdentityChanged)
+			return msg.Errorf("The asset identity of target %s is empty: %w", sessionIDs[index], ErrAssetIdentityChanged)
 		}
 		if _, exists := seen[identity]; exists {
-			return fmt.Errorf("目标资产身份重复（%s@%s）: %w", identity.AssetID, identity.ConfigFingerprint, ErrAssetIdentityChanged)
+			return msg.Errorf("Duplicate target asset identity (%s@%s): %w", identity.AssetID, identity.ConfigFingerprint, ErrAssetIdentityChanged)
 		}
 		seen[identity] = struct{}{}
 	}
@@ -1675,18 +1676,18 @@ func validateTargetIdentitySet(sessionIDs []string, identities []AssetIdentity) 
 // masked by comparing a slice with itself.
 func validateBoundTargetIdentities(sessionIDs []string, resolved, bound []AssetIdentity) error {
 	if len(bound) != len(sessionIDs) {
-		return fmt.Errorf("操作绑定身份数量与会话数量不一致（%d 个会话，%d 个身份）: %w", len(sessionIDs), len(bound), ErrAssetIdentityChanged)
+		return msg.Errorf("The number of operation binding identities does not match the number of sessions (%d sessions, %d identities): %w", len(sessionIDs), len(bound), ErrAssetIdentityChanged)
 	}
 	for index, identity := range bound {
 		if identity.AssetID == "" || identity.ConfigFingerprint == "" {
-			return fmt.Errorf("操作绑定身份 %s 为空: %w", sessionIDs[index], ErrAssetIdentityChanged)
+			return msg.Errorf("The operation binding identity %s is empty: %w", sessionIDs[index], ErrAssetIdentityChanged)
 		}
 		if identity != resolved[index] {
-			return fmt.Errorf("目标资产在操作记录与执行之间被替换（%s → %s）: %w", bound[index].AssetID, resolved[index].AssetID, ErrAssetIdentityChanged)
+			return msg.Errorf("The target asset was replaced between recording and running the operation (%s -> %s): %w", bound[index].AssetID, resolved[index].AssetID, ErrAssetIdentityChanged)
 		}
 	}
 	if !assetIdentitySetsEqual(bound, resolved) {
-		return fmt.Errorf("目标资产在操作记录与执行之间被替换: %w", ErrAssetIdentityChanged)
+		return msg.Errorf("The target asset was replaced between recording and running the operation: %w", ErrAssetIdentityChanged)
 	}
 	return nil
 }
@@ -1700,10 +1701,10 @@ func (r *Registry) validateExecutionTargetIdentities(ctx context.Context, sessio
 		for index, sessionID := range sessionIDs {
 			boundIdentity, err := checker.SessionAssetIdentity(ctx, sessionID)
 			if err != nil {
-				return Fail(fmt.Errorf("资产身份校验失败: %w", err)), err
+				return Fail(msg.Errorf("Asset identity verification failed: %w", err)), err
 			}
 			if boundIdentity != resolved[index] {
-				return Fail(fmt.Errorf("目标资产在解析与执行之间被替换（%s → %s），未执行", resolved[index].AssetID, boundIdentity.AssetID)), ErrAssetIdentityChanged
+				return Fail(msg.Errorf("The target asset was replaced between resolution and execution (%s -> %s); nothing was run", resolved[index].AssetID, boundIdentity.AssetID)), ErrAssetIdentityChanged
 			}
 		}
 	}
@@ -1743,7 +1744,7 @@ func (r *Registry) terminalRename(ctx context.Context, jobID string, scope Scope
 	// title (which clears the custom title for a manual rename) is rejected so
 	// the assistant never silently discards a title the user chose.
 	if strings.TrimSpace(args.Title) == "" {
-		return Fail(errors.New("title 不能为空"))
+		return Fail(msg.New("title cannot be empty"))
 	}
 	tabID, err := r.resolveTab(ctx, jobID, scope, args.TabID)
 	if err != nil {
@@ -1751,12 +1752,12 @@ func (r *Registry) terminalRename(ctx context.Context, jobID string, scope Scope
 	}
 	terminal, ok := r.deps.Terminal.(RenameTerminal)
 	if !ok {
-		return Fail(errors.New("终端服务未配置"))
+		return Fail(msg.New("The terminal service is not configured"))
 	}
 	if err := terminal.Rename(ctx, tabID, args.Title); err != nil {
 		return Fail(err)
 	}
-	return OK(fmt.Sprintf("已将终端标签页 %s 重命名为「%s」", tabID, args.Title))
+	return OK(msg.Sprintf("Renamed terminal tab %s to \"%s\"", tabID, args.Title))
 }
 
 // sendKeysWriteTimeout bounds the write phase of one send_keys call (gate
@@ -1798,17 +1799,17 @@ func (r *Registry) waitCommandFinish(ctx context.Context, tabID string, before C
 			return Fail(err)
 		}
 		if state.Sequence > before.Sequence && !state.Running {
-			return r.commandFinishOutput(ctx, tabID, state, before.Sequence+1, "命令已完成")
+			return r.commandFinishOutput(ctx, tabID, state, before.Sequence+1, msg.T("Command completed"))
 		}
 		if waitContext.Err() != nil {
 			if state.Running || state.Sequence > before.Sequence {
-				return r.commandFinishOutput(ctx, tabID, state, before.Sequence+1, "等待结束，命令仍在运行")
+				return r.commandFinishOutput(ctx, tabID, state, before.Sequence+1, msg.T("Wait ended; the command is still running"))
 			}
-			headline := "等待结束，未观察到新命令开始"
+			headline := msg.T("Wait ended; no new command start was observed")
 			if before.Sequence == 0 {
-				headline += "（终端可能不支持 OSC 133，结果未验证）"
+				headline += msg.T(" (the terminal may not support OSC 133, so the result is unverified)")
 			} else {
-				headline += "（若仅发送文本未回车，属预期）"
+				headline += msg.T(" (expected if the text was sent without pressing Enter)")
 			}
 			return r.commandFinishOutput(ctx, tabID, state, before.Sequence+1, headline)
 		}
@@ -1835,10 +1836,10 @@ func (r *Registry) waitBusyClear(ctx, waitContext context.Context, tabID string,
 			return Fail(err)
 		}
 		if !state.Running {
-			return r.commandFinishOutput(ctx, tabID, state, busySeq, "发送时已有命令在运行，该命令已结束")
+			return r.commandFinishOutput(ctx, tabID, state, busySeq, msg.T("A command was already running when sending, and it has now ended"))
 		}
 		if grace.Err() != nil {
-			return r.commandFinishOutput(ctx, tabID, state, busySeq, "发送前已有命令在运行，该命令仍在运行（本次按键已送入该程序）")
+			return r.commandFinishOutput(ctx, tabID, state, busySeq, msg.T("A command was already running before sending, and it is still running (this keystroke went to that program)"))
 		}
 		select {
 		case <-grace.Done():
@@ -1860,12 +1861,12 @@ func (r *Registry) commandFinishOutput(ctx context.Context, tabID string, state 
 	text := headline
 	output := Output{OK: true, Text: text}
 	if state.HasLastExitCode && state.ExitCodeSequence >= minExitSeq {
-		text += fmt.Sprintf("，退出码 %d", state.LastExitCode)
+		text += msg.Sprintf(", exit code %d", state.LastExitCode)
 		output.ExitCode = state.LastExitCode
 	} else {
 		output.ExitUnknown = true
 	}
-	text += fmt.Sprintf("\n命令序号 %d，屏幕序号 %d\n屏幕尾部：\n%s", state.Sequence, screen.Seq, tailText(screen, commandTailLines))
+	text += msg.Sprintf("\nCommand number %d, screen number %d\nEnd of screen:\n%s", state.Sequence, screen.Seq, tailText(screen, commandTailLines))
 	output.Text = text
 	return output
 }
@@ -1899,22 +1900,22 @@ func (r *Registry) waitFor(ctx context.Context, jobID string, scope Scope, raw [
 		args.TimeoutMS = 10_000
 	}
 	if args.TimeoutMS < 1 || args.TimeoutMS > int64(maximumSeconds)*1000 {
-		return Fail(invalid("timeout_ms 超出 1-%d 毫秒范围", maximumSeconds*1000))
+		return Fail(invalid(msg.T("timeout_ms is out of the 1-%d millisecond range"), maximumSeconds*1000))
 	}
 	if args.QuietMS < 0 || args.QuietMS > int64(maximumSeconds)*1000 {
-		return Fail(invalid("quiet_ms 超出 0-%d 毫秒范围", maximumSeconds*1000))
+		return Fail(invalid(msg.T("quiet_ms is out of the 0-%d millisecond range"), maximumSeconds*1000))
 	}
 	if args.Lines < 0 || args.Lines > maxWaitLines {
-		return Fail(invalid("lines 必须在 0-%d 之间", maxWaitLines))
+		return Fail(invalid(msg.T("lines must be between 0 and %d"), maxWaitLines))
 	}
 	if args.Mode != "" && args.Mode != "any" && args.Mode != "all" {
-		return Fail(invalid("mode 必须为 any 或 all"))
+		return Fail(invalid("%s", msg.T("mode must be any or all")))
 	}
 	if (args.Pattern == nil || *args.Pattern == "") && args.QuietMS == 0 && args.Lines == 0 {
-		return Fail(invalid("pattern 不能为空；仅 quiet_ms 大于 0 或 lines 大于 0 时可以省略"))
+		return Fail(invalid("%s", msg.T("pattern cannot be empty; it can be omitted only when quiet_ms or lines is greater than 0")))
 	}
 	if args.TabID != "" && len(args.TabIDs) > 0 {
-		return Fail(invalid("tab_id 与 tab_ids 不能同时使用"))
+		return Fail(invalid("%s", msg.T("tab_id and tab_ids cannot be used together")))
 	}
 	if len(args.TabIDs) == 1 {
 		args.TabID = args.TabIDs[0]
@@ -1926,7 +1927,7 @@ func (r *Registry) waitFor(ctx context.Context, jobID string, scope Scope, raw [
 	}
 	regex, err := CompileWaitPattern(pattern)
 	if err != nil {
-		return Fail(invalid("正则无效: %v", err))
+		return Fail(invalid(msg.T("Invalid regular expression: %v"), err))
 	}
 	// Every step, tab resolution included, runs under the wait deadline so
 	// the call always ends with its structured outcome within timeout_ms.
@@ -1948,7 +1949,7 @@ func (r *Registry) waitFor(ctx context.Context, jobID string, scope Scope, raw [
 		result := r.waitForTabs(waitContext, jobID, scope, tabIDs, matcher, pattern, args.Lines, args.QuietMS, mode, args.SinceSeq)
 		if matcher != nil && result.Wait != nil {
 			result.Notes += "; the pattern was matched only against output produced after each tab's anchor, not against text already on screen"
-			result.Text += "；pattern 仅匹配各标签锚点之后的新输出，不匹配已在屏幕上的内容"
+			result.Text += msg.T("; pattern matches only new output after each tab's anchor, not what is already on screen")
 		}
 		return result
 	}
@@ -1961,7 +1962,7 @@ func (r *Registry) waitFor(ctx context.Context, jobID string, scope Scope, raw [
 	}
 	if args.QuietMS > 0 {
 		if _, ok := r.deps.Terminal.(WaitSnapshotTerminal); !ok {
-			return Fail(errors.New("该终端不支持同步安静快照"))
+			return Fail(msg.New("This terminal does not support synchronous quiet snapshots"))
 		}
 	}
 	if args.SinceSeq > 0 {
@@ -1993,7 +1994,7 @@ func (r *Registry) waitFor(ctx context.Context, jobID string, scope Scope, raw [
 		if MatchWaitLines(regex, tail) && (args.QuietMS == 0 || screen.IdleMS >= args.QuietMS) {
 			output := OK(waitSatisfiedText(pattern, screen.IdleMS, args.QuietMS))
 			output.Wait = &WaitOutcome{Mode: "single", Satisfied: true, Tabs: []WaitTabOutcome{{
-				TabID: tabID, Matched: true, IdleMS: screen.IdleMS, ToSeq: screen.Seq, Note: "匹配自可见屏幕尾部，无输出锚点",
+				TabID: tabID, Matched: true, IdleMS: screen.IdleMS, ToSeq: screen.Seq, Note: msg.T("Matched from the end of the visible screen; no output anchor"),
 			}}}
 			return output
 		}
@@ -2012,20 +2013,20 @@ func legacyWaitTimeoutOutput(tabID string, tail []string, screen Screen) Output 
 	if len(tail) > 10 {
 		tail = tail[len(tail)-10:]
 	}
-	return Output{Text: "等待超时，最近输出：\n" + strings.Join(tail, "\n"), ExitCode: 1,
+	return Output{Text: msg.Sprintf("Wait timed out. Recent output:\n%s", strings.Join(tail, "\n")), ExitCode: 1,
 		Wait: &WaitOutcome{Mode: "single", TimedOut: true, Tabs: []WaitTabOutcome{{
-			TabID: tabID, IdleMS: screen.IdleMS, ToSeq: screen.Seq, Note: "匹配自可见屏幕尾部，无输出锚点",
+			TabID: tabID, IdleMS: screen.IdleMS, ToSeq: screen.Seq, Note: msg.T("Matched from the end of the visible screen; no output anchor"),
 		}}}}
 }
 
 func waitSatisfiedText(pattern string, idleMS, quietMS int64) string {
 	if quietMS == 0 {
-		return "模式已出现"
+		return msg.T("Pattern appeared")
 	}
 	if pattern == "" {
-		return fmt.Sprintf("终端已安静 %dms（要求 %dms）", idleMS, quietMS)
+		return msg.Sprintf("The terminal has been quiet for %dms (required: %dms)", idleMS, quietMS)
 	}
-	return fmt.Sprintf("模式已出现，终端已安静 %dms（要求 %dms）", idleMS, quietMS)
+	return msg.Sprintf("Pattern appeared, and the terminal has been quiet for %dms (required: %dms)", idleMS, quietMS)
 }
 
 // waitSnapshot reads the wait target's screen, bounded by ctx even when the
@@ -2099,7 +2100,7 @@ func (r *Registry) waitForNewOutput(waitContext context.Context, tabID string, r
 		rendered := renderOutputDiff(window, cols, rows)
 		matched = matched || MatchWaitLines(regex, rendered)
 		if matched && quietMS == 0 {
-			output := OK(fmt.Sprintf("模式已出现（新输出，屏幕序号 %d）", latest))
+			output := OK(msg.Sprintf("Pattern appeared (new output, screen sequence %d)", latest))
 			output.Wait = &WaitOutcome{Mode: "single", Satisfied: true, Tabs: []WaitTabOutcome{{
 				TabID: tabID, Matched: true, FromSeq: sinceSeq, ToSeq: latest,
 			}}}
@@ -2111,7 +2112,7 @@ func (r *Registry) waitForNewOutput(waitContext context.Context, tabID string, r
 				return Fail(snapshotErr)
 			}
 			if snapshotErr == nil && screen.IdleMS >= quietMS {
-				output := OK(fmt.Sprintf("%s（新输出，屏幕序号 %d）", waitSatisfiedText(pattern, screen.IdleMS, quietMS), latest))
+				output := OK(msg.Sprintf("%s (new output, screen number %d)", waitSatisfiedText(pattern, screen.IdleMS, quietMS), latest))
 				output.Wait = &WaitOutcome{Mode: "single", Satisfied: true, Tabs: []WaitTabOutcome{{
 					TabID: tabID, Matched: true, IdleMS: screen.IdleMS, FromSeq: sinceSeq, ToSeq: latest,
 				}}}
@@ -2134,15 +2135,15 @@ func (r *Registry) waitForNewOutput(waitContext context.Context, tabID string, r
 				if len(shown) > 10 {
 					shown = shown[len(shown)-10:]
 				}
-				text := fmt.Sprintf("等待超时，锚点 %d 之后的新输出", sinceSeq)
+				text := msg.Sprintf("Wait timed out; new output after anchor %d", sinceSeq)
 				if gap {
-					text += "（部分输出已被淘汰）"
+					text += msg.T(" (some output has been evicted)")
 				}
 				note := ""
 				if gap {
-					note = "部分输出已被淘汰"
+					note = msg.T("Some output has been evicted")
 				}
-				return Output{Text: text + "：\n" + strings.Join(shown, "\n"), ExitCode: 1,
+				return Output{Text: text + ":\n" + strings.Join(shown, "\n"), ExitCode: 1,
 					Wait: &WaitOutcome{Mode: "single", TimedOut: true, Tabs: []WaitTabOutcome{{
 						TabID: tabID, FromSeq: sinceSeq, ToSeq: toSeq, Note: note,
 					}}}}

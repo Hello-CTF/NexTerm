@@ -17,27 +17,27 @@ function event(patch: Partial<FleetAlertEvent>): FleetAlertEvent {
 
 describe("device alert wording", () => {
   it("names the rules", () => {
-    expect(["disk", "mem", "cpu", "offline"].map(ruleName)).toEqual(["磁盘", "内存", "CPU", "离线"]);
+    expect(["disk", "mem", "cpu", "offline"].map(ruleName)).toEqual(["Disk", "RAM", "CPU", "Offline"]);
   });
 
   it("describes a threshold alert with value, threshold and the fixed window", () => {
-    expect(alertEventText(event({ value: 93, threshold: 90 }))).toBe("磁盘使用率 93%，超过 90% 已持续 10 分钟");
-    expect(alertEventText(event({ rule: "cpu", value: 95, threshold: 90 }))).toContain("已持续 15 分钟");
-    expect(alertEventText(event({ kind: "resolved" }))).toBe("已恢复");
+    expect(alertEventText(event({ value: 93, threshold: 90 }))).toBe("Disk utilization 93%, over 90% for 10 minutes");
+    expect(alertEventText(event({ rule: "cpu", value: 95, threshold: 90 }))).toContain("for 15 minutes");
+    expect(alertEventText(event({ kind: "resolved" }))).toBe("Recovered");
   });
 
   it("describes offline alerts, recoveries and muted records", () => {
     const ten = 10 * 60_000;
-    expect(alertEventText(event({ rule: "offline", duration_ms: ten }))).toBe("已离线 10 分钟");
-    expect(alertEventText(event({ rule: "offline", kind: "resolved", duration_ms: ten * 3 }))).toBe("已恢复，离线 30 分钟");
+    expect(alertEventText(event({ rule: "offline", duration_ms: ten }))).toBe("Offline for 10 minutes");
+    expect(alertEventText(event({ rule: "offline", kind: "resolved", duration_ms: ten * 3 }))).toBe("Recovered after 30 minutes offline");
     expect(alertEventText(event({ rule: "offline", kind: "resolved", muted: true, duration_ms: ten * 6 }))).toBe(
-      "静音期间离线 60 分钟，已恢复",
+      "Offline for 60 minutes during quiet hours, recovered",
     );
   });
 
   it("builds notification titles", () => {
-    expect(alertEventTitle("web-01", event({}))).toBe("web-01 · 磁盘告警");
-    expect(alertEventTitle("web-01", event({ kind: "resolved" }))).toContain("已恢复");
+    expect(alertEventTitle("web-01", event({}))).toBe("web-01 · Disk alert");
+    expect(alertEventTitle("web-01", event({ kind: "resolved" }))).toContain("Disk recovered");
   });
 });
 
@@ -87,10 +87,10 @@ describe("clock skew wording", () => {
     expect(clockSkewText(undefined)).toBe("");
   });
   it("names direction and rounds to seconds, minutes or hours", () => {
-    expect(clockSkewText(90_000)).toContain("约 2 分钟（快）");
-    expect(clockSkewText(-5 * 3_600_000)).toContain("约 5 小时（慢）");
-    expect(clockSkewText(-75_000)).toContain("（慢）");
-    expect(clockSkewText(30_000)).toContain("约 30 秒（快）");
-    expect(clockSkewText(90_000)).toContain("指标按服务端接收时间记录");
+    expect(clockSkewText(90_000)).toContain("about 2 min ahead");
+    expect(clockSkewText(-5 * 3_600_000)).toContain("about 5 hr behind");
+    expect(clockSkewText(-75_000)).toContain("behind");
+    expect(clockSkewText(30_000)).toContain("about 30 sec ahead");
+    expect(clockSkewText(90_000)).toContain("metrics are recorded by the time the server received them");
   });
 });

@@ -176,10 +176,10 @@ func TestDangerRulesMatchWholeWords(t *testing.T) {
 
 func TestSessionScopeNamesWhatAnApprovalCovers(t *testing.T) {
 	t.Parallel()
-	if got := SessionScope(ClassifyCommand(`systemctl restart nginx`, nil)); got != "服务与系统设置变更" {
+	if got := SessionScope(ClassifyCommand(`systemctl restart nginx`, nil)); got != "Service and system settings changes" {
 		t.Fatalf("service scope = %q", got)
 	}
-	if got := SessionScope(ClassifyCommand(`terraform plan`, nil)); got != "terraform 命令" {
+	if got := SessionScope(ClassifyCommand(`terraform plan`, nil)); got != "terraform command" {
 		t.Fatalf("program scope = %q", got)
 	}
 	for _, command := range []string{`kill -9 1`, `echo $(id)`, `ls`} {

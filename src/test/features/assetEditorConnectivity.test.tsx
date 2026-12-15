@@ -110,7 +110,7 @@ function fillHost(host: string) {
 
 function saveButton(): HTMLButtonElement {
   const button = [...mounted!.container.querySelectorAll("button")].find(
-    (candidate) => candidate.textContent?.trim() === "保存",
+    (candidate) => candidate.textContent?.trim() === "Save",
   );
   if (!button) throw new Error("save button not found");
   return button as HTMLButtonElement;
@@ -143,7 +143,7 @@ describe("AssetEditor SSH connectivity", () => {
   it("saves authKind and password credentials for keyboard-interactive authentication", async () => {
     mountEditor();
     await flush();
-    chooseSelectOption(mounted!.container, "认证方式", "键盘交互");
+    chooseSelectOption(mounted!.container, "Authentication method", "Keyboard-interactive (password)");
     await flush();
     fillName("interactive-01");
     fillHost("10.0.0.8");
@@ -151,7 +151,7 @@ describe("AssetEditor SSH connectivity", () => {
     expect(passwordInput).toBeTruthy();
     setInputValue(passwordInput, "s3cret");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     const payload = createdPayload();
     expect(payload.authKind).toBe("keyboard-interactive");
     expect(payload.credId).toBe("cred-1");
@@ -167,16 +167,16 @@ describe("AssetEditor SSH connectivity", () => {
     ]);
     mountEditor();
     expandAdvanced();
-    await flushUntil(() => selectOptionTexts("跳板机").length > 1);
-    const labels = selectOptionTexts("跳板机");
+    await flushUntil(() => selectOptionTexts("Jump host").length > 1);
+    const labels = selectOptionTexts("Jump host");
     expect(labels.some((label) => label.includes("jump-host"))).toBe(true);
     expect(labels.some((label) => label.includes("docker-host"))).toBe(true);
     expect(labels.some((label) => label.includes("local-machine"))).toBe(false);
-    chooseSelectOption(mounted!.container, "跳板机", "jump-host");
+    chooseSelectOption(mounted!.container, "Jump host", "jump-host");
     fillName("via-jump");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({ jumpAssetId: "j1" });
   });
 
@@ -207,13 +207,13 @@ describe("AssetEditor SSH connectivity", () => {
     ]);
     mountEditor(initial);
     expandAdvanced();
-    await flushUntil(() => selectOptionTexts("跳板机").length > 1);
-    expect(selectTrigger("跳板机").textContent).toContain("jump-host");
-    const labels = selectOptionTexts("跳板机");
+    await flushUntil(() => selectOptionTexts("Jump host").length > 1);
+    expect(selectTrigger("Jump host").textContent).toContain("jump-host");
+    const labels = selectOptionTexts("Jump host");
     expect(labels.some((label) => label.includes("web-01"))).toBe(false);
-    chooseSelectOption(mounted!.container, "跳板机", "不使用跳板机");
+    chooseSelectOption(mounted!.container, "Jump host", "(no jump host)");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({});
   });
 
@@ -222,9 +222,9 @@ describe("AssetEditor SSH connectivity", () => {
     await flush();
     expandAdvanced();
     expect(mounted!.container.textContent).toContain(
-      "远端可借本机 ssh-agent 登录其他主机，私钥不离开本机；仅对可信主机开启。",
+      "The remote host can use this machine's ssh-agent to sign in to other hosts, and the private key never leaves this machine. Turn this on only for trusted hosts.",
     );
-    const checkbox = mounted!.container.querySelector('input[aria-label="ssh-agent 转发"]') as HTMLInputElement;
+    const checkbox = mounted!.container.querySelector('input[aria-label="ssh-agent forwarding"]') as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
     click(checkbox);
     await flush();
@@ -233,7 +233,7 @@ describe("AssetEditor SSH connectivity", () => {
     fillName("forwarder");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({
       forwardAgent: true,
       agentSocket: "/tmp/agent.sock",
@@ -243,16 +243,16 @@ describe("AssetEditor SSH connectivity", () => {
   it("saves the certificate path for private key authentication", async () => {
     mountEditor();
     await flush();
-    chooseSelectOption(mounted!.container, "认证方式", "私钥文件");
+    chooseSelectOption(mounted!.container, "Authentication method", "Private key file");
     await flush();
-    clickButton(mounted!.container, "引用文件路径");
+    clickButton(mounted!.container, "Reference file path");
     expandAdvanced();
-    setInputValue(findInput("选择或输入私钥路径"), "/home/u/.ssh/id_ed25519");
+    setInputValue(findInput("Choose or enter a private key path"), "/home/u/.ssh/id_ed25519");
     setInputValue(findInput("id_ed25519-cert.pub"), "/home/u/.ssh/id_ed25519-cert.pub");
     fillName("cert-user");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     const payload = createdPayload();
     expect(payload.keyPath).toBe("/home/u/.ssh/id_ed25519");
     expect(payload.options).toEqual({ certPath: "/home/u/.ssh/id_ed25519-cert.pub" });
@@ -284,7 +284,7 @@ describe("AssetEditor SSH connectivity", () => {
     expandAdvanced();
     setInputValue(findInput("nc %h %p"), "nc %h %p");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({
       proxy: "socks5://127.0.0.1:1080",
       connectTimeout: 30,
@@ -295,27 +295,27 @@ describe("AssetEditor SSH connectivity", () => {
   it("saves ordinary terminal mode for one SSH asset", async () => {
     mountEditor();
     click(advancedToggle());
-    expect(selectTrigger("终端模式").textContent).toContain("默认");
-    chooseSelectOption(mounted!.container, "终端模式", "临时终端");
-    expect(mounted?.container.textContent).toContain("只影响新开的终端");
+    expect(selectTrigger("Terminal mode").textContent).toContain("Default");
+    chooseSelectOption(mounted!.container, "Terminal mode", "Temporary terminal");
+    expect(mounted?.container.textContent).toContain("Only newly opened terminals are affected.");
     fillName("ordinary-ssh");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({ terminalMode: "regular" });
   });
 
   it("offers persistent terminal mode in the advanced section and saves an explicit override", async () => {
     mountEditor();
     expect(advancedToggle().getAttribute("aria-expanded")).toBe("false");
-    expect(mounted?.container.textContent).not.toContain("终端模式");
+    expect(mounted?.container.textContent).not.toContain("Terminal mode");
     click(advancedToggle());
-    expect(selectOptionTexts("终端模式").map((text) => text.replace(/（.*$/, ""))).toEqual(["默认", "持久终端", "临时终端"]);
-    chooseSelectOption(mounted!.container, "终端模式", "持久终端");
+    expect(selectOptionTexts("Terminal mode").map((text) => text.replace(/ \(.*$/, ""))).toEqual(["Default", "Persistent terminal", "Temporary terminal"]);
+    chooseSelectOption(mounted!.container, "Terminal mode", "Persistent terminal");
     fillName("durable-ssh");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({ terminalMode: "durable" });
   });
 
@@ -341,10 +341,10 @@ describe("AssetEditor SSH connectivity", () => {
       builtin: false,
     } as Asset;
     mountEditor(initial);
-    expect(selectTrigger("终端模式").textContent).toContain(initialMode === "regular" ? "临时终端" : "持久终端");
-    chooseSelectOption(mounted!.container, "终端模式", "默认");
+    expect(selectTrigger("Terminal mode").textContent).toContain(initialMode === "regular" ? "Temporary terminal" : "Persistent terminal");
+    chooseSelectOption(mounted!.container, "Terminal mode", "Default");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({});
   });
 });
@@ -377,7 +377,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     const toggle = advancedToggle();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toBeNull();
-    expect(mounted!.container.querySelector('button[aria-label="跳板机"]')).toBeNull();
+    expect(mounted!.container.querySelector('button[aria-label="Jump host"]')).toBeNull();
   });
 
   it("collapses jump host options when editing until they are expanded manually", async () => {
@@ -392,8 +392,8 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toBeNull();
 
     expandAdvanced();
-    await flushUntil(() => selectOptionTexts("跳板机").length > 1);
-    expect(selectTrigger("跳板机").textContent).toContain("jump-host");
+    await flushUntil(() => selectOptionTexts("Jump host").length > 1);
+    expect(selectTrigger("Jump host").textContent).toContain("jump-host");
   });
 
   it("collapses Agent forwarding options when editing until they are expanded manually", async () => {
@@ -405,7 +405,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     expandAdvanced();
     await flush();
     const checkbox = mounted!.container.querySelector(
-      'input[aria-label="ssh-agent 转发"]',
+      'input[aria-label="ssh-agent forwarding"]',
     ) as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
     expect(findInput("$SSH_AUTH_SOCK")).toBeTruthy();
@@ -424,7 +424,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     await flush();
     setInputValue(findInput("nc %h %p"), "nc -X 5 %h %p");
     const checkbox = mounted!.container.querySelector(
-      'input[aria-label="ssh-agent 转发"]',
+      'input[aria-label="ssh-agent forwarding"]',
     ) as HTMLInputElement;
     click(checkbox);
     await flush();
@@ -438,7 +438,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     expect(advancedToggle().getAttribute("aria-expanded")).toBe("true");
     expect(findInput("nc %h %p").value).toBe("nc -X 5 %h %p");
     const recheck = mounted!.container.querySelector(
-      'input[aria-label="ssh-agent 转发"]',
+      'input[aria-label="ssh-agent forwarding"]',
     ) as HTMLInputElement;
     expect(recheck.checked).toBe(true);
     expect(findInput("$SSH_AUTH_SOCK")).toBeTruthy();
@@ -469,14 +469,14 @@ describe("AssetEditor tags and note", () => {
     } as unknown as Asset;
     mountEditor(initial);
     await flush();
-    const tagsInput = findInput("用逗号分隔");
-    const noteInput = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[placeholder="备注（可选）"]')!;
+    const tagsInput = findInput("Separate with commas");
+    const noteInput = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[placeholder="Notes (optional)"]')!;
     expect(tagsInput.value).toBe("legacy, blue");
     expect(noteInput.value).toBe("  keep this note\n");
     setInputValue(tagsInput, " Prod, prod, 欧洲，PROD ");
     setInputValue(noteInput, "  updated note\n");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload()).toMatchObject({ tags: "prod, 欧洲", note: "  updated note\n" });
   });
 });

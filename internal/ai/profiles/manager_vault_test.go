@@ -127,7 +127,7 @@ func TestPlaintextProfileKeysRejectedUntilResaved(t *testing.T) {
 	if got := storedSetting(t, database, profiles.SettingKey); got != raw {
 		t.Fatal("load must not rewrite a plaintext-keyed store")
 	}
-	if _, err := manager.ActiveClient(context.Background()); err == nil || !strings.Contains(err.Error(), "解密失败") {
+	if _, err := manager.ActiveClient(context.Background()); err == nil || !strings.Contains(err.Error(), "decryption failed") {
 		t.Fatalf("plaintext key must be rejected as undecryptable: %v", err)
 	}
 	config, ok := mustActiveConfig(t, manager)
@@ -196,7 +196,7 @@ func TestLockedStartupWithPlaintextProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("locked startup with plaintext keys must not fail: %v", err)
 	}
-	if _, err := manager.ActiveClient(context.Background()); err == nil || !strings.Contains(err.Error(), "解密失败") {
+	if _, err := manager.ActiveClient(context.Background()); err == nil || !strings.Contains(err.Error(), "decryption failed") {
 		t.Fatalf("locked plaintext profile must report decrypt failure: %v", err)
 	}
 	if got := mustOverview(t, manager).Profiles[0].APIKey; got != profiles.MaskedAPIKey {
@@ -209,7 +209,7 @@ func TestLockedStartupWithPlaintextProfile(t *testing.T) {
 	if err := credentialVault.UnlockMaster(ctx, "correct-password"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.ActiveClient(context.Background()); err == nil || !strings.Contains(err.Error(), "解密失败") {
+	if _, err := manager.ActiveClient(context.Background()); err == nil || !strings.Contains(err.Error(), "decryption failed") {
 		t.Fatalf("unlocked plaintext profile must still fail decryption: %v", err)
 	}
 	if got := storedSetting(t, database, profiles.SettingKey); got != raw {

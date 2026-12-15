@@ -205,7 +205,7 @@ func TestEventRunIgnoresUnattendedRuleThatAScheduledRunUses(t *testing.T) {
 				if !hasAssistantText(rows, "checked") {
 					t.Fatal("run did not finish")
 				}
-				if source == agent.SourceEvent && !hasToolResultContaining(rows, "call-w", "权限策略已拒绝") {
+				if source == agent.SourceEvent && !hasToolResultContaining(rows, "call-w", "Denied by permission policy") {
 					t.Fatal("the denied write left no visible denial in the history")
 				}
 			})

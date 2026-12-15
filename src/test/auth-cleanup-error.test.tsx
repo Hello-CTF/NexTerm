@@ -29,6 +29,7 @@ vi.mock("../ipc/authApi", async (importOriginal) => {
 
 import { AuthCard } from "../features/settings/AuthCard";
 import { useAuth } from "../features/auth/store";
+import { ownText } from "../ui/errorText";
 
 const USER_B: AccountUser = {
 	id: "u-b",
@@ -44,7 +45,8 @@ const USER_B: AccountUser = {
 };
 const CLEANUP_ERROR = {
 	code: "cleanup_failed",
-	message: "已退出登录；设备清理未完成：终端 t1 关闭失败（超时：等待超过 8 秒）。服务端已收到退出请求，并将按原会话补充清理。",
+	// The interface writes this message itself, so it is shown as written.
+	message: ownText("Signed out. Not all device connections could be closed: Failed to close terminal t1 (timed out after 8 seconds). The server received the sign-out request and will finish cleanup for the original session."),
 };
 
 let mounted: MountedView | null = null;
@@ -84,12 +86,12 @@ describe("AuthCard cleanup evidence", () => {
 		mountCard();
 		await flush();
 		const alert = mounted!.container.querySelector("[role=alert]");
-		expect(alert?.textContent).toContain("设备清理未完成");
+		expect(alert?.textContent).toContain("Not all device connections could be closed");
 		expect(alert?.textContent).toContain("t1");
-		expect(alert?.textContent).toContain("8 秒");
-		expect(alert?.textContent).toContain("补充清理");
+		expect(alert?.textContent).toContain("8 seconds");
+		expect(alert?.textContent).toContain("will finish cleanup for the original session");
 
-		clickButton(mounted!.container, "知道了");
+		clickButton(mounted!.container, "Got it");
 		await flush();
 		expect(mounted!.container.querySelector("[role=alert]")).toBeNull();
 		expect(useAuth.getState().error).toBeNull();
@@ -100,19 +102,19 @@ describe("AuthCard cleanup evidence", () => {
 		mountCard();
 		await flush();
 		act(() => {
-			useAuth.setState({ error: { code: "forbidden", message: "新登录失败" } });
+			useAuth.setState({ error: { code: "forbidden", message: "Incorrect username or password" } });
 		});
 		await flush();
 		let alert = mounted!.container.querySelector("[role=alert]");
-		expect(alert?.textContent).toContain("新登录失败");
-		expect(alert?.textContent).not.toContain("补充清理");
+		expect(alert?.textContent).toContain("Incorrect username or password");
+		expect(alert?.textContent).not.toContain("will finish cleanup for the original session");
 
-		clickButton(mounted!.container, "知道了");
+		clickButton(mounted!.container, "Got it");
 		await flush();
 		expect(useAuth.getState().error).toBeNull();
 		alert = mounted!.container.querySelector("[role=alert]");
-		expect(alert?.textContent).toContain("设备清理未完成");
-		expect(alert?.textContent).toContain("补充清理");
+		expect(alert?.textContent).toContain("Not all device connections could be closed");
+		expect(alert?.textContent).toContain("will finish cleanup for the original session");
 		expect(useAuth.getState().cleanupError).toEqual(CLEANUP_ERROR);
 	});
 });

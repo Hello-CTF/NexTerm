@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	redisDriver "github.com/redis/go-redis/v9"
 )
 
@@ -110,7 +110,7 @@ func (s *Service) Connect(ctx context.Context, args ConnectArgs) (ConnectResult,
 	id, err := s.newID()
 	if err != nil {
 		_ = connection.Close()
-		return ConnectResult{}, internalError("生成数据库连接 ID", err)
+		return ConnectResult{}, internalError(msg.T("Generate database connection ID"), err)
 	}
 	if err := ipc.CheckAccountSession(ctx); err != nil {
 		return ConnectResult{}, errors.Join(err, connection.Close())
@@ -119,16 +119,16 @@ func (s *Service) Connect(ctx context.Context, args ConnectArgs) (ConnectResult,
 	loginSessionID := ipc.AccountSessionID(ctx)
 	if _, revoked := s.revokedLoginSessions[loginSessionID]; loginSessionID != "" && revoked {
 		s.mu.Unlock()
-		return ConnectResult{}, errors.Join(ipc.NewError(ipc.CodeForbidden, "登录会话已失效"), connection.Close())
+		return ConnectResult{}, errors.Join(ipc.NewError(ipc.CodeForbidden, msg.T("The sign-in session has expired")), connection.Close())
 	}
 	if s.userRevocations.Stale(ipc.OwnerID(ctx), userEpoch, loginSessionID) {
 		s.mu.Unlock()
-		return ConnectResult{}, errors.Join(ipc.NewError(ipc.CodeForbidden, "登录会话已失效"), connection.Close())
+		return ConnectResult{}, errors.Join(ipc.NewError(ipc.CodeForbidden, msg.T("The sign-in session has expired")), connection.Close())
 	}
 	if s.closed {
 		s.mu.Unlock()
 		_ = connection.Close()
-		return ConnectResult{}, ipc.NewError(ipc.CodeDisconnected, "连接已断开：数据库服务已关闭，请重新连接")
+		return ConnectResult{}, ipc.NewError(ipc.CodeDisconnected, msg.T("Disconnected: the database service has shut down. Reconnect."))
 	}
 	s.conns[id] = connection
 	s.owners[id] = ipc.OwnerID(ctx)
@@ -158,19 +158,19 @@ func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection
 	switch kind {
 	case "mysql", "postgres", "redis":
 	default:
-		return nil, badParam(fmt.Errorf("不支持的数据库类型 %s", inline.Kind))
+		return nil, badParam(msg.Errorf("Unsupported database type %s", inline.Kind))
 	}
 	var dialContext DialContextFunc
 	if inline.viaAssetID != "" {
 		if s.newDialer == nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "数据库 SSH 隧道未配置")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel is not configured"))
 		}
 		dialContext, err = s.newDialer(ctx, inline.viaAssetID)
 		if err != nil {
 			return nil, err
 		}
 		if dialContext == nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "数据库 SSH 隧道拨号器未配置")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel dialer is not configured"))
 		}
 	}
 
@@ -213,7 +213,7 @@ func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection
 		if inline.Database != "" {
 			database, err = strconv.Atoi(inline.Database)
 			if err != nil || database < 0 {
-				return nil, badParam(fmt.Errorf("Redis 数据库编号必须是非负整数"))
+				return nil, badParam(msg.Errorf("The Redis database number must be a non-negative integer"))
 			}
 		}
 		connection, err = s.openRedis(ctx, RedisConfig{
@@ -252,7 +252,7 @@ func (s *Service) Disconnect(ctx context.Context, id string) error {
 	delete(s.loginSessions, id)
 	s.mu.Unlock()
 	if err := connection.Close(); err != nil {
-		return internalError("关闭数据库连接", err)
+		return internalError(msg.T("Close the database connection"), err)
 	}
 	return nil
 }
@@ -321,12 +321,12 @@ func (s *Service) CloseAccountUser(userID, exceptSession string) {
 func (s *Service) connectionArgs(ctx context.Context, args ConnectArgs) (InlineConnection, error) {
 	if args.AssetID == "" {
 		if args.Inline == nil {
-			return InlineConnection{}, badParam(errors.New("需要提供数据库资产或连接配置"))
+			return InlineConnection{}, badParam(msg.New("A database asset or connection configuration is required"))
 		}
 		return *args.Inline, nil
 	}
 	if s.resolver == nil {
-		return InlineConnection{}, badParam(errors.New("数据库资产解析器未配置"))
+		return InlineConnection{}, badParam(msg.New("The database asset resolver is not configured"))
 	}
 	asset, err := s.resolver.ResolveDBAsset(ctx, args.AssetID)
 	if err != nil {
@@ -340,7 +340,7 @@ func (s *Service) connectionArgs(ctx context.Context, args ConnectArgs) (InlineC
 	}
 	if strings.TrimSpace(asset.OptionsJSON) != "" {
 		if err := json.Unmarshal([]byte(asset.OptionsJSON), &options); err != nil {
-			return InlineConnection{}, badParam(fmt.Errorf("数据库资产配置无效: %w", err))
+			return InlineConnection{}, badParam(msg.Errorf("The database asset configuration is invalid: %w", err))
 		}
 	}
 	inline := InlineConnection{
@@ -358,7 +358,7 @@ func (s *Service) connectionArgs(ctx context.Context, args ConnectArgs) (InlineC
 	}
 	if asset.Port != nil {
 		if *asset.Port < 0 || *asset.Port > 65535 {
-			return InlineConnection{}, badParam(fmt.Errorf("数据库端口超出范围"))
+			return InlineConnection{}, badParam(msg.Errorf("The database port is out of range"))
 		}
 		port := uint16(*asset.Port)
 		inline.Port = &port
@@ -388,7 +388,7 @@ func connectionRequestAllowed(ctx context.Context, owner string) bool {
 }
 
 func forbiddenConnection() *ipc.Error {
-	return ipc.NewError(ipc.CodeForbidden, "没有权限访问该数据库连接")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("You do not have permission to access this database connection"))
 }
 
 func (s *Service) connOf(ctx context.Context, id string) (managedConnection, error) {
@@ -406,7 +406,7 @@ func (s *Service) connOf(ctx context.Context, id string) (managedConnection, err
 	if sessionID := ipc.AccountSessionID(ctx); sessionID != "" {
 		if _, revoked := s.revokedLoginSessions[sessionID]; revoked {
 			s.mu.Unlock()
-			return nil, ipc.NewError(ipc.CodeForbidden, "登录会话已失效")
+			return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The sign-in session has expired"))
 		}
 		if s.loginSessions[id] == nil {
 			s.loginSessions[id] = make(map[string]struct{})
@@ -428,7 +428,7 @@ func (s *Service) Schemas(ctx context.Context, connID string) ([]string, error) 
 	case *postgresConnection:
 		return postgresSchemas(ctx, typed)
 	default:
-		return nil, badParam(errors.New("Redis 连接不支持此操作"))
+		return nil, badParam(msg.New("The Redis connection does not support this operation"))
 	}
 }
 
@@ -443,7 +443,7 @@ func (s *Service) Tables(ctx context.Context, connID, schema string) ([]string, 
 	case *postgresConnection:
 		return postgresTables(ctx, typed, schema)
 	default:
-		return nil, badParam(errors.New("Redis 连接不支持此操作"))
+		return nil, badParam(msg.New("The Redis connection does not support this operation"))
 	}
 }
 
@@ -458,7 +458,7 @@ func (s *Service) Describe(ctx context.Context, connID, schema, table string) (T
 	case *postgresConnection:
 		return postgresDescribe(ctx, typed, schema, table)
 	default:
-		return TableDescribe{}, badParam(errors.New("Redis 连接不支持此操作"))
+		return TableDescribe{}, badParam(msg.New("The Redis connection does not support this operation"))
 	}
 }
 
@@ -473,7 +473,7 @@ func (s *Service) Query(ctx context.Context, connID, statement string, limit uin
 	case *postgresConnection:
 		return queryPostgres(ctx, typed.db, statement, limit, timeout)
 	default:
-		return QueryResult{}, badParam(errors.New("Redis 连接不支持此操作"))
+		return QueryResult{}, badParam(msg.New("The Redis connection does not support this operation"))
 	}
 }
 
@@ -484,7 +484,7 @@ func (s *Service) mysqlOf(ctx context.Context, id string) (*mysqlConnection, err
 	}
 	mysql, ok := connection.(*mysqlConnection)
 	if !ok {
-		return nil, badParam(errors.New("该连接不是 MySQL"))
+		return nil, badParam(msg.New("This connection is not MySQL"))
 	}
 	return mysql, nil
 }
@@ -496,7 +496,7 @@ func (s *Service) postgresOf(ctx context.Context, id string) (*postgresConnectio
 	}
 	postgres, ok := connection.(*postgresConnection)
 	if !ok {
-		return nil, badParam(errors.New("该连接不是 PostgreSQL"))
+		return nil, badParam(msg.New("This connection is not PostgreSQL"))
 	}
 	return postgres, nil
 }
@@ -510,7 +510,7 @@ func (s *Service) redisOf(id string) (*redisConnection, error) {
 	}
 	redis, ok := connection.(*redisConnection)
 	if !ok {
-		return nil, badParam(errors.New("该连接不是 Redis"))
+		return nil, badParam(msg.New("This connection is not Redis"))
 	}
 	if _, ok := redis.client.(*requestRedisAPI); !ok {
 		redis.client = &requestRedisAPI{service: s, connID: id, next: redis.client}
@@ -631,11 +631,11 @@ func randomID() (string, error) {
 }
 
 func badParam(err error) *ipc.Error {
-	return ipc.WrapError(ipc.CodeBadParam, "参数错误: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeBadParam, msg.Sprintf("Argument error: %s", err.Error()), err)
 }
 
 func notFound(id string) *ipc.Error {
-	return ipc.NewError(ipc.CodeNotFound, "数据库连接 "+id+" 不存在或已关闭")
+	return ipc.NewError(ipc.CodeNotFound, msg.Sprintf("Database connection %s does not exist or has been closed", id))
 }
 
 func internalError(action string, err error) *ipc.Error {
@@ -643,5 +643,5 @@ func internalError(action string, err error) *ipc.Error {
 	if errors.As(err, &ipcErr) {
 		return ipcErr
 	}
-	return ipc.WrapError(ipc.CodeInternal, fmt.Sprintf("内部错误: %s: %v", action, err), err)
+	return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Internal error: %s: %v", action, err), err)
 }

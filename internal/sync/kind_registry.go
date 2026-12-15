@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -246,7 +247,7 @@ func init() {
 		{
 			kind: KindAIPermission, rank: 6, optIn: optInAIPermission, aiOwner: true, idInPayload: true,
 			newPayload:  newPayload[aiPermissionObject],
-			displayName: func(string, []byte) string { return "全局 AI 权限" },
+			displayName: func(string, []byte) string { return msg.T("Global AI permissions") },
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyAIPermissionObject(ctx, plaintext, report)
 			},
@@ -420,7 +421,7 @@ func newAIGrantPayload(objectID string) (any, error) {
 	case strings.HasPrefix(objectID, aiGrantModePrefix):
 		return &aiGrantModeObject{}, nil
 	default:
-		return nil, ipc.NewError(ipc.CodeBadParam, "AI 授权对象 ID 不受支持")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("AI authorization object ID is not supported"))
 	}
 }
 

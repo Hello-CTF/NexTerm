@@ -88,8 +88,8 @@ describe("classifyFailure", () => {
   });
 
   it("classifies a vnc security failure by its reason", () => {
-    expect(classifyFailure({ protocol: "vnc", stage: "security", message: "VNC 认证失败: Authentication failed" }).kind).toBe("auth");
-    expect(classifyFailure({ protocol: "vnc", stage: "security", message: "服务器证书需要确认" }).kind).toBe("certificate");
+    expect(classifyFailure({ protocol: "vnc", stage: "security", message: "VNC authentication failed: Authentication failed" }).kind).toBe("auth");
+    expect(classifyFailure({ protocol: "vnc", stage: "security", message: "The server certificate needs to be confirmed" }).kind).toBe("certificate");
     expect(classifyFailure({ protocol: "vnc", stage: "security", message: "something else" }).kind).toBe("fatal");
   });
 
@@ -209,7 +209,7 @@ describe("runConnectFlow", () => {
     const text = describeCertificate(status);
     expect(text.body).toContain("OLD");
     expect(text.body).toContain("NEW");
-    expect(text.body).toContain("冒充");
+    expect(text.body).toContain("otherwise you may be connecting to an impostor");
     expect(api.trust).toHaveBeenCalledWith("asset-1", "NEW");
   });
 
@@ -236,7 +236,7 @@ describe("runConnectFlow", () => {
     });
     const open = vi
       .fn<(p: RemoteDesktopPrepareResult, s: RemoteSecret | null) => Promise<RemoteClient>>()
-      .mockRejectedValueOnce(new RemoteEngineError({ protocol: "vnc", stage: "security", message: "首次连接，请确认服务器证书指纹" }))
+      .mockRejectedValueOnce(new RemoteEngineError({ protocol: "vnc", stage: "security", message: "First connection to 10.0.0.5:5900. Verify and confirm the server certificate fingerprint NEW." }))
       .mockResolvedValueOnce(client);
     const result = await runConnectFlow({ api, ui, open }, "asset-1");
     expect(result.ok).toBe(true);
@@ -259,7 +259,7 @@ describe("runConnectFlow", () => {
     const { api, ui } = setup({ api: { prepare: vi.fn(async () => prepared({ protocol: "vnc", hasPassword: false, ticket: "tv" })) } });
     const open = vi
       .fn<(p: RemoteDesktopPrepareResult, s: RemoteSecret | null) => Promise<RemoteClient>>()
-      .mockRejectedValueOnce(new RemoteEngineError({ protocol: "vnc", stage: "security", message: "VNC 认证失败: password required" }))
+      .mockRejectedValueOnce(new RemoteEngineError({ protocol: "vnc", stage: "security", message: "VNC authentication failed: password required" }))
       .mockResolvedValueOnce(client);
     const result = await runConnectFlow({ api, ui, open }, "asset-1");
     expect(result.ok).toBe(true);
@@ -268,9 +268,9 @@ describe("runConnectFlow", () => {
   });
 
   it("reports a prepare failure as a failure of the flow", async () => {
-    const { api, ui } = setup({ api: { prepare: vi.fn(async () => Promise.reject({ code: "not_found", message: "资产不存在" })) } });
+    const { api, ui } = setup({ api: { prepare: vi.fn(async () => Promise.reject({ code: "not_found", message: "The asset does not exist" })) } });
     const result = await runConnectFlow({ api, ui, open: vi.fn() }, "asset-1");
-    expect(result).toMatchObject({ ok: false, failure: { kind: "fatal", message: "资产不存在" } });
+    expect(result).toMatchObject({ ok: false, failure: { kind: "fatal", message: "The asset does not exist" } });
   });
 
   it("does not leave the typed password in anything the flow returns", async () => {
@@ -281,7 +281,7 @@ describe("runConnectFlow", () => {
 });
 
 describe("stale tickets", () => {
-  const forbidden = () => Promise.reject({ code: "forbidden", message: "票据无效" });
+  const forbidden = () => Promise.reject({ code: "forbidden", message: "The remote desktop ticket is invalid or has expired. Reconnect." });
 
   it("re-prepares once after an RDCleanPath 403 when there is no certificate to confirm, keeping the typed password", async () => {
     const { api, ui } = setup({ api: { prepare: vi.fn(async () => prepared({ promptPassword: true, hasPassword: false, ticket: `t-${++ticketSeq}` })) } });

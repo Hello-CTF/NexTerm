@@ -34,14 +34,14 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
     task.status === "running" && !task.cancelling && task.rateBps
       ? eta === null
         ? tr("{rate}/s", { rate: formatSize(Math.round(task.rateBps)) })
-        : tr("{rate}/s · 剩余 {eta}", { rate: formatSize(Math.round(task.rateBps)), eta: formatEta(eta) })
+        : tr("{rate}/s · {eta} left", { rate: formatSize(Math.round(task.rateBps)), eta: formatEta(eta) })
       : null;
   return (
     <div className="px-3 py-1" data-task-key={task.id}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span
           className={task.direction === "upload" ? "shrink-0 text-blue-300" : "shrink-0 text-green-300"}
-          title={task.direction === "upload" ? tr("上传") : tr("下载")}
+          title={task.direction === "upload" ? tr("Upload") : tr("Download")}
         >
           {task.direction === "upload" ? <IconUpload size={12} /> : <IconDownload size={12} />}
         </span>
@@ -71,7 +71,7 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
         >
           {task.status === "running"
             ? task.cancelling
-              ? tr("取消中")
+              ? tr("Cancelling")
               : `${percent}%`
             : TRANSFER_STATUS_LABEL[task.status]}
         </span>
@@ -79,23 +79,23 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
           <button
             type="button"
             className="nx-link shrink-0"
-            title={task.restartPreparing ? tr("正在准备从头重新传输") : tr("从头重新传输这个传输任务")}
-            aria-label={tr("从头重新传输 {name}", { name })}
+            title={task.restartPreparing ? tr("Preparing to retransfer from the start") : tr("Retransfer this transfer task from the start")}
+            aria-label={tr("Retransfer {name} from the start", { name })}
             disabled={task.restartPreparing}
             onClick={() => void restartTransferTask(task.id)}
           >
-            {task.restartPreparing ? tr("准备中") : tr("从头重新传输")}
+            {task.restartPreparing ? tr("Preparing") : tr("Retransfer from the start")}
           </button>
         )}
         {canResumeTransfer(task) && (
           <button
             type="button"
             className="nx-link shrink-0"
-            title={tr("续传这个传输任务")}
-            aria-label={tr("续传 {name}", { name })}
+            title={tr("Resume this transfer")}
+            aria-label={tr("Resume {name}", { name })}
             onClick={() => resumeTransferTask(task.id)}
           >
-            {tr("续传")}
+            {tr("Resume")}
           </button>
         )}
         {(task.status === "queued" || task.status === "running") && (
@@ -104,12 +104,12 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
             className="nx-icon-btn nx-icon-btn-sm"
             title={
               task.status === "queued"
-                ? tr("取消这个排队任务")
+                ? tr("Cancel this queued task")
                 : task.cancelling
-                  ? tr("正在取消这个传输任务")
-                  : tr("取消这个传输任务")
+                  ? tr("Canceling this transfer task")
+                  : tr("Cancel this transfer task")
             }
-            aria-label={tr("取消 {name}", { name })}
+            aria-label={tr("Cancel {name}", { name })}
             disabled={task.cancelling}
             onClick={() => cancelTransferTask(task.id)}
           >
@@ -120,7 +120,7 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
       {showTarget && (
         <div
           className="truncate pl-5 text-[10px] text-neutral-500"
-          title={tr("{targetName} · 会话 {sessionId}", { targetName: task.targetName, sessionId: task.sessionId })}
+          title={tr("{targetName} · session {sessionId}", { targetName: task.targetName, sessionId: task.sessionId })}
         >
           {task.targetName}
         </div>
@@ -154,34 +154,34 @@ export function TransferPanel({ sessionId }: { sessionId: string }) {
       data-testid="transfer-panel"
     >
       <div className="flex items-center gap-2 px-3 pt-1.5 text-[11px] text-neutral-500">
-        <span className="shrink-0 font-semibold text-neutral-300">{tr("传输")}</span>
+        <span className="shrink-0 font-semibold text-neutral-300">{tr("Transfers")}</span>
         <span className="min-w-0 truncate">
-          {tasks.length === 0 ? tr("无任务") : active > 0 ? tr("{active} 个进行中", { active }) : tr("已结束")}
+          {tasks.length === 0 ? tr("No tasks") : active > 0 ? tr("{active} in progress", { active }) : tr("Ended")}
         </span>
         <span className="nx-spacer" />
         <button
           type="button"
           className="nx-link shrink-0"
           aria-pressed={!showAll}
-          title={showAll ? tr("显示当前主机的传输任务") : tr("显示全部主机的传输任务")}
+          title={showAll ? tr("Show transfer tasks for the current host") : tr("Show transfer tasks for all hosts")}
           onClick={() => setShowAll((current) => !current)}
         >
-          {showAll ? tr("全部") : tr("本机")}
+          {showAll ? tr("All") : tr("This computer")}
         </button>
         {active < tasks.length && (
           <button
             type="button"
             className="nx-link shrink-0"
-            title={tr("清除已结束")}
+            title={tr("Clear finished")}
             onClick={() => clearFinishedTransfers(showAll ? "global" : { sessionId, hostId })}
           >
-            {tr("清除")}
+            {tr("Clear")}
           </button>
         )}
       </div>
       <div className="max-h-36 overflow-y-auto pb-1.5">
         {tasks.length === 0 ? (
-          <div className="px-3 py-2 text-[11px] text-neutral-500">{tr("没有传输任务")}</div>
+          <div className="px-3 py-2 text-[11px] text-neutral-500">{tr("No transfer tasks")}</div>
         ) : (
           tasks.map((t) => <TransferRow key={t.id} task={t} showTarget={showAll} />)
         )}

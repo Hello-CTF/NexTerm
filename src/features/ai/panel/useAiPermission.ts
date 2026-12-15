@@ -63,7 +63,7 @@ export function useAiPermission(permScope: Record<string, unknown> | undefined, 
       notifyPermissionChanged();
     } catch (e) {
       if (request === requestRef.current) setPermState(previous);
-      pushToast("error", tr("未能保存权限设置：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Failed to save permission settings: {value}", { value: describeError(e) }));
     }
   };
 

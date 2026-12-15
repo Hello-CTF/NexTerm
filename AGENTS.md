@@ -22,7 +22,8 @@ Toolchain: Go 1.27, Node 24+, pnpm; the Linux server is a `CGO_ENABLED=0` binary
 ## Working Rules
 
 - Read relevant code before editing. Keep changes focused and prefer the smallest implementation that satisfies the current requirement.
-- Product terms are 持久终端, 临时终端 and 持久终端组件. A rename sweeps the UI, Go messages, README, website and the tests that assert the wording, and checks Chinese strings used as keys in `internal/ai/provider/model_text_catalog.go`.
+- English is the source language. Frontend `t()` keys and the first argument of `msg.Errorf`, `msg.New`, `msg.Sprintf` and `msg.T` (`internal/msg`, one string literal) are the catalog keys of `src/i18n/locales/<locale>/{ui,server}.json`; Simplified Chinese is the `zh-CN` catalog, and `en` holds only plural forms. Backend text that never reaches the interface (logs, CLI output, text compared with other text) stays an unmarked literal. Run `node scripts/i18n.mjs check --strict` after changing text, and follow `src/i18n/glossary.md`.
+- Product terms are persistent terminal, temporary terminal and persistent terminal component; `zh-CN` keeps them as exactly 持久终端, 临时终端 and 持久终端组件. A rename sweeps the UI, Go messages, every catalog, README, website and the tests that assert the wording.
 - A backend check that mirrors a frontend asset setting reads the stored asset options, not the snapshot a connected session carries, so an edit applies without reconnecting.
 - Frontend session counts derive from the open workspaces: `state.sessions` keeps disconnected entries until the next resync, so its length is not the number of live sessions.
 - Before starting, list unmerged work with `git branch --no-merged master` and `git worktree list`. Build on the branch that already holds related work instead of starting a parallel line, and never drop it silently.

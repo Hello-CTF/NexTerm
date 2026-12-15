@@ -136,9 +136,9 @@ func TestSavedRuleLegacyRetryPreservesPersistentLifecycle(t *testing.T) {
 		t.Fatalf("retried saved runtime = %+v", spec)
 	}
 	response = dispatchLegacyForward(t, dispatcher, fixture.ctx, "forward_remove", removeRequest{ID: rule.ID})
-	requireLegacyForwardCode(t, response, ipc.CodeIO)
+	requireLegacyForwardCode(t, response, ipc.CodeInternal)
 	err := fixture.service.DeleteRule(fixture.ctx, rule.ID)
-	requireSavedRuleCode(t, err, ipc.CodeIO)
+	requireSavedRuleCode(t, err, ipc.CodeInternal)
 	if observer.deletes != 0 {
 		t.Fatalf("definition deleted %d times after retried close failure", observer.deletes)
 	}
@@ -167,12 +167,12 @@ func TestSavedRuleLegacyRemoveFailureStillBlocksDeleteRule(t *testing.T) {
 	}
 	dispatcher := registerLegacyForwardCommands(t, fixture.service)
 	response := dispatchLegacyForward(t, dispatcher, fixture.ctx, "forward_remove", removeRequest{ID: rule.ID})
-	requireLegacyForwardCode(t, response, ipc.CodeIO)
+	requireLegacyForwardCode(t, response, ipc.CodeInternal)
 	if runtimes := fixture.service.ListFor(fixture.ctx); len(runtimes) != 1 || runtimes[0].ID != rule.ID {
 		t.Fatalf("legacy remove dropped runtime after close failure: %+v", runtimes)
 	}
 	err := fixture.service.DeleteRule(fixture.ctx, rule.ID)
-	requireSavedRuleCode(t, err, ipc.CodeIO)
+	requireSavedRuleCode(t, err, ipc.CodeInternal)
 	if observer.deletes != 0 {
 		t.Fatalf("definition deleted %d times after close failure", observer.deletes)
 	}

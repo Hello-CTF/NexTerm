@@ -64,8 +64,8 @@ function MacWindowControls() {
         type="button"
         className="nx-mac-control is-close"
         style={wailsNoDragRegionStyle}
-        title={t("关闭")}
-        aria-label={t("关闭窗口")}
+        title={t("Close")}
+        aria-label={t("Close window")}
         onClick={() => void closeWindow()}
       >
         <IconClose size={8} />
@@ -74,8 +74,8 @@ function MacWindowControls() {
         type="button"
         className="nx-mac-control is-minimise"
         style={wailsNoDragRegionStyle}
-        title={t("最小化")}
-        aria-label={t("最小化窗口")}
+        title={t("Minimize")}
+        aria-label={t("Minimize window")}
         onClick={() => void minimiseWindow()}
       >
         <IconMinus size={8} />
@@ -84,8 +84,8 @@ function MacWindowControls() {
         type="button"
         className="nx-mac-control is-zoom"
         style={wailsNoDragRegionStyle}
-        title={t("最大化 / 还原（双击空白处亦可）")}
-        aria-label={t("最大化或还原窗口")}
+        title={t("Maximize / restore (you can also double-click an empty area)")}
+        aria-label={t("Maximize or restore window")}
         onClick={() => void toggleMaximiseWindow()}
       >
         <IconMaximize size={8} />
@@ -101,8 +101,8 @@ function WindowControls() {
         type="button"
         className="nx-window-control"
         style={wailsNoDragRegionStyle}
-        title={t("最小化")}
-        aria-label={t("最小化窗口")}
+        title={t("Minimize")}
+        aria-label={t("Minimize window")}
         onClick={() => void minimiseWindow()}
       >
         <IconMinus size={13} />
@@ -111,8 +111,8 @@ function WindowControls() {
         type="button"
         className="nx-window-control"
         style={wailsNoDragRegionStyle}
-        title={t("最大化 / 还原（双击空白处亦可）")}
-        aria-label={t("最大化或还原窗口")}
+        title={t("Maximize / restore (you can also double-click an empty area)")}
+        aria-label={t("Maximize or restore window")}
         onClick={() => void toggleMaximiseWindow()}
       >
         <IconMaximize size={12} />
@@ -121,8 +121,8 @@ function WindowControls() {
         type="button"
         className="nx-window-control is-close"
         style={wailsNoDragRegionStyle}
-        title={t("关闭")}
-        aria-label={t("关闭窗口")}
+        title={t("Close")}
+        aria-label={t("Close window")}
         onClick={() => void closeWindow()}
       >
         <IconClose size={14} />

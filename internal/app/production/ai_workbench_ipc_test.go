@@ -307,7 +307,7 @@ func TestAIConversationExportMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Exported != 1 || !strings.Contains(string(data), "# Upgrade packages") || !strings.Contains(string(data), "运行中") {
+	if result.Exported != 1 || !strings.Contains(string(data), "# Upgrade packages") || !strings.Contains(string(data), "Running") {
 		t.Fatalf("markdown = %+v\n%s", result, data)
 	}
 	if response := f.call(t, f.ctx, "ai_conversation_export", map[string]any{"format": "md", "ids": []string{f.web, f.db}, "path": path}, nil); response.OK {

@@ -233,17 +233,17 @@ describe("AiSidebar search jump", () => {
   }
 
   async function search(query: string) {
-    click(view!.container.querySelector('button[title="搜索对话内容"]')!);
+    click(view!.container.querySelector('button[title="Search conversation"]')!);
     await flush();
     setInputValue(
-      view!.container.querySelector('input[aria-label="搜索对话内容"]') as HTMLInputElement,
+      view!.container.querySelector('input[aria-label="Search conversation"]') as HTMLInputElement,
       query,
     );
     await flush();
   }
 
   function clickNext() {
-    click(view!.container.querySelector('button[aria-label="下一个匹配"]')!);
+    click(view!.container.querySelector('button[aria-label="Next match"]')!);
   }
 
   it("centers matches using real geometry: short and tall bubbles never use an index*88 estimate", async () => {
@@ -267,7 +267,7 @@ describe("AiSidebar search jump", () => {
     expect(log.scrollTop).not.toBe(2 * 88);
     expect(wrapperOf(view!, 2)?.className).toContain("ring-amber");
 
-    click(view!.container.querySelector('button[aria-label="上一个匹配"]')!);
+    click(view!.container.querySelector('button[aria-label="Previous match"]')!);
     await flush();
     expect(log.scrollTop).toBe(topOf(1) - (400 - heightOf(1)) / 2);
     expect(log.scrollTop).not.toBe(88);
@@ -494,8 +494,8 @@ describe("AiSidebar search jump", () => {
     );
 
     mocks.chat.mockResolvedValue({ jobId: "job-live", conversationId: "conv-1" });
-    setInputValue(view!.container.querySelector('textarea[aria-label="消息输入"]')!, "stream");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    setInputValue(view!.container.querySelector('textarea[aria-label="Message input"]')!, "stream");
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     act(() => mocks.channels.at(-1)!.onEvent({ type: "delta", text: "more" }));
     await flush();
@@ -540,7 +540,7 @@ describe("AiSidebar search jump", () => {
     await flush();
     expect(log.scrollTop).toBe(correctedLast);
 
-    click(view!.container.querySelector('button[aria-label="上一个匹配"]')!);
+    click(view!.container.querySelector('button[aria-label="Previous match"]')!);
     dispatchScroll(log);
     await flush();
     expect(log.scrollTop).toBe(centered(50));
@@ -550,7 +550,7 @@ describe("AiSidebar search jump", () => {
     expect(log.scrollTop).toBe(settledMiddle);
     expect(log.scrollHeight - log.scrollTop - log.clientHeight).toBeGreaterThan(0);
 
-    click(view!.container.querySelector('button[title="搜索对话内容"]')!);
+    click(view!.container.querySelector('button[title="Search conversation"]')!);
     await flush();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(CONVERSATION_SCROLL_SETTLE_MS);

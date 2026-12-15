@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         className="flex h-full flex-col items-center justify-center gap-3 bg-neutral-900 px-6 text-center"
       >
         <div className="text-[13px] font-semibold text-neutral-100">
-          {this.props.title ?? t("面板发生错误")}
+          {this.props.title ?? t("A panel error occurred")}
         </div>
         <div className="max-w-md text-xs leading-relaxed text-neutral-500">
           {describeError(error)}
@@ -43,7 +43,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             className="nx-btn nx-btn-primary nx-btn-sm"
             onClick={() => this.setState({ error: null })}
           >
-            {t("重试")}
+            {t("Retry")}
           </button>
           {this.props.onClose && (
             <button
@@ -51,7 +51,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               className="nx-btn nx-btn-ghost nx-btn-sm"
               onClick={this.props.onClose}
             >
-              {t("关闭标签页")}
+              {t("Close tab")}
             </button>
           )}
         </div>

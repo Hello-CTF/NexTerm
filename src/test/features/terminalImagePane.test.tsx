@@ -219,7 +219,7 @@ async function pasteFromMenu(): Promise<void> {
   });
   await flush();
   const item = [...document.querySelectorAll<HTMLElement>(".nx-menu .nx-menu-item")].find(
-    (candidate) => candidate.textContent?.includes("粘贴图片"),
+    (candidate) => candidate.textContent?.includes("Paste image"),
   );
   if (!item) throw new Error("paste image menu item not found");
   await act(async () => {
@@ -228,7 +228,7 @@ async function pasteFromMenu(): Promise<void> {
 }
 
 function statusText(): string {
-  const close = mounted?.container.querySelector('[aria-label="关闭文件粘贴提示"]');
+  const close = mounted?.container.querySelector('[aria-label="Dismiss file paste hint"]');
   return close?.parentElement?.textContent ?? "";
 }
 
@@ -277,7 +277,7 @@ describe("TerminalPane image paste orchestration", () => {
       expect.any(String),
       expect.any(String),
     );
-    expect(statusText()).toContain("已上传 1 个文件");
+    expect(statusText()).toContain("Uploaded 1 file");
     expect(mocks.ask).not.toHaveBeenCalled();
   });
 
@@ -311,12 +311,12 @@ describe("TerminalPane image paste orchestration", () => {
       expect.any(String),
       expect.any(String),
     );
-    expect(statusText()).toContain("已上传 2 个文件");
+    expect(statusText()).toContain("Uploaded 2 files");
   });
 
   it("shows the failure reason on upload failure and inserts nothing", async () => {
     seedTab();
-    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "磁盘只读" });
+    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "Unable to allocate storage for the file; try again later" });
     mounted = mount(
       createElement(TerminalPane, {
         sessionId: "s1",
@@ -329,7 +329,7 @@ describe("TerminalPane image paste orchestration", () => {
 
     await pasteImages([png("big.png")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("磁盘只读"));
+    await waitForRendered(() => expect(statusText()).toContain("Unable to allocate storage for the file; try again later"));
     expect(statusText()).toContain("/tmp");
     expect(mocks.paste).not.toHaveBeenCalled();
     const dir = mocks.fsMkdirPrivate.mock.calls[0]?.[1] as string;
@@ -353,7 +353,7 @@ describe("TerminalPane image paste orchestration", () => {
     await pasteFromMenu();
 
     const text = useUi.getState().toasts.at(-1)?.text ?? "";
-    expect(text).toContain(`按 ${chord} 或拖入`);
+    expect(text).toContain(`press ${chord} in the terminal or drag it in`);
     mocks.flags.windows = false;
     localStorage.clear();
   });
@@ -373,7 +373,7 @@ describe("TerminalPane image paste orchestration", () => {
     const toast = useUi.getState().toasts.at(-1);
     expect(toast?.kind).toBe("info");
     expect(toast?.text).toContain("Ctrl+Shift+V");
-    expect(toast?.text).toContain("拖入");
+    expect(toast?.text).toContain("drag the file into the terminal");
     expect(toast?.text).not.toContain("platform technical details");
     expect(mocks.fsWrite).not.toHaveBeenCalled();
   });
@@ -388,7 +388,7 @@ describe("TerminalPane image paste orchestration", () => {
 
     await pasteFromMenu();
 
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("当前环境不支持直接读取");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("This environment does not support reading clipboard images directly");
     expect(mocks.fsWrite).not.toHaveBeenCalled();
   });
 
@@ -404,7 +404,7 @@ describe("TerminalPane image paste orchestration", () => {
 
     await pasteFromMenu();
 
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("未能读取剪贴板图片：read failed");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("Failed to read clipboard image: read failed");
     expect(mocks.fsWrite).not.toHaveBeenCalled();
   });
 });
@@ -445,7 +445,7 @@ describe("TerminalPane file paste orchestration", () => {
       expect.any(String),
       expect.any(String),
     );
-    expect(statusText()).toContain("已上传 1 个文件到该主机的 /tmp 并插入链接");
+    expect(statusText()).toContain("Uploaded 1 file to /tmp on this host and inserted the links");
   });
 
   it("handles mixed images and files, sanitising names and avoiding collisions", async () => {
@@ -472,7 +472,7 @@ describe("TerminalPane file paste orchestration", () => {
     expect(paths.some((p) => p.endsWith("/_a-2.txt"))).toBe(true);
     expect(paths.some((p) => p.endsWith("/env"))).toBe(true);
     expect(mocks.fsMkdirPrivate).toHaveBeenCalledTimes(1);
-    expect(statusText()).toContain("已上传 4 个文件");
+    expect(statusText()).toContain("Uploaded 4 files");
   });
 
   it("uses the chunked upload for files larger than one chunk", async () => {
@@ -499,7 +499,7 @@ describe("TerminalPane file paste orchestration", () => {
     await waitForRendered(() => expect(mocks.paste).toHaveBeenCalledTimes(1));
     expect(mocks.paste.mock.calls[0]?.[0]).toContain("ok.txt");
     expect(mocks.paste.mock.calls[0]?.[0]).not.toContain("huge.bin");
-    expect(statusText()).toContain("已跳过超过 20 MB 的文件：huge.bin");
+    expect(statusText()).toContain("Skipped files larger than 20 MB: huge.bin");
     expect(useUi.getState().toasts.at(-1)?.text).toContain("huge.bin");
   });
 
@@ -529,7 +529,7 @@ describe("TerminalPane file paste orchestration", () => {
 
     await pasteImages([new File(["x"], "a.txt")]);
 
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("不支持粘贴上传文件");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("does not support pasting to upload files");
     expect(mocks.fsWrite).not.toHaveBeenCalled();
     expect(mocks.uploadChunked).not.toHaveBeenCalled();
     expect(mocks.paste).not.toHaveBeenCalled();
@@ -559,13 +559,13 @@ describe("TerminalPane file paste orchestration", () => {
   });
 
   it("refuses to reuse the paste directory when private creation fails and writes nothing", async () => {
-    mocks.fsMkdirPrivate.mockRejectedValue({ code: "conflict", message: "临时目录已存在，已拒绝复用" });
+    mocks.fsMkdirPrivate.mockRejectedValue({ code: "conflict", message: "The temporary directory already exists; reuse refused: file exists" });
     mountPane();
     await flush();
 
     await pasteImages([new File(["x"], "a.txt")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("临时目录已存在"));
+    await waitForRendered(() => expect(statusText()).toContain("The temporary directory already exists"));
     expect(mocks.fsWrite).not.toHaveBeenCalled();
     expect(mocks.fsDelete).not.toHaveBeenCalled();
     expect(mocks.paste).not.toHaveBeenCalled();
@@ -585,7 +585,7 @@ describe("TerminalPane file paste orchestration", () => {
     expect(dir).toMatch(/^\/nexterm-paste-[0-9a-f-]{36}$/);
     expect(mocks.fsWrite).toHaveBeenCalledWith("s1", `${dir}/shot.png`, "iVBORw==", false, expect.any(String), expect.any(String));
     expect(mocks.paste).toHaveBeenCalledWith(`[shot.png](/tmp${dir}/shot.png)`);
-    expect(statusText()).toContain("该主机的 /tmp 并插入链接");
+    expect(statusText()).toContain("to /tmp on this host and inserted the links");
   });
 
   it("uploads straight into the upload directory under a random name when the asset skips the random directory", async () => {
@@ -622,14 +622,14 @@ describe("TerminalPane file paste orchestration", () => {
 
   it("removes only the files it uploaded when a flat upload fails", async () => {
     mocks.assetGet.mockResolvedValue({ id: "asset-1", options: { pasteNoRandomDir: true } });
-    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "磁盘只读" });
+    mocks.fsWrite.mockRejectedValue({ code: "internal", message: "Unable to allocate storage for the file; try again later" });
     keepAssetSession();
     mountPane();
     await flush();
 
     await pasteImages([png("shot.png")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("磁盘只读"));
+    await waitForRendered(() => expect(statusText()).toContain("Unable to allocate storage for the file; try again later"));
     const path = mocks.fsWrite.mock.calls[0]?.[1] as string;
     expect(mocks.fsDelete).toHaveBeenCalledTimes(1);
     expect(mocks.fsDelete).toHaveBeenCalledWith("s1", path, false);
@@ -646,7 +646,7 @@ describe("TerminalPane file paste orchestration", () => {
     await pasteImages([png("shot.png")]);
 
     await waitForRendered(() => expect(statusText()).toContain("/upload"));
-    expect(statusText()).toContain("粘贴上传目录");
+    expect(statusText()).toContain("Check the paste upload directory");
     expect(mocks.fsDelete).not.toHaveBeenCalled();
     expect(mocks.paste).not.toHaveBeenCalled();
   });
@@ -658,8 +658,8 @@ describe("TerminalPane file paste orchestration", () => {
 
     await pasteImages([png("shot.png")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("文件面板"));
-    expect(statusText()).toContain("资产高级选项");
+    await waitForRendered(() => expect(statusText()).toContain("file panel"));
+    expect(statusText()).toContain("asset's advanced options");
   });
 
   it("refuses invalid stored directory options before creating anything", async () => {
@@ -670,7 +670,7 @@ describe("TerminalPane file paste orchestration", () => {
 
     await pasteImages([png("shot.png")]);
 
-    await waitForRendered(() => expect(statusText()).toContain("资产高级选项"));
+    await waitForRendered(() => expect(statusText()).toContain("asset's advanced options"));
     expect(mocks.fsMkdirPrivate).not.toHaveBeenCalled();
     expect(mocks.paste).not.toHaveBeenCalled();
   });
@@ -703,7 +703,7 @@ describe("TerminalPane file paste orchestration", () => {
 
     await pasteImages([new File(["x"], "a.txt")]);
 
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("不支持粘贴上传文件");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("does not support pasting to upload files");
     expect(mocks.fsMkdirPrivate).not.toHaveBeenCalled();
   });
 
@@ -712,7 +712,7 @@ describe("TerminalPane file paste orchestration", () => {
 
     await pasteImages([new File(["x"], "a.txt")]);
 
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("无法接收文件");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("cannot receive files");
     expect(mocks.fsMkdirPrivate).not.toHaveBeenCalled();
     expect(mocks.fsWrite).not.toHaveBeenCalled();
   });
@@ -721,20 +721,20 @@ describe("TerminalPane file paste orchestration", () => {
     mountPane();
     await flush();
 
-    await pasteImages([new File(["x"], "a.txt")], ["文件夹「src」", "无法读取的项目"]);
+    await pasteImages([new File(["x"], "a.txt")], ['Folder "src"', "Items that cannot be read"]);
 
     await waitForRendered(() => expect(mocks.paste).toHaveBeenCalledTimes(1));
-    expect(statusText()).toContain("文件夹「src」");
-    expect(statusText()).toContain("无法读取的项目");
+    expect(statusText()).toContain('Folder "src"');
+    expect(statusText()).toContain("Items that cannot be read");
   });
 
   it("reports skipped entries when nothing else can be uploaded", async () => {
     mountPane();
     await flush();
 
-    await pasteImages([], ["文件夹「src」"]);
+    await pasteImages([], ['Folder "src"']);
 
-    await waitForRendered(() => expect(statusText()).toContain("文件夹「src」"));
+    await waitForRendered(() => expect(statusText()).toContain('Folder "src"'));
     expect(mocks.fsMkdirPrivate).not.toHaveBeenCalled();
   });
 
@@ -744,7 +744,7 @@ describe("TerminalPane file paste orchestration", () => {
       (args: { onProgress?: (done: number, total: number) => void }) =>
         new Promise<void>((_resolve, reject) => {
           args.onProgress?.(2 * 1024 * 1024, 4 * 1024 * 1024);
-          release = () => reject({ code: "cancelled", message: "文件传输已取消" });
+          release = () => reject({ code: "cancelled", message: "The file transfer was canceled" });
         }),
     );
     mountPane();
@@ -754,7 +754,7 @@ describe("TerminalPane file paste orchestration", () => {
 
     await waitForRendered(() => expect(mocks.uploadChunked).toHaveBeenCalledTimes(1));
     await waitForRendered(() => expect(statusText()).toContain("25%"));
-    const cancel = Array.from(mounted?.container.querySelectorAll("button") ?? []).find((b) => b.textContent === "取消");
+    const cancel = Array.from(mounted?.container.querySelectorAll("button") ?? []).find((b) => b.textContent === "Cancel");
     expect(cancel).toBeDefined();
     const transfer = mocks.uploadChunked.mock.calls[0]?.[0] as { taskId: string; attemptId: string };
     await act(async () => {
@@ -763,7 +763,7 @@ describe("TerminalPane file paste orchestration", () => {
       await flushMacrotask();
     });
 
-    await waitForRendered(() => expect(statusText()).toContain("已取消上传"));
+    await waitForRendered(() => expect(statusText()).toContain("Upload canceled"));
     expect(mocks.fsCancel).toHaveBeenCalledWith(transfer.taskId, transfer.attemptId);
     expect(mocks.fsDelete).toHaveBeenCalledWith("s1", mocks.fsMkdirPrivate.mock.calls[0]?.[1], true);
     expect(mocks.uploadChunked).toHaveBeenCalledTimes(1);

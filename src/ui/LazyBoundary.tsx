@@ -59,16 +59,16 @@ export class ChunkLoadBoundary extends Component<ChunkBoundaryProps, ChunkBounda
     if (this.props.silent) return null;
     const alert = (
       <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <div className="text-[13px] font-semibold text-neutral-100">{t("未能加载界面模块")}</div>
+        <div className="text-[13px] font-semibold text-neutral-100">{t("Failed to load interface module")}</div>
         <div className="max-w-md text-xs leading-relaxed text-neutral-500">
-          {t("网络中断或应用已更新，无法下载该模块。请重新加载页面后重试。")}
+          {t("The network was interrupted or the app was updated, so this module could not be downloaded. Reload the page and try again.")}
         </div>
         <button
           type="button"
           className="nx-btn nx-btn-primary nx-btn-sm"
           onClick={() => (this.props.onReload ? this.props.onReload() : window.location.reload())}
         >
-          {t("重新加载")}
+          {t("Reload")}
         </button>
       </div>
     );

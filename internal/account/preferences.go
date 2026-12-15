@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/highlight"
 )
 
@@ -228,7 +228,7 @@ func isPreferenceFKey(raw string) bool {
 func validatePreferenceValue(key string, raw json.RawMessage) (string, error) {
 	spec, ok := preferenceSpecs[key]
 	if !ok {
-		return "", ipc.BadParam(fmt.Errorf("未声明的偏好键 %q", key))
+		return "", ipc.BadParam(msg.Errorf("Undeclared preference key %q", key))
 	}
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		if spec.kind == preferenceKindBinding {
@@ -286,7 +286,7 @@ func validatePreferenceValue(key string, raw json.RawMessage) (string, error) {
 	case preferenceKindKeywordHighlights:
 		canonical, err := highlight.Normalize(raw)
 		if err != nil {
-			return "", ipc.BadParam(fmt.Errorf("偏好 %q 的值不合法: %w", key, err))
+			return "", ipc.BadParam(msg.Errorf("Invalid value for preference %q: %w", key, err))
 		}
 		return canonical, nil
 	case preferenceKindSchemeID:
@@ -512,7 +512,7 @@ func validTerminalSchemeName(name string) bool {
 }
 
 func invalidPreferenceValue(key string) error {
-	return ipc.BadParam(fmt.Errorf("偏好 %q 的值不合法", key))
+	return ipc.BadParam(msg.Errorf("The value of preference %q is invalid", key))
 }
 
 // preferenceUpdate translates set/clear into one atomic write of namespaced keys.
@@ -528,7 +528,7 @@ func preferenceUpdate(prefix string, set map[string]json.RawMessage, clear []str
 	deleteKeys := make([]string, 0, len(clear))
 	for _, key := range clear {
 		if _, ok := preferenceSpecs[key]; !ok {
-			return nil, nil, ipc.BadParam(fmt.Errorf("未声明的偏好键 %q", key))
+			return nil, nil, ipc.BadParam(msg.Errorf("Undeclared preference key %q", key))
 		}
 		deleteKeys = append(deleteKeys, prefix+key)
 	}

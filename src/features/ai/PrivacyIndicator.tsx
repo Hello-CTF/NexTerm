@@ -122,13 +122,13 @@ export function useChatPrivacy(tabKey: string): ChatPrivacy {
     }
     const inherited = privacyGuardFor(status, profile).enabled;
     setChatPrivacyChoice(tabKey, next === inherited ? null : next ? "on" : "off");
-    useUi.getState().pushToast("info", next ? t("本对话已开启脱敏，从下一条消息起生效") : t("本对话已关闭脱敏，从下一条消息起生效"));
+    useUi.getState().pushToast("info", next ? t("Masking is on for this chat from the next message") : t("Masking is off for this chat from the next message"));
   };
   return { guard, temporary: choice !== undefined, usable, known: status !== null, toggle };
 }
 
 function openPrivacySettings(): void {
-  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true });
+  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true });
   showSettingsSection("settings-ai-privacy");
 }
 
@@ -142,8 +142,8 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
         <span
           className="nx-cbar-icon nx-privacy-icon is-on"
           role="status"
-          title={t("脱敏已开启：文本中的敏感内容发送前替换为占位符；图片不脱敏")}
-          aria-label={t("脱敏已开启")}
+          title={t("Masking on: sensitive text is replaced with placeholders before sending; images are not masked")}
+          aria-label={t("Masking on")}
         >
           <IconShieldCheck size={14} />
         </span>
@@ -153,8 +153,8 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
       <button
         type="button"
         className="nx-cbar-icon nx-privacy-icon is-error"
-        aria-label={t("脱敏不可用")}
-        title={t("脱敏不可用：本地模型不可用，AI 请求被阻止。点击前往设置")}
+        aria-label={t("Masking unavailable")}
+        title={t("Masking unavailable: the local model is unavailable, so AI requests are blocked. Click to open Settings.")}
         onClick={openPrivacySettings}
       >
         <IconAlert size={14} />
@@ -162,15 +162,15 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
     );
   }
   if (!chat.known) return null;
-  const source = chat.temporary ? t("（本对话临时设置）") : "";
+  const source = chat.temporary ? t(" (temporary for this chat)") : "";
   if (guard.enabled && guard.broken) {
     return (
       <button
         type="button"
         className="nx-cbar-icon nx-privacy-icon is-error"
-        aria-label={t("脱敏不可用")}
+        aria-label={t("Masking unavailable")}
         aria-pressed={true}
-        title={`${t("脱敏不可用：本地模型不可用，AI 请求被阻止。")}${source}\n${t("点击在本对话关闭脱敏；在设置中可修复本地模型")}`}
+        title={`${t("Masking unavailable: the local model is unavailable, so AI requests are blocked.")}${source}\n${t("Click to turn masking off for this chat; fix the local model in Settings")}`}
         onClick={chat.toggle}
       >
         <IconAlert size={14} />
@@ -182,9 +182,9 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
       <button
         type="button"
         className="nx-cbar-icon nx-privacy-icon is-on"
-        aria-label={t("脱敏已开启")}
+        aria-label={t("Masking on")}
         aria-pressed={true}
-        title={`${t("脱敏已开启：文本中的敏感内容发送前替换为占位符；图片不脱敏")}${source}\n${t("点击在本对话关闭脱敏")}`}
+        title={`${t("Masking on: sensitive text is replaced with placeholders before sending; images are not masked")}${source}\n${t("Click to turn masking off for this chat")}`}
         onClick={chat.toggle}
       >
         <IconShieldCheck size={14} />
@@ -195,12 +195,12 @@ export function PrivacyIndicator({ guard, chat }: { guard: PrivacyGuardState; ch
     <button
       type="button"
       className="nx-cbar-icon nx-privacy-icon is-off"
-      aria-label={t("脱敏已关闭")}
+      aria-label={t("Masking off")}
       aria-pressed={false}
       title={
         chat.usable
-          ? `${t("脱敏已关闭：消息原样发送给 AI 服务")}${source}\n${t("点击在本对话开启脱敏")}`
-          : t("脱敏未配置：点击前往设置下载模型")
+          ? `${t("Masking off: messages go to the AI service as written")}${source}\n${t("Click to turn masking on for this chat")}`
+          : t("Masking not set up: click to download a model in Settings")
       }
       onClick={chat.toggle}
     >

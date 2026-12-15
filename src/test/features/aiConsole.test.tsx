@@ -170,7 +170,7 @@ describe("AI workspace", () => {
 
   async function send(text: string) {
     setInputValue(consoleRoot().querySelector("textarea")!, text);
-    click(consoleRoot().querySelector('button[title="发送（Enter）"]')!);
+    click(consoleRoot().querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -283,7 +283,7 @@ describe("AI workspace", () => {
 
     // Titles generated later (first answer, regenerate, new conversation) do not replace it.
     act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-two", { conversationId: "conv-x", title: "自动标题" }));
-    act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-two", { title: "重新生成" }));
+    act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-two", { title: "Regenerate" }));
     tab = useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1];
     expect(tab.title).toBe("巡检助手");
     expect(tab.conversationId).toBe("conv-x");
@@ -299,7 +299,7 @@ describe("AI workspace", () => {
     });
     await flush();
     // The old custom name does not linger: no known conversation title means the default.
-    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1]).toMatchObject({ title: "新对话", renamedByUser: undefined });
+    expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1]).toMatchObject({ title: "New conversation", renamedByUser: undefined });
     act(() => useUi.getState().updateAiTab(AI_CONSOLE_BOARD_KEY, "tab-two", { title: "自动标题" }));
     expect(useUi.getState().aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1].title).toBe("自动标题");
   });
@@ -491,7 +491,7 @@ describe("AI workspace", () => {
   });
 
   it("routes a tab opened while the AI workspace is in front to the tools workspace", () => {
-    useUi.getState().addTab({ id: "audit", kind: "audit", title: "审计日志", closable: true });
+    useUi.getState().addTab({ id: "audit", kind: "audit", title: "Audit log", closable: true });
     const state = useUi.getState();
     const ai = state.workspaces.find((w) => w.kind === "ai")!;
     expect(ai.panes.flatMap((p) => p.tabs)).toHaveLength(0);

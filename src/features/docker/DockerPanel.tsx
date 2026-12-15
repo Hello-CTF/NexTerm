@@ -35,6 +35,7 @@ import { DockerMergedLogs } from "./DockerMergedLogs";
 import { MERGED_LOG_MAX_CONTAINERS } from "./mergedLogs";
 import { containerStateLabel } from "./containerState";
 import { t as tr } from "../../i18n";
+import { labeled } from "../../ui/listText";
 export { createLogLineDecoder } from "./DockerLogStream";
 
 interface LogAttach {
@@ -58,11 +59,18 @@ function imageKey(i: ImageSummary): string {
   return `${i.id}|${i.repository}:${i.tag}`;
 }
 
-const CONTAINER_ACTION_LABELS: Record<string, string> = {
-  start: tr("启动"),
-  stop: tr("停止"),
-  restart: tr("重启"),
-  remove: tr("删除"),
+const CONTAINER_ACTION_DONE: Record<string, (name: string) => string> = {
+  start: (name) => tr("Started container {name}", { name }),
+  stop: (name) => tr("Stopped container {name}", { name }),
+  restart: (name) => tr("Restarted container {name}", { name }),
+  remove: (name) => tr("Deleted container {name}", { name }),
+};
+
+const CONTAINER_ACTION_FAILED: Record<string, (name: string, error: string) => string> = {
+  start: (name, error) => tr("Failed to start container {name}: {error}. Refresh the list and try again.", { name, error }),
+  stop: (name, error) => tr("Failed to stop container {name}: {error}. Refresh the list and try again.", { name, error }),
+  restart: (name, error) => tr("Failed to restart container {name}: {error}. Refresh the list and try again.", { name, error }),
+  remove: (name, error) => tr("Failed to delete container {name}: {error}. Refresh the list and try again.", { name, error }),
 };
 
 const REFRESH_INTERVAL_OPTIONS = [0, 10_000, 30_000, 60_000];
@@ -106,7 +114,7 @@ function TableQueryBody({
         {skeleton}
         <tr>
           <td colSpan={colSpan} className="nx-sr-only">
-            {tr("正在加载…")}
+            {tr("Loading…")}
           </td>
         </tr>
       </>
@@ -119,7 +127,7 @@ function TableQueryBody({
           {dockerHostUnavailableText(error)}
           <button className="nx-btn nx-btn-ghost nx-btn-sm ml-2" onClick={onRetry}>
             <IconRefresh size={12} />
-            {tr("重试")}
+            {tr("Retry")}
           </button>
         </td>
       </tr>
@@ -130,11 +138,11 @@ function TableQueryBody({
       <tr>
         <td colSpan={colSpan} className="nx-table-empty">
           <span className="text-red-300">
-            {tr("未能加载{errorPrefix}：{value}", { errorPrefix, value: describeDockerError(error) })}
+            {tr("Could not load {errorPrefix}: {value}", { errorPrefix, value: describeDockerError(error) })}
           </span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm ml-2" onClick={onRetry}>
             <IconRefresh size={12} />
-            {tr("重试")}
+            {tr("Retry")}
           </button>
         </td>
       </tr>
@@ -170,14 +178,14 @@ function PortForwardButtons({ sessionId, container }: { sessionId: string; conta
             type="button"
             key={p.hostPort}
             className="nx-btn nx-btn-ghost nx-btn-sm nx-mono !px-1.5 !py-0 text-[10.5px]"
-            title={tr("通过 SSH 临时转发 {host}:{hostPort} 并打开", { host, hostPort: p.hostPort })}
-            aria-label={tr("转发并打开端口 {hostPort}", { hostPort: p.hostPort })}
+            title={tr("Temporarily forward {host}:{hostPort} over SSH and open it", { host, hostPort: p.hostPort })}
+            aria-label={tr("Forward and open port {hostPort}", { hostPort: p.hostPort })}
             onClick={(event) => {
               event.stopPropagation();
               void forwardAndOpen({ sessionId, host, port: p.hostPort });
             }}
           >
-            {tr("转发并打开 :{hostPort}", { hostPort: p.hostPort })}
+            {tr("Forward and open :{hostPort}", { hostPort: p.hostPort })}
           </button>
         );
       })}
@@ -230,7 +238,7 @@ function CompactNotice({
             <span className="nx-skeleton w-2/3" />
           </div>
         ))}
-        <span className="nx-sr-only">{tr("正在加载…")}</span>
+        <span className="nx-sr-only">{tr("Loading…")}</span>
       </div>
     );
   }
@@ -238,11 +246,11 @@ function CompactNotice({
     return (
       <div className="nx-table-empty">
         {dockerHostUnavailableText(error) ?? (
-          <span className="text-red-300">{tr("未能加载{errorPrefix}：{value}", { errorPrefix, value: describeDockerError(error) })}</span>
+          <span className="text-red-300">{tr("Could not load {errorPrefix}: {value}", { errorPrefix, value: describeDockerError(error) })}</span>
         )}
         <button className="nx-btn nx-btn-ghost nx-btn-sm ml-2" onClick={onRetry}>
           <IconRefresh size={12} />
-          {tr("重试")}
+          {tr("Retry")}
         </button>
       </div>
     );
@@ -297,12 +305,12 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     };
     if (reattach && attached && (attached.sessionId !== sessionId || (attached.sessionKnown && (!target || target.assetId !== attached.assetId)))) {
       attachInFlight.current = null;
-      setLogsIssue({ text: tr("原主机已改变，请返回后重新选择容器"), ended: true });
+      setLogsIssue({ text: tr("The original host has changed; go back and select the container again"), ended: true });
       return;
     }
     if (target && target.status !== "connected") {
       attachInFlight.current = null;
-      setLogsIssue({ text: tr("主机连接中断，连接恢复后将重新读取最近 500 行日志") });
+      setLogsIssue({ text: tr("The host connection was interrupted; the last 500 log lines will be read again once the connection is restored") });
       pendingReconnect.current = true;
       return;
     }
@@ -318,27 +326,27 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
         if (reattach) {
           setLogsIssue({
             text: current?.assetId === targetAssetId
-              ? tr("主机连接发生变化，日志跟随已中断；请重新跟随")
-              : tr("原主机已改变，请返回后重新选择容器"),
+              ? tr("The host connection changed and log following was interrupted; follow again")
+              : tr("The original host has changed; go back and select the container again"),
             ended: current?.assetId !== targetAssetId,
           });
         } else {
-          pushToast("info", tr("打开日志时主机连接发生变化，请重新打开日志"));
+          pushToast("info", tr("The host connection changed while the logs were open. Reopen the logs"));
         }
         return;
       }
       setAttached({ container: containerName, containerId, sessionId, assetId: targetAssetId, sessionKnown: Boolean(target), hostName: target?.name ?? sessionId, tabId: kernelTab, channel, sink });
       setLogsIssue(null);
       setLogsResumeNote(reattach
-        ? tr("已重新读取此主机最近 500 行日志；先前画面已替换，断线期间超过 500 行的内容可能缺失。")
+        ? tr("Reread the latest 500 log lines of this host; the previous view was replaced, and content beyond 500 lines during the disconnection may be missing.")
         : null);
     } catch (e) {
       disposeChannel(channel);
       if (!stillOnTarget()) return;
       if (reattach) {
-        setLogsIssue({ text: tr("重新跟随失败：{value}", { value: describeError(e) }) });
+        setLogsIssue({ text: tr("Failed to follow again: {value}", { value: describeError(e) }) });
       } else {
-        pushToast("error", tr("未能读取日志：{value}", { value: describeError(e) }));
+        pushToast("error", tr("Failed to read logs: {value}", { value: describeError(e) }));
       }
     } finally {
       if (attachInFlight.current === attachId) attachInFlight.current = null;
@@ -451,14 +459,14 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       }
       if (current && current.status !== "connected") {
         pendingReconnect.current = true;
-        setLogsIssue({ text: tr("主机连接中断，连接恢复后将重新读取最近 500 行日志") });
+        setLogsIssue({ text: tr("The host connection was interrupted; the last 500 log lines will be read again once the connection is restored") });
         return;
       }
       const state = qc.getQueryData<ContainerSummary[]>(["docker-ps", sessionId])?.find(
         (c) => c.id === containerId,
       )?.state;
       if (state !== undefined && state !== "running") {
-        setLogsIssue({ text: tr("容器已停止，不再产生新日志"), ended: true });
+        setLogsIssue({ text: tr("The container has stopped and produces no new logs"), ended: true });
         return;
       }
       void openLogs(containerId, container, true);
@@ -488,7 +496,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       return;
     }
     pendingReconnect.current = true;
-    setLogsIssue({ text: tr("主机连接中断，连接恢复后将重新读取最近 500 行日志") });
+    setLogsIssue({ text: tr("The host connection was interrupted; the last 500 log lines will be read again once the connection is restored") });
   }, [attached, attachedMatchesSession, openLogs, sessionStatus]);
 
   const markPending = (key: string, on: boolean) =>
@@ -512,7 +520,9 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     if (pending.has(key)) return;
     if (action === "remove") {
       const go = await ask(
-        tr("删除容器 {name}（{value}，其数据卷不会删除）？\n\n容器内未挂载到卷或主机目录的数据会丢失，无法恢复；挂载卷和主机目录不会被删除。", { name: c.name, value: c.state === "running" ? tr("正在运行") : tr("已停止") }),
+        c.state === "running"
+          ? tr("Delete container {name} (running; its data volumes are not deleted)?\n\nData in the container that is not on a volume or host directory is lost and cannot be recovered; mounted volumes and host directories are not deleted.", { name: c.name })
+          : tr("Delete container {name} (stopped; its data volumes are not deleted)?\n\nData in the container that is not on a volume or host directory is lost and cannot be recovered; mounted volumes and host directories are not deleted.", { name: c.name }),
         { kind: "warning" },
       );
       if (!go) return;
@@ -520,8 +530,8 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     if (action === "stop" || action === "restart") {
       const go = await ask(
         action === "stop"
-          ? tr("停止容器 {name}？\n\n容器内正在运行的进程会退出，它对外提供的服务会中断；容器本身和它的数据保留，之后可以重新启动。", { name: c.name })
-          : tr("重启容器 {name}？\n\n容器会先停止再启动，期间它对外提供的服务会中断；正在运行的进程会退出，容器数据保留。", { name: c.name }),
+          ? tr("Stop container {name}?\n\nProcesses running in the container will exit and the services it provides will be interrupted. The container itself and its data are kept, and you can start it again later.", { name: c.name })
+          : tr("Restart container {name}?\n\nThe container is stopped and then started, so the services it provides are interrupted in between. Running processes exit; container data is kept.", { name: c.name }),
         { kind: "warning" },
       );
       if (!go) return;
@@ -536,12 +546,13 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     }
     try {
       await dockerApi.action(sessionId, c.id, action);
-      pushToast("success", tr("已{value}容器 {name}", { value: CONTAINER_ACTION_LABELS[action] ?? action, name: c.name }));
+      pushToast("success", CONTAINER_ACTION_DONE[action]?.(c.name) ?? tr("Container {name}: {action} completed", { name: c.name, action }));
     } catch (e) {
       if (action === "remove" && snapshot) qc.setQueryData(["docker-ps", sessionId], snapshot);
       pushToast(
         "error",
-        tr("{value}容器 {name} 失败：{value2}。请刷新列表后重试。", { value: CONTAINER_ACTION_LABELS[action] ?? action, name: c.name, value2: describeError(e) }),
+        CONTAINER_ACTION_FAILED[action]?.(c.name, describeError(e)) ??
+          tr("Container {name}: {action} failed: {error}. Refresh the list and try again.", { name: c.name, action, error: describeError(e) }),
       );
     } finally {
       markPending(key, false);
@@ -554,9 +565,9 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     const ref = imageRef(i);
     if (pending.has(key)) return;
     const consequence = isUntaggedImage(i)
-      ? tr("将删除镜像本体，之后无法再用它创建容器")
-      : tr("将删除此镜像标签；如果这是最后一个标签，镜像本体也会被删除");
-    if (!(await ask(tr("删除镜像 {ref}？\n\n{consequence}", { ref, consequence }), { kind: "warning" })))
+      ? tr("This deletes the image itself, and you can no longer create containers from it")
+      : tr("This deletes the image tag; if it is the last tag, the image itself is deleted too");
+    if (!(await ask(tr("Delete image {ref}?\n\n{consequence}", { ref, consequence }), { kind: "warning" })))
       return;
     markPending(key, true);
     const snapshot = qc.getQueryData<ImageSummary[]>(["docker-images", sessionId]);
@@ -565,10 +576,10 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     );
     try {
       await dockerApi.imageRemove(sessionId, ref, false);
-      pushToast("success", tr("已删除镜像 {ref}", { ref }));
+      pushToast("success", tr("Deleted image {ref}", { ref }));
     } catch (e) {
       if (snapshot) qc.setQueryData(["docker-images", sessionId], snapshot);
-      pushToast("error", tr("删除镜像 {ref} 失败：{value}。如有容器仍在使用该镜像，请先删除这些容器。", { ref, value: describeError(e) }));
+      pushToast("error", tr("Failed to delete image {ref}: {value}. If containers are still using this image, delete those containers first.", { ref, value: describeError(e) }));
     } finally {
       markPending(key, false);
       void qc.invalidateQueries({ queryKey: ["docker-images", sessionId] });
@@ -579,28 +590,30 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
     const keys = [...picked];
     if (!keys.length || bulkBusy) return;
     const isContainer = tab === "containers";
-    const label = isContainer ? tr("容器") : tr("镜像");
     const removableContainers = isContainer ? cRows.filter((c) => picked.has(c.id) && canRemoveContainer(c)) : [];
     const skippedContainers = isContainer ? keys.length - removableContainers.length : 0;
     if (isContainer && removableContainers.length === 0) {
-      pushToast("info", tr("所选容器尚未停止，请先停止后再删除"));
+      pushToast("info", tr("The selected container is not stopped. Stop it before deleting"));
       return;
     }
     const imageTargets = isContainer ? [] : iRows.filter((i) => picked.has(imageKey(i)));
     const untaggedCount = imageTargets.filter(isUntaggedImage).length;
     let consequence: string;
     if (isContainer) {
-      consequence = tr("容器内未挂载到卷或主机目录的数据会丢失，不可恢复；挂载卷和主机目录不会被删除。");
+      consequence = tr("Data in the container that is not on a volume or host directory is lost and cannot be recovered; mounted volumes and host directories are not deleted.");
     } else if (untaggedCount === 0) {
-      consequence = tr("将删除选中的镜像标签；镜像的最后一个标签被删除时，镜像本体也会被删除");
+      consequence = tr("This deletes the selected image tags; when an image's last tag is deleted, the image itself is deleted too");
     } else if (untaggedCount === imageTargets.length) {
-      consequence = tr("将删除这些无标签镜像的本体，之后无法再用它们创建容器");
+      consequence = tr("This deletes the images themselves for these untagged images, and you can no longer create containers from them");
     } else {
-      consequence = tr("无标签镜像的本体将被删除；其余镜像只删除对应标签，但如果删除的是最后一个标签，镜像本体也会被删除");
+      consequence = tr("Untagged images themselves will be deleted. For other images only the matching tag is removed, but if it is the last tag, the image itself is deleted too.");
     }
     const count = isContainer ? removableContainers.length : keys.length;
-    const skippedNote = skippedContainers > 0 ? tr("\n\n另有 {skippedContainers} 个容器尚未停止，不会被删除；请先停止这些容器。", { skippedContainers }) : "";
-    if (!(await ask(tr("删除选中的 {count} 个{label}？\n\n{consequence}{skippedNote}", { count, label, consequence, skippedNote }), { kind: "warning" })))
+    const skippedNote = skippedContainers > 0 ? tr("\n\n{skippedContainers} other containers are not stopped yet and will not be deleted. Stop them first.", { skippedContainers }) : "";
+    const question = isContainer
+      ? tr("Delete the {count} selected containers?\n\n{consequence}{skippedNote}", { count, consequence, skippedNote })
+      : tr("Delete the {count} selected images?\n\n{consequence}", { count, consequence });
+    if (!(await ask(question, { kind: "warning" })))
       return;
 
     setBulkBusy(true);
@@ -629,15 +642,15 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
         else await dockerApi.imageRemove(sessionId, imageRef(t as ImageSummary), false);
         ok++;
       } catch (e) {
-        errs.push(`${name}：${describeError(e)}`);
+        errs.push(labeled(name, describeError(e)));
       } finally {
         markPending(isContainer ? (t as ContainerSummary).id : imageKey(t as ImageSummary), false);
       }
     }
 
-    if (ok) pushToast("success", tr("已删除 {ok} 个{label}", { ok, label }));
+    if (ok) pushToast("success", isContainer ? tr("Deleted {count} containers", { count: ok }) : tr("Deleted {count} images", { count: ok }));
     if (errs.length) {
-      pushToast("error", tr("{length} 个未能删除 · {value}", { length: errs.length, value: errs[0] }));
+      pushToast("error", tr("{length} could not be deleted · {value}", { length: errs.length, value: errs[0] }));
     }
 
     setPicked(new Set());
@@ -673,25 +686,25 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
             }}
           >
             <IconArrowLeft size={13} />
-            {tr("返回")}
+            {tr("Back")}
           </button>
           <span className="nx-toolbar-title min-w-0 truncate" title={attached.container}>{attached.container}</span>
-          <span className="nx-badge shrink-0 max-[420px]:hidden">{tr("日志跟随")}</span>
+          <span className="nx-badge shrink-0 max-[420px]:hidden">{tr("Follow logs")}</span>
           {logsIssue ? (
             <span className={`nx-badge shrink-0 ${logsIssue.ended ? "nx-badge-amber" : "nx-badge-red"}`}>
-              {logsIssue.ended ? tr("跟随结束") : tr("跟随中断")}
+              {logsIssue.ended ? tr("Follow ended") : tr("Follow interrupted")}
             </span>
           ) : (
             <span className="nx-dot nx-dot-pulse bg-green-400" />
           )}
           <div className="nx-spacer" />
           {!logsIssue && (
-            <span className="nx-hint hidden whitespace-nowrap min-[560px]:inline">{tr("跟随中 · 关闭此标签页或返回即停止")}</span>
+            <span className="nx-hint hidden whitespace-nowrap min-[560px]:inline">{tr("Following · closing this tab or going back stops it")}</span>
           )}
         </div>
         {logsIssue && (
           <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-800/50 bg-amber-950/30 px-2.5 py-1.5 text-xs text-amber-300">
-            <span>{attached.hostName}：{logsIssue.text}</span>
+            <span>{labeled(attached.hostName, logsIssue.text)}</span>
             {!logsIssue.ended && (
               <button
                 className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-9"
@@ -699,7 +712,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 onClick={() => void openLogs(attached.containerId, attached.container, true)}
               >
                 <IconRefresh size={12} />
-                {tr("重新跟随")}
+                {tr("Follow again")}
               </button>
             )}
           </div>
@@ -741,11 +754,11 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       : iRows.every((i) => picked.has(imageKey(i))));
 
   const containerMenu = (c: ContainerSummary): MenuItem[] => [
-    { kind: "item", label: tr("查看日志"), icon: <IconList size={13} />, onSelect: () => void openLogs(c.id, c.name) },
-    { kind: "item", label: tr("进入容器终端"), icon: <IconTerminal size={13} />, disabled: c.state !== "running", onSelect: () => openExec(c) },
-    { kind: "item", label: tr("重启"), icon: <IconRestart size={13} />, disabled: pending.has(c.id), onSelect: () => void act(c, "restart") },
+    { kind: "item", label: tr("View logs"), icon: <IconList size={13} />, onSelect: () => void openLogs(c.id, c.name) },
+    { kind: "item", label: tr("Open container terminal"), icon: <IconTerminal size={13} />, disabled: c.state !== "running", onSelect: () => openExec(c) },
+    { kind: "item", label: tr("Restart"), icon: <IconRestart size={13} />, disabled: pending.has(c.id), onSelect: () => void act(c, "restart") },
     ...(canRemoveContainer(c)
-      ? [{ kind: "item" as const, label: tr("删除容器"), icon: <IconTrash size={13} />, danger: true, disabled: pending.has(c.id), onSelect: () => void act(c, "remove") }]
+      ? [{ kind: "item" as const, label: tr("Delete container"), icon: <IconTrash size={13} />, danger: true, disabled: pending.has(c.id), onSelect: () => void act(c, "remove") }]
       : []),
   ];
 
@@ -756,23 +769,23 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       <CompactNotice
         pending={containers.isPending}
         error={containers.isError && !containers.data ? containers.error : null}
-        errorPrefix={tr("容器列表")}
+        errorPrefix={tr("the container list")}
         onRetry={() => void containers.refetch()}
-        emptyText={tr("该主机上暂无容器")}
+        emptyText={tr("No containers on this host")}
         isEmpty={cRows.length === 0}
       >
         <label className="flex items-center gap-2 border-b border-neutral-800/45 px-2.5 py-1.5 text-[11px] text-neutral-500">
           <input
             className="nx-check pointer-coarse:size-6 pointer-coarse:-m-[5px]"
             type="checkbox"
-            aria-label={tr("全选容器")}
+            aria-label={tr("Select all containers")}
             checked={allPicked}
             ref={(el) => {
               if (el) el.indeterminate = picked.size > 0 && !allPicked;
             }}
             onChange={(e) => setPicked(e.target.checked ? new Set(cRows.map((c) => c.id)) : new Set())}
           />
-          {tr("全选")}
+          {tr("Select all")}
         </label>
         {compactComposeGroups.map((group) => (
           <Fragment key={group.project ?? "ungrouped"}>
@@ -789,7 +802,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 }}
               />
             ) : (
-              <span className="block bg-neutral-950/35 px-2.5 py-1.5 text-[11px] text-neutral-500">{tr("未分组容器")}</span>
+              <span className="block bg-neutral-950/35 px-2.5 py-1.5 text-[11px] text-neutral-500">{tr("Ungrouped containers")}</span>
             )}
             {group.containers.map((c) => (
               <div
@@ -799,7 +812,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 <input
                   className="nx-check shrink-0 pointer-coarse:size-6 pointer-coarse:-m-[5px]"
                   type="checkbox"
-                  aria-label={tr("选择 {name}", { name: c.name })}
+                  aria-label={tr("Select {name}", { name: c.name })}
                   checked={picked.has(c.id)}
                   onChange={(e) => togglePick(c.id, e.target.checked)}
                 />
@@ -818,19 +831,19 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                   <div className={`line-clamp-2 text-[10.5px] ${c.state === "running" ? "text-neutral-500" : "text-red-300"}`} title={c.status}>{c.status}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <button className={COMPACT_BTN} title={tr("详情 / 统计 / 文件")} aria-label={tr("{name} 详情", { name: c.name })} onClick={() => setInsight(c)}>
+                  <button className={COMPACT_BTN} title={tr("Details / Stats / Files")} aria-label={tr("{name} details", { name: c.name })} onClick={() => setInsight(c)}>
                     <IconMonitor size={13} />
                   </button>
                   {c.state === "running" ? (
-                    <button className={COMPACT_BTN} title={tr("停止")} disabled={pending.has(c.id)} onClick={() => void act(c, "stop")}>
+                    <button className={COMPACT_BTN} title={tr("Stop")} disabled={pending.has(c.id)} onClick={() => void act(c, "stop")}>
                       {pending.has(c.id) ? <IconRefresh size={12} className="animate-spin" /> : <IconStop size={12} />}
                     </button>
                   ) : (
-                    <button className={COMPACT_BTN} title={tr("启动")} disabled={pending.has(c.id)} onClick={() => void act(c, "start")}>
+                    <button className={COMPACT_BTN} title={tr("Start")} disabled={pending.has(c.id)} onClick={() => void act(c, "start")}>
                       {pending.has(c.id) ? <IconRefresh size={12} className="animate-spin" /> : <IconPlay size={12} />}
                     </button>
                   )}
-                  <MoreButton label={tr("{name} 更多操作", { name: c.name })} onOpen={(e) => setMenu(menuAt(e, containerMenu(c), c.name))} />
+                  <MoreButton label={tr("More actions for {name}", { name: c.name })} onOpen={(e) => setMenu(menuAt(e, containerMenu(c), c.name))} />
                 </div>
               </div>
             ))}
@@ -845,23 +858,23 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
       <CompactNotice
         pending={images.isPending}
         error={images.isError && !images.data ? images.error : null}
-        errorPrefix={tr("镜像列表")}
+        errorPrefix={tr("the image list")}
         onRetry={() => void images.refetch()}
-        emptyText={tr("该主机上暂无镜像")}
+        emptyText={tr("No images on this host")}
         isEmpty={iRows.length === 0}
       >
         <label className="flex items-center gap-2 border-b border-neutral-800/45 px-2.5 py-1.5 text-[11px] text-neutral-500">
           <input
             className="nx-check pointer-coarse:size-6 pointer-coarse:-m-[5px]"
             type="checkbox"
-            aria-label={tr("全选镜像")}
+            aria-label={tr("Select all images")}
             checked={allPicked}
             ref={(el) => {
               if (el) el.indeterminate = picked.size > 0 && !allPicked;
             }}
             onChange={(e) => setPicked(e.target.checked ? new Set(iRows.map(imageKey)) : new Set())}
           />
-          {tr("全选")}
+          {tr("Select all")}
         </label>
         {iRows.map((i) => {
           const key = imageKey(i);
@@ -870,7 +883,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
               <input
                 className="nx-check shrink-0 pointer-coarse:size-6 pointer-coarse:-m-[5px]"
                 type="checkbox"
-                aria-label={tr("选择 {repository}:{tag}", { repository: i.repository, tag: i.tag })}
+                aria-label={tr("Select {repository}:{tag}", { repository: i.repository, tag: i.tag })}
                 checked={picked.has(key)}
                 onChange={(e) => togglePick(key, e.target.checked)}
               />
@@ -878,13 +891,13 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 <div className="nx-mono line-clamp-2 break-all text-[12px] text-neutral-200" title={`${i.repository}:${i.tag}`}>
                   {i.repository}
                   <span className="text-neutral-500">:{i.tag}</span>
-                  {i.repository === "<none>" && <span className="nx-badge ml-1.5">{tr("无标签")}</span>}
+                  {i.repository === "<none>" && <span className="nx-badge ml-1.5">{tr("Untagged")}</span>}
                 </div>
                 <div className="mt-0.5 truncate text-[10.5px] text-neutral-500">{i.size} · {i.createdSince}</div>
               </div>
               <button
                 className={`${COMPACT_BTN} is-danger shrink-0`}
-                title={tr("删除镜像")}
+                title={tr("Delete image")}
                 disabled={pending.has(key)}
                 onClick={() => void removeImage(i)}
               >
@@ -908,7 +921,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
             onClick={() => changeTab("containers")}
           >
             <IconBox size={12} />
-            {tr("容器")}
+            {tr("Containers")}
             <span className="nx-count">{containers.data ? cRows.length : "—"}</span>
           </button>
           <button
@@ -916,7 +929,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
             onClick={() => changeTab("images")}
           >
             <IconList size={12} />
-            {tr("镜像")}
+            {tr("Images")}
             <span className="nx-count">{images.data ? iRows.length : "—"}</span>
           </button>
           <button
@@ -924,40 +937,40 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
             onClick={() => changeTab("disk")}
           >
             <IconTrash size={12} />
-            {tr("磁盘")}
+            {tr("Disk")}
           </button>
         </div>
         <span className="nx-hint hidden whitespace-nowrap min-[560px]:inline">
           {containers.data
-            ? tr("{running} 运行中 / 共 {length}", { running, length: cRows.length })
+            ? tr("{running} running / {length} total", { running, length: cRows.length })
             : containers.isError
               ? isDockerNotInstalled(containers.error)
-                ? tr("未安装 Docker")
+                ? tr("Docker is not installed")
                 : dockerHostUnavailableText(containers.error)
-                  ? tr("未运行 Docker")
-                  : tr("未能加载容器状态")
-              : tr("容器状态加载中")}
+                  ? tr("Docker is not running")
+                  : tr("Failed to load container status")
+              : tr("Loading container status")}
         </span>
         <div className="nx-spacer" />
         {picked.size > 0 && (
           <>
-            <span className="nx-hint">{tr("已选 {size}", { size: picked.size })}</span>
+            <span className="nx-hint">{tr("{size} selected", { size: picked.size })}</span>
             <button
               className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-9"
               onClick={() => setPicked(new Set())}
               disabled={bulkBusy}
             >
-              {tr("取消选择")}
+              {tr("Deselect")}
             </button>
             {tab === "containers" && (
               <button
                 className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-9"
                 disabled={bulkBusy || pickedContainers.length < 2 || pickedContainers.length > MERGED_LOG_MAX_CONTAINERS}
-                title={pickedContainers.length > MERGED_LOG_MAX_CONTAINERS ? tr("最多 {MERGED_LOG_MAX_CONTAINERS} 个容器", { MERGED_LOG_MAX_CONTAINERS }) : tr("按时间合并查看所选容器的日志（至少 2 个）")}
+                title={pickedContainers.length > MERGED_LOG_MAX_CONTAINERS ? tr("Up to {MERGED_LOG_MAX_CONTAINERS} containers", { MERGED_LOG_MAX_CONTAINERS }) : tr("View logs of the selected containers merged by time (at least 2)")}
                 onClick={() => setMergedLogs(pickedContainers.map((c) => ({ id: c.id, name: c.name })))}
               >
                 <IconList size={13} />
-                {tr("合并日志")}
+                {tr("Merged logs")}
               </button>
             )}
             <button
@@ -966,7 +979,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
               disabled={bulkBusy}
             >
               {bulkBusy ? <IconRefresh size={13} className="animate-spin" /> : <IconTrash size={13} />}
-              {tr("删除选中（{size}）", { size: picked.size })}</button>
+              {tr("Delete selected ({size})", { size: picked.size })}</button>
           </>
         )}
         {tab !== "disk" && (
@@ -976,15 +989,15 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
               onClick={() => void (tab === "containers" ? containers.refetch() : images.refetch())}
             >
               <IconRefresh size={13} />
-              {tr("刷新")}
+              {tr("Refresh")}
             </button>
             <div className="nx-hint inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="max-[560px]:hidden">{tr("自动刷新")}</span>
+              <span className="max-[560px]:hidden">{tr("Auto refresh")}</span>
               <Select
-                ariaLabel={tr("自动刷新间隔")}
+                ariaLabel={tr("Auto refresh interval")}
                 value={String(refreshMs)}
                 onChange={(value) => changeRefreshMs(Number(value))}
-                options={REFRESH_INTERVAL_OPTIONS.map((ms) => ({ value: String(ms), label: ms === 0 ? tr("关闭") : tr("{value} 秒", { value: ms / 1000 }) }))}
+                options={REFRESH_INTERVAL_OPTIONS.map((ms) => ({ value: String(ms), label: ms === 0 ? tr("Close") : tr("{value} sec", { value: ms / 1000 }) }))}
               />
             </div>
           </>
@@ -1004,7 +1017,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                   <input
                     className="nx-check pointer-coarse:size-6 pointer-coarse:-m-[5px]"
                     type="checkbox"
-                    aria-label={tr("全选容器")}
+                    aria-label={tr("Select all containers")}
                     checked={allPicked}
                     ref={(el) => {
                       if (el) el.indeterminate = picked.size > 0 && !allPicked;
@@ -1014,10 +1027,10 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                     }
                   />
                 </th>
-                <th className="w-[176px] pointer-coarse:w-[150px]">{tr("名称")}</th>
-                <th className="w-[198px] pointer-coarse:w-[150px]">{tr("状态")}</th>
-                <th>{tr("镜像")}</th>
-                <th className="w-[148px] pointer-coarse:w-[120px]">{tr("端口")}</th>
+                <th className="w-[176px] pointer-coarse:w-[150px]">{tr("Name")}</th>
+                <th className="w-[198px] pointer-coarse:w-[150px]">{tr("Status")}</th>
+                <th>{tr("Images")}</th>
+                <th className="w-[148px] pointer-coarse:w-[120px]">{tr("Ports")}</th>
                 <th className="right-0 w-[168px] pointer-coarse:w-[224px] shadow-[inset_1px_0_0_var(--nx-border)]" />
               </tr>
             </thead>
@@ -1026,9 +1039,9 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 colSpan={6}
                 pending={containers.isPending}
                 error={containers.isError && !containers.data ? containers.error : null}
-                errorPrefix={tr("容器列表")}
+                errorPrefix={tr("the container list")}
                 onRetry={() => void containers.refetch()}
-                emptyText={tr("该主机上暂无容器")}
+                emptyText={tr("No containers on this host")}
                 isEmpty={cRows.length === 0}
                 skeleton={
                   <>
@@ -1073,7 +1086,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                             }}
                           />
                         ) : (
-                          <span className="block bg-neutral-950/35 px-2 py-1.5 text-[11px] text-neutral-500">{tr("未分组容器")}</span>
+                          <span className="block bg-neutral-950/35 px-2 py-1.5 text-[11px] text-neutral-500">{tr("Ungrouped containers")}</span>
                         )}
                       </td>
                     </tr>
@@ -1083,7 +1096,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                     <input
                       className="nx-check pointer-coarse:size-6 pointer-coarse:-m-[5px]"
                       type="checkbox"
-                      aria-label={tr("选择 {name}", { name: c.name })}
+                      aria-label={tr("Select {name}", { name: c.name })}
                       checked={picked.has(c.id)}
                       onChange={(e) => togglePick(c.id, e.target.checked)}
                     />
@@ -1124,15 +1137,15 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                   </td>
                   <td className="nx-right sticky right-0 bg-[var(--nx-bg-pane)] shadow-[inset_1px_0_0_var(--nx-border)]">
                     <span className="inline-flex flex-wrap items-center justify-end gap-0.5">
-                      <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8" title={tr("详情 / 统计 / 文件")} onClick={() => setInsight(c)}>
+                      <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8" title={tr("Details / Stats / Files")} onClick={() => setInsight(c)}>
                         <IconMonitor size={13} />
                       </button>
-                      <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8" title={tr("查看日志")} onClick={() => void openLogs(c.id, c.name)}>
+                      <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8" title={tr("View logs")} onClick={() => void openLogs(c.id, c.name)}>
                         <IconList size={13} />
                       </button>
                       <button
                         className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8"
-                        title={c.state === "running" ? tr("进入容器终端") : tr("容器已停止，启动后可进入终端")}
+                        title={c.state === "running" ? tr("Open container terminal") : tr("The container has stopped. Start it to open a terminal")}
                         disabled={c.state !== "running"}
                         onClick={() => openExec(c)}
                       >
@@ -1140,7 +1153,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                       </button>
                       <button
                         className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8"
-                        title={tr("重启")}
+                        title={tr("Restart")}
                         disabled={pending.has(c.id)}
                         onClick={() => void act(c, "restart")}
                       >
@@ -1149,7 +1162,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                       {c.state === "running" ? (
                         <button
                           className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8"
-                          title={tr("停止")}
+                          title={tr("Stop")}
                           disabled={pending.has(c.id)}
                           onClick={() => void act(c, "stop")}
                         >
@@ -1158,7 +1171,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                       ) : (
                         <button
                           className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8"
-                          title={tr("启动")}
+                          title={tr("Start")}
                           disabled={pending.has(c.id)}
                           onClick={() => void act(c, "start")}
                         >
@@ -1167,7 +1180,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                       )}
                       {canRemoveContainer(c) && (
                         <MoreButton
-                          label={tr("{name} 更多操作", { name: c.name })}
+                          label={tr("More actions for {name}", { name: c.name })}
                           onOpen={(e) =>
                             setMenu(
                               menuAt(
@@ -1198,7 +1211,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                   <input
                     className="nx-check pointer-coarse:size-6 pointer-coarse:-m-[5px]"
                     type="checkbox"
-                    aria-label={tr("全选镜像")}
+                    aria-label={tr("Select all images")}
                     checked={allPicked}
                     ref={(el) => {
                       if (el) el.indeterminate = picked.size > 0 && !allPicked;
@@ -1208,9 +1221,9 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                     }
                   />
                 </th>
-                <th>{tr("仓库 / 标签")}</th>
-                <th style={{ width: 110 }}>{tr("大小")}</th>
-                <th style={{ width: 160 }}>{tr("创建时间")}</th>
+                <th>{tr("Repository / tag")}</th>
+                <th style={{ width: 110 }}>{tr("Size")}</th>
+                <th style={{ width: 160 }}>{tr("Created")}</th>
                 <th style={{ width: 80 }} className="right-0 shadow-[inset_1px_0_0_var(--nx-border)]" />
               </tr>
             </thead>
@@ -1219,9 +1232,9 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                 colSpan={5}
                 pending={images.isPending}
                 error={images.isError && !images.data ? images.error : null}
-                errorPrefix={tr("镜像列表")}
+                errorPrefix={tr("the image list")}
                 onRetry={() => void images.refetch()}
-                emptyText={tr("该主机上暂无镜像")}
+                emptyText={tr("No images on this host")}
                 isEmpty={iRows.length === 0}
                 skeleton={
                   <>
@@ -1255,7 +1268,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                       <input
                         className="nx-check pointer-coarse:size-6 pointer-coarse:-m-[5px]"
                         type="checkbox"
-                        aria-label={tr("选择 {repository}:{tag}", { repository: i.repository, tag: i.tag })}
+                        aria-label={tr("Select {repository}:{tag}", { repository: i.repository, tag: i.tag })}
                         checked={picked.has(key)}
                         onChange={(e) => togglePick(key, e.target.checked)}
                       />
@@ -1263,14 +1276,14 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
                     <td className="nx-mono truncate text-neutral-200" title={`${i.repository}:${i.tag}`}>
                       {i.repository}
                       <span className="text-neutral-500">:{i.tag}</span>
-                      {i.repository === "<none>" && <span className="nx-badge ml-1.5">{tr("无标签")}</span>}
+                      {i.repository === "<none>" && <span className="nx-badge ml-1.5">{tr("Untagged")}</span>}
                     </td>
                     <td>{i.size}</td>
                     <td className="text-neutral-500">{i.createdSince}</td>
                     <td className="nx-right sticky right-0 bg-[var(--nx-bg-pane)] shadow-[inset_1px_0_0_var(--nx-border)]">
                       <button
                         className="nx-icon-btn nx-icon-btn-sm pointer-coarse:h-8 pointer-coarse:w-8 is-danger"
-                        title={tr("删除镜像")}
+                        title={tr("Delete image")}
                         disabled={pending.has(key)}
                         onClick={() => void removeImage(i)}
                       >
@@ -1302,14 +1315,14 @@ function PullBar({ sessionId, compact }: { sessionId: string; compact: boolean }
     const name = image.trim();
     if (!name) return;
     setPulling(true);
-    pushToast("info", tr("正在拉取 {name}（最长 10 分钟）…", { name }));
+    pushToast("info", tr("Pulling {name} (up to 10 minutes)…", { name }));
     try {
       await dockerApi.imagePull(sessionId, name);
-      pushToast("success", tr("{name} 拉取完成", { name }));
+      pushToast("success", tr("{name} pull complete", { name }));
       setImage("");
       void qc.invalidateQueries({ queryKey: ["docker-images", sessionId] });
     } catch (e) {
-      pushToast("error", tr("拉取失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Pull failed: {value}", { value: describeError(e) }));
     } finally {
       setPulling(false);
     }
@@ -1320,7 +1333,7 @@ function PullBar({ sessionId, compact }: { sessionId: string; compact: boolean }
       <div className="flex shrink-0 items-center border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1 [padding-bottom:calc(0.25rem+var(--nx-safe-bottom,0px))]">
         <button className="nx-btn nx-btn-ghost nx-btn-sm" aria-expanded={false} onClick={() => setOpen(true)}>
           <IconDownload size={13} />
-          {tr("+ 拉取镜像")}
+          {tr("+ Pull image")}
         </button>
       </div>
     );
@@ -1338,8 +1351,8 @@ function PullBar({ sessionId, compact }: { sessionId: string; compact: boolean }
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder={tr("拉取镜像，如 nginx:alpine")}
-          aria-label={tr("拉取镜像名称")}
+          placeholder={tr("Pull an image, such as nginx:alpine")}
+          aria-label={tr("Image name to pull")}
           value={image}
           onChange={(e) => setImage(e.target.value)}
           onKeyDown={(e) => {
@@ -1350,10 +1363,10 @@ function PullBar({ sessionId, compact }: { sessionId: string; compact: boolean }
       </div>
       <button className="nx-btn nx-btn-primary nx-btn-sm shrink-0 pointer-coarse:min-h-9" disabled={!image.trim() || pulling} onClick={() => void pull()}>
         {pulling ? <IconRefresh size={13} className="animate-spin" /> : <IconDownload size={13} />}
-        {pulling ? tr("正在拉取…") : tr("拉取")}
+        {pulling ? tr("Pulling…") : tr("Pull")}
       </button>
       {compact && !pulling && (
-        <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setOpen(false)}>{tr("收起")}</button>
+        <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setOpen(false)}>{tr("Collapse")}</button>
       )}
     </div>
   );

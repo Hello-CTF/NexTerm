@@ -3,7 +3,7 @@ package privacy
 import (
 	"context"
 	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"net"
 	"syscall"
 )
@@ -26,16 +26,16 @@ func describeDownloadError(err error) (message, detail string) {
 	case errors.As(err, &safe):
 		return safe.Message, ""
 	case errors.Is(err, syscall.ENOSPC):
-		return "磁盘空间不足，无法保存模型，请清理空间后重试", detail
+		return msg.T("Not enough disk space to save the model. Free up space and try again."), detail
 	case errors.Is(err, ErrIntegrity):
-		return "模型文件校验失败，可能在传输中损坏，请重新下载", detail
+		return msg.T("Model file verification failed. It may have been corrupted in transit. Download it again."), detail
 	case errors.Is(err, ErrStalled), errors.Is(err, context.DeadlineExceeded):
-		return "下载长时间没有进度，请检查网络后重试", detail
+		return msg.T("The download has made no progress for a long time; check the network and try again"), detail
 	case errors.As(err, &status):
-		return fmt.Sprintf("模型下载服务器返回错误（HTTP %d），请稍后重试", status.Code), detail
+		return msg.Sprintf("The model download server returned an error (HTTP %d). Try again later.", status.Code), detail
 	case errors.As(err, &netErr):
-		return "无法连接模型下载服务器，请检查网络或代理设置后重试", detail
+		return msg.T("Unable to connect to the model download server. Check your network or proxy settings and try again."), detail
 	default:
-		return "模型下载失败", detail
+		return msg.T("Model download failed"), detail
 	}
 }

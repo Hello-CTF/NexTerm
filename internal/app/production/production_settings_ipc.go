@@ -3,8 +3,6 @@ package production
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Per-owner production safety configuration: the configurable production
@@ -35,7 +34,7 @@ type productionSettingsDTO struct {
 	TargetSetConnectProductionOptIn  bool     `json:"targetSetConnectProductionOptIn"`
 	AiTerminalConnectOptIn           bool     `json:"aiTerminalConnectOptIn"`
 	AiTerminalConnectProductionOptIn bool     `json:"aiTerminalConnectProductionOptIn"`
-	// AiDurableWaitSeconds caps how long an AI terminal_create waits for a 持久终端 before it falls back or fails.
+	// AiDurableWaitSeconds caps how long an AI terminal_create waits for a Persistent terminal before it falls back or fails.
 	AiDurableWaitSeconds int `json:"aiDurableWaitSeconds"`
 }
 
@@ -85,7 +84,7 @@ func registerProductionSettingsCommands(dispatcher *ipc.Dispatcher, database pro
 func loadProductionSettings(ctx context.Context, database productionSettingsStore) (productionSettingsDTO, error) {
 	var result productionSettingsDTO
 	if database == nil {
-		return result, ipc.NewError(ipc.CodeUnsupported, "设置存储未配置")
+		return result, ipc.NewError(ipc.CodeUnsupported, msg.T("Settings storage is not configured"))
 	}
 	environments, err := guard.ConfiguredProductionEnvironments(ctx, database)
 	if err != nil {
@@ -119,7 +118,7 @@ func loadProductionSettings(ctx context.Context, database productionSettingsStor
 
 func applyProductionSettingsUpdate(ctx context.Context, database productionSettingsStore, input productionSettingsUpdateRequest) error {
 	if database == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "设置存储未配置")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Settings storage is not configured"))
 	}
 	if input.ProductionEnvironments != nil {
 		names, err := validateProductionEnvironmentNames(*input.ProductionEnvironments)
@@ -133,7 +132,7 @@ func applyProductionSettingsUpdate(ctx context.Context, database productionSetti
 	if input.AiDurableWaitSeconds != nil {
 		seconds := *input.AiDurableWaitSeconds
 		if seconds < 0 || time.Duration(seconds)*time.Second > aiDurableWaitMax {
-			return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("等待持久终端的时间必须在 0 到 %d 秒之间", int(aiDurableWaitMax/time.Second)))
+			return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The wait for the persistent terminal must be between 0 and %d seconds", int(aiDurableWaitMax/time.Second)))
 		}
 		if err := database.SettingSet(ctx, aiDurableWaitSettingKeyForUser(ctx), strconv.Itoa(seconds)); err != nil {
 			return err
@@ -168,15 +167,15 @@ func applyProductionSettingsUpdate(ctx context.Context, database productionSetti
 // fails closed instead of being silently normalized away.
 func validateProductionEnvironmentNames(values []string) ([]string, error) {
 	if len(values) > maxProductionEnvironmentNames {
-		return nil, ipc.BadParam(fmt.Errorf("生产环境名最多 %d 个", maxProductionEnvironmentNames))
+		return nil, ipc.BadParam(msg.Errorf("At most %d production environment names are allowed", maxProductionEnvironmentNames))
 	}
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" {
-			return nil, ipc.BadParam(errors.New("生产环境名不能为空"))
+			return nil, ipc.BadParam(msg.New("The production environment name cannot be empty"))
 		}
 		if len(trimmed) > maxProductionEnvironmentLength {
-			return nil, ipc.BadParam(fmt.Errorf("生产环境名最长 %d 字符", maxProductionEnvironmentLength))
+			return nil, ipc.BadParam(msg.Errorf("A production environment name can be at most %d characters long", maxProductionEnvironmentLength))
 		}
 	}
 	return values, nil

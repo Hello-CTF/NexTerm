@@ -3,11 +3,11 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // SessionAssetTerminal resolves the asset ID of a session on the server side.
@@ -98,7 +98,7 @@ func normalizeWritePathArgs(args json.RawMessage) (json.RawMessage, error) {
 	}
 	cleaned, ok := guard.NormalizePath(fields.Path)
 	if !ok {
-		return nil, errors.New("路径越界：规范化后仍包含 ..")
+		return nil, msg.New("Path out of bounds: it still contains .. after normalization")
 	}
 	if cleaned == fields.Path {
 		return args, nil
@@ -145,14 +145,14 @@ func PersistentRuleScope(state InteractionState) guard.RuleScope {
 // without executing the operation.
 func (e *Execution) persistPermanentGrant(ctx context.Context, state InteractionState) error {
 	if state.Info.Risk != "needs_confirm" || state.Info.PermanentScope == "" {
-		return errors.New("该操作不支持永久授权")
+		return msg.New("This operation does not support permanent authorization")
 	}
 	if e.Registry == nil || e.Registry.deps.Grants == nil {
-		return errors.New("永久授权未配置")
+		return msg.New("Permanent authorization is not configured")
 	}
 	deviceID := e.grantDeviceID(ctx)
 	if deviceID == "" {
-		return errors.New("无法确定设备身份，不能保存永久授权")
+		return msg.New("Unable to determine the device identity; the permanent authorization cannot be saved")
 	}
 	_, err := e.Registry.deps.Grants.AddRule(ctx, deviceID, state.Resource.Action, persistentRulePattern(state.Resource), PersistentRuleScope(state), time.Time{})
 	return err

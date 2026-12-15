@@ -167,7 +167,7 @@ func TestForwardRecoverNowStartsOwnerDevices(t *testing.T) {
 	if started.Error != "" || started.Skipped != "" || started.SessionID == "" || len(started.Started) != 1 || started.Started[0] != autoRule.ID {
 		t.Fatalf("started outcome = %+v", started)
 	}
-	if skipped := byAsset[productionAsset.ID]; skipped.Skipped != "生产环境资产不参与启动恢复" {
+	if skipped := byAsset[productionAsset.ID]; skipped.Skipped != "Production assets do not take part in startup recovery" {
 		t.Fatalf("production outcome = %+v", skipped)
 	}
 	// Devices without an auto-start rule are not enumerated at all.
@@ -197,7 +197,7 @@ func TestForwardRecoverNowAfterShutdownRefused(t *testing.T) {
 	}
 
 	response := recoverNow(t, dispatcher, fixture.ctx)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Error(), "已关闭") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Error(), "is closed") {
 		t.Fatalf("recover_now after shutdown = %+v", response)
 	}
 }

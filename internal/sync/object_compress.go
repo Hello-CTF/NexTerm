@@ -12,6 +12,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Compressed transcript objects.
@@ -123,7 +124,7 @@ func packTranscriptPlaintext(plaintext []byte) ([]byte, error) {
 
 	encoder, err := acquirePackEncoder()
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法压缩同步对象", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to compress the sync object"), err)
 	}
 	defer packEncoders.Put(encoder)
 	header := make([]byte, compressedHeaderSize, compressedHeaderSize+len(body)/4)
@@ -227,15 +228,15 @@ func compressObjectPlaintext(plaintext []byte) ([]byte, error) {
 	} else {
 		var err error
 		if writer, err = gzip.NewWriterLevel(out, gzip.DefaultCompression); err != nil {
-			return nil, ipc.WrapError(ipc.CodeInternal, "无法压缩同步对象", err)
+			return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to compress the sync object"), err)
 		}
 	}
 	defer gzipWriters.Put(writer)
 	if _, err := writer.Write(plaintext); err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法压缩同步对象", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to compress the sync object"), err)
 	}
 	if err := writer.Close(); err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法压缩同步对象", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to compress the sync object"), err)
 	}
 	if out.Len() >= len(plaintext) {
 		return nil, nil
@@ -331,7 +332,7 @@ func openCompressedTranscript(dek, blob []byte, id string) ([]byte, bool, error)
 		}
 		plaintext, err := decode(packed)
 		if err != nil {
-			return nil, true, ipc.WrapError(ipc.CodeDecrypt, "同步对象压缩数据不合法", err)
+			return nil, true, ipc.WrapError(ipc.CodeDecrypt, msg.T("The sync object compressed data is invalid"), err)
 		}
 		return plaintext, true, nil
 	}

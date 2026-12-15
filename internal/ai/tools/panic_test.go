@@ -86,11 +86,11 @@ func TestPanicDiagnosticsCapNonErrorValues(t *testing.T) {
 		t.Fatalf("non-error panic value lost: %q", output.Text)
 	}
 	long := panicOutput("read_file", strings.Repeat("长", panicDiagnosticMaxRunes*2))
-	if got := len([]rune(long.Text)); got > len([]rune("工具 read_file 执行时崩溃："))+panicDiagnosticMaxRunes+1 {
+	if got := len([]rune(long.Text)); got > len([]rune("Tool read_file crashed during execution: "))+panicDiagnosticMaxRunes+1 {
 		t.Fatalf("panic diagnostic not capped: %d runes", got)
 	}
 	empty := panicOutput("read_file", nil)
-	if !strings.Contains(empty.Text, "未知崩溃") {
+	if !strings.Contains(empty.Text, "Unknown crash") {
 		t.Fatalf("nil panic value produced empty diagnostic: %q", empty.Text)
 	}
 }

@@ -1,7 +1,7 @@
 import { vaultApi } from "../ipc/commands";
 import { WEB } from "../ipc/env";
 import { useAuth } from "../features/auth/store";
-import { describeError } from "../ui/errorText";
+import { describeError, ownError } from "../ui/errorText";
 import { useUi } from "./store";
 import { isAppLocked, lockApp, subscribeAppLock, subscribeAppLockIdle, appLockIdleMinutes, unlockApp, type AppLockMethod } from "./appLockState";
 import { t } from "../i18n";
@@ -13,13 +13,13 @@ export async function resolveAppLockMethod(): Promise<{ method: AppLockMethod | 
   if (WEB) {
     const auth = useAuth.getState();
     if (auth.user && auth.gate === "ready") return { method: "account", reason: "" };
-    return { method: null, reason: t("未登录服务端账号，无法验证解锁密码，因此不能锁定 NexTerm") };
+    return { method: null, reason: t("Not signed in to a server account, so the unlock password cannot be verified and NexTerm cannot be locked") };
   }
   const vault = await vaultApi.status();
   if (vault.initialized && vault.mode === "master" && !vault.passwordless && !vault.managed) {
     return { method: "vault", reason: "" };
   }
-  return { method: null, reason: t("请先在「设置 → 凭据保护」中设置保护密码，解锁 NexTerm 时需要输入该密码") };
+  return { method: null, reason: t("Set a protection password under Settings → Credential protection first; it is needed to unlock NexTerm") };
 }
 
 /** Locks NexTerm when an unlock method exists; otherwise explains why it cannot (unless quiet). */
@@ -29,7 +29,7 @@ export async function requestAppLock(options: { quiet?: boolean } = {}): Promise
   try {
     resolved = await resolveAppLockMethod();
   } catch (e) {
-    if (!options.quiet) useUi.getState().pushToast("error", t("无法锁定 NexTerm：{value}", { value: describeError(e) }));
+    if (!options.quiet) useUi.getState().pushToast("error", t("Cannot lock NexTerm: {value}", { value: describeError(e) }));
     return false;
   }
   if (!resolved.method) {
@@ -42,7 +42,7 @@ export async function requestAppLock(options: { quiet?: boolean } = {}): Promise
 
 /** Verifies the unlock password and unlocks on success; throws the verification error otherwise. */
 export async function unlockAppWithPassword(method: AppLockMethod, password: string): Promise<void> {
-  if (!password) throw new Error(t("请输入密码"));
+  if (!password) throw ownError(t("Enter the password"));
   if (method === "vault") await vaultApi.unlock(password);
   else await useAuth.getState().verifyPassword(password);
   unlockApp();

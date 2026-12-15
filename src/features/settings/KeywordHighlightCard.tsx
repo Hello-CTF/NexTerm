@@ -29,13 +29,14 @@ import {
 } from "../terminal/keywordHighlightRules";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 const SAMPLE_TEXT = [
   "2026-11-09 10:02:11 INFO  service started on 10.0.0.12:8080",
   "2026-11-09 10:02:13 WARN  disk usage at 91%",
   "2026-11-09 10:02:15 ERROR connection failed: permission denied",
   "request 123e4567-e89b-12d3-a456-426614174000 OK",
-  "部署完成，测试全部 passed",
+  "deploy finished, all tests passed",
 ].join("\n");
 
 // The RE2 engine arrives lazily; until then the preview shows plain text and rules are not checked.
@@ -158,14 +159,14 @@ function RuleForm({
   return (
     <form
       className="flex flex-col gap-2 rounded-md border border-[var(--nx-border)] p-3"
-      aria-label={isNew ? t("新建高亮规则") : t("编辑高亮规则")}
+      aria-label={isNew ? t("New highlight rule") : t("Edit highlight rule")}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
       <label className="flex flex-col gap-1">
-        <span className="nx-setting-label">{t("匹配内容")}</span>
+        <span className="nx-setting-label">{t("Pattern")}</span>
         <input
           className="nx-input font-mono"
           value={draft.pattern}
@@ -178,35 +179,35 @@ function RuleForm({
         />
       </label>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-        {flag("regex", t("正则表达式"))}
-        {flag("caseSensitive", t("区分大小写"))}
-        {flag("wholeWord", t("全词匹配"))}
+        {flag("regex", t("Regular expression"))}
+        {flag("caseSensitive", t("Case-sensitive"))}
+        {flag("wholeWord", t("Match whole word"))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Select
           className="w-full sm:w-36"
-          ariaLabel={t("文字颜色")}
+          ariaLabel={t("Text color")}
           value={draft.foreground}
-          options={colorOptions(t("文字颜色：不变"))}
+          options={colorOptions(t("Text color: unchanged"))}
           onChange={(value) => onChange({ ...draft, foreground: value as HighlightColor | "" })}
         />
         <Select
           className="w-full sm:w-36"
-          ariaLabel={t("背景颜色")}
+          ariaLabel={t("Background color")}
           value={draft.background}
-          options={colorOptions(t("背景颜色：不变"))}
+          options={colorOptions(t("Background: unchanged"))}
           onChange={(value) => onChange({ ...draft, background: value as HighlightColor | "" })}
         />
-        {flag("underline", t("下划线"))}
+        {flag("underline", t("Underline"))}
       </div>
       <div className="flex flex-col gap-1.5">
         <Select
           className="w-full sm:w-48"
-          ariaLabel={t("生效范围")}
+          ariaLabel={t("Applies to")}
           value={scoped ? "hosts" : "all"}
           options={[
-            { value: "all", label: t("所有会话") },
-            { value: "hosts", label: t("仅指定主机") },
+            { value: "all", label: t("All sessions") },
+            { value: "hosts", label: t("Only chosen hosts") },
           ]}
           onChange={(value) => {
             const next = { ...draft };
@@ -216,8 +217,8 @@ function RuleForm({
           }}
         />
         {scoped && (
-          <div className="flex max-h-40 flex-col gap-1 overflow-auto" role="group" aria-label={t("选择主机")}>
-            {hosts.length === 0 && <span className="nx-hint">{t("暂无主机")}</span>}
+          <div className="flex max-h-40 flex-col gap-1 overflow-auto" role="group" aria-label={t("Choose hosts")}>
+            {hosts.length === 0 && <span className="nx-hint">{t("No hosts yet")}</span>}
             {hosts.map((host) => (
               <label key={host.id} className="flex cursor-pointer items-center gap-2 text-[12.5px] text-neutral-200">
                 <input
@@ -245,10 +246,10 @@ function RuleForm({
       )}
       <div className="flex justify-end gap-2">
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={onCancel}>
-          {t("取消")}
+          {t("Cancel")}
         </button>
         <button type="submit" className="nx-btn nx-btn-primary nx-btn-sm" disabled={saving}>
-          {saving ? t("正在保存…") : t("保存")}
+          {saving ? t("Saving…") : t("Save")}
         </button>
       </div>
     </form>
@@ -260,9 +261,9 @@ function presetStyle(rule: Pick<KeywordHighlightRule, "foreground" | "background
 }
 
 function ruleSummary(rule: KeywordHighlightRule): string {
-  const flags = [rule.regex ? t("正则") : t("文本")];
-  if (rule.caseSensitive) flags.push(t("区分大小写"));
-  if (rule.wholeWord) flags.push(t("全词"));
+  const flags = [rule.regex ? t("Regex") : t("Text")];
+  if (rule.caseSensitive) flags.push(t("Case-sensitive"));
+  if (rule.wholeWord) flags.push(t("Whole word"));
   return flags.join(" · ");
 }
 
@@ -286,7 +287,7 @@ export function KeywordHighlightCard() {
       setError(null);
       return true;
     } catch (cause) {
-      setError(t("保存失败：{value}", { value: describeError(cause) }));
+      setError(t("Save failed: {value}", { value: describeError(cause) }));
       return false;
     } finally {
       setSaving(false);
@@ -313,7 +314,7 @@ export function KeywordHighlightCard() {
       return;
     }
     if (rule.assetIds && rule.assetIds.length === 0) {
-      setDraftError(t("请至少选择一台主机"));
+      setDraftError(t("Choose at least one host"));
       return;
     }
     const rules = draft.index === null ? [...settings.rules, rule] : settings.rules.map((existing, i) => (i === draft.index ? rule : existing));
@@ -336,11 +337,11 @@ export function KeywordHighlightCard() {
     <section id="settings-keyword-highlight" className="nx-card scroll-mt-12" aria-busy={saving}>
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconStar size={15} className="text-neutral-400" />
-        <span className="nx-card-title" data-setting="keyword-highlight">{t("关键词高亮")}</span>
+        <span className="nx-card-title" data-setting="keyword-highlight">{t("Keyword highlighting")}</span>
         <SyncScopeBadge scope="sync" />
       </div>
       <p className="nx-hint mb-3">
-        {t("按规则为终端输出中匹配的文字着色。重叠时靠前的规则优先，预设排在自定义规则之后；全屏程序（如 vim）和大量输出期间不高亮。")}
+        {t("Colors matching terminal output by rule. On overlap the earlier rule wins, and presets come after custom rules. No highlighting in full-screen programs (such as vim) or during heavy output.")}
       </p>
 
       {error && (
@@ -350,8 +351,8 @@ export function KeywordHighlightCard() {
         </div>
       )}
 
-      <div className="nx-setting-label mb-1.5" data-setting="keyword-highlight-presets">{t("内置预设")}</div>
-      <ul className="mb-3 flex flex-col gap-1" aria-label={t("内置预设")}>
+      <div className="nx-setting-label mb-1.5" data-setting="keyword-highlight-presets">{t("Built-in presets")}</div>
+      <ul className="mb-3 flex flex-col gap-1" aria-label={t("Built-in presets")}>
         {KEYWORD_HIGHLIGHT_PRESETS.map((preset) => (
           <li key={preset.id}>
             <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-neutral-200">
@@ -371,10 +372,10 @@ export function KeywordHighlightCard() {
         ))}
       </ul>
 
-      <div className="nx-setting-label mb-1.5">{t("自定义规则")}</div>
-      {settings.rules.length === 0 && !draft && <p className="nx-hint mb-2">{t("暂无自定义规则。")}</p>}
+      <div className="nx-setting-label mb-1.5">{t("Custom rules")}</div>
+      {settings.rules.length === 0 && !draft && <p className="nx-hint mb-2">{t("No custom rules yet.")}</p>}
       {settings.rules.length > 0 && (
-        <ol className="mb-2 flex flex-col gap-1" aria-label={t("高亮规则")}>
+        <ol className="mb-2 flex flex-col gap-1" aria-label={t("Highlight rules")}>
           {settings.rules.map((rule, index) => {
             const invalid = engine ? highlightRuleError(engine, rule) : null;
             return (
@@ -382,7 +383,7 @@ export function KeywordHighlightCard() {
                 <input
                   type="checkbox"
                   className="h-4 w-4 shrink-0"
-                  aria-label={t("启用 {name}", { name: rule.pattern })}
+                  aria-label={t("Enable {name}", { name: rule.pattern })}
                   checked={rule.enabled}
                   disabled={saving}
                   onChange={() => void replaceRules(settings.rules.map((r, i) => (i === index ? { ...r, enabled: !r.enabled } : r)))}
@@ -396,18 +397,18 @@ export function KeywordHighlightCard() {
                   </span>
                   <span className="nx-hint truncate text-[11px]">
                     {ruleSummary(rule)} ·{" "}
-                    {rule.assetIds ? t("仅 {value}", { value: rule.assetIds.map((id) => hostName(id)).join("、") }) : t("所有会话")}
+                    {rule.assetIds ? t("{value} only", { value: joinNames(rule.assetIds.map((id) => hostName(id))) }) : t("All sessions")}
                   </span>
-                  {invalid && <span className="text-[11px] text-[var(--nx-fg-warning)]">{t("未生效：{error}", { error: invalid })}</span>}
+                  {invalid && <span className="text-[11px] text-[var(--nx-fg-warning)]">{t("Not applied: {error}", { error: invalid })}</span>}
                 </span>
                 <span className="flex shrink-0 items-center gap-0.5">
-                  <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("上移 {label}", { label: rule.pattern })} disabled={index === 0 || saving} onClick={() => move(index, -1)}>
+                  <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Move {label} up", { label: rule.pattern })} disabled={index === 0 || saving} onClick={() => move(index, -1)}>
                     <IconArrowUp size={11} />
                   </button>
                   <button
                     type="button"
                     className="nx-icon-btn nx-icon-btn-sm"
-                    aria-label={t("下移 {label}", { label: rule.pattern })}
+                    aria-label={t("Move {label} down", { label: rule.pattern })}
                     disabled={index === settings.rules.length - 1 || saving}
                     onClick={() => move(index, 1)}
                   >
@@ -416,7 +417,7 @@ export function KeywordHighlightCard() {
                   <button
                     type="button"
                     className="nx-icon-btn nx-icon-btn-sm"
-                    aria-label={t("编辑 {label}", { label: rule.pattern })}
+                    aria-label={t("Edit {label}", { label: rule.pattern })}
                     disabled={saving || draft !== null}
                     onClick={() => {
                       setDraftError(null);
@@ -428,7 +429,7 @@ export function KeywordHighlightCard() {
                   <button
                     type="button"
                     className="nx-icon-btn nx-icon-btn-sm"
-                    aria-label={t("删除 {label}", { label: rule.pattern })}
+                    aria-label={t("Delete {label}", { label: rule.pattern })}
                     disabled={saving}
                     onClick={() => void replaceRules(settings.rules.filter((_, i) => i !== index))}
                   >
@@ -467,14 +468,14 @@ export function KeywordHighlightCard() {
           }}
         >
           <IconPlus size={11} />
-          {t("新建规则")}
+          {t("New rule")}
         </button>
       )}
-      {full && <p className="nx-hint mb-3">{t("最多保存 {count} 条高亮规则", { count: KEYWORD_HIGHLIGHT_LIMITS.rules })}</p>}
+      {full && <p className="nx-hint mb-3">{t("Up to {count} highlight rules can be saved", { count: KEYWORD_HIGHLIGHT_LIMITS.rules })}</p>}
 
       <div className="flex flex-col gap-1.5" data-setting="keyword-highlight-preview">
         <label className="nx-setting-label" htmlFor="keyword-highlight-sample">
-          {t("预览")}
+          {t("Preview")}
         </label>
         <textarea
           id="keyword-highlight-sample"

@@ -158,14 +158,14 @@ async function runExecuteWithResults(results: { sessionId: string; status: strin
     results,
   });
   const view = mountPanel();
-  const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='批量执行命令']");
+  const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Run batch command']");
   if (!commandInput) throw new Error("command input missing");
   setInputValue(commandInput, "uname -a");
-  const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 alpha']");
+  const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target alpha']");
   if (!checkbox) throw new Error("target checkbox missing");
   click(checkbox);
-  clickButton(view.container, "执行");
-  await flushUntil(() => view.container.textContent?.includes("结果矩阵") ?? false);
+  clickButton(view.container, "Run");
+  await flushUntil(() => view.container.textContent?.includes("Result matrix") ?? false);
   return view;
 }
 
@@ -180,25 +180,25 @@ describe("ExecBatchPanel target-set wiring", () => {
     const view = mountPanel();
     await flushUntil(() => view.container.textContent?.includes("web") ?? false);
 
-    const apply = view.container.querySelector("button[aria-label='选择目标集 web']");
+    const apply = view.container.querySelector("button[aria-label='Select target set web']");
     if (!apply) throw new Error("apply button missing");
     click(apply);
-    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 alpha']");
+    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target alpha']");
     expect(checkbox?.checked).toBe(true);
-    const other = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 beta']");
+    const other = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target beta']");
     expect(other?.checked).toBe(false);
   });
 
   it("saves the current picker selection as a new set", async () => {
     mocks.call.mockResolvedValue([]);
     const view = mountPanel();
-    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 beta']");
+    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target beta']");
     if (!checkbox) throw new Error("target checkbox missing");
     click(checkbox);
-    const nameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const nameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!nameInput) throw new Error("name input missing");
     setInputValue(nameInput, "  cache  ");
-    clickButton(view.container, "保存当前选择");
+    clickButton(view.container, "Save current selection");
     await flush();
     expect(mocks.call).toHaveBeenCalledWith("target_set_create", { name: "cache", sessionIds: ["s2"] });
   });
@@ -213,16 +213,16 @@ describe("ExecBatchPanel target-set wiring", () => {
     const view = mountPanel();
     await flushUntil(() => view.container.textContent?.includes("web") ?? false);
 
-    clickButton(view.container, "重命名");
-    const renameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='重命名目标集 web']");
+    clickButton(view.container, "Rename");
+    const renameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Rename target set web']");
     if (!renameInput) throw new Error("rename input missing");
     setInputValue(renameInput, "web primary");
-    clickButton(view.container, "保存名称");
+    clickButton(view.container, "Save name");
     await flush();
     expect(mocks.call).toHaveBeenCalledWith("target_set_update", { id: "set-1", name: "web primary", sessionIds: ["s1"] });
 
-    clickButton(view.container, "删除");
-    clickButton(view.container, "确认删除");
+    clickButton(view.container, "Delete");
+    clickButton(view.container, "Confirm deletion");
     await flush();
     expect(mocks.call).toHaveBeenCalledWith("target_set_delete", { id: "set-1" });
   });
@@ -248,8 +248,8 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       { sessionId: "s1", status: "success" },
       { sessionId: "s2", status: "exit_error" },
     ]);
-    await flushUntil(() => view.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(view.container, "重新执行失败目标");
+    await flushUntil(() => view.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(view.container, "Rerun failed targets");
     await flush();
     expect(mocks.call).toHaveBeenCalledWith("exec_batch_rerun", {
       batchId: "batch-2",
@@ -285,7 +285,7 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
         return Promise.resolve(progressSnapshot("batch-1", 1));
       }
       if (command === "exec_batch_rerun") {
-        return Promise.reject({ code: "needs_confirm", message: "生产环境批量执行需要显式确认", detail });
+        return Promise.reject({ code: "needs_confirm", message: "Batch runs in a production environment require explicit confirmation", detail });
       }
       if (command === "target_set_list") {
         return Promise.resolve([]);
@@ -296,15 +296,15 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       { sessionId: "s1", status: "success" },
       { sessionId: "s2", status: "exit_error" },
     ]);
-    await flushUntil(() => view.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(view.container, "重新执行失败目标");
+    await flushUntil(() => view.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(view.container, "Rerun failed targets");
     await flushUntil(() => document.body.querySelector("[role='dialog']") !== null);
 
-    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='输入环境名 api.production.example']");
+    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='Enter the environment name api.production.example']");
     if (!envInput) throw new Error("environment input missing");
     setInputValue(envInput, "production");
     const confirm = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "确认执行（1）",
+      (button) => button.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button missing");
     click(confirm);
@@ -336,25 +336,25 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       if (command === "exec_batch_progress") {
         progressCalls += 1;
         if (progressCalls === 1) {
-          return Promise.reject({ code: "not_found", message: "批量执行不存在或已结束" });
+          return Promise.reject({ code: "not_found", message: "The batch run does not exist or has ended" });
         }
         return Promise.resolve(progressSnapshot("batch-1", 0, "running"));
       }
       return Promise.resolve(undefined);
     });
     const view = mountPanel({ progressPollIntervalMs: 5 });
-    const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='批量执行命令']");
+    const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Run batch command']");
     if (!commandInput) throw new Error("command input missing");
     setInputValue(commandInput, "uname -a");
-    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 alpha']");
+    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target alpha']");
     if (!checkbox) throw new Error("target checkbox missing");
     click(checkbox);
-    clickButton(view.container, "执行");
+    clickButton(view.container, "Run");
 
     // The first progress poll sees the pre-tracker not_found; the startup
     // grace keeps polling and renders the running snapshot.
     await flushUntil(() => progressCalls >= 2);
-    await flushUntil(() => view.container.textContent?.includes("取消执行") ?? false);
+    await flushUntil(() => view.container.textContent?.includes("Cancel run") ?? false);
     await act(async () => {
       executeCall.resolve(undefined);
     });
@@ -382,7 +382,7 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       }
       if (command === "exec_batch_rerun") {
         if (!(args as { productionConfirmation?: unknown } | undefined)?.productionConfirmation) {
-          return Promise.reject({ code: "needs_confirm", message: "生产环境批量执行需要显式确认", detail });
+          return Promise.reject({ code: "needs_confirm", message: "Batch runs in a production environment require explicit confirmation", detail });
         }
         return rerunCall.promise;
       }
@@ -392,22 +392,22 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       { sessionId: "s1", status: "success" },
       { sessionId: "s2", status: "exit_error" },
     ]);
-    await flushUntil(() => view.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(view.container, "重新执行失败目标");
+    await flushUntil(() => view.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(view.container, "Rerun failed targets");
     await flushUntil(() => document.body.querySelector("[role='dialog']") !== null);
 
-    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='输入环境名 api.production.example']");
+    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='Enter the environment name api.production.example']");
     if (!envInput) throw new Error("environment input missing");
     setInputValue(envInput, "production");
     const confirm = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "确认执行（1）",
+      (button) => button.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button missing");
     click(confirm);
 
     // The confirmed retry runs through the panel continuation: the new
     // batch's live progress renders while the retry is pending.
-    await flushUntil(() => view.container.textContent?.includes("取消执行") ?? false);
+    await flushUntil(() => view.container.textContent?.includes("Cancel run") ?? false);
     await act(async () => {
       rerunCall.resolve({
         batchId: "batch-2",
@@ -418,7 +418,7 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       });
     });
     await flushUntil(() => view.container.textContent?.includes("confirmed-fixed") ?? false);
-    expect(view.container.textContent).toContain("批次 batch-2 已结束");
+    expect(view.container.textContent).toContain("Batch batch-2 finished");
   });
 
   it("drops a stale saved-set response after an account switch", async () => {

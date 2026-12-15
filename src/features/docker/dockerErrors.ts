@@ -1,14 +1,14 @@
-import { describeError } from "../../ui/errorText";
+import { describeError, errorSearchText } from "../../ui/errorText";
 import { t } from "../../i18n";
 
 const DOCKER_UNAVAILABLE_HINTS: { pattern: RegExp; hint: string }[] = [
   {
     pattern: /Cannot connect to the Docker daemon|error during connect|Is the docker daemon running/i,
-    hint: t("无法连接该主机上的 Docker 服务，请确认 Docker 已安装并正在运行"),
+    hint: t("Cannot connect to the Docker service on this host. Make sure Docker is installed and running."),
   },
   {
     pattern: /command not found|executable file not found|exit status 127/i,
-    hint: t("该主机没有安装 Docker（或不在 PATH 中）"),
+    hint: t("Docker is not installed on this host (or is not in PATH)"),
   },
 ];
 
@@ -28,8 +28,8 @@ export function isDockerNotInstalled(e: unknown): boolean {
 // returns null for any other error.
 export function dockerHostUnavailableText(e: unknown): string | null {
   const code = dockerErrorCode(e);
-  if (code === "docker_not_installed") return t("该主机没有安装 Docker，安装后请重试。");
-  if (code === "docker_unavailable") return t("该主机未运行 Docker，启动后请重试。");
+  if (code === "docker_not_installed") return t("Docker is not installed on this host. Install it and try again.");
+  if (code === "docker_unavailable") return t("Docker is not running on this host. Start it and try again.");
   return null;
 }
 
@@ -39,8 +39,9 @@ export function describeDockerError(e: unknown): string {
     if (typeof message === "string" && message) return message;
   }
   const raw = describeError(e);
+  const search = errorSearchText(e);
   for (const { pattern, hint } of DOCKER_UNAVAILABLE_HINTS) {
-    if (pattern.test(raw)) return `${raw} · ${hint}`;
+    if (pattern.test(search)) return `${raw} · ${hint}`;
   }
   return raw;
 }

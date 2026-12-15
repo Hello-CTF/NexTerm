@@ -6,8 +6,8 @@ package inference
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"math"
 	"os"
@@ -268,4 +268,4 @@ func (d *detector) detect(ctx context.Context, text string, run runModel) (spans
 	return spans, nil
 }
 
-var errInference = errors.New("本地隐私推理失败")
+var errInference = msg.New("Local privacy inference failed")

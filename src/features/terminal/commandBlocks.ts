@@ -178,7 +178,7 @@ export class CommandBlockManager {
     switch (phase) {
       case "C": {
         this.closeLast(now);
-        const command = this.submitted || this.echoLine() || t("（命令）");
+        const command = this.submitted || this.echoLine() || t("(command)");
         this.submitted = "";
         const marker = this.term.registerMarker(this.commandLineOffset()) ?? this.term.registerMarker(0);
         if (!marker) {

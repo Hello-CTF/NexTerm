@@ -199,8 +199,8 @@ describe("AiSidebar board lifecycle", () => {
     useUi.setState({
       activeWorkspaceId: boardA,
       aiBoards: {
-        [boardA]: { tabs: [{ id: "tab-a", title: "新对话" }], activeTabId: "tab-a" },
-        [boardB]: { tabs: [{ id: "tab-b", title: "新对话" }], activeTabId: "tab-b" },
+        [boardA]: { tabs: [{ id: "tab-a", title: "New conversation" }], activeTabId: "tab-a" },
+        [boardB]: { tabs: [{ id: "tab-b", title: "New conversation" }], activeTabId: "tab-b" },
       },
     });
   });
@@ -234,7 +234,7 @@ describe("AiSidebar board lifecycle", () => {
 
   async function send(text: string) {
     setInputValue(view!.container.querySelector("textarea")!, text);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -370,7 +370,7 @@ describe("AiSidebar board lifecycle", () => {
     await switchBoard(boardB);
     pendingEvents.resolve([{ type: "delta", text: "OLD-RESTORE", seq: 1 }]);
     await flush();
-    expect(view!.container.textContent).toContain("开始新的对话");
+    expect(view!.container.textContent).toContain("start a new conversation");
     expect(useUi.getState().aiBoards[boardB].tabs[0].conversationId).toBeUndefined();
 
     await switchBoard(boardA);
@@ -404,15 +404,15 @@ describe("AiSidebar board lifecycle", () => {
 
     expect(view!.container.textContent).toContain("消息 150");
     expect(view!.container.textContent).not.toContain("消息 149");
-    clickButton(view!.container, "加载更早消息");
+    clickButton(view!.container, "Load earlier messages");
     await flush();
     expect(view!.container.textContent).toContain("消息 50");
     expect(view!.container.textContent).not.toContain("消息 49");
 
-    clickButton(view!.container, "加载更早消息");
+    clickButton(view!.container, "Load earlier messages");
     await flush();
     expect(view!.container.textContent).toContain("消息 0");
-    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "加载更早消息")).toBe(false);
+    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "Load earlier messages")).toBe(false);
     expect(mocks.messages).toHaveBeenCalledTimes(1);
   });
 
@@ -453,7 +453,7 @@ describe("AiSidebar board lifecycle", () => {
     act(() => scrollTo(0));
     await flush();
     expect(view!.container.textContent).toContain("消息 0");
-    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "加载更早消息")).toBe(false);
+    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "Load earlier messages")).toBe(false);
 
     act(() => scrollTo(0));
     await flush();
@@ -494,8 +494,8 @@ describe("AiSidebar board lifecycle", () => {
     const text = view!.container.textContent ?? "";
     expect(text).toContain("NEW-LIVE");
     expect(text).not.toContain("OLD-TAIL");
-    expect(view!.container.querySelector('span[role="img"]:not([aria-label="AI 正在回答"])')?.getAttribute("aria-label")).toBe(
-      "上下文占用 10%（100 / 1.0k），缓存命中 0%",
+    expect(view!.container.querySelector('span[role="img"]:not([aria-label="The AI is replying"])')?.getAttribute("aria-label")).toBe(
+      "Context usage 10% (100 / 1.0k), cache hit 0%",
     );
     expect(mocks.channels).toHaveLength(1);
     expect(mocks.hitlSnapshot).not.toHaveBeenCalled();
@@ -517,7 +517,7 @@ describe("AiSidebar board lifecycle", () => {
       .mockReturnValueOnce(pendingEvents.promise);
     mountSidebar();
     await flush();
-    click(view!.container.querySelector('button[title="终端历史"]')!);
+    click(view!.container.querySelector('button[title="Terminal history"]')!);
     await flush();
     clickButton(view!.container, "Open");
     await flushUntil(() => mocks.runEvents.mock.calls.length === 2);
@@ -540,8 +540,8 @@ describe("AiSidebar board lifecycle", () => {
     const text = view!.container.textContent ?? "";
     expect(text).toContain("NEW-OPEN");
     expect(text).not.toContain("OLD-OPEN-TAIL");
-    expect(view!.container.querySelector('span[role="img"]:not([aria-label="AI 正在回答"])')?.getAttribute("aria-label")).toBe(
-      "上下文占用 10%（100 / 1.0k），缓存命中 0%",
+    expect(view!.container.querySelector('span[role="img"]:not([aria-label="The AI is replying"])')?.getAttribute("aria-label")).toBe(
+      "Context usage 10% (100 / 1.0k), cache hit 0%",
     );
     expect(mocks.channels).toHaveLength(1);
     expect(mocks.hitlSnapshot).not.toHaveBeenCalled();

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
@@ -35,14 +36,14 @@ func (s *terminalCommandService) connectQuick(ctx context.Context, input session
 func quickConnectSessionAsset(input sessionQuickConnectRequest) (session.Asset, error) {
 	host := strings.TrimSpace(input.Host)
 	if host == "" {
-		return session.Asset{}, ipc.BadParam(fmt.Errorf("快速连接缺少主机地址"))
+		return session.Asset{}, ipc.BadParam(msg.Errorf("Quick connect is missing a host address"))
 	}
 	port := input.Port
 	if port == 0 {
 		port = 22
 	}
 	if port < 1 || port > 65535 {
-		return session.Asset{}, ipc.BadParam(fmt.Errorf("快速连接端口 %d 无效，应在 1-65535 之间", port))
+		return session.Asset{}, ipc.BadParam(msg.Errorf("Quick connect port %d is invalid; it must be between 1 and 65535", port))
 	}
 	username := strings.TrimSpace(input.Username)
 	if username == "" {
@@ -58,12 +59,12 @@ func quickConnectSessionAsset(input sessionQuickConnectRequest) (session.Asset, 
 		options["authKind"] = "agent"
 	case "password":
 		if input.Password == "" {
-			return session.Asset{}, ipc.BadParam(fmt.Errorf("密码认证需要输入密码"))
+			return session.Asset{}, ipc.BadParam(msg.Errorf("Password authentication requires a password"))
 		}
 		options["authKind"] = "password"
 		options["password"] = input.Password
 	default:
-		return session.Asset{}, ipc.BadParam(fmt.Errorf("快速连接仅支持密码或 SSH agent 认证"))
+		return session.Asset{}, ipc.BadParam(msg.Errorf("Quick connect supports only password or SSH agent authentication"))
 	}
 	if input.AcceptHostKey {
 		options["autoAcceptUnknownHost"] = true

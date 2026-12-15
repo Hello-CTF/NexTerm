@@ -14,6 +14,7 @@ import {
 } from "./helperOperations";
 import type { UiGet, UiSet, UiState } from "./types";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 let helperOperationIntentSeq = 0;
 
@@ -170,7 +171,7 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
       const operation = st.helperOperations.operations[tabId];
       if (!operation || !helperOperationLive(operation)) return;
       const context = helperTabContext(st, tabId);
-      if (!context) throw new Error(t("终端所属会话已不存在"));
+      if (!context) throw ownError(t("The session this terminal belongs to no longer exists"));
       if (operation.status === "running" && !operation.operationId.startsWith("local-restore-")) {
         await terminalApi.helperOperation(context.sessionId, operation.operationId, "cancel");
       }
@@ -185,9 +186,9 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
     retryHelperOperation: async (tabId) => {
       const st = get();
       const operation = st.helperOperations.operations[tabId];
-      if (!operation || operation.status !== "awaiting_choice") throw new Error(t("当前持久终端操作不能重试"));
+      if (!operation || operation.status !== "awaiting_choice") throw ownError(t("This persistent terminal operation cannot be retried"));
       const context = helperTabContext(st, tabId);
-      if (!context) throw new Error(t("终端所属会话已不存在"));
+      if (!context) throw ownError(t("The session this terminal belongs to no longer exists"));
       if (operation.operationId.startsWith("local-restore-")) {
         const now = Date.now();
         set((current) => ({
@@ -254,7 +255,7 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
               operationId: existing.operationId,
               attempt: existing.attempt,
               now: Date.now(),
-              reason: { kind: "restore_failed", code: "restore_failed", message: message ?? t("原持久终端恢复失败") },
+              reason: { kind: "restore_failed", code: "restore_failed", message: message ?? t("Restoring the original persistent terminal failed") },
             }),
           };
         }
@@ -278,7 +279,7 @@ export function createHelperSlice(set: UiSet, get: UiGet) {
           operationId,
           attempt: 1,
           now,
-          reason: { kind: "restore_failed", code: "restore_failed", message: message ?? t("原持久终端恢复失败") },
+          reason: { kind: "restore_failed", code: "restore_failed", message: message ?? t("Restoring the original persistent terminal failed") },
         });
         return { helperOperations: operations };
       });

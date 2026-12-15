@@ -12,7 +12,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
-var omissionPattern = regexp.MustCompile(`\n\[\.\.\. 已省略 (\d+) 行 / (\d+) 字节 \.\.\.\]\n`)
+var omissionPattern = regexp.MustCompile(`\n\[\.\.\. omitted (\d+) lines / (\d+) bytes \.\.\.\]\n`)
 
 func capNumberedLines(count int, prefix string) string {
 	lines := make([]string, count)
@@ -104,8 +104,8 @@ func TestExecCommandsKeepsEveryExitCodeWhenOutputIsHuge(t *testing.T) {
 			t.Fatalf("combined output %d bytes is over budget", len(text))
 		}
 	}
-	if !strings.Contains(result.ModelText, "omitted") || strings.Contains(result.ModelText, "已省略") {
-		t.Fatalf("model text marker not in English: %q", result.ModelText[:200])
+	if !omissionPattern.MatchString(result.ModelText) {
+		t.Fatalf("model text lacks the omission marker: %q", result.ModelText[:200])
 	}
 	if !omissionPattern.MatchString(result.Text) {
 		t.Fatal("display text lacks the omission marker")

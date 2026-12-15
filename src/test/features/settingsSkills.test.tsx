@@ -348,18 +348,18 @@ describe("SkillsCard", () => {
   it("lists each skill with its name, when to use it and an on switch", async () => {
     await renderOwner();
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("AI 技能");
-    expect(text).toContain("2 个");
+    expect(text).toContain("AI skills");
+    expect(text).toContain("2 items");
     expect(text).toContain("Alpha synthetic skill");
-    expect(text).not.toContain("内置");
+    expect(text).not.toContain("Built-in");
     expect(text).not.toContain("sha256");
-    expect(control(mounted!.container, "停用技能 alpha-skill").checked).toBe(true);
+    expect(control(mounted!.container, "Disable skill alpha-skill").checked).toBe(true);
     expect(mounted!.container.querySelector('[title^="alpha-skill · sha256:"]')).not.toBeNull();
   });
 
   it("shows an empty hint when no skills exist", async () => {
     mounted = mount(createElement(SkillsCard, { api: createSkillsMockBackend([]).apiFor("owner-a") }));
-    await expectText(mounted.container, "暂无技能");
+    await expectText(mounted.container, "No skills yet.");
   });
 
   it("surfaces a list failure with a working retry", async () => {
@@ -367,63 +367,63 @@ describe("SkillsCard", () => {
     api.list.mockRejectedValueOnce(new Error("disk failure"));
     mounted = mount(createElement(SkillsCard, { api }));
     await expectText(mounted.container, "disk failure");
-    clickButton(mounted.container, "重试");
+    clickButton(mounted.container, "Retry");
     await expectText(mounted.container, "alpha-skill");
     expect(api.list).toHaveBeenCalledTimes(2);
   });
 
   it("creates a skill and reloads the list", async () => {
     const api = await renderOwner();
-    clickButton(mounted!.container, "新建技能");
-    setInputValue(inputByLabel(mounted!.container, "技能名称"), "nginx-check");
+    clickButton(mounted!.container, "New skill");
+    setInputValue(inputByLabel(mounted!.container, "Skill name"), "nginx-check");
     await flush();
     expect(mounted!.container.textContent).toContain("/nginx-check");
-    setInputValue(inputByLabel(mounted!.container, "适用场景"), "检查 nginx 配置");
-    setInputValue(textareaByLabel(mounted!.container, "技能内容"), "nginx -t\n");
-    clickButton(mounted!.container, "保存");
+    setInputValue(inputByLabel(mounted!.container, "When to use"), "检查 nginx 配置");
+    setInputValue(textareaByLabel(mounted!.container, "Skill content"), "nginx -t\n");
+    clickButton(mounted!.container, "Save");
 
     expect(api.saveOverride).toHaveBeenCalledWith({ name: "nginx-check", description: "检查 nginx 配置", body: "nginx -t\n" });
     await flushUntil(() => toast.mock.calls.length > 0);
-    expect(toast).toHaveBeenCalledWith("success", "技能已创建");
+    expect(toast).toHaveBeenCalledWith("success", "Skill created");
     await expectText(mounted!.container, "检查 nginx 配置");
   });
 
   it("rejects an invalid name and empty fields without calling the backend", async () => {
     const api = await renderOwner();
-    clickButton(mounted!.container, "新建技能");
-    setInputValue(inputByLabel(mounted!.container, "技能名称"), "Bad Name");
-    setInputValue(inputByLabel(mounted!.container, "适用场景"), "x");
-    setInputValue(textareaByLabel(mounted!.container, "技能内容"), "y");
-    clickButton(mounted!.container, "保存");
-    await expectText(mounted!.container, "名称仅限小写字母、数字和连字符");
+    clickButton(mounted!.container, "New skill");
+    setInputValue(inputByLabel(mounted!.container, "Skill name"), "Bad Name");
+    setInputValue(inputByLabel(mounted!.container, "When to use"), "x");
+    setInputValue(textareaByLabel(mounted!.container, "Skill content"), "y");
+    clickButton(mounted!.container, "Save");
+    await expectText(mounted!.container, "Lowercase letters, digits and hyphens only");
 
-    setInputValue(inputByLabel(mounted!.container, "技能名称"), "good-name");
-    setInputValue(inputByLabel(mounted!.container, "适用场景"), " ");
-    clickButton(mounted!.container, "保存");
-    await expectText(mounted!.container, "请填写");
+    setInputValue(inputByLabel(mounted!.container, "Skill name"), "good-name");
+    setInputValue(inputByLabel(mounted!.container, "When to use"), " ");
+    clickButton(mounted!.container, "Save");
+    await expectText(mounted!.container, "Fill in \"When to use\" and \"Content\"");
     expect(api.saveOverride).not.toHaveBeenCalled();
   });
 
   it("keeps the form and shows the backend message when saving fails", async () => {
     const api = await renderOwner();
     api.saveOverride.mockRejectedValueOnce(new Error("quota exceeded"));
-    clickButton(mounted!.container, "新建技能");
-    setInputValue(inputByLabel(mounted!.container, "技能名称"), "nginx-check");
-    setInputValue(inputByLabel(mounted!.container, "适用场景"), "desc");
-    setInputValue(textareaByLabel(mounted!.container, "技能内容"), "body");
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "New skill");
+    setInputValue(inputByLabel(mounted!.container, "Skill name"), "nginx-check");
+    setInputValue(inputByLabel(mounted!.container, "When to use"), "desc");
+    setInputValue(textareaByLabel(mounted!.container, "Skill content"), "body");
+    clickButton(mounted!.container, "Save");
     await expectText(mounted!.container, "quota exceeded");
-    expect(inputByLabel(mounted!.container, "技能名称").value).toBe("nginx-check");
+    expect(inputByLabel(mounted!.container, "Skill name").value).toBe("nginx-check");
   });
 
   it("edits a skill through the Settings read path and saves both fields", async () => {
     const api = await renderOwner();
-    click(await waitForButton(mounted!.container, "编辑技能 alpha-skill"));
-    expect((await waitForTextarea(mounted!.container, "技能内容")).value).toBe("alpha body\n");
+    click(await waitForButton(mounted!.container, "Edit skill alpha-skill"));
+    expect((await waitForTextarea(mounted!.container, "Skill content")).value).toBe("alpha body\n");
     expect(api.getEffective).toHaveBeenCalledWith("alpha-skill");
     expect(api.dispatch).not.toHaveBeenCalled();
-    setInputValue(inputByLabel(mounted!.container, "适用场景"), "Alpha updated");
-    clickButton(mounted!.container, "保存");
+    setInputValue(inputByLabel(mounted!.container, "When to use"), "Alpha updated");
+    clickButton(mounted!.container, "Save");
     expect(api.saveOverride).toHaveBeenLastCalledWith({ name: "alpha-skill", description: "Alpha updated", body: "alpha body\n", disabled: false });
     await expectText(mounted!.container, "Alpha updated");
   });
@@ -431,18 +431,18 @@ describe("SkillsCard", () => {
   it("reports a failed settings read and closes the editor", async () => {
     const api = await renderOwner();
     api.getEffective.mockRejectedValueOnce(new Error("read failed"));
-    click(await waitForButton(mounted!.container, "编辑技能 alpha-skill"));
+    click(await waitForButton(mounted!.container, "Edit skill alpha-skill"));
     await flushUntil(() => toast.mock.calls.length > 0);
     expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("read failed"));
-    expect(mounted!.container.querySelector('textarea[aria-label="技能内容"]')).toBeNull();
+    expect(mounted!.container.querySelector('textarea[aria-label="Skill content"]')).toBeNull();
   });
 
   it("turns a skill off and on from its switch, keeping its content", async () => {
     const api = await renderOwner();
-    click(control(mounted!.container, "停用技能 alpha-skill"));
+    click(control(mounted!.container, "Disable skill alpha-skill"));
     await flushUntil(() => api.saveOverride.mock.calls.length === 1);
     expect(api.saveOverride).toHaveBeenLastCalledWith(expect.objectContaining({ name: "alpha-skill", disabled: true, description: "Alpha synthetic skill", body: "alpha body\n" }));
-    click(await waitForButton(mounted!.container, "启用技能 alpha-skill"));
+    click(await waitForButton(mounted!.container, "Enable skill alpha-skill"));
     await flushUntil(() => api.saveOverride.mock.calls.length === 2);
     expect(api.saveOverride).toHaveBeenLastCalledWith(expect.objectContaining({ name: "alpha-skill", disabled: false, body: "alpha body\n" }));
   });
@@ -450,44 +450,44 @@ describe("SkillsCard", () => {
   it("deletes a skill only after confirmation", async () => {
     const api = await renderOwner();
     mocks.ask.mockResolvedValueOnce(false);
-    click(await waitForButton(mounted!.container, "删除技能 alpha-skill"));
+    click(await waitForButton(mounted!.container, "Delete skill alpha-skill"));
     await flush();
     expect(api.deleteOverride).not.toHaveBeenCalled();
 
     mocks.ask.mockResolvedValueOnce(true);
-    click(await waitForButton(mounted!.container, "删除技能 alpha-skill"));
+    click(await waitForButton(mounted!.container, "Delete skill alpha-skill"));
     await flushUntil(() => api.deleteOverride.mock.calls.length === 1);
     await expectNoText(mounted!.container, "Alpha synthetic skill");
-    expect(toast).toHaveBeenCalledWith("success", "已删除技能 alpha-skill");
+    expect(toast).toHaveBeenCalledWith("success", "Deleted skill alpha-skill");
   });
 
   it("offers no delete for an untouched built-in skill and restores defaults after an override", async () => {
     const api = spyApi(createSkillsMockBackend(EMBEDDED).apiFor("owner-a"));
     mounted = mount(createElement(SkillsCard, { api }));
     await expectText(mounted.container, "alpha-skill");
-    expect(mounted.container.querySelector('[aria-label="删除技能 alpha-skill"]')).toBeNull();
-    expect(mounted.container.querySelector('[aria-label="恢复默认技能 alpha-skill"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Delete skill alpha-skill"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Restore default skill alpha-skill"]')).toBeNull();
 
     mounted.unmount();
 
     await api.saveOverride({ name: "alpha-skill", description: "Alpha edited" });
     mounted = mount(createElement(SkillsCard, { api }));
     await expectText(mounted.container, "Alpha edited");
-    expect(mounted.container.querySelector('[aria-label="删除技能 alpha-skill"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Delete skill alpha-skill"]')).toBeNull();
     mocks.ask.mockResolvedValueOnce(true);
-    click(await waitForButton(mounted.container, "恢复默认技能 alpha-skill"));
+    click(await waitForButton(mounted.container, "Restore default skill alpha-skill"));
     await flushUntil(() => api.deleteOverride.mock.calls.length === 1);
     await expectText(mounted.container, "Alpha synthetic skill");
-    expect(mocks.ask).toHaveBeenLastCalledWith(expect.stringContaining("技能恢复为内置版本并重新启用"), expect.objectContaining({ title: "恢复默认" }));
-    expect(toast).toHaveBeenCalledWith("success", "已恢复技能 alpha-skill 的默认内容");
-    expect(mounted.container.querySelector('[aria-label="恢复默认技能 alpha-skill"]')).toBeNull();
+    expect(mocks.ask).toHaveBeenLastCalledWith(expect.stringContaining("the skill returns to the built-in version and is enabled again"), expect.objectContaining({ title: "Restore defaults" }));
+    expect(toast).toHaveBeenCalledWith("success", "Restored the default content of skill alpha-skill");
+    expect(mounted.container.querySelector('[aria-label="Restore default skill alpha-skill"]')).toBeNull();
   });
 
   it("reports a delete failure and keeps the row", async () => {
     const api = await renderOwner();
     mocks.ask.mockResolvedValueOnce(true);
     api.deleteOverride.mockRejectedValueOnce(new Error("locked"));
-    click(await waitForButton(mounted!.container, "删除技能 alpha-skill"));
+    click(await waitForButton(mounted!.container, "Delete skill alpha-skill"));
     await flushUntil(() => toast.mock.calls.length > 0);
     expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("locked"));
     expect(mounted!.container.textContent).toContain("Alpha synthetic skill");
@@ -498,16 +498,16 @@ describe("SkillsCard", () => {
     const apiA = spyApi(await ownerWithSkills(backend, "owner-a"));
     const apiB = spyApi(backend.apiFor("owner-b"));
     mounted = mount(createElement(SkillsCard, { api: apiA }));
-    click(await waitForButton(mounted.container, "编辑技能 alpha-skill"));
-    expect((await waitForTextarea(mounted.container, "技能内容")).value).toBe("alpha body\n");
+    click(await waitForButton(mounted.container, "Edit skill alpha-skill"));
+    expect((await waitForTextarea(mounted.container, "Skill content")).value).toBe("alpha body\n");
 
     act(() => {
       mounted!.root.render(createElement(SkillsCard, { api: apiB }));
     });
     await flush();
-    expect(mounted.container.querySelector('textarea[aria-label="技能内容"]')).toBeNull();
+    expect(mounted.container.querySelector('textarea[aria-label="Skill content"]')).toBeNull();
     expect(apiB.saveOverride).not.toHaveBeenCalled();
-    await expectText(mounted.container, "暂无技能");
+    await expectText(mounted.container, "No skills yet.");
     expect(mounted.container.textContent).not.toContain("alpha-skill");
   });
 
@@ -518,8 +518,8 @@ describe("SkillsCard", () => {
     const slow = deferred<SkillDispatch>();
     apiA.getEffective.mockReturnValueOnce(slow.promise);
     mounted = mount(createElement(SkillsCard, { api: apiA }));
-    click(await waitForButton(mounted.container, "编辑技能 alpha-skill"));
-    expect(mounted.container.textContent).toContain("正在读取技能内容…");
+    click(await waitForButton(mounted.container, "Edit skill alpha-skill"));
+    expect(mounted.container.textContent).toContain("Reading skill content…");
 
     act(() => {
       mounted!.root.render(createElement(SkillsCard, { api: apiB }));
@@ -527,8 +527,8 @@ describe("SkillsCard", () => {
     await flush();
     slow.resolve({ name: "alpha-skill", description: "Alpha synthetic skill", body: "alpha body\n", digest: "sha256:aa", source: "custom" });
     await flush();
-    expect(mounted.container.querySelector('textarea[aria-label="技能内容"]')).toBeNull();
-    expect(mounted.container.textContent).not.toContain("正在读取技能内容…");
+    expect(mounted.container.querySelector('textarea[aria-label="Skill content"]')).toBeNull();
+    expect(mounted.container.textContent).not.toContain("Reading skill content…");
   });
 
   it("abandons pending owner-A save, toggle and delete completions after the swap", async () => {
@@ -540,7 +540,7 @@ describe("SkillsCard", () => {
 
     const saving = deferred<Awaited<ReturnType<SkillsApi["saveOverride"]>>>();
     apiA.saveOverride.mockReturnValueOnce(saving.promise);
-    click(control(mounted.container, "停用技能 alpha-skill"));
+    click(control(mounted.container, "Disable skill alpha-skill"));
     await flush();
 
     act(() => {
@@ -552,7 +552,7 @@ describe("SkillsCard", () => {
 
     expect(apiA.list).toHaveBeenCalledTimes(1);
     expect(toast).not.toHaveBeenCalledWith("success", expect.anything());
-    await expectText(mounted.container, "暂无技能");
+    await expectText(mounted.container, "No skills yet.");
   });
 
   it("hides owner-A rows while owner B's list is still loading", async () => {
@@ -568,9 +568,9 @@ describe("SkillsCard", () => {
       mounted!.root.render(createElement(SkillsCard, { api: apiB }));
     });
     expect(mounted.container.textContent).not.toContain("alpha-skill");
-    expect(mounted.container.textContent).toContain("正在读取…");
+    expect(mounted.container.textContent).toContain("Reading…");
     slow.resolve([]);
-    await expectText(mounted.container, "暂无技能");
+    await expectText(mounted.container, "No skills yet.");
   });
 });
 
@@ -646,10 +646,10 @@ describe("production skills API", () => {
     await expectSkillError(productionSkillsApi.dispatch("x"), "not_found");
     mocks.call.mockRejectedValueOnce({
       code: "bad_param",
-      message: "AI 技能已被禁用，请在设置中启用后重试: x",
+      message: "The AI skill is disabled. Enable it in Settings and try again: x",
     });
     await expectSkillError(productionSkillsApi.dispatch("x"), "invalid_param");
-    const foreign = { code: "forbidden", message: "AI 请求缺少账号身份" };
+    const foreign = { code: "forbidden", message: "The AI request has no account identity" };
     mocks.call.mockRejectedValueOnce(foreign);
     await expect(productionSkillsApi.list()).rejects.toBe(foreign);
   });
@@ -698,7 +698,7 @@ describe("SettingsView skills navigation", () => {
         "[data-testid='settings-nav-toc'] button, [data-testid='settings-nav-chips'] button",
       ),
     ].map((button) => button.textContent?.trim());
-    expect(navLabels).toContain("技能");
+    expect(navLabels).toContain("Skills");
     const section = mounted!.container.querySelector("#settings-ai-skills");
     expect(section).not.toBeNull();
 

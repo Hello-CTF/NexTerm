@@ -44,7 +44,7 @@ func TestSendKeysPasteEnterFailureCarriesOperationID(t *testing.T) {
 	if result.OperationID == "" {
 		t.Fatalf("partial paste failure lost the operation ID: %+v", result)
 	}
-	if !strings.Contains(result.Text, "不要盲重发") || !strings.Contains(result.Text, "pty closed") {
+	if !strings.Contains(result.Text, "do not blindly resend") || !strings.Contains(result.Text, "pty closed") {
 		t.Fatalf("partial paste failure contract = %q", result.Text)
 	}
 	// The same operation referenced again yields the same ID.
@@ -80,7 +80,7 @@ func TestTerminalCreateConnectErrorKeepsResidualSession(t *testing.T) {
 	if !strings.Contains(result.Text, "s-residual") || !strings.Contains(result.Text, "dial failed") {
 		t.Fatalf("residual session dropped: %q", result.Text)
 	}
-	if !strings.Contains(result.Text, "残留") {
+	if !strings.Contains(result.Text, "leftover resource") {
 		t.Fatalf("residual session not named as residual: %q", result.Text)
 	}
 	if result.OperationID == "" {

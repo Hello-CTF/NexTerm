@@ -55,26 +55,26 @@ import { isImeEnter } from "../../ui/imeEnter";
 const FOLLOW_SYSTEM = "system";
 
 const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-  { value: "system", label: t("跟随系统") },
-  { value: "light", label: t("浅色") },
-  { value: "dark", label: t("深色") },
+  { value: "system", label: t("Follow system") },
+  { value: "light", label: t("Light") },
+  { value: "dark", label: t("Dark") },
 ];
 
 const TERM_THEME_OPTIONS: { value: TerminalThemePref; label: string }[] = [
-  { value: "dark", label: t("深色") },
-  { value: "light", label: t("浅色") },
-  { value: "interface", label: t("跟随界面") },
+  { value: "dark", label: t("Dark") },
+  { value: "light", label: t("Light") },
+  { value: "interface", label: t("Follow interface") },
 ];
 
 const TERM_CONTRAST_OPTIONS: { value: TerminalContrast; label: string }[] = [
-  { value: "standard", label: t("标准") },
-  { value: "high", label: t("高") },
-  { value: "maximum", label: t("极高") },
+  { value: "standard", label: t("Standard") },
+  { value: "high", label: t("High") },
+  { value: "maximum", label: t("Very high") },
 ];
 
 const TERM_FONT_LABELS: Record<TerminalFontFamily, string> = {
-  cascadia: t("Cascadia（默认）"),
-  system: t("系统等宽"),
+  cascadia: t("Cascadia (default)"),
+  system: t("System monospace"),
   "jetbrains-mono": "JetBrains Mono",
   "fira-code": "Fira Code",
   "source-code-pro": "Source Code Pro",
@@ -83,16 +83,16 @@ const TERM_FONT_LABELS: Record<TerminalFontFamily, string> = {
 };
 
 const ACCENT_LABELS: Record<AccentPreset, string> = {
-  indigo: t("靛蓝（默认）"),
-  blue: t("蓝色"),
-  teal: t("青色"),
-  green: t("绿色"),
-  violet: t("紫色"),
+  indigo: t("Indigo (default)"),
+  blue: t("Blue"),
+  teal: t("Cyan"),
+  green: t("Green"),
+  violet: t("Violet"),
 };
 
 const SCHEME_SLOTS: { kind: ResolvedTerminalTheme; label: string }[] = [
-  { kind: "dark", label: t("深色终端配色") },
-  { kind: "light", label: t("浅色终端配色") },
+  { kind: "dark", label: t("Dark terminal scheme") },
+  { kind: "light", label: t("Light terminal scheme") },
 ];
 
 function SchemePreview({ palette }: { palette: SchemePalette }) {
@@ -157,9 +157,9 @@ function SchemeGrid({
 
 function importErrorText(fileName: string, err: unknown): string {
   if (err instanceof SchemeImportError && err.message === "size") {
-    return t("{name}：文件过大", { name: fileName });
+    return t("{name}: file too large", { name: fileName });
   }
-  return t("{name}：无法识别，需要背景色、前景色和全部 16 个 ANSI 颜色", { name: fileName });
+  return t("{name}: not recognized; a background, a foreground and all 16 ANSI colors are required", { name: fileName });
 }
 
 function CustomSchemeRow({
@@ -190,7 +190,7 @@ function CustomSchemeRow({
       />
       <input
         className="nx-input nx-input-sm min-w-0 flex-1"
-        aria-label={t("配色名称")}
+        aria-label={t("Scheme name")}
         maxLength={MAX_SCHEME_NAME_LENGTH}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -203,8 +203,8 @@ function CustomSchemeRow({
       <button
         type="button"
         className="nx-btn nx-btn-ghost nx-btn-sm"
-        aria-label={t("删除配色 {name}", { name: scheme.name })}
-        title={t("删除")}
+        aria-label={t("Delete scheme {name}", { name: scheme.name })}
+        title={t("Delete")}
         onClick={onDelete}
       >
         <IconTrash size={11} />
@@ -225,10 +225,10 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
 
   const current =
     themeMode === "system"
-      ? t("跟随系统 · 当前{value}", { value: resolvedTheme === "dark" ? t("深色") : t("浅色") })
+      ? resolvedTheme === "dark" ? t("Follow system · currently dark") : t("Follow system · currently light")
       : themeMode === "light"
-        ? t("浅色")
-        : t("深色");
+        ? t("Light")
+        : t("Dark");
 
   const resolvedTermTheme = useResolvedTerminalTheme();
   const appearanceIsDefault =
@@ -253,7 +253,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
         if (file.size > MAX_SCHEME_IMPORT_BYTES) throw new SchemeImportError("size");
         for (const item of importSchemeFile(file.name, await file.text())) {
           if (list.length >= MAX_CUSTOM_SCHEMES) {
-            problems.push(t("{name}：已达到 {max} 个自定义配色上限，未导入", { name: item.name, max: MAX_CUSTOM_SCHEMES }));
+            problems.push(t("{name}: not imported, the limit of {max} custom schemes is reached", { name: item.name, max: MAX_CUSTOM_SCHEMES }));
             continue;
           }
           const scheme: CustomTerminalScheme = { id: newCustomSchemeId(list), name: item.name, ...item.palette };
@@ -281,7 +281,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
     if (reveal?.panel === "appearance-advanced") setAdvancedOpen(true);
   }, [reveal]);
 
-  // A saved size that matches no preset shows as 自定义 with its value, and is only rewritten when the user enters a
+  // A saved size that matches no preset shows as Custom with its value, and is only rewritten when the user enters a
   // different size.
   const effectiveFontSize = formatFontSize(uiFontSize(prefs));
   const [customFontOpen, setCustomFontOpen] = useState(false);
@@ -305,30 +305,30 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconMonitor size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("外观")}</span>
+        <span className="nx-card-title">{t("Appearance")}</span>
         <span className="nx-badge">{current}</span>
         <SyncScopeBadge scope="sync" />
       </div>
-      <p className="nx-hint mb-3.5">{t("终端和编辑器的主题、字号独立于界面设置。")}</p>
+      <p className="nx-hint mb-3.5">{t("Terminal and editor theme and font size are independent of the interface.")}</p>
       <div className="mb-3.5">
         <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="ui-language">
-          {t("界面语言")}
+          {t("Interface language")}
           <SyncScopeBadge scope="local" />
         </div>
         <Select
           className="w-full"
-          ariaLabel={t("界面语言")}
+          ariaLabel={t("Interface language")}
           value={storedLocale() ?? FOLLOW_SYSTEM}
           options={[
-            { value: FOLLOW_SYSTEM, label: t("跟随系统") },
+            { value: FOLLOW_SYSTEM, label: t("Follow system") },
             ...LOCALES.map((locale) => ({ value: locale, label: LOCALE_NAMES[locale] })),
           ]}
           onChange={(value) => setLocale(value === FOLLOW_SYSTEM ? null : (value as Locale))}
         />
-        <div className="nx-hint mt-1.5">{t("切换后界面会重新加载；终端会话不受影响。")}</div>
+        <div className="nx-hint mt-1.5">{t("The interface reloads after switching; terminal sessions are not affected.")}</div>
       </div>
-      <div className="nx-setting-label mb-1.5">{t("界面主题")}</div>
-      <div className="nx-segment" role="group" aria-label={t("界面主题")} data-setting="ui-theme">
+      <div className="nx-setting-label mb-1.5">{t("Interface theme")}</div>
+      <div className="nx-segment" role="group" aria-label={t("Interface theme")} data-setting="ui-theme">
         {THEME_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -343,8 +343,8 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
       </div>
 
       <div className="mt-3.5">
-        <div className="nx-setting-label mb-1.5" data-setting="ui-accent">{t("强调色")}</div>
-        <div className="nx-segment flex-wrap" role="group" aria-label={t("强调色")}>
+        <div className="nx-setting-label mb-1.5" data-setting="ui-accent">{t("Accent color")}</div>
+        <div className="nx-segment flex-wrap" role="group" aria-label={t("Accent color")}>
           {ACCENT_PRESETS.map((preset) => {
             const active = prefs.accent === preset.id;
             return (
@@ -368,8 +368,8 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
       </div>
 
       <div className="mt-3.5">
-        <div className="nx-setting-label mb-1.5" data-setting="ui-font-size">{t("界面字号（像素）")}</div>
-        <div className="nx-segment flex-wrap" role="group" aria-label={t("界面字号")}>
+        <div className="nx-setting-label mb-1.5" data-setting="ui-font-size">{t("Interface font size (pixels)")}</div>
+        <div className="nx-segment flex-wrap" role="group" aria-label={t("Interface font size")}>
           {UI_FONT_PRESETS.map((preset) => {
             const active = !showCustomFont && formatFontSize(preset) === effectiveFontSize;
             return (
@@ -393,14 +393,14 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
             aria-pressed={showCustomFont}
             onClick={() => setCustomFontOpen(true)}
           >
-            {t("自定义")}
+            {t("Custom")}
           </button>
         </div>
         {showCustomFont && (
           <input
             type="number"
             className="nx-input nx-input-sm mt-1.5 w-[96px] font-mono"
-            aria-label={t("自定义界面字号")}
+            aria-label={t("Custom interface font size")}
             min={UI_FONT_SIZE_MIN}
             max={UI_FONT_SIZE_MAX}
             step={0.5}
@@ -416,12 +416,12 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
 
       <div className="mt-3.5">
         <div className="mb-1.5 flex items-center gap-2">
-          <span className="nx-setting-label" data-setting="terminal-theme">{t("终端与编辑器主题")}</span>
+          <span className="nx-setting-label" data-setting="terminal-theme">{t("Terminal and editor theme")}</span>
           {prefs.terminalTheme === "interface" && (
-            <span className="nx-badge">{t("当前{value}", { value: resolvedTermTheme === "dark" ? t("深色") : t("浅色") })}</span>
+            <span className="nx-badge">{resolvedTermTheme === "dark" ? t("Currently dark") : t("Currently light")}</span>
           )}
         </div>
-        <div className="nx-segment" role="group" aria-label={t("终端与编辑器主题")}>
+        <div className="nx-segment" role="group" aria-label={t("Terminal and editor theme")}>
           {TERM_THEME_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -441,7 +441,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
           <div key={slot.kind} className="mb-3">
             <div className="mb-1.5 flex items-center gap-2">
               <span className="nx-setting-label">{slot.label}</span>
-              {resolvedTermTheme === slot.kind && <span className="nx-badge">{t("使用中")}</span>}
+              {resolvedTermTheme === slot.kind && <span className="nx-badge">{t("In use")}</span>}
             </div>
             <SchemeGrid
               label={slot.label}
@@ -459,16 +459,16 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
             onClick={() => importInputRef.current?.click()}
           >
             <IconUpload size={11} />
-            {t("导入配色")}
+            {t("Import scheme")}
           </button>
           <span className="nx-hint min-w-0 text-[10.5px]">
-            {t("支持 iTerm2 (.itermcolors)、Windows Terminal (JSON) 和 Ghostty/kitty 主题文件，最多 {max} 个。", { max: MAX_CUSTOM_SCHEMES })}
+            {t("Supports iTerm2 (.itermcolors), Windows Terminal (JSON) and Ghostty/kitty theme files, up to {max}.", { max: MAX_CUSTOM_SCHEMES })}
           </span>
           <input
             ref={importInputRef}
             type="file"
             className="hidden"
-            aria-label={t("选择配色文件")}
+            aria-label={t("Choose scheme files")}
             accept=".itermcolors,.json,.conf,.txt,.toml"
             multiple
             onChange={(e) => {
@@ -480,14 +480,14 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
         </div>
         {importStatus && (
           <div className="nx-hint mt-1.5" role="status">
-            {importStatus.imported > 0 && <div>{t("已导入 {count} 个配色", { count: importStatus.imported })}</div>}
+            {importStatus.imported > 0 && <div>{t("Color schemes imported: {count}", { count: importStatus.imported })}</div>}
             {importStatus.problems.map((problem, i) => (
               <div key={i} className="text-[var(--nx-fg-warning)]">{problem}</div>
             ))}
           </div>
         )}
         {prefs.terminalCustomSchemes.length > 0 && (
-          <ul className="mt-2 flex flex-col gap-1.5" aria-label={t("自定义配色")}>
+          <ul className="mt-2 flex flex-col gap-1.5" aria-label={t("Custom schemes")}>
             {prefs.terminalCustomSchemes.map((scheme) => (
               <CustomSchemeRow
                 key={scheme.id}
@@ -503,12 +503,12 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
       </div>
 
       <div className="mt-3.5">
-        <div className="nx-setting-label mb-1.5" data-setting="terminal-font-size">{t("终端字号")}</div>
+        <div className="nx-setting-label mb-1.5" data-setting="terminal-font-size">{t("Terminal font size")}</div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm"
-            aria-label={t("减小终端字号")}
+            aria-label={t("Decrease terminal font size")}
             disabled={prefs.terminalFontSize <= TERMINAL_FONT_SIZE_MIN}
             onClick={() => setTerminalFontSize(prefs.terminalFontSize - 1)}
           >
@@ -518,7 +518,7 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm"
-            aria-label={t("增大终端字号")}
+            aria-label={t("Increase terminal font size")}
             disabled={prefs.terminalFontSize >= TERMINAL_FONT_SIZE_MAX}
             onClick={() => setTerminalFontSize(prefs.terminalFontSize + 1)}
           >
@@ -528,15 +528,15 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
       </div>
 
       <div className="mt-3.5">
-        <div className="nx-setting-label mb-1.5" data-setting="terminal-font-family">{t("终端字体")}</div>
+        <div className="nx-setting-label mb-1.5" data-setting="terminal-font-family">{t("Terminal font")}</div>
         <Select
           className="w-full"
-          ariaLabel={t("终端字体")}
+          ariaLabel={t("Terminal font")}
           value={prefs.terminalFontFamily}
           options={TERMINAL_FONT_FAMILIES.map((family) => ({ value: family, label: TERM_FONT_LABELS[family] }))}
           onChange={(value) => setTerminalFontFamily(value as TerminalFontFamily)}
         />
-        <div className="nx-hint mt-1.5">{t("只用本机已安装的字体，未安装时用系统等宽字体。")}</div>
+        <div className="nx-hint mt-1.5">{t("Uses only fonts installed on this machine; falls back to the system monospace font if not installed.")}</div>
       </div>
 
       <div className="mt-4">
@@ -552,13 +552,13 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
           ) : (
             <IconChevronRight size={12} className="shrink-0" />
           )}
-          {t("高级设置")}
+          {t("Advanced settings")}
         </button>
         {advancedOpen && (
           <div id={advancedPanelId}>
             <div className="mt-3">
-              <div className="nx-setting-label mb-1.5" data-setting="terminal-contrast">{t("终端对比度")}</div>
-              <div className="nx-segment" role="group" aria-label={t("终端对比度")}>
+              <div className="nx-setting-label mb-1.5" data-setting="terminal-contrast">{t("Terminal contrast")}</div>
+              <div className="nx-segment" role="group" aria-label={t("Terminal contrast")}>
                 {TERM_CONTRAST_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -571,22 +571,22 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
                   </button>
                 ))}
               </div>
-              <div className="nx-hint mt-1.5">{t("对比度只作用于 NexTerm 默认配色。")}</div>
+              <div className="nx-hint mt-1.5">{t("Contrast applies only to the NexTerm default schemes.")}</div>
             </div>
 
             <div className="mt-3.5 flex items-center gap-2">
               <button
                 type="button"
                 className="nx-btn nx-btn-ghost nx-btn-sm"
-                title={t("恢复默认主题与外观（跟随系统、深色终端、默认配色与强调色、标准对比度、Cascadia、13px）")}
-                aria-label={t("恢复默认主题与外观")}
+                title={t("Restore default theme and appearance (follow system, dark terminal, default schemes and accent, standard contrast, Cascadia, 13px)")}
+                aria-label={t("Restore default theme and appearance")}
                 disabled={themeMode === "system" && appearanceIsDefault}
                 onClick={resetAll}
               >
                 <IconRefresh size={11} />
-                {t("恢复默认")}
+                {t("Restore defaults")}
               </button>
-              <span className="nx-hint min-w-0 text-[10.5px]">{t("只重置主题与外观，保留导入的配色。")}</span>
+              <span className="nx-hint min-w-0 text-[10.5px]">{t("Resets only theme and appearance; imported schemes are kept.")}</span>
             </div>
           </div>
         )}

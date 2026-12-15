@@ -26,7 +26,7 @@ func TestPreparedWriteUsesItsOwnBaseVersion(t *testing.T) {
 		t.Fatalf("first write failed: %+v", result)
 	}
 	result := registry.Execute(context.Background(), "j", Scope{SessionID: "s"}, second, prepareSecond)
-	if !result.OK || !strings.Contains(result.Text, "非事务覆盖") {
+	if !result.OK || !strings.Contains(result.Text, "non-transactional overwrite") {
 		t.Fatalf("non-CAS overwrite was not explicit: %+v", result)
 	}
 	if string(files.files["/a"]) != "two" || string(files.files["/a.nexterm-bak"]) != "one" {

@@ -33,15 +33,15 @@ func TestValidateReminderArgs(t *testing.T) {
 		args    SendReminderArgs
 		wantErr string
 	}{
-		{"empty message", SendReminderArgs{DelayMinutes: 5}, "提醒内容不能为空"},
-		{"blank message", SendReminderArgs{Message: "   ", DelayMinutes: 5}, "提醒内容不能为空"},
-		{"long message", SendReminderArgs{Message: strings.Repeat("x", reminderMessageMax+1), DelayMinutes: 5}, "提醒内容过长"},
-		{"both time specs", SendReminderArgs{Message: "m", DelayMinutes: 5, At: now.Add(time.Hour).Format(time.RFC3339)}, "二选一"},
-		{"no time spec", SendReminderArgs{Message: "m"}, "delay_minutes 或 at"},
+		{"empty message", SendReminderArgs{DelayMinutes: 5}, "The reminder content cannot be empty"},
+		{"blank message", SendReminderArgs{Message: "   ", DelayMinutes: 5}, "The reminder content cannot be empty"},
+		{"long message", SendReminderArgs{Message: strings.Repeat("x", reminderMessageMax+1), DelayMinutes: 5}, "The reminder content is too long"},
+		{"both time specs", SendReminderArgs{Message: "m", DelayMinutes: 5, At: now.Add(time.Hour).Format(time.RFC3339)}, "not both"},
+		{"no time spec", SendReminderArgs{Message: "m"}, "Provide either delay_minutes or at"},
 		{"bad rfc3339", SendReminderArgs{Message: "m", At: "明天下午"}, "RFC3339"},
-		{"past time", SendReminderArgs{Message: "m", At: now.Add(-time.Minute).Format(time.RFC3339)}, "晚于当前时间"},
-		{"too far", SendReminderArgs{Message: "m", DelayMinutes: int64(31 * 24 * 60)}, "30 天"},
-		{"negative delay", SendReminderArgs{Message: "m", DelayMinutes: -3}, "不能为负数"},
+		{"past time", SendReminderArgs{Message: "m", At: now.Add(-time.Minute).Format(time.RFC3339)}, "later than the current time"},
+		{"too far", SendReminderArgs{Message: "m", DelayMinutes: int64(31 * 24 * 60)}, "30-day limit"},
+		{"negative delay", SendReminderArgs{Message: "m", DelayMinutes: -3}, "cannot be negative"},
 		{"valid delay", SendReminderArgs{Message: "m", DelayMinutes: 5}, ""},
 		{"valid at", SendReminderArgs{Message: "m", At: now.Add(2 * time.Hour).Format(time.RFC3339)}, ""},
 	} {
@@ -72,7 +72,7 @@ func TestValidateReminderArgsRejectsOverflowingDelay(t *testing.T) {
 	for _, delay := range []int64{math.MaxInt64, math.MaxInt64 / 2, int64(reminderDelayMax/time.Minute) + 1} {
 		if _, err := ValidateReminderArgs(now, SendReminderArgs{Message: "m", DelayMinutes: delay}); err == nil {
 			t.Errorf("delay_minutes=%d accepted", delay)
-		} else if !strings.Contains(err.Error(), "30 天") {
+		} else if !strings.Contains(err.Error(), "30-day limit") {
 			t.Errorf("delay_minutes=%d: err = %v", delay, err)
 		}
 	}
@@ -148,12 +148,12 @@ func TestExecuteReminderFailsClosed(t *testing.T) {
 	sink := &fakeReminderScheduler{err: errors.New("存储不可用")}
 	execution := &Execution{JobID: "job-1", ConversationID: "conv-1", Registry: NewRegistry(Dependencies{Reminders: sink})}
 	output := execution.executeReminder(context.Background(), Call{ID: "c1", Name: ReminderTool, Args: json.RawMessage(`{"message":"m","delay_minutes":10}`)})
-	if output.OK || !strings.Contains(output.Text, "创建提醒失败") {
+	if output.OK || !strings.Contains(output.Text, "Failed to create the reminder") {
 		t.Fatalf("output = %+v", output)
 	}
 	noConversation := &Execution{JobID: "job-1", Registry: NewRegistry(Dependencies{Reminders: &fakeReminderScheduler{}})}
 	output = noConversation.executeReminder(context.Background(), Call{ID: "c2", Name: ReminderTool, Args: json.RawMessage(`{"message":"m","delay_minutes":10}`)})
-	if output.OK || !strings.Contains(output.Text, "会话标识") {
+	if output.OK || !strings.Contains(output.Text, "no session identifier") {
 		t.Fatalf("output without conversation = %+v", output)
 	}
 	invalid := execution.executeReminder(context.Background(), Call{ID: "c3", Name: ReminderTool, Args: json.RawMessage(`{"message":"m"}`)})

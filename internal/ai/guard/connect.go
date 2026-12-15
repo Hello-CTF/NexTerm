@@ -2,7 +2,7 @@ package guard
 
 import (
 	"context"
-	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // HostKeyState is the known-host verdict for a connect target.
@@ -16,20 +16,20 @@ const (
 
 var (
 	// ErrConnectOptInRequired rejects connects of disconnected assets without an explicit opt-in.
-	ErrConnectOptInRequired = errors.New("未在「生产安全 → 自动连接」中允许自动连接该主机")
+	ErrConnectOptInRequired = msg.New("Auto-connecting to this host is not allowed in \"Production safety > Auto connect\"")
 	// ErrConnectOwnerMismatch rejects connects to assets owned by another identity.
-	ErrConnectOwnerMismatch = errors.New("资产不属于当前身份")
+	ErrConnectOwnerMismatch = msg.New("The asset does not belong to the current identity")
 	// ErrConnectHostKeyUnknown rejects targets whose host key is not in the known-host database;
 	// unknown host keys are never auto-accepted, not even with an explicit opt-in.
-	ErrConnectHostKeyUnknown = errors.New("未知 host key 不会被自动接受")
+	ErrConnectHostKeyUnknown = msg.New("Unknown host key will not be accepted automatically")
 	// ErrConnectHostKeyChanged rejects targets whose host key changed; the interactive
 	// host-key confirmation flow must resolve the conflict first.
-	ErrConnectHostKeyChanged = errors.New("host key 已变更，必须人工确认")
+	ErrConnectHostKeyChanged = msg.New("The host key has changed; manual confirmation is required")
 	// ErrConnectVaultUnavailable rejects targets whose credential is unavailable.
-	ErrConnectVaultUnavailable = errors.New("目标资产凭据不可用")
+	ErrConnectVaultUnavailable = msg.New("The credentials of the target asset are unavailable")
 	// ErrConnectProductionConfirmationRequired rejects connects to production assets without
 	// the explicit production confirmation evidence.
-	ErrConnectProductionConfirmationRequired = errors.New("未在「生产安全 → 自动连接」中允许自动连接生产环境主机")
+	ErrConnectProductionConfirmationRequired = msg.New("Auto-connecting to production hosts is not allowed in \"Production safety > Auto connect\"")
 )
 
 // ConnectAuthorization carries the evidence evaluated before an opt-in connect of a

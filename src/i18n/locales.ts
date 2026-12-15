@@ -1,10 +1,10 @@
-// The interface languages. Simplified Chinese is the source language: the text in the code is the key of every
-// catalog, and a string missing from a catalog shows in Chinese.
+// The interface languages. English is the source language: the text in the code is the key of every catalog, and a
+// string missing from a catalog shows in English. Simplified Chinese is a catalog like the others.
 export const LOCALES = ["zh-CN", "zh-TW", "en", "ja", "ko", "de", "fr", "es", "ru"] as const;
 
 export type Locale = (typeof LOCALES)[number];
 
-export const SOURCE_LOCALE: Locale = "zh-CN";
+export const SOURCE_LOCALE: Locale = "en";
 
 // Each language named in itself, as a language menu shows it.
 export const LOCALE_NAMES: Record<Locale, string> = {
@@ -62,7 +62,7 @@ export function systemLocale(languages: readonly string[] | undefined = globalTh
     const match = matchLocale(tag);
     if (match) return match;
   }
-  return languages && languages.length > 0 ? "en" : SOURCE_LOCALE;
+  return SOURCE_LOCALE;
 }
 
 // resolveLocale is the language the interface starts in. Tests always run in the source language, so assertions on

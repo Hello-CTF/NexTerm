@@ -76,7 +76,7 @@ describe("XtermView stream wiring", () => {
     expect(t.writeLog).toEqual(["before"]);
     feedControl({ type: "nexterm.stream-anchor", epoch: "e2", streamSeq: 0, controlBytes: 0, expired: true });
     expect(harness.blocksClear).toHaveBeenCalledTimes(1);
-    expect(t.writeLog.some((entry) => entry.includes("输出历史已过期"))).toBe(true);
+    expect(t.writeLog.some((entry) => entry.includes("Output history expired"))).toBe(true);
     feedBytes("after\x1b]52;c;fresh\x07");
     act(() => t.drainWrites());
     expect(onClipboard).toHaveBeenCalledTimes(1);
@@ -146,7 +146,7 @@ describe("XtermView stream wiring", () => {
     act(() => harness.channel?.onBytes?.(chunk));
     expect(harness.detach).toHaveBeenCalledTimes(1);
     expect(harness.detach).toHaveBeenCalledWith("kernel-1", "channel-1");
-    expect(harness.pushToast).toHaveBeenCalledWith("info", expect.stringContaining("重新同步"));
+    expect(harness.pushToast).toHaveBeenCalledWith("info", expect.stringContaining("resyncing"));
     // Refusal is sticky: even after the FIFO drains, new chunks are refused
     // until the attachment boundary, so the accepted prefix stays contiguous.
     act(() => t.drainWrites());
@@ -454,7 +454,7 @@ describe("XtermView stream wiring", () => {
     // report unrecoverable output: the replay restored the full sequence.
     expect(harness.pushToast).not.toHaveBeenCalledWith(
       "error",
-      "终端输出积压过长，早期输出无法恢复，画面可能不完整",
+      "The terminal output backlog was too long, so earlier output could not be recovered. The display may be incomplete.",
     );
     expect(t.writeLog.length).toBe(5);
     const total = t.writeLog.reduce((n, entry) => n + entry.length, 0);
@@ -769,7 +769,7 @@ describe("XtermView stream wiring", () => {
     // The high watermark pauses the exec stream through DetachStream.
     expect(harness.detach).toHaveBeenCalledWith("kernel-1", "channel-1");
     act(() => harness.channel?.onBytes?.(chunk));
-    expect(harness.pushToast).toHaveBeenCalledWith("info", expect.stringContaining("重新同步"));
+    expect(harness.pushToast).toHaveBeenCalledWith("info", expect.stringContaining("resyncing"));
     act(() => t.drainWrites());
     // The drain resumes the exec through attachTab/ResumeExec, which
     // replays the bounded backlog without reopening the transport.

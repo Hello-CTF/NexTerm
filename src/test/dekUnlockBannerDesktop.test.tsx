@@ -45,7 +45,7 @@ function mountBanner(): MountedView {
 }
 
 function banner(): HTMLElement | null {
-  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='凭据库已锁定']") ?? null;
+  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='Credential vault locked']") ?? null;
 }
 
 function passwordInput(): HTMLInputElement | null {
@@ -84,9 +84,9 @@ describe("desktop visibility", () => {
   it("shows unlock guidance for a locked master-password vault on darwin without the biometric branch", async () => {
     mounted = mountBanner();
     await flushUntil(() => banner() !== null);
-    expect(banner()!.textContent).toContain("凭据库已锁定，同步已暂停；输入保护密码即可恢复同步并使用凭据");
+    expect(banner()!.textContent).toContain("The credential vault is locked and sync is paused; enter the protection password to resume sync and use credentials");
     expect(passwordInput()).not.toBeNull();
-    expect(banner()!.textContent).not.toContain("生物识别");
+    expect(banner()!.textContent).not.toContain("Biometrics");
     expect(mocks.bioStatus).not.toHaveBeenCalled();
   });
 
@@ -115,30 +115,30 @@ describe("desktop unlock", () => {
     mounted = mountBanner();
     await flushUntil(() => banner() !== null);
     setInputValue(passwordInput()!, "master-pw-1");
-    clickButton(mounted.container, "解锁");
+    clickButton(mounted.container, "Unlock");
     await flushUntil(() => banner() === null);
     expect(mocks.unlock).toHaveBeenCalledTimes(1);
     expect(mocks.unlock.mock.calls[0]?.[0]).toBe("master-pw-1");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已解锁，正在恢复同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Unlocked; resuming sync");
   });
 
   it("shows an inline error and clears the password on failure, then unlocks with the correct password", async () => {
-    mocks.unlock.mockImplementationOnce(() => Promise.reject(new Error("主密码错误，无法解锁凭据库")));
+    mocks.unlock.mockImplementationOnce(() => Promise.reject(new Error("Wrong master password; cannot unlock the credential vault")));
     mounted = mountBanner();
     await flushUntil(() => banner() !== null);
     setInputValue(passwordInput()!, "bad-pw");
-    clickButton(mounted.container, "解锁");
-    await flushUntil(() => banner()!.textContent!.includes("主密码错误，无法解锁凭据库"));
+    clickButton(mounted.container, "Unlock");
+    await flushUntil(() => banner()!.textContent!.includes("Wrong master password; cannot unlock the credential vault"));
     expect(mounted.container.querySelector("[role='alert']")).not.toBeNull();
     expect(passwordInput()!.value).toBe("");
     expect(banner()).not.toBeNull();
     expect(mocks.toast).not.toHaveBeenCalled();
 
     setInputValue(passwordInput()!, "master-pw-2");
-    clickButton(mounted.container, "解锁");
+    clickButton(mounted.container, "Unlock");
     await flushUntil(() => banner() === null);
     expect(mocks.unlock.mock.calls[1]?.[0]).toBe("master-pw-2");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已解锁，正在恢复同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Unlocked; resuming sync");
   });
 });
 
@@ -146,7 +146,7 @@ describe("later", () => {
   it("stays hidden after dismiss", async () => {
     mounted = mountBanner();
     await flushUntil(() => banner() !== null);
-    clickButton(mounted.container, "稍后");
+    clickButton(mounted.container, "Later");
     expect(banner()).toBeNull();
     await flush();
     expect(banner()).toBeNull();

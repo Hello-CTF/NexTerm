@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/wscompress"
@@ -106,7 +107,7 @@ func (s *Service) serveHostShareRevoke(w http.ResponseWriter, r *http.Request) {
 func (s *Service) dialShareSupervisor(deviceID string) (*supervisor.Client, error) {
 	digest, ok := s.registry.StateDigest(deviceID)
 	if !ok {
-		return nil, ipc.NewError(ipc.CodeDisconnected, "设备代理未上报状态摘要")
+		return nil, ipc.NewError(ipc.CodeDisconnected, msg.T("The device agent did not report a status summary"))
 	}
 	return supervisor.NewRemoteClient(func(ctx context.Context) (net.Conn, error) {
 		return s.registry.RequestBridge(ctx, deviceID, agent.PurposeTerminal)
@@ -355,7 +356,7 @@ func (s *Service) pumpShareTerminal(viewer *shareTerminalWS, stream *supervisor.
 func (s *Service) failShareTerminal(viewer *shareTerminalWS, err error) {
 	code, message, ok := shareTermination(err)
 	if !ok {
-		code, message = "internal", "分享数据通路建立失败"
+		code, message = "internal", msg.T("Failed to establish the share data path")
 	}
 	_ = viewer.writeJSON(context.Background(), shareErrorFrame{Type: "error", Code: code, Message: message})
 	_ = viewer.conn.Close(websocket.StatusPolicyViolation, "share failed")
@@ -368,15 +369,15 @@ func shareTermination(err error) (string, string, bool) {
 	case err == nil:
 		return "", "", false
 	case errors.Is(err, sharing.ErrGrantExpired):
-		return "expired", "分享授权已过期", true
+		return "expired", msg.T("The share authorization has expired"), true
 	case errors.Is(err, sharing.ErrInputNotAllowed):
-		return "read_only", "分享授权为只读", true
+		return "read_only", msg.T("The share authorization is read-only"), true
 	case errors.Is(err, supervisor.ErrNotFound):
-		return "not_found", "分享会话不存在", true
+		return "not_found", msg.T("The share session does not exist"), true
 	case errors.Is(err, supervisor.ErrHelperUpgradeRequired):
-		return "helper_upgrade_required", "设备代理版本过旧，请升级后重试", true
+		return "helper_upgrade_required", msg.T("The device agent version is too old. Upgrade it and try again."), true
 	case errors.Is(err, supervisor.ErrUnavailable):
-		return "disconnected", "设备代理离线", true
+		return "disconnected", msg.T("The device agent is offline"), true
 	}
 	var appErr *ipc.Error
 	if errors.As(err, &appErr) {

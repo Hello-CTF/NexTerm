@@ -90,8 +90,8 @@ func TestDeviceDockerCommandOpenerExplainsMissingStreams(t *testing.T) {
 	if !errors.Is(err, docker.ErrUnsupported) {
 		t.Fatalf("err = %v; want docker.ErrUnsupported", err)
 	}
-	if !strings.Contains(err.Error(), "升级") {
-		t.Fatalf("err = %q; want an actionable Chinese hint", err)
+	if !strings.Contains(err.Error(), "upgraded to the latest version") {
+		t.Fatalf("err = %q; want an actionable hint", err)
 	}
 }
 

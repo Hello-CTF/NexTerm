@@ -34,7 +34,7 @@ func TestIdentityOnlyUnverifiableTerminalCreateUsesResolvedSession(t *testing.T)
 	if !result.OK {
 		t.Fatalf("identity-only unverifiable create failed: %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "the asset identity cannot be verified") || !strings.Contains(result.Notes, "the asset identity cannot be verified") {
 		t.Fatalf("unverifiable identity not marked: %+v", result)
 	}
 	if len(fake.created) != 1 {
@@ -83,7 +83,7 @@ func TestIdentityOnlyUnverifiableExecBatchUsesResolvedTargets(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("identity-only unverifiable exec failed: %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "the asset identity cannot be verified") || !strings.Contains(result.Notes, "the asset identity cannot be verified") {
 		t.Fatalf("unverifiable batch not marked: %+v", result)
 	}
 	if batches.Load() != 1 {
@@ -157,10 +157,10 @@ func TestBoundExecUnverifiableFailsClosedWithoutReplay(t *testing.T) {
 	if second.OK {
 		t.Fatalf("bound+unverifiable retry executed: %+v", second)
 	}
-	if !strings.Contains(second.Text, "已变化") && !strings.Contains(second.Text, "冲突") {
+	if !strings.Contains(second.Text, "changed between resolution and execution") && !strings.Contains(second.Text, "conflicts with the recorded execution") {
 		t.Fatalf("bound+unverifiable retry not a fail-closed verdict: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("bound+unverifiable retry replayed the old record: %+v", second)
 	}
 	if batches.Load() != 1 {
@@ -195,7 +195,7 @@ func TestBoundTerminalCreateUnverifiableFailsClosedWithoutReplay(t *testing.T) {
 	if second.OK {
 		t.Fatalf("bound+unverifiable create executed: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("bound+unverifiable create replayed the old record: %+v", second)
 	}
 	if len(fake.created) != 1 {
@@ -240,7 +240,7 @@ func TestDurableReplayBoundUnverifiableFailsClosed(t *testing.T) {
 	if second.OK {
 		t.Fatalf("bound+unverifiable durable retry succeeded: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("bound+unverifiable durable retry replayed the old record: %+v", second)
 	}
 	if len(fake.created) != 1 || connector.callCount() != 0 {

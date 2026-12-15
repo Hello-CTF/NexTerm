@@ -4,6 +4,7 @@
 // lost. One append is in flight at a time and captured audio is merged while it waits, so requests never reorder.
 
 import { toAppError } from "../../ipc/commands";
+import { messageText } from "../../ui/errorText";
 import {
   createMicrophoneCapture,
   microphoneAvailable,
@@ -13,6 +14,7 @@ import {
   type AudioCapture,
 } from "./audioCapture";
 import { browserSpeechAvailable, BrowserSpeechError, createBrowserRecognizer, type BrowserRecognizer } from "./browserSpeech";
+import { playVoiceChime, type VoiceChime } from "./voiceSounds";
 import { isRemoteProvider, voiceApi, type VoiceApi, type VoiceSettings, type VoiceStyle, type VoiceTarget } from "./voiceApi";
 
 export type VoicePhase = "idle" | "starting" | "recording" | "transcribing" | "cleaning" | "done" | "error";
@@ -26,6 +28,7 @@ export type VoiceErrorKind =
   | "not-configured"
   | "network"
   | "empty"
+  | "no-speech"
   | "provider";
 
 export interface VoiceError {
@@ -53,6 +56,10 @@ export interface VoiceState {
   error: VoiceError | null;
   /** Recording reached its maximum length and stopped by itself. */
   limited: boolean;
+  /** Recording stopped by itself after a long silence. */
+  silenceStopped: boolean;
+  /** Seconds left before the length limit, set during the last minute of a recording. */
+  remaining: number | null;
   /** Increases every time a recording reaches done, so a consumer acts once per result. */
   resultId: number;
 }
@@ -70,6 +77,8 @@ export const INITIAL_VOICE_STATE: VoiceState = {
   cleanupNote: null,
   error: null,
   limited: false,
+  silenceStopped: false,
+  remaining: null,
   resultId: 0,
 };
 
@@ -80,6 +89,8 @@ export type VoiceAction =
   | { type: "level"; level: number }
   | { type: "partial"; text: string }
   | { type: "limit" }
+  | { type: "silence" }
+  | { type: "countdown"; remaining: number }
   | { type: "transcribing" }
   | { type: "cleaning"; raw: string }
   | { type: "done"; raw: string; cleaned: string | null; cleanupNote: string | null }
@@ -110,8 +121,12 @@ export function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState
         : state;
     case "limit":
       return { ...state, limited: true };
+    case "silence":
+      return { ...state, silenceStopped: true };
+    case "countdown":
+      return state.phase === "recording" ? { ...state, remaining: action.remaining } : state;
     case "transcribing":
-      return state.phase === "recording" || state.phase === "starting" ? { ...state, phase: "transcribing", level: 0 } : state;
+      return state.phase === "recording" || state.phase === "starting" ? { ...state, phase: "transcribing", level: 0, remaining: null } : state;
     case "cleaning":
       return state.phase === "transcribing" || state.phase === "done" ? { ...state, phase: "cleaning", raw: action.raw } : state;
     case "done":
@@ -152,6 +167,10 @@ export interface VoiceDeps {
   defaultLanguage: () => string;
   setTimeout: (callback: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
+  /** Milliseconds clock for the recording-length countdown; Date.now when absent. */
+  now?: () => number;
+  /** Plays a start, stop or cancel tone when the settings turn sounds on. */
+  chime?: (kind: VoiceChime) => void;
 }
 
 export const defaultVoiceDeps: VoiceDeps = {
@@ -163,14 +182,44 @@ export const defaultVoiceDeps: VoiceDeps = {
   defaultLanguage: () => (typeof navigator !== "undefined" ? navigator.language : "zh-CN"),
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+  now: () => Date.now(),
+  chime: playVoiceChime,
 };
 
-/** The longest recording, matched to the backend limit. */
-export const MAX_RECORDING_MS = 5 * 60 * 1000;
+/** The longest browser-engine recording when the user set no cap. */
+export const BROWSER_RECORDING_MS = 5 * 60 * 1000;
+/** The limit assumed for a remote recording until the backend reports the provider's own. */
+const PROVISIONAL_REMOTE_MS = 10 * 60 * 1000;
+/** The countdown shows during the last minute; it warns again in the last ten seconds. */
+export const COUNTDOWN_MS = 60 * 1000;
 /** Two seconds of audio, the backend's limit for one append. */
 const MAX_APPEND_SAMPLES = 2 * VOICE_SAMPLE_RATE;
 /** Audio kept while the provider connects: ten seconds. */
 const MAX_EARLY_SAMPLES = 10 * VOICE_SAMPLE_RATE;
+export const DEFAULT_SILENCE_THRESHOLD_DB = -50;
+export const DEFAULT_SILENCE_AUTO_STOP_SECONDS = 6;
+
+/** Root mean square level of 16-bit PCM in dBFS; digital silence is -Infinity. */
+export function pcmDbfs(pcm: Int16Array): number {
+  if (pcm.length === 0) return -Infinity;
+  let sum = 0;
+  for (let i = 0; i < pcm.length; i += 1) {
+    const sample = pcm[i] / 0x8000;
+    sum += sample * sample;
+  }
+  return 10 * Math.log10(sum / pcm.length);
+}
+
+function silenceThreshold(settings: VoiceSettings | null): number {
+  const value = settings?.silenceThresholdDb;
+  return typeof value === "number" && value < 0 ? value : DEFAULT_SILENCE_THRESHOLD_DB;
+}
+
+/** Seconds of silence that end a recording; 0 is off. A missing value (older settings) is the default. */
+function silenceAutoStop(settings: VoiceSettings | null): number {
+  const value = settings?.silenceAutoStopSeconds;
+  return typeof value === "number" && value >= 0 ? value : DEFAULT_SILENCE_AUTO_STOP_SECONDS;
+}
 
 function styleFor(target: VoiceTarget, settings: VoiceSettings): VoiceStyle {
   const style = target === "terminal" ? settings.terminalStyle : settings.chatStyle;
@@ -207,15 +256,18 @@ function captureKind(kind: string): VoiceErrorKind {
     case "network":
       return kind;
     case "no-speech":
-      return "empty";
+      return "no-speech";
   }
   return "provider";
 }
 
-function remoteError(cause: unknown): VoiceError {
+// voiceRemoteError reads a failed speech recognition call. The detail is the backend's message in the interface
+// language where a catalog knows it; the panel shows it after its own "Speech recognition failed" label.
+export function voiceRemoteError(cause: unknown): VoiceError {
   const error = toAppError(cause);
-  if (error.code === "unsupported") return { kind: "not-configured", detail: error.message };
-  return { kind: "provider", detail: error.message };
+  const detail = messageText(error);
+  if (error.code === "unsupported") return { kind: "not-configured", detail };
+  return { kind: "provider", detail };
 }
 
 export class VoiceController {
@@ -233,6 +285,18 @@ export class VoiceController {
   private pumping: Promise<void> | null = null;
   private failed = false;
   private limitTimer: unknown = null;
+  // Energy gate: whether any captured audio rose above the silence threshold, and the samples since it last did.
+  private heard = false;
+  private silentSamples = 0;
+  // The browser engine reports no audio: its silence is measured as time since the transcript last changed.
+  private browserSilenceTimer: unknown = null;
+  // Recording length: when it began and how long it may run.
+  private recordingStartedAt = 0;
+  private limitMs = 0;
+  // Recent terminal output or conversation captured at the start of the recording, when the settings allow it.
+  private context = "";
+  /** Supplies recent terminal output or conversation; read only when the settings turn context on. */
+  contextSource: (() => string) | null = null;
 
   constructor(
     readonly target: VoiceTarget,
@@ -255,6 +319,10 @@ export class VoiceController {
     };
   }
 
+  private chime(kind: VoiceChime): void {
+    if (this.settings?.sounds) this.deps.chime?.(kind);
+  }
+
   private dispatch(action: VoiceAction): void {
     const next = voiceReducer(this.current, action);
     if (next === this.current) return;
@@ -269,9 +337,15 @@ export class VoiceController {
     this.dispatch({ type: "error", error });
   }
 
-  private release(): void {
+  private clearTimers(): void {
     if (this.limitTimer !== null) this.deps.clearTimeout(this.limitTimer);
     this.limitTimer = null;
+    if (this.browserSilenceTimer !== null) this.deps.clearTimeout(this.browserSilenceTimer);
+    this.browserSilenceTimer = null;
+  }
+
+  private release(): void {
+    this.clearTimers();
     this.capture?.stop();
     this.capture = null;
     this.recognizer?.abort();
@@ -288,16 +362,26 @@ export class VoiceController {
     this.pendingSamples = 0;
     this.pumping = null;
     this.failed = false;
+    this.heard = false;
+    this.silentSamples = 0;
     let settings: VoiceSettings;
     try {
       settings = await this.deps.api.settings();
     } catch (cause) {
       this.dispatch({ type: "start", engine: "remote", style: "prompt" });
-      this.fail(generation, remoteError(cause));
+      this.fail(generation, voiceRemoteError(cause));
       return;
     }
     if (generation !== this.generation) return;
     this.settings = settings;
+    this.context = "";
+    if (settings.useContext && this.contextSource) {
+      try {
+        this.context = this.contextSource();
+      } catch {
+        this.context = "";
+      }
+    }
     const style = styleFor(this.target, settings);
     if (!isRemoteProvider(settings.provider)) {
       this.dispatch({ type: "start", engine: "browser", style });
@@ -323,7 +407,10 @@ export class VoiceController {
       recognizer.start(
         settings.language || this.deps.defaultLanguage(),
         (text) => {
-          if (generation === this.generation) this.dispatch({ type: "partial", text });
+          if (generation !== this.generation) return;
+          if (text.trim()) this.heard = true;
+          this.dispatch({ type: "partial", text });
+          this.armBrowserSilence(generation);
         },
         (error) => this.fail(generation, { kind: captureKind(error.kind) }),
       );
@@ -332,13 +419,30 @@ export class VoiceController {
       return;
     }
     this.dispatch({ type: "recording", streaming: true });
-    this.limitTimer = this.deps.setTimeout(() => this.onLimit(generation), MAX_RECORDING_MS);
+    this.chime("start");
+    const cap = settings.maxRecordingSeconds ?? 0;
+    this.beginLimit(generation, cap > 0 ? cap * 1000 : BROWSER_RECORDING_MS);
+    this.armBrowserSilence(generation);
+  }
+
+  private armBrowserSilence(generation: number): void {
+    if (this.browserSilenceTimer !== null) this.deps.clearTimeout(this.browserSilenceTimer);
+    this.browserSilenceTimer = null;
+    const seconds = silenceAutoStop(this.settings);
+    if (seconds <= 0 || this.current.phase !== "recording") return;
+    this.browserSilenceTimer = this.deps.setTimeout(() => this.onSilence(generation), seconds * 1000);
+  }
+
+  private onSilence(generation: number): void {
+    if (generation !== this.generation || this.current.phase !== "recording") return;
+    this.dispatch({ type: "silence" });
+    void this.stop();
   }
 
   private async startRemote(generation: number): Promise<void> {
     const capture = this.deps.capture();
     this.capture = capture;
-    const session = this.deps.api.start().then(
+    const session = (this.context ? this.deps.api.start({ context: this.context }) : this.deps.api.start()).then(
       (started) => ({ ok: true as const, started }),
       (cause: unknown) => ({ ok: false as const, cause }),
     );
@@ -363,7 +467,9 @@ export class VoiceController {
     }
     if (this.current.phase === "starting") {
       this.dispatch({ type: "recording", streaming: false });
-      this.limitTimer = this.deps.setTimeout(() => this.onLimit(generation), MAX_RECORDING_MS);
+      this.chime("start");
+      const cap = this.settings?.maxRecordingSeconds ?? 0;
+      this.beginLimit(generation, cap > 0 ? Math.min(cap * 1000, PROVISIONAL_REMOTE_MS) : PROVISIONAL_REMOTE_MS);
     } else {
       // Stopped while the microphone prompt was open: nothing more to capture.
       capture.stop();
@@ -374,16 +480,22 @@ export class VoiceController {
       return;
     }
     if (!result.ok) {
-      this.fail(generation, remoteError(result.cause));
+      this.fail(generation, voiceRemoteError(result.cause));
       return;
     }
     this.sessionId = result.started.sessionId;
     this.dispatch({ type: "streaming", streaming: result.started.streaming });
+    // The backend knows the provider's limit; recording time already spent counts against it.
+    if (result.started.maxSeconds > 0 && this.current.phase === "recording") {
+      this.limitMs = result.started.maxSeconds * 1000;
+      this.scheduleLimit(generation);
+    }
     this.pump(generation);
   }
 
   private onChunk(generation: number, pcm: Int16Array): void {
     if (generation !== this.generation || this.failed || pcm.length === 0) return;
+    this.gate(generation, pcm);
     this.pending.push(pcm);
     this.pendingSamples += pcm.length;
     if (this.sessionId === null) {
@@ -394,6 +506,18 @@ export class VoiceController {
       return;
     }
     this.pump(generation);
+  }
+
+  /** Tracks whether sound was heard, and stops after the configured stretch of silence, counted in audio time. */
+  private gate(generation: number, pcm: Int16Array): void {
+    if (pcmDbfs(pcm) > silenceThreshold(this.settings)) {
+      this.heard = true;
+      this.silentSamples = 0;
+      return;
+    }
+    this.silentSamples += pcm.length;
+    const seconds = silenceAutoStop(this.settings);
+    if (seconds > 0 && this.silentSamples >= seconds * VOICE_SAMPLE_RATE) this.onSilence(generation);
   }
 
   private pump(generation: number): void {
@@ -416,7 +540,7 @@ export class VoiceController {
             return;
           }
         } catch (cause) {
-          this.fail(generation, remoteError(cause));
+          this.fail(generation, voiceRemoteError(cause));
           const id = this.sessionId;
           this.sessionId = null;
           if (id) void this.deps.api.cancel(id).catch(() => undefined);
@@ -426,6 +550,40 @@ export class VoiceController {
     })().finally(() => {
       this.pumping = null;
     });
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  private beginLimit(generation: number, limitMs: number): void {
+    this.recordingStartedAt = this.now();
+    this.limitMs = limitMs;
+    this.scheduleLimit(generation);
+  }
+
+  /** Waits until the last minute, then counts down each second and stops the recording at the limit. */
+  private scheduleLimit(generation: number): void {
+    if (this.limitTimer !== null) this.deps.clearTimeout(this.limitTimer);
+    this.limitTimer = null;
+    const left = this.limitMs - (this.now() - this.recordingStartedAt);
+    if (left > COUNTDOWN_MS) {
+      this.limitTimer = this.deps.setTimeout(() => this.tickLimit(generation), left - COUNTDOWN_MS);
+      return;
+    }
+    this.tickLimit(generation);
+  }
+
+  private tickLimit(generation: number): void {
+    this.limitTimer = null;
+    if (generation !== this.generation || this.current.phase !== "recording") return;
+    const left = this.limitMs - (this.now() - this.recordingStartedAt);
+    if (left <= 0) {
+      this.onLimit(generation);
+      return;
+    }
+    this.dispatch({ type: "countdown", remaining: Math.ceil(left / 1000) });
+    this.limitTimer = this.deps.setTimeout(() => this.tickLimit(generation), Math.min(1000, left));
   }
 
   private onLimit(generation: number): void {
@@ -439,17 +597,29 @@ export class VoiceController {
     const phase = this.current.phase;
     if (phase !== "recording" && phase !== "starting") return;
     const generation = this.generation;
-    if (this.limitTimer !== null) this.deps.clearTimeout(this.limitTimer);
-    this.limitTimer = null;
+    this.clearTimers();
+    if (phase === "recording") this.chime("stop");
     this.dispatch({ type: "transcribing" });
     let raw = "";
     if (this.current.engine === "browser") {
       const recognizer = this.recognizer;
       this.recognizer = null;
       raw = recognizer ? await recognizer.stop() : "";
+      // The browser's transcript never passes through a backend session, so the corrections are applied here.
+      if (raw.trim() && (this.settings?.corrections?.length ?? 0) > 0) {
+        raw = await this.deps.api.finalize(raw).then(
+          (result) => result.text,
+          () => raw,
+        );
+      }
     } else {
       this.capture?.stop();
       this.capture = null;
+      if (!this.heard) {
+        // Nothing rose above the silence threshold: sending it would only invite a made-up transcript.
+        this.discardSilent(generation);
+        return;
+      }
       // Wait for the session (it may still be connecting) and for the audio queued behind the append in flight.
       while (generation === this.generation && !this.failed && this.sessionId === null && this.current.phase === "transcribing") {
         await new Promise((resolve) => this.deps.setTimeout(() => resolve(undefined), 50));
@@ -464,7 +634,7 @@ export class VoiceController {
       try {
         raw = (await this.deps.api.stop(id)).text;
       } catch (cause) {
-        this.fail(generation, remoteError(cause));
+        this.fail(generation, voiceRemoteError(cause));
         return;
       } finally {
         if (this.sessionId === id) this.sessionId = null;
@@ -473,7 +643,7 @@ export class VoiceController {
     if (generation !== this.generation || this.failed) return;
     raw = raw.trim();
     if (!raw) {
-      this.fail(generation, { kind: "empty" });
+      this.fail(generation, { kind: this.current.engine === "browser" && !this.heard ? "no-speech" : "empty" });
       return;
     }
     if (this.settings?.cleanup === "auto") {
@@ -483,14 +653,28 @@ export class VoiceController {
     this.dispatch({ type: "done", raw, cleaned: null, cleanupNote: null });
   }
 
+  private discardSilent(generation: number): void {
+    const id = this.sessionId;
+    this.sessionId = null;
+    this.pending = [];
+    this.pendingSamples = 0;
+    this.fail(generation, { kind: "no-speech" });
+    if (id) void this.deps.api.cancel(id).catch(() => undefined);
+    // A session still connecting is cancelled when it arrives, because the recording has failed.
+  }
+
   private async runCleanup(generation: number, raw: string): Promise<void> {
     this.dispatch({ type: "cleaning", raw });
     let cleaned: string | null = null;
     let note: string | null = null;
     try {
-      const result = await this.deps.api.cleanup(raw, this.target, this.current.style);
+      const result = this.context
+        ? await this.deps.api.cleanup(raw, this.target, this.current.style, this.context)
+        : await this.deps.api.cleanup(raw, this.target, this.current.style);
       if (result.applied) cleaned = result.text;
       else note = result.reason ?? "rejected";
+      // The model failed or was rejected and the rule-based cleanup stood in.
+      if (result.rules) note = "rules";
     } catch (cause) {
       note = toAppError(cause).message;
     }
@@ -510,6 +694,7 @@ export class VoiceController {
 
   /** Stops everything and drops the result. */
   cancel(): void {
+    if (voiceActive(this.current.phase)) this.chime("cancel");
     const id = this.sessionId;
     this.generation += 1;
     this.sessionId = null;

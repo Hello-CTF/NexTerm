@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"unicode"
 )
@@ -35,7 +36,7 @@ func AssetBackupBeforeOverwrite(optionsJSON string) bool {
 func normalizePasteDir(raw string) (string, error) {
 	for _, r := range raw {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 {
-			return "", errString("路径不能包含控制字符")
+			return "", errString(msg.T("The path cannot contain control characters"))
 		}
 	}
 	value := strings.Trim(raw, " ")
@@ -43,7 +44,7 @@ func normalizePasteDir(raw string) (string, error) {
 		return "", nil
 	}
 	if !strings.HasPrefix(value, "/") {
-		return "", errString("路径必须是以 / 开头的绝对路径")
+		return "", errString(msg.T("The path must be an absolute path starting with /"))
 	}
 	segments := make([]string, 0, strings.Count(value, "/"))
 	for _, segment := range strings.Split(value, "/") {
@@ -51,7 +52,7 @@ func normalizePasteDir(raw string) (string, error) {
 		case "", ".":
 			continue
 		case "..":
-			return "", errString("路径不能包含 .. 段")
+			return "", errString(msg.T("The path cannot contain .. segments"))
 		}
 		segments = append(segments, segment)
 	}
@@ -69,7 +70,7 @@ func validateAssetPasteOptions(raw string) error {
 		if encoded, exists := options[key]; exists && string(encoded) != "null" {
 			var flag bool
 			if err := json.Unmarshal(encoded, &flag); err != nil {
-				return badParam(errString(key + " 必须是布尔值"))
+				return badParam(errString(msg.Sprintf("%s must be a boolean", key)))
 			}
 		}
 	}
@@ -81,23 +82,23 @@ func validateAssetPasteOptions(raw string) error {
 		}
 		var value string
 		if err := json.Unmarshal(encoded, &value); err != nil {
-			return badParam(errString(key + " 必须是字符串"))
+			return badParam(errString(msg.Sprintf("%s must be a string", key)))
 		}
 		normalized, err := normalizePasteDir(value)
 		if err != nil {
-			return badParam(errString(pasteOptionLabel(key) + err.Error()))
+			return badParam(pasteOptionError(key, err))
 		}
 		values[key] = normalized
 	}
 	if values[AssetOptionPasteTerminalDir] != "" && values[AssetOptionPasteUploadDir] == "" {
-		return badParam(errString("填写终端中的对应路径时，必须同时填写粘贴上传目录"))
+		return badParam(errString(msg.T("When filling in the corresponding path in the terminal, you must also fill in the paste upload directory")))
 	}
 	return nil
 }
 
-func pasteOptionLabel(key string) string {
+func pasteOptionError(key string, err error) error {
 	if key == AssetOptionPasteTerminalDir {
-		return "终端中的对应路径无效："
+		return msg.Errorf("The corresponding path in the terminal is invalid: %w", err)
 	}
-	return "粘贴上传目录无效："
+	return msg.Errorf("The paste upload directory is invalid: %w", err)
 }

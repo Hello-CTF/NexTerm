@@ -116,7 +116,7 @@ func TestCheckDoesNotFallBackWhenChecksumsFail(t *testing.T) {
 	}
 	manager := &Manager{CurrentVersion: "0.2.2", GOOS: "linux", GOARCH: "amd64", APIURL: server.URL + "/releases"}
 	status := manager.Check(context.Background())
-	if status.Available || !strings.Contains(status.UnavailableReason, "获取校验和失败") {
+	if status.Available || !strings.Contains(status.UnavailableReason, "Failed to get the checksums") {
 		t.Fatalf("status = %+v, want a failed check rather than the older release", status)
 	}
 }

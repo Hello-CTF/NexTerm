@@ -33,7 +33,7 @@ func TestTerminalCreateSameIdentityRetryReplays(t *testing.T) {
 		t.Fatalf("first create = %+v", first)
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !strings.Contains(second.Text, "调用已执行过") {
+	if !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("same-identity create retry did not replay: %+v", second)
 	}
 	if len(fake.created) != 1 {
@@ -64,7 +64,7 @@ func TestTerminalCreateReconfiguredAssetExecutesFresh(t *testing.T) {
 	if !second.OK || second.Terminal == nil {
 		t.Fatalf("reconfigured asset create = %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("reconfigured asset create replayed the old result: %+v", second)
 	}
 	if len(fake.created) != 2 {
@@ -93,7 +93,7 @@ func TestTerminalCreateFailureKeepsResidualAndOperationID(t *testing.T) {
 	call.AuthorizationID = "guard:test"
 
 	result := registry.Execute(context.Background(), "job", scope, call, nil)
-	if result.OK || !strings.Contains(result.Text, "残留资源") || !strings.Contains(result.Text, "session_id=s9") {
+	if result.OK || !strings.Contains(result.Text, "leftover resource") || !strings.Contains(result.Text, "session_id=s9") {
 		t.Fatalf("failed connected create = %+v", result)
 	}
 	if result.OperationID == "" {
@@ -126,7 +126,7 @@ func TestExecCommandsPreResolutionFailureDoesNotReplayAcrossIdentities(t *testin
 	call.AuthorizationID = "guard:test"
 
 	first := registry.Execute(context.Background(), "job", scope, call, nil)
-	if first.OK || !strings.Contains(first.Text, "身份解析失败") {
+	if first.OK || !strings.Contains(first.Text, "Identity resolution failed") {
 		t.Fatalf("pre-resolution failure = %+v", first)
 	}
 	if batchCalls != 0 {
@@ -134,10 +134,10 @@ func TestExecCommandsPreResolutionFailureDoesNotReplayAcrossIdentities(t *testin
 	}
 	fake.setIdentity(identityB)
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if second.OK || !strings.Contains(second.Text, "身份解析失败") {
+	if second.OK || !strings.Contains(second.Text, "Identity resolution failed") {
 		t.Fatalf("pre-resolution failure on retry = %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("identity-less replay across reconfiguration: %+v", second)
 	}
 	if batchCalls != 0 {
@@ -150,7 +150,7 @@ func TestExecCommandsPreResolutionFailureDoesNotReplayAcrossIdentities(t *testin
 	if !third.OK {
 		t.Fatalf("recovered pre-resolution = %+v", third)
 	}
-	if strings.Contains(third.Text, "调用已执行过") {
+	if strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("recovered retry replayed an identity-less record: %+v", third)
 	}
 	if batchCalls != 1 {

@@ -53,19 +53,19 @@ func prepareAndExecute(ctx context.Context, t *testing.T, registry *Registry, ca
 	return registry.Execute(ctx, "j", Scope{SessionID: "s"}, call, preparation)
 }
 
-func requireUnknownWriteResult(t *testing.T, result Output, tool, cause, modelCause string) {
+func requireUnknownWriteResult(t *testing.T, result Output, tool, cause string) {
 	t.Helper()
 	if result.OK || !result.OutcomeUnknown {
 		t.Fatalf("%s result = %+v, want a failed result with an unknown outcome", tool, result)
 	}
-	requireContains(t, "display text", result.Text, "的结果未知", cause, "可能已被写入或替换，也可能没有", "read_file")
-	for _, wrong := range []string{"已取消写入", "写入失败", "context canceled", "context deadline exceeded"} {
+	requireContains(t, "display text", result.Text, "is unknown", cause, "may or may not have been written or replaced", "read_file")
+	for _, wrong := range []string{"write was canceled", "Failed to write", "context canceled", "context deadline exceeded"} {
 		if strings.Contains(result.Text, wrong) {
 			t.Fatalf("%s result reads as a failed or cancelled write (%q): %s", tool, wrong, result.Text)
 		}
 	}
 	projected := provider.ProjectModelOutput(tool, false, result.Text, false, false)
-	requireContains(t, "model text", projected, "is unknown", modelCause, "may or may not have been written or replaced", "read_file")
+	requireContains(t, "model text", projected, "is unknown", cause, "may or may not have been written or replaced", "read_file")
 }
 
 func TestFileWriteStopsAtItsBoundWithAnUnknownOutcome(t *testing.T) {
@@ -101,7 +101,7 @@ func TestFileWriteStopsAtItsBoundWithAnUnknownOutcome(t *testing.T) {
 			if elapsed := time.Since(started); elapsed > fileWriteTimeout+5*time.Second {
 				t.Fatalf("%s returned after %v", test.tool, elapsed)
 			}
-			requireUnknownWriteResult(t, result, test.tool, "远端在 1 秒内未答复写入步骤", "did not answer a write step within 1 seconds")
+			requireUnknownWriteResult(t, result, test.tool, "the remote side did not answer the write step within 1 s")
 
 			// The read version is gone, so another write needs a fresh read_file first.
 			retry := Call{ID: "retry", Name: test.tool, Args: json.RawMessage(args)}
@@ -123,7 +123,7 @@ func TestFileWriteStopsAtItsBoundWithAnUnknownOutcome(t *testing.T) {
 			// The ledger records the outcome as unknown, never as a plain failure or success: a replay of the call
 			// says so and its operation record carries outcome_unknown.
 			replayed := registry.Execute(context.Background(), "j", Scope{SessionID: "s"}, call, nil)
-			requireContains(t, "replayed write", replayed.Text, "outcome=unknown", "的结果未知")
+			requireContains(t, "replayed write", replayed.Text, "outcome=unknown", "is unknown")
 			if replayed.OK || replayed.OperationID == "" {
 				t.Fatalf("replayed write = %+v", replayed)
 			}
@@ -161,7 +161,7 @@ func TestFileWriteCancelledOnAnUnansweredStepReportsAnUnknownOutcome(t *testing.
 	go func() { done <- registry.Execute(ctx, "j", Scope{SessionID: "s"}, call, preparation) }()
 	select {
 	case result := <-done:
-		requireUnknownWriteResult(t, result, "edit_file", "运行已取消时远端尚未答复写入步骤", "the run was cancelled before the remote side answered a write step")
+		requireUnknownWriteResult(t, result, "edit_file", "the run was canceled before the remote side answered the write step")
 	case <-time.After(10 * time.Second):
 		t.Fatal("edit_file kept waiting on an unanswered rename after the run was cancelled")
 	}
@@ -188,7 +188,7 @@ func TestFileWriteLookupTimeoutChangesNothing(t *testing.T) {
 	// The existence check before the write is a lookup: its timeout is the plain tool timeout, not an unknown outcome.
 	hanging.Hang(sftptest.Stat)
 	result := registry.Execute(context.Background(), "j", Scope{SessionID: "s"}, call, preparation)
-	if result.OK || result.OutcomeUnknown || !strings.Contains(result.Text, "edit_file 超时") || strings.Contains(result.Text, "结果未知") {
+	if result.OK || result.OutcomeUnknown || !strings.Contains(result.Text, "edit_file timed out") || strings.Contains(result.Text, "is unknown") {
 		t.Fatalf("edit_file with a hung lookup = %+v", result)
 	}
 	hanging.Hang()

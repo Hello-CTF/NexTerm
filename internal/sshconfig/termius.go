@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/sshconfig/termiusdb"
 )
 
@@ -51,7 +52,7 @@ func buildTermiusPreview(hostRecords []termiusdb.HostRecord, keyRecords []termiu
 	fingerprintByPK := map[string]string{}
 	for _, rec := range keyRecords {
 		if len(preview.Keys) >= limits.MaxKeys {
-			truncate(preview, "密钥数量超过上限 %d", limits.MaxKeys)
+			truncate(preview, msg.T("Key count exceeds the limit of %d"), limits.MaxKeys)
 			break
 		}
 		fingerprint, keyType, err := FingerprintPrivateKey([]byte(rec.PrivateKey))
@@ -59,7 +60,7 @@ func buildTermiusPreview(hostRecords []termiusdb.HostRecord, keyRecords []termiu
 			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{
 				Code:    "termius-key-unparsed",
 				Source:  "termius",
-				Message: "一个 Termius 密钥无法解析，未列入预览",
+				Message: msg.T("A Termius key could not be parsed and is not in the preview"),
 			})
 			continue
 		}
@@ -102,7 +103,7 @@ func buildTermiusPreview(hostRecords []termiusdb.HostRecord, keyRecords []termiu
 	batchEndpoints := map[endpoint]string{}
 	for _, rec := range hostRecords {
 		if len(preview.Hosts) >= limits.MaxHosts {
-			truncate(preview, "主机数量超过上限 %d", limits.MaxHosts)
+			truncate(preview, msg.T("Host count exceeds the limit of %d"), limits.MaxHosts)
 			break
 		}
 		alias := ""
@@ -156,19 +157,19 @@ func reconcileTermiusKey(item *HostPreview, rec termiusdb.HostRecord, canonicalB
 		if canonical, ok := canonicalByAlias[lower]; ok {
 			item.KeyName = canonical.Aliases[0]
 			if name, ok := existingFPNames[canonical.Fingerprint]; ok && canonical.Action == PlanSkipDuplicate {
-				item.Warnings = append(item.Warnings, fmt.Sprintf("密钥 %q 已以 %q 的名称存在", canonical.Aliases[0], name))
+				item.Warnings = append(item.Warnings, msg.Sprintf("Key %q already exists as %q", canonical.Aliases[0], name))
 				item.KeyName = name
 			}
 			return
 		}
 		if _, ok := existingKeyNames[lower]; !ok {
-			item.Warnings = append(item.Warnings, fmt.Sprintf("引用的密钥 %q 不在本次导入中", item.KeyName))
+			item.Warnings = append(item.Warnings, msg.Sprintf("References key %q, which is not part of the import", item.KeyName))
 		}
 		return
 	}
 	if rec.KeyID != 0 {
 		item.AuthMethod = "key"
-		item.Warnings = append(item.Warnings, fmt.Sprintf("引用的密钥 ID %d 无法解析", rec.KeyID))
+		item.Warnings = append(item.Warnings, msg.Sprintf("References key ID %d, which could not be resolved", rec.KeyID))
 	}
 }
 

@@ -53,15 +53,15 @@ let mounted: MountedView | undefined;
 
 function vaultCard(): HTMLElement | null {
   for (const section of mounted?.container.querySelectorAll("section") ?? []) {
-    if (section.textContent?.includes("凭据保护")) return section;
+    if (section.textContent?.includes("Credential protection")) return section;
   }
   return null;
 }
 
 async function changePassword(): Promise<void> {
-  clickButton(vaultCard()!, "修改密码");
-  await flushUntil(() => passwordField(vaultCard()!, "当前密码") !== null);
-  await submitPasswordForm(vaultCard()!, { current: "old-master-password", next: "new-master-password" }, "确认修改");
+  clickButton(vaultCard()!, "Change password");
+  await flushUntil(() => passwordField(vaultCard()!, "Current password") !== null);
+  await submitPasswordForm(vaultCard()!, { current: "old-master-password", next: "new-master-password" }, "Confirm change");
   await flushUntil(() => mocks.changePassword.mock.calls.length === 1);
 }
 
@@ -92,7 +92,7 @@ afterEach(() => {
 describe("mobile biometric material after password changes", () => {
   it("rewrites enrolled unlock material with the new password", async () => {
     mounted = mountWithClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
     await changePassword();
     await flushUntil(() => mocks.bioEnable.mock.calls.length === 1);
@@ -106,10 +106,10 @@ describe("mobile biometric material after password changes", () => {
   it("does not store the new password when no biometric material is enrolled", async () => {
     mocks.bioStatus.mockResolvedValue({ available: true, canEvaluate: true, hasMaterial: false });
     mounted = mountWithClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
     await changePassword();
-    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "密码已修改 · 凭据不受影响"));
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "Password changed · credentials are not affected"));
     await flush();
 
     expect(mocks.changePassword).toHaveBeenCalledWith("old-master-password", "new-master-password");

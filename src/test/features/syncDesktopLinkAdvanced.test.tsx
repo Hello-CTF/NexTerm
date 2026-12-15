@@ -48,11 +48,11 @@ function input(id: string): HTMLInputElement {
 }
 
 function loginButton(): HTMLButtonElement {
-  return [...document.querySelectorAll<HTMLButtonElement>("button[type=submit]")].find((b) => b.textContent?.includes("登录"))!;
+  return [...document.querySelectorAll<HTMLButtonElement>("button[type=submit]")].find((b) => b.textContent?.includes("Sign in"))!;
 }
 
 function advancedToggle(): HTMLButtonElement {
-  return [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => b.textContent?.includes("高级选项"))!;
+  return [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => b.textContent?.includes("Advanced options"))!;
 }
 
 async function mountForm(link: Record<string, unknown>) {
@@ -121,13 +121,13 @@ describe("Desktop login proxy", () => {
     setInputValue(input("sync-user"), "alice");
     setInputValue(input("sync-pass"), "alice-pw-123");
     click(advancedToggle());
-    chooseSelectOption(document, "代理类型", "SOCKS5");
+    chooseSelectOption(document, "Proxy type", "SOCKS5");
     await flushUntil(() => document.querySelector("#sync-proxy-host") !== null);
     expect(loginButton().disabled).toBe(true);
 
     setInputValue(input("sync-proxy-host"), "10.0.0.2");
     setInputValue(input("sync-proxy-port"), "70000");
-    await flushUntil(() => document.body.textContent?.includes("代理端口须在 1-65535 之间") === true);
+    await flushUntil(() => document.body.textContent?.includes("Proxy port must be between 1 and 65535") === true);
     expect(loginButton().disabled).toBe(true);
 
     setInputValue(input("sync-proxy-port"), "1080");
@@ -150,16 +150,16 @@ describe("Desktop login proxy", () => {
     expect(advancedToggle().getAttribute("aria-expanded")).toBe("true");
     expect(input("sync-proxy-host").value).toBe("proxy.internal");
     expect(input("sync-proxy-port").value).toBe("3128");
-    expect(input("sync-proxy-pass").placeholder).toBe("留空则不修改已保存的密码");
+    expect(input("sync-proxy-pass").placeholder).toBe("Leave empty to keep the saved password");
 
     await submit();
     const kept = mocks.linkSet.mock.calls[0][0] as { proxy: Record<string, unknown> };
     expect(kept.proxy).toEqual({ type: "http", host: "proxy.internal", port: 3128, username: "u" });
 
     mocks.linkSet.mockClear();
-    chooseSelectOption(document, "代理类型", "SOCKS4");
+    chooseSelectOption(document, "Proxy type", "SOCKS4");
     await flushUntil(() => input("sync-proxy-pass").disabled);
-    expect(input("sync-proxy-pass").placeholder).toBe("SOCKS4 不支持密码");
+    expect(input("sync-proxy-pass").placeholder).toBe("SOCKS4 does not support passwords");
     await submit();
     expect(mocks.linkSet.mock.calls[0][0]).toMatchObject({ proxy: { type: "socks4", host: "proxy.internal", port: 3128, username: "u" } });
     expect((mocks.linkSet.mock.calls[0][0] as { proxy: Record<string, unknown> }).proxy).not.toHaveProperty("password");

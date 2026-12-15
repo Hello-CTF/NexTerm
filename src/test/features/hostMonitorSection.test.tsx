@@ -92,8 +92,8 @@ describe("HostMonitorSection", () => {
       await waitForRendered(() => expect(container.querySelector("[data-testid='host-monitor-metrics']")).not.toBeNull());
       expect(mocks.sample).toHaveBeenCalledWith("s1");
       const text = container.textContent ?? "";
-      expect(text).not.toContain("负载");
-      expect(text).toContain("交换 512 MiB / 2.0 GiB");
+      expect(text).not.toContain("Load");
+      expect(text).toContain("Swap 512 MiB / 2.0 GiB");
       expect(container.querySelector("[role='meter']")?.getAttribute("aria-label")).toContain("C:");
       mounted?.unmount();
       mounted = undefined;
@@ -105,7 +105,7 @@ describe("HostMonitorSection", () => {
     setSession("telnet");
     const container = render(workspace("a1"));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(container.textContent).toContain("主机监控只支持 SSH、WinRM、本机会话和受管设备。");
+    expect(container.textContent).toContain("Host monitor only supports SSH, WinRM, local sessions, and managed devices.");
     expect(mocks.sample).not.toHaveBeenCalled();
   });
 
@@ -119,7 +119,7 @@ describe("HostMonitorSection", () => {
 
   it("shows an unsupported host instead of an error", async () => {
     setTerminalHostMonitor("on");
-    mocks.sample.mockResolvedValue({ status: "unsupported", reason: "主机监控目前只支持 Linux 和 Windows 主机", platform: "Darwin", sampledAt: 0, intervalMs: 0, network: [], disks: [] });
+    mocks.sample.mockResolvedValue({ status: "unsupported", reason: "Host monitor currently only supports Linux and Windows hosts", platform: "Darwin", sampledAt: 0, intervalMs: 0, network: [], disks: [] });
     const container = render(workspace("a1"));
     await waitForRendered(() => expect(container.querySelector("[data-testid='host-monitor-unsupported']")).not.toBeNull());
     expect(container.textContent).toContain("Linux");
@@ -140,7 +140,7 @@ describe("HostMonitorSection", () => {
     setSession("device");
     mocks.metrics.mockResolvedValue({ samples: [], latest: null });
     const container = render(workspace("device/dev-1"));
-    await waitForRendered(() => expect(container.textContent).toContain("设备尚未上报指标"));
+    await waitForRendered(() => expect(container.textContent).toContain("The device has not reported metrics yet"));
     expect(mocks.metrics).toHaveBeenCalledWith("dev-1");
     expect(mocks.sample).not.toHaveBeenCalled();
   });

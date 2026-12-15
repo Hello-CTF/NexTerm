@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -22,9 +23,9 @@ const (
 
 var (
 	// ErrInputTimeout is returned by Interactor.Ask when the operator did not answer in time.
-	ErrInputTimeout = errors.New("等待操作员输入超时")
+	ErrInputTimeout = msg.New("Timed out waiting for operator input")
 	// ErrInputUnavailable is returned when no operator can answer (for example the run view is gone).
-	ErrInputUnavailable = errors.New("无法向操作员请求输入")
+	ErrInputUnavailable = msg.New("Unable to request input from the operator")
 )
 
 // Question is one prompt a script raised. Everything in it is untrusted
@@ -191,7 +192,7 @@ func (s *interactState) malformed(reason string) {
 	if !s.allow() {
 		return
 	}
-	s.warn("脚本输出了格式错误的指令，已按普通输出显示：" + reason)
+	s.warn(msg.Sprintf("The script printed a malformed directive, which is shown as normal output: %s", reason))
 }
 
 // flushProgress delivers a PROGRESS value that the rate limit coalesced.
@@ -210,7 +211,7 @@ func (s *interactState) flushProgress() {
 func (s *interactState) rateLimited() {
 	if s.rateWarned < maxRateWarnings {
 		s.rateWarned++
-		s.warn("脚本输出指令过于频繁，已忽略部分指令")
+		s.warn(msg.T("The script printed directives too frequently, so some directives were ignored"))
 	}
 }
 
@@ -242,11 +243,11 @@ func (s *interactState) handle(d Directive) error {
 	}
 	s.flushProgress()
 	if s.stdin == nil {
-		s.warn("无法向脚本传入交互输入（" + s.stdinWhy + "），已忽略输入请求，脚本将读到空输入")
+		s.warn(msg.Sprintf("Unable to pass interactive input to the script (%s), input requests were ignored and the script will read empty input", s.stdinWhy))
 		return nil
 	}
 	if s.prompts >= maxPromptsPerTarget {
-		return fmt.Errorf("脚本请求输入的次数超过上限（%d 次），已终止该主机的执行", maxPromptsPerTarget)
+		return msg.Errorf("The script requested input more than the limit (%d times), so execution on this host was terminated", maxPromptsPerTarget)
 	}
 	s.prompts++
 	question := Question{
@@ -254,7 +255,7 @@ func (s *interactState) handle(d Directive) error {
 		Kind: d.Kind, Variable: d.Variable, Prompt: d.Text, Default: d.Default,
 	}
 	if s.askCtx.Err() != nil {
-		s.warn("脚本已结束或运行已取消，丢弃了一个输入请求")
+		s.warn(msg.T("The script has ended or the run was canceled, so an input request was discarded"))
 		return nil
 	}
 	if s.deadline != nil {
@@ -268,7 +269,7 @@ func (s *interactState) handle(d Directive) error {
 		if s.askCtx.Err() != nil {
 			// The script already ended or the run was canceled: the target outcome
 			// decides, and the rest of its output must still be forwarded.
-			s.warn("脚本已结束或运行已取消，丢弃了一个输入请求")
+			s.warn(msg.T("The script has ended or the run was canceled, so an input request was discarded"))
 			return nil
 		}
 		return err
@@ -290,7 +291,7 @@ func (s *interactState) handle(d Directive) error {
 
 func stdinUnavailableReason(transport base.Transport) string {
 	if !execStdinSupported(transport) {
-		return "连接类型 " + transport.Kind() + " 的执行通道没有标准输入，仅 SSH 支持"
+		return msg.Sprintf("Connection type %s has an execution channel without standard input; only SSH supports it", transport.Kind())
 	}
-	return "标准输入不可用"
+	return msg.T("Standard input is unavailable")
 }

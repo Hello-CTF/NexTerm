@@ -295,7 +295,7 @@ func TestCloseRecordsRunningRunAsInterruptedAndRetryable(t *testing.T) {
 	if err := json.Unmarshal([]byte(last.PayloadJSON), &terminal); err != nil {
 		t.Fatal(err)
 	}
-	if last.Type != "error" || !terminal.Retryable || !strings.Contains(terminal.Message, "重启") {
+	if last.Type != "error" || !terminal.Retryable || !strings.Contains(terminal.Message, "restart") {
 		t.Fatalf("terminal event = %s %s, want a retryable restart error", last.Type, last.PayloadJSON)
 	}
 }

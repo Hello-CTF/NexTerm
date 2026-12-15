@@ -69,11 +69,11 @@ export function createTabSlice(set: UiSet, get: UiGet) {
         ? get().workspaces.find((w) => w.panes.some((p) => p.id === paneId))
         : undefined;
       if (paneId && (!paneWorkspace || !explicitWorkspaceMatchesTab(tab, paneWorkspace))) {
-        get().pushToast("info", tr("该标签页不属于当前工作区，未执行操作"));
+        get().pushToast("info", tr("This tab does not belong to the current workspace; no action was taken"));
         return;
       }
       if (tab.kind === "background" && !tab.sessionId && paneWorkspace?.kind !== "session") {
-        get().pushToast("info", tr("请先打开该主机的工作区，再查看它的后台会话"));
+        get().pushToast("info", tr("Open this host's workspace first to see its background sessions"));
         return;
       }
 
@@ -89,7 +89,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
       if (tab.kind === "background") {
         const sessionId = tab.sessionId ?? paneWorkspace?.sessionId;
         if (w.kind !== "session" || !sessionId || w.sessionId !== sessionId) {
-          get().pushToast("info", tr("请先打开该主机的工作区，再查看它的后台会话"));
+          get().pushToast("info", tr("Open this host's workspace first to see its background sessions"));
           return;
         }
         scopedTab = {
@@ -105,7 +105,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
         ? panes.find((p) => p.id === paneId)
         : pickPaneForTab(panes, w.activePaneId, scopedTab);
       if (!target) {
-        get().pushToast("info", tr("该标签页不属于当前工作区，未执行操作"));
+        get().pushToast("info", tr("This tab does not belong to the current workspace; no action was taken"));
         return;
       }
 
@@ -201,7 +201,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
               await terminalApi.closeTab(tabId, closeMode, target.sessionId);
             } catch (e) {
               // A durable terminal on a host that cannot be reached cannot be ended now. Dropping only this client's
-              // attachment needs no remote call, so the tab still closes and the process stays in 后台会话. A host
+              // attachment needs no remote call, so the tab still closes and the process stays in Background sessions. A host
               // whose SSH connection is up but whose helper does not answer in time times out instead.
               const code = (e as { code?: string } | null)?.code;
               if (closeMode !== "kill" || regularRemote || (code !== "disconnected" && code !== "timeout")) throw e;
@@ -220,7 +220,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
           );
           if (!endedTab) {
             get().updateTab(id, { closeError: describeError(e) });
-            if (!suppressErrorToast) get().pushToast("error", tr("终端操作失败：{value}", { value: describeError(e) }));
+            if (!suppressErrorToast) get().pushToast("error", tr("Terminal action failed: {value}", { value: describeError(e) }));
             void get().resyncSessions({ silent: true });
             return false;
           }
@@ -237,7 +237,7 @@ export function createTabSlice(set: UiSet, get: UiGet) {
           await dbApi.disconnect(target.connId);
         } catch (e) {
           get().updateTab(id, { closeError: describeError(e) });
-          get().pushToast("error", tr("数据库断开失败：{value}", { value: describeError(e) }));
+          get().pushToast("error", tr("Failed to disconnect database: {value}", { value: describeError(e) }));
           return false;
         }
       }
@@ -287,13 +287,13 @@ export function createTabSlice(set: UiSet, get: UiGet) {
           // A skipped kill leaves a process running: the notice stays until the user dismisses it.
           get().pushToast(
             "error",
-            tr("「{title}」已在本地关闭，但主机已断开或无法访问，远端进程未能结束；它仍在「后台会话」中，重新连接后可接管或结束", { title: target.title }),
+            tr("\"{title}\" was closed locally, but the host is disconnected or unreachable and the remote process could not be ended; it remains in Background sessions, and you can take it over or end it after reconnecting", { title: target.title }),
             undefined,
             { persistent: true, group: REMOTE_KILL_SKIPPED_TOAST },
           );
         }
       } else if (remoteCloseUnknown && !suppressErrorToast) {
-        get().pushToast("info", tr("本地标签页已关闭；远端持久终端可能仍在运行，可在后台会话中查看"));
+        get().pushToast("info", tr("The local tab was closed. The remote persistent terminal may still be running; check it in background sessions."));
       }
       void get().resyncSessions({ silent: true });
       return true;

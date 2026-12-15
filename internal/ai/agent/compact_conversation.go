@@ -2,11 +2,11 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -16,9 +16,9 @@ import (
 const historyTypeSummary = "summary"
 
 var (
-	ErrNothingToCompact      = ipc.NewError(ipc.CodeBadParam, "对话内容过少，无需压缩")
-	errCompactNoConversation = ipc.NewError(ipc.CodeBadParam, "请先开始对话，再进行压缩")
-	ErrCompactHistoryChanged = ipc.NewError(CodeConversationBusy, "压缩期间对话有了新消息，摘要未保存，请重试")
+	ErrNothingToCompact      = ipc.NewError(ipc.CodeBadParam, msg.T("The conversation is too short to need compaction"))
+	errCompactNoConversation = ipc.NewError(ipc.CodeBadParam, msg.T("Start a conversation before compacting"))
+	ErrCompactHistoryChanged = ipc.NewError(CodeConversationBusy, msg.T("New messages arrived during compaction, so the summary was not saved; try again"))
 )
 
 type CompactResult struct {
@@ -50,7 +50,7 @@ func (r *Runner) CompactConversation(ctx context.Context, conversationID string)
 		return CompactResult{}, ErrNothingToCompact
 	}
 	if r.config.Model == nil {
-		return CompactResult{}, errors.New("AI 模型未配置")
+		return CompactResult{}, msg.New("AI model is not configured")
 	}
 	chatModel, window, err := r.config.Model(executionCtx)
 	if err != nil {

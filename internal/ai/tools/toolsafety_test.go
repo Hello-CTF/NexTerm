@@ -43,7 +43,7 @@ func TestToolSafetyConvertsMalformedArgumentsToFailedResult(t *testing.T) {
 	if output.OK || output.ExitCode == 0 {
 		t.Fatalf("output=%+v", output)
 	}
-	if !strings.HasPrefix(output.Text, "工具参数无法解析：") || strings.Contains(output.Text, "hunter2") || strings.Contains(output.ModelText, "hunter2") {
+	if !strings.HasPrefix(output.Text, "Could not parse the tool arguments: ") || strings.Contains(output.Text, "hunter2") || strings.Contains(output.ModelText, "hunter2") {
 		t.Fatalf("text=%q model=%q", output.Text, output.ModelText)
 	}
 	if !strings.Contains(output.ModelText, "a_tool") || !strings.Contains(output.ModelText, "Fix the arguments") {
@@ -57,7 +57,7 @@ func TestToolSafetyConvertsGenericErrorAndTruncates(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := decodeOutput(t, raw)
-	if output.OK || !strings.HasPrefix(output.Text, "工具执行出错：") || len(output.Text) > 1000 {
+	if output.OK || !strings.HasPrefix(output.Text, "Tool execution failed: ") || len(output.Text) > 1000 {
 		t.Fatalf("len=%d output=%+v", len(output.Text), output)
 	}
 }
@@ -133,7 +133,7 @@ func invalidJSONResult(t *testing.T, handler adk.ChatModelAgentMiddleware, name 
 func TestToolSafetyRejectsInvalidJSONWithoutRunningTool(t *testing.T) {
 	handler, _ := NewToolSafety(nil)
 	output, called := invalidJSONResult(t, handler, "write_file")
-	if called || output.OK || !strings.Contains(output.Text, "不是有效的 JSON") || !strings.Contains(output.ModelText, "shorter arguments") {
+	if called || output.OK || !strings.Contains(output.Text, "not valid JSON") || !strings.Contains(output.ModelText, "shorter arguments") {
 		t.Fatalf("called=%v output=%+v", called, output)
 	}
 	if strings.Contains(output.ModelText, "length limit") {
@@ -166,7 +166,7 @@ func TestToolSafetyMentionsLengthLimitAfterCutOffTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	output, _ := invalidJSONResult(t, handler, "write_file")
-	if !strings.Contains(output.ModelText, "hit the length limit") || !strings.Contains(output.Text, "长度上限") {
+	if !strings.Contains(output.ModelText, "hit the length limit") || !strings.Contains(output.Text, "length limit") {
 		t.Fatalf("output=%+v", output)
 	}
 	stopped := schema.AssistantMessage("", nil)
@@ -185,7 +185,7 @@ func TestToolSafetyStopsRepeatedFailuresAndResetsOnSuccess(t *testing.T) {
 		if stop != (attempt >= maxRepeatedToolFailures) {
 			t.Fatalf("attempt %d stop=%v output=%+v", attempt, stop, output)
 		}
-		if stop && !strings.Contains(output.Text, "请停止重试") {
+		if stop && !strings.Contains(output.Text, "stop retrying") {
 			t.Fatalf("text=%q", output.Text)
 		}
 	}

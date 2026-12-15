@@ -15,7 +15,6 @@ package exposure
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"os"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -391,9 +391,9 @@ func (c *Controller) apply(enabled bool) error {
 func accountError(err error) error {
 	switch {
 	case errors.Is(err, ErrLocked):
-		return errors.New("凭据库已锁定，请先解锁")
+		return msg.New("The credential vault is locked; unlock it first")
 	case errors.Is(err, ErrNoAccount):
-		return errors.New("请先在同步设置中登录服务端账号")
+		return msg.New("Sign in to a server account in the sync settings first")
 	}
 	return err
 }
@@ -428,12 +428,12 @@ func (c *Controller) reconcile() {
 		// The running agent keeps its credentials; a locked vault only
 		// delays a start.
 		if c.running == nil {
-			c.setStatus(Status{Enabled: true, State: StateUnavailable, Reason: "凭据库已锁定，解锁后开放本机终端"})
+			c.setStatus(Status{Enabled: true, State: StateUnavailable, Reason: msg.T("The credential vault is locked; the local terminal will open after it is unlocked")})
 		}
 		return
 	case err != nil:
 		c.stopAgent()
-		c.setStatus(Status{Enabled: true, State: StateUnavailable, Reason: "未登录服务端账号，本机终端暂不开放"})
+		c.setStatus(Status{Enabled: true, State: StateUnavailable, Reason: msg.T("Not signed in to a server account; the local terminal is not exposed")})
 		return
 	}
 	if c.running != nil {
@@ -454,10 +454,10 @@ func (c *Controller) reconcile() {
 	enrollment, err := host.LoadEnrollment(ctx)
 	switch {
 	case errors.Is(err, ErrLocked):
-		c.setStatus(Status{Enabled: true, State: StateUnavailable, Reason: "凭据库已锁定，解锁后开放本机终端"})
+		c.setStatus(Status{Enabled: true, State: StateUnavailable, Reason: msg.T("The credential vault is locked; the local terminal will open after it is unlocked")})
 		return
 	case err != nil:
-		c.fail(fmt.Sprintf("读取本机设备凭据失败：%v", err))
+		c.fail(msg.Sprintf("Failed to read the local device credentials: %v", err))
 		return
 	}
 	if enrollment != nil && !enrollment.Account.Same(account) {
@@ -479,7 +479,7 @@ func (c *Controller) reconcile() {
 
 // accountChangedReason explains a stop after the linked account changed; the
 // earlier account still lists the device, offline, until it is revoked there.
-const accountChangedReason = "已更换同步账号，本机终端不再向原账号开放。原账号的设备列表中仍有这台设备（离线），建议在那里撤销；如需开放给当前账号，请重新开启"
+var accountChangedReason = msg.T("The sync account was changed, and this machine's terminals are no longer exposed to the previous account. This device (offline) still appears in the previous account's device list, so revoke it there; to expose it to the current account, turn it on again")
 
 // pinnedBaseURLs is the only server the agent of an enrollment talks to: the
 // linked account's server, never an address the enroll response or the agent
@@ -493,7 +493,7 @@ func pinnedBaseURLs(account Account) []agent.BaseURLEntry {
 func (c *Controller) failClosed(ctx context.Context, deviceID, reason string) error {
 	if err := c.config.Host.Revoke(ctx, deviceID); err != nil {
 		c.config.Logger.Warn("revoke a device that must not stay enrolled", "device_id", deviceID, "error", err)
-		return fmt.Errorf("%s；自动撤销设备 %s 失败，请在设备列表中撤销：%v", reason, deviceID, err)
+		return msg.Errorf("%s; failed to revoke device %s automatically, so revoke it in the device list: %v", reason, deviceID, err)
 	}
 	return errors.New(reason)
 }
@@ -526,7 +526,7 @@ func (c *Controller) enroll(account Account) (*Enrollment, error) {
 	}
 	response, err := c.config.Host.Enroll(ctx, account, request)
 	if err != nil {
-		return nil, fmt.Errorf("向服务端注册本机失败：%w", err)
+		return nil, msg.Errorf("Failed to register this machine with the server: %w", err)
 	}
 	if response.Kind != agent.DeviceKindLocalHelper {
 		// The server enrolled an ordinary, shareable device: take it back.
@@ -535,7 +535,7 @@ func (c *Controller) enroll(account Account) (*Enrollment, error) {
 	// The link may have moved to another account while enrolling: the device
 	// must not stay with an account the user no longer links to.
 	if current, err := c.config.Host.Account(ctx); err != nil || !current.Same(account) {
-		return nil, c.failClosed(ctx, response.DeviceID, "注册期间同步账号已变更，已放弃这次注册")
+		return nil, c.failClosed(ctx, response.DeviceID, msg.T("The sync account changed during registration, so this registration was abandoned"))
 	}
 	enrollment := &Enrollment{
 		Account: account,
@@ -548,7 +548,7 @@ func (c *Controller) enroll(account Account) (*Enrollment, error) {
 		},
 	}
 	if err := c.config.Host.SaveEnrollment(ctx, enrollment); err != nil {
-		return nil, c.failClosed(ctx, response.DeviceID, fmt.Sprintf("保存本机设备凭据失败：%v", err))
+		return nil, c.failClosed(ctx, response.DeviceID, msg.Sprintf("Failed to save the local device credential: %v", err))
 	}
 	return enrollment, nil
 }
@@ -577,7 +577,7 @@ func (c *Controller) startAgent(enrollment *Enrollment, account Account) {
 	config := enrollment.Config
 	runner, err := c.config.NewRunner(&config, store, onChannel)
 	if err != nil {
-		c.fail(fmt.Sprintf("启动设备代理失败：%v", err))
+		c.fail(msg.Sprintf("Failed to start the device agent: %v", err))
 		return
 	}
 	ctx, cancel := context.WithCancel(c.ctx)
@@ -610,19 +610,19 @@ func (c *Controller) agentExited(err error) {
 		if setErr := c.config.Host.SetEnabled(c.ctx, false); setErr != nil {
 			c.config.Logger.Warn("turn local terminal exposure off", "error", setErr)
 		}
-		c.stopped = &Status{State: StateRevoked, Reason: "服务端已撤销此设备，本机终端不再开放；重新开启会重新注册"}
+		c.stopped = &Status{State: StateRevoked, Reason: msg.T("The server has revoked this device, so the local terminal is no longer exposed. Turning it on again registers it again.")}
 		c.setStatus(*c.stopped)
 	case errors.Is(err, agent.ErrProtocolMismatch):
-		c.fail("服务端的设备协议版本与本机不同，请将桌面端与服务端升级到同一版本")
+		c.fail(msg.T("The server's device protocol version differs from this device. Upgrade the desktop app and the server to the same version."))
 	case err == nil:
 		// The agent stops cleanly only when its context ends.
-		c.fail("设备代理已停止")
+		c.fail(msg.T("The device agent has stopped"))
 	default:
-		c.fail(fmt.Sprintf("设备代理已停止：%v", err))
+		c.fail(msg.Sprintf("The device agent has stopped: %v", err))
 	}
 }
 
-const serverTooOldReason = "服务端版本过旧，不支持开放桌面本机终端，请升级服务端"
+var serverTooOldReason = msg.T("The server version is too old to support exposing the desktop local terminal. Upgrade the server.")
 
 // enrollmentStore is the agent config store of a running agent. The agent
 // saves its current server URL through it; a save that cannot reach the

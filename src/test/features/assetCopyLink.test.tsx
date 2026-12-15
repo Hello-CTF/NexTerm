@@ -82,7 +82,7 @@ function mountWithClient(node: ReactNode): MountedView {
 function openRowMenu(container: HTMLElement, name: string): void {
   click(
     [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === `更多操作 ${name}`,
+      (b) => b.getAttribute("aria-label") === `More actions for ${name}`,
     ) ?? (() => { throw new Error(`More button not found: ${name}`); })(),
   );
 }
@@ -123,14 +123,14 @@ describe("asset link copying", () => {
 
     openRowMenu(mounted.container, "web-1");
     const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("复制资产链接"),
+      b.textContent?.includes("Copy asset link"),
     );
     expect(item).toBeTruthy();
     click(item!);
 
     await waitForRendered(() => expect(mocks.writeText).toHaveBeenCalledWith("nexterm://connect/a1"));
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已复制")),
+      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Link copied")),
     );
   });
 
@@ -146,7 +146,7 @@ describe("asset link copying", () => {
     );
 
     openRowMenu(mounted.container, "web-1");
-    const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes("主机详情"));
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes("Host details"));
     expect(item).toBeTruthy();
     click(item!);
 

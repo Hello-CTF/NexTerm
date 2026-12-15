@@ -8,6 +8,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/rstream"
 	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
@@ -38,7 +39,7 @@ func (s *Service) serveDeviceBridgeRelay(w http.ResponseWriter, r *http.Request)
 	case agent.PurposeP2PSignal:
 		action = "p2p_signal_open"
 	default:
-		writeFleetJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeBadParam, "未知的桥接用途")))
+		writeFleetJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeBadParam, msg.T("Unknown bridge purpose"))))
 		return
 	}
 	// A stream bridge carries an rstream the agent unwraps; the client asks for it and the agent must advertise
@@ -59,7 +60,7 @@ func (s *Service) serveDeviceBridgeRelay(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !desired.TerminalEnabled {
-		writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "设备已关闭远程访问")))
+		writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("The device has disabled remote access"))))
 		return
 	}
 	// Pre-check purpose support before upgrading: a rejected purpose must reach the caller as a readable fleet
@@ -77,7 +78,7 @@ func (s *Service) serveDeviceBridgeRelay(w http.ResponseWriter, r *http.Request)
 	// The agent may have reconnected as another build since the audit; a RESUME needs one that still holds streams.
 	stream = stream && hasCapability(capabilities, rstream.Capability)
 	if resume && !stream {
-		writeFleetJSON(w, http.StatusConflict, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "设备代理不支持续传通道")))
+		writeFleetJSON(w, http.StatusConflict, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, msg.T("The device agent does not support resumable channels"))))
 		return
 	}
 	// The relay is registered under its login session before the session is rechecked, so a revocation that lands

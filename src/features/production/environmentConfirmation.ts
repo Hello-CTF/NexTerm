@@ -16,9 +16,9 @@ export { goTrimSpace } from "./goFold";
 // managed devices, which carry no environment tag. The wire value never changes;
 // only its display is translated.
 export const MANAGED_DEVICE_ENVIRONMENT = "managed-device";
-export const MANAGED_DEVICE_ENVIRONMENT_LABEL = t("受管设备（无环境标签，按生产环境处理）");
+export const MANAGED_DEVICE_ENVIRONMENT_LABEL = t("Managed device (no environment label, treated as production)");
 export const MANAGED_DEVICE_ENVIRONMENT_HINT =
-  t("受管设备没有环境标签，一律按生产环境处理，请在对应输入框输入 managed-device。");
+  t("A managed device has no environment label and is always treated as production; enter managed-device in the corresponding field.");
 
 export function isManagedDeviceEnvironment(environment: string): boolean {
   return matchesEnvironmentName(environment, MANAGED_DEVICE_ENVIRONMENT);

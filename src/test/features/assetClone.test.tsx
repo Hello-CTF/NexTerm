@@ -63,7 +63,7 @@ describe("cloneAsset account isolation", () => {
 
     await expect(cloneAsset(ASSET)).resolves.toMatchObject({ id: "a-copy" });
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
-      name: "A production 副本",
+      name: "A production copy",
       credId: "cred-a",
       keyPath: "/home/a/key",
     }));

@@ -1,8 +1,9 @@
-import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { IconLoader } from "../../ui/icons";
 import { t } from "../../i18n";
 import { voiceActive, type VoiceController, type VoiceState } from "./voiceSession";
 import { IconMic } from "./voiceIcon";
+import { cancelsHold } from "./voiceKeys";
 import "./voice.css";
 
 /** A press held at least this long is push-to-talk: releasing it ends the recording. A shorter tap toggles. */
@@ -26,6 +27,13 @@ export function VoiceButton({
   size?: number;
 }) {
   const press = useRef<{ at: number; started: boolean } | null>(null);
+  // While the button is held to talk, pressing a key cancels the recording: the user turned to the keyboard.
+  const holdKey = useRef<((event: KeyboardEvent) => void) | null>(null);
+  const endHold = () => {
+    if (holdKey.current) window.removeEventListener("keydown", holdKey.current, true);
+    holdKey.current = null;
+  };
+  useEffect(() => endHold, []);
   const active = voiceActive(state.phase);
   const recording = state.phase === "recording" || state.phase === "starting";
   const busy = state.phase === "transcribing" || state.phase === "cleaning";
@@ -39,9 +47,21 @@ export function VoiceButton({
       return;
     }
     press.current = { at: Date.now(), started: true };
+    endHold();
+    holdKey.current = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.isComposing || !cancelsHold(keyEvent)) return;
+      // The key cancels the recording and goes no further, so it does not also type into the focused terminal.
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      press.current = null;
+      endHold();
+      controller.cancel();
+    };
+    window.addEventListener("keydown", holdKey.current, true);
     void controller.start();
   };
   const onPointerUp = () => {
+    endHold();
     const current = press.current;
     press.current = null;
     if (!current) return;
@@ -49,12 +69,12 @@ export function VoiceButton({
     if (!current.started || Date.now() - current.at >= PUSH_TO_TALK_MS) void controller.stop();
   };
 
-  const label = recording ? t("停止语音输入") : busy ? t("正在识别语音") : t("语音输入");
+  const label = recording ? t("Stop voice input") : busy ? t("Recognizing speech") : t("Voice input");
   const hint = recording
-    ? t("点按结束录音；按住说话时松开即结束")
+    ? t("Tap to stop recording; when holding to talk, release to stop")
     : shortcut
-      ? t("语音输入：点按开始，再点按结束；也可以按住说话（{shortcut}）", { shortcut })
-      : t("语音输入：点按开始，再点按结束；也可以按住说话");
+      ? t("Voice input: tap to start and tap again to stop; you can also hold to talk ({shortcut})", { shortcut })
+      : t("Voice input: tap to start and tap again to stop; you can also hold to talk");
   return (
     <button
       type="button"

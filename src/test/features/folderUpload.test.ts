@@ -247,7 +247,7 @@ describe("desktop native folder picker", () => {
     h.listError = { code: "internal", message: "permission denied" };
     await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
     expect(h.toasts).toEqual([
-      { level: "error", text: expect.stringContaining("应用内部出现错误，请稍后重试") },
+      { level: "error", text: expect.stringContaining("An internal app error occurred. Try again later") },
     ]);
     expect(h.calls).toEqual(["listFolder:/local/pics"]);
   });
@@ -266,7 +266,7 @@ describe("desktop native folder picker", () => {
       emptyDirs: [],
     };
     await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
-    expect(h.toasts.some((t) => t.level === "error" && t.text.includes("反斜杠"))).toBe(true);
+    expect(h.toasts.some((t) => t.level === "error" && t.text.includes("backslash"))).toBe(true);
     expect(h.calls.some((c) => c.startsWith("upload:") || c.startsWith("write:"))).toBe(false);
   });
 
@@ -308,7 +308,7 @@ describe("desktop native folder picker", () => {
     h.listing = { name: "pics", files: [nativeFile("a.txt", "/local/pics/a.txt", 3)], emptyDirs: [] };
     h.localReads = { "/local/pics/a.txt": b64("abcd") };
     await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
-    expect(h.toasts.some((t) => t.level === "error" && t.text.includes("大小"))).toBe(true);
+    expect(h.toasts.some((t) => t.level === "error" && t.text.includes("changed while it was being read"))).toBe(true);
     expect(h.calls.some((c) => c.startsWith("write:"))).toBe(false);
   });
 
@@ -436,7 +436,7 @@ describe("device session drag streaming", () => {
     await dropFolderUpload({ sessionId: "s1", dir: "/data", dataTransfer: dt, knownSiblings: [] });
     await waitForSettled();
     expect(h.calls).toContain("write:/data/big.bin:virtual");
-    expect(h.toasts.some((t) => t.text.includes("单次写入上限"))).toBe(false);
+    expect(h.toasts.some((t) => t.text.includes("write limit"))).toBe(false);
   });
 
   it("accepts a folder drag containing oversized files", async () => {
@@ -450,7 +450,7 @@ describe("device session drag streaming", () => {
     await dropFolderUpload({ sessionId: "s1", dir: "/data", dataTransfer: dt, knownSiblings: [] });
     await waitForSettled();
     expect(h.calls).toContain("write:/data/pics/big.bin:virtual");
-    expect(h.toasts.some((t) => t.text.includes("单次写入上限"))).toBe(false);
+    expect(h.toasts.some((t) => t.text.includes("write limit"))).toBe(false);
   });
 
   it("large files via the device native picker are unaffected (path streaming upload)", async () => {
@@ -490,7 +490,7 @@ describe("drag-drop on platforms without webkitGetAsEntry", () => {
     expect(h.toasts).toEqual([
       {
         level: "info",
-        text: "已跳过 1 个无法识别的条目（pics）：当前平台不支持拖拽文件夹，请使用「上传文件夹」",
+        text: 'Skipped 1 unrecognized items (pics): this platform does not support dragging folders, so use "Upload folder"',
       },
     ]);
     expect(h.calls).toEqual([]);
@@ -508,7 +508,7 @@ describe("drag-drop on platforms without webkitGetAsEntry", () => {
     await waitForSettled();
     expect(h.toasts).toContainEqual({
       level: "info",
-      text: "已跳过 1 个无法识别的条目（pics）：当前平台不支持拖拽文件夹，请使用「上传文件夹」",
+      text: 'Skipped 1 unrecognized items (pics): this platform does not support dragging folders, so use "Upload folder"',
     });
     expect(h.toasts.some((t) => t.level === "error")).toBe(false);
     expect(h.calls).toContain(`write:/data/real.txt:${b64("R")}`);
@@ -522,7 +522,7 @@ describe("drag-drop on platforms without webkitGetAsEntry", () => {
     expect(h.toasts).toEqual([
       {
         level: "info",
-        text: "已跳过 5 个无法识别的条目（a、b、c、等 5 个）：当前平台不支持拖拽文件夹，请使用「上传文件夹」",
+        text: 'Skipped 5 unrecognized items (a, b, c, and 5 more): this platform does not support dragging folders, so use "Upload folder"',
       },
     ]);
     expect(h.calls).toEqual([]);
@@ -533,7 +533,7 @@ describe("drag-drop on platforms without webkitGetAsEntry", () => {
     const dt = dropOf(files.map((file) => ({ getAsFile: () => file })), files);
     await dropFolderUpload({ sessionId: "s1", dir: "/data", dataTransfer: dt, knownSiblings: [] });
     await waitForSettled();
-    expect(h.toasts.some((t) => t.text.includes("当前平台不支持"))).toBe(false);
+    expect(h.toasts.some((t) => t.text.includes("this platform does not support"))).toBe(false);
     expect(h.calls).toContain(`write:/data/x.txt:${b64("X")}`);
   });
 });

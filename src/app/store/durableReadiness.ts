@@ -5,12 +5,13 @@ import { WEB } from "../../ipc/env";
 import { describeError } from "../../ui/errorText";
 import { getTerminalPrefs, waitAccountPreferences } from "../preferences";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 // Reasons shown on a terminal tab that opened as a regular terminal although durable terminals are preferred.
-export const DURABLE_PREPARING_REASON = t("持久终端组件准备中");
-export const DURABLE_UNAVAILABLE_PREFIX = t("持久终端组件不可用");
-export const DURABLE_FALLBACK_REASON = t("{DURABLE_UNAVAILABLE_PREFIX}：创建持久终端失败，已改用临时终端", { DURABLE_UNAVAILABLE_PREFIX });
-export const DURABLE_NOT_READY_AT_OPEN_REASON = t("打开时持久终端组件未就绪");
+export const DURABLE_PREPARING_REASON = t("Preparing persistent terminal component");
+export const DURABLE_UNAVAILABLE_PREFIX = t("Persistent terminal component unavailable");
+export const DURABLE_FALLBACK_REASON = t("{DURABLE_UNAVAILABLE_PREFIX}: failed to create a persistent terminal, using a temporary terminal instead", { DURABLE_UNAVAILABLE_PREFIX });
+export const DURABLE_NOT_READY_AT_OPEN_REASON = t("The persistent terminal component was not ready when opened");
 
 // An explicit open never waits longer than this for the readiness answer; a slower answer counts as "preparing".
 export const READINESS_QUERY_TIMEOUT_MS = 1000;
@@ -132,7 +133,7 @@ function reasonFor(readiness: DurableReadiness): string | undefined {
     case "preparing":
       return DURABLE_PREPARING_REASON;
     default:
-      return `${DURABLE_UNAVAILABLE_PREFIX}：${readiness.reason || t("原因未知")}`;
+      return labeled(DURABLE_UNAVAILABLE_PREFIX, readiness.reason || t("Reason unknown"));
   }
 }
 
@@ -163,7 +164,7 @@ export async function regularTerminalReason(session: ReadinessSession): Promise<
   try {
     return reasonFor(await readinessWithin(session.id, READINESS_QUERY_TIMEOUT_MS, session.kind));
   } catch (error) {
-    return `${DURABLE_UNAVAILABLE_PREFIX}：${describeError(error)}`;
+    return labeled(DURABLE_UNAVAILABLE_PREFIX, describeError(error));
   }
 }
 
@@ -182,7 +183,7 @@ export async function fallbackTerminalReason(
   try {
     readiness = await readinessWithin(sessionId, READINESS_QUERY_TIMEOUT_MS, options.kind);
   } catch (error) {
-    return `${DURABLE_UNAVAILABLE_PREFIX}：${describeError(error)}`;
+    return labeled(DURABLE_UNAVAILABLE_PREFIX, describeError(error));
   }
   if (readiness.state === "disabled") return undefined;
   if (readiness.state === "ready") return fallbackNotice ? DURABLE_FALLBACK_REASON : DURABLE_NOT_READY_AT_OPEN_REASON;

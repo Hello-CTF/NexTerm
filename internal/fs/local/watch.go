@@ -13,6 +13,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -66,7 +67,7 @@ func (w *dirWatch) Set(requested []string) error {
 	for _, dir := range requested {
 		resolved := filepath.Clean(real(dir))
 		if _, ok := wanted[resolved]; !ok && len(wanted) >= MaxWatchDirs {
-			refused = append(refused, base.WatchEvent{Dir: dir, Unwatchable: true, Reason: "超过监视目录数量上限"})
+			refused = append(refused, base.WatchEvent{Dir: dir, Unwatchable: true, Reason: msg.T("Too many directories are watched")})
 			continue
 		}
 		wanted[resolved] = append(wanted[resolved], dir)
@@ -110,17 +111,17 @@ func addWatch(notify *fsnotify.Watcher, dir string) string {
 		return err.Error()
 	}
 	if !info.IsDir() {
-		return "不是目录"
+		return msg.T("not a directory")
 	}
 	if kqueueEntryLimit > 0 {
 		// kqueue holds a descriptor for every entry of a watched directory.
 		if entries, err := os.ReadDir(dir); err == nil && len(entries) > kqueueEntryLimit {
-			return "目录条目过多，改为定时刷新"
+			return msg.T("The directory has too many entries, checking on a timer instead")
 		}
 	}
 	if err := notify.Add(dir); err != nil {
 		if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EMFILE) {
-			return "已达到系统文件监视数量上限，改为定时刷新"
+			return msg.T("The system limit on file watches was reached, checking on a timer instead")
 		}
 		return err.Error()
 	}

@@ -1,5 +1,6 @@
 import { clientId } from "./env";
 import { t } from "../i18n";
+import { appError } from "../ui/errorText";
 
 const CHANNEL_TOPIC_PREFIX = "channel://";
 const DESKTOP_BINARY_TYPE = "nexterm.desktop-binary";
@@ -68,7 +69,7 @@ export async function callDesktop<T>(cmd: string, args?: Record<string, unknown>
   const { Call } = await bindings();
   const response = (await Call(request(cmd, args))) as WailsResponse | null;
   if (!response || response.ok !== true) {
-    throw response?.error ?? { code: "internal", message: t("应用返回了无效响应") };
+    throw response?.error ?? appError("internal", t("The app returned an invalid response"));
   }
   return response.data as T;
 }
@@ -153,12 +154,12 @@ export async function askWails(
           ? Dialogs.Info
           : Dialogs.Question;
   // The native dialog answers with the label of the button pressed.
-  const ok = t("确定");
+  const ok = t("OK");
   const selected = await dialog({
     Title: options.title,
     Message: message,
     Buttons: [
-      { Label: t("取消"), IsCancel: true },
+      { Label: t("Cancel"), IsCancel: true },
       { Label: ok, IsDefault: true },
     ],
   });
@@ -167,7 +168,7 @@ export async function askWails(
 
 export async function messageWails(message: string): Promise<void> {
   const { Dialogs } = await runtime();
-  await Dialogs.Info({ Message: message, Buttons: [{ Label: t("确定"), IsDefault: true }] });
+  await Dialogs.Info({ Message: message, Buttons: [{ Label: t("OK"), IsDefault: true }] });
 }
 
 export async function openWailsFile(

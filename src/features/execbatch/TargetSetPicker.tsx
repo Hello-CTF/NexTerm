@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconSearch } from "../../ui/icons";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
 
 export interface TargetSetPickerTarget {
   id: string;
@@ -43,9 +44,9 @@ export function TargetSetPicker({
   disabled = false,
   maxTargets,
   metadataError,
-  legend = t("目标会话"),
-  emptyMessage = t("没有已连接的 SSH 或受管设备会话。请先手动连接目标，批量执行不会自动连接。"),
-  searchAriaLabel = t("搜索批量执行目标"),
+  legend = t("Target sessions"),
+  emptyMessage = t("No connected SSH or managed device sessions. Connect to the targets manually first; batch run does not connect automatically."),
+  searchAriaLabel = t("Search batch run targets"),
 }: {
   targets: readonly TargetSetPickerTarget[];
   selectedIds: readonly string[];
@@ -73,7 +74,7 @@ export function TargetSetPicker({
 
   return (
     <fieldset className="min-w-0" disabled={disabled}>
-      <legend className="mb-1.5 text-[11px] text-neutral-500">{t("{legend}（已选 {length}）", { legend, length: selectedIds.length })}</legend>
+      <legend className="mb-1.5 text-[11px] text-neutral-500">{t("{legend} ({length} selected)", { legend, length: selectedIds.length })}</legend>
       {targets.length === 0 ? (
         <div className="rounded border border-dashed border-neutral-800 px-3 py-3 text-[11px] text-neutral-500">
           {emptyMessage}
@@ -87,7 +88,7 @@ export function TargetSetPicker({
             <input
               className="nx-input nx-input-sm"
               value={query}
-              placeholder={t("搜索名称 / 主机 / 标签")}
+              placeholder={t("Search name / host / tag")}
               aria-label={searchAriaLabel}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -99,13 +100,13 @@ export function TargetSetPicker({
           )}
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <button type="button" className="nx-link" disabled={filtered.length === 0} onClick={selectFiltered}>
-              {t("全选筛选结果")}
+              {t("Select all filtered results")}
             </button>
             <button type="button" className="nx-link" disabled={selectedIds.length === 0} onClick={() => onChange([])}>
-              {t("清空")}
+              {t("Clear all")}
             </button>
             <span className="nx-hint">
-              {t("显示 {length} / {length2} · 每批最多 {maxTargets} 个", { length: filtered.length, length2: targets.length, maxTargets })}
+              {t("Showing {length} / {length2} · up to {maxTargets} per batch", { length: filtered.length, length2: targets.length, maxTargets })}
             </span>
           </div>
           <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto rounded border border-neutral-800/70 p-2 xl:grid-cols-2">
@@ -120,7 +121,7 @@ export function TargetSetPicker({
                   type="checkbox"
                   className="mt-0.5 shrink-0 accent-blue-500"
                   value={target.id}
-                  aria-label={t("选择目标 {label}", { label: target.label })}
+                  aria-label={t("Select target {label}", { label: target.label })}
                   checked={selected.has(target.id)}
                   onChange={() => toggle(target.id)}
                 />
@@ -135,14 +136,14 @@ export function TargetSetPicker({
                       </span>
                     )}
                     {target.envCount > 0 && (
-                      <span className="nx-badge nx-badge-amber shrink-0" title={t("{envCount} 个环境变量", { envCount: target.envCount })}>
+                      <span className="nx-badge nx-badge-amber shrink-0" title={t("{envCount} environment variables", { envCount: target.envCount })}>
                         env {target.envCount}
                       </span>
                     )}
                   </span>
                   {target.sessionName !== target.label && (
                     <span className="mt-0.5 block truncate text-[10px] text-neutral-500">
-                      {t("会话：{sessionName}", { sessionName: target.sessionName })}
+                      {t("Session: {sessionName}", { sessionName: target.sessionName })}
                     </span>
                   )}
                   {target.endpoint && (
@@ -151,11 +152,11 @@ export function TargetSetPicker({
                     </span>
                   )}
                   <span className="mt-0.5 block truncate text-[10px] text-neutral-500">
-                    {t("工作区：{value}", { value: target.workspaceNames.length > 0 ? target.workspaceNames.join("、") : t("未关联") })}
+                    {t("Workspace: {value}", { value: target.workspaceNames.length > 0 ? joinNames(target.workspaceNames) : t("Not linked") })}
                   </span>
                   {target.tags.length > 0 && (
                     <span className="mt-0.5 block truncate text-[10px] text-neutral-500">
-                      {t("标签：{join}", { join: target.tags.join("、") })}
+                      {t("Tags: {join}", { join: joinNames(target.tags) })}
                     </span>
                   )}
                 </span>
@@ -163,7 +164,7 @@ export function TargetSetPicker({
             ))}
             {filtered.length === 0 && (
               <div className="col-span-full px-2 py-3 text-[11px] text-neutral-500">
-                {t("没有匹配当前搜索的已连接会话。")}
+                {t("No connected sessions match the current search.")}
               </div>
             )}
           </div>

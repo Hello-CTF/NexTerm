@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/cloudwego/eino/components/model"
@@ -293,9 +294,9 @@ func (e *RefusalError) Error() string {
 		detail = strings.TrimSpace(e.Category + " " + detail)
 	}
 	if detail == "" {
-		return "模型拒绝了这次请求"
+		return msg.T("The model declined this request")
 	}
-	return fmt.Sprintf("模型拒绝了这次请求：%s", truncate(detail, 300))
+	return msg.Sprintf("The model declined this request: %s", truncate(detail, 300))
 }
 
 func anthropicFinishReason(reason anthropic.StopReason) string {

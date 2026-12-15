@@ -73,16 +73,16 @@ async function mountInlineForm(kind: FormKind): Promise<MountedView> {
         });
   const mounted = mount(createElement(QueryClientProvider, { client }, node));
   if (kind === "credential") {
-    clickButton(mounted.container, "私钥");
+    clickButton(mounted.container, "Private key");
   } else {
-    chooseSelectOption(mounted.container, "认证方式", "私钥文件");
+    chooseSelectOption(mounted.container, "Authentication method", "Private key file");
   }
-  clickButton(mounted.container, "存入凭据库");
+  clickButton(mounted.container, "Save to credential vault");
   return mounted;
 }
 
 function inlineInput(container: HTMLElement): HTMLInputElement {
-  const input = container.querySelector<HTMLInputElement>('input[placeholder="选择私钥文件"]');
+  const input = container.querySelector<HTMLInputElement>('input[placeholder="Choose private key file"]');
   if (!input) throw new Error("Inline path input not found");
   return input;
 }
@@ -110,15 +110,15 @@ describe.each<FormKind>(["credential", "asset"])("%s inline key picker ownership
     const text = deferred<string>();
     mocks.pickBrowserFile.mockResolvedValue({ name: "browser-id", size: 100, text: () => text.promise });
     mounted = await mountInlineForm(kind);
-    clickButton(mounted.container, "浏览…");
-    clickButton(mounted.container, kind === "asset" ? "引用文件路径" : "引用本地文件");
+    clickButton(mounted.container, "Browse…");
+    clickButton(mounted.container, kind === "asset" ? "Reference file path" : "Reference local file");
     text.resolve("BROWSER KEY");
     await flush();
     expect(mounted.container.textContent).not.toContain("browser-id");
     expect(mocks.setCredential).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
     const reference = mounted.container.querySelector<HTMLInputElement>(
-      kind === "credential" ? 'input[placeholder="C:\\Users\\you\\.ssh\\id_rsa"]' : 'input[placeholder="选择或输入私钥路径"]',
+      kind === "credential" ? 'input[placeholder="C:\\Users\\you\\.ssh\\id_rsa"]' : 'input[placeholder="Choose or enter a private key path"]',
     );
     expect(reference?.value ?? "").toBe("");
   });
@@ -128,7 +128,7 @@ describe.each<FormKind>(["credential", "asset"])("%s inline key picker ownership
     mocks.pickBrowserFile.mockResolvedValue({ name: "browser-id", size: 100, text: () => text.promise });
     mounted = await mountInlineForm(kind);
     const input = inlineInput(mounted.container);
-    clickButton(mounted.container, "浏览…");
+    clickButton(mounted.container, "Browse…");
     setInputValue(input, "/manual/private-key");
     text.resolve("BROWSER KEY");
     await flush();
@@ -140,7 +140,7 @@ describe.each<FormKind>(["credential", "asset"])("%s inline key picker ownership
     const text = vi.fn(async () => "NOT A KEY");
     mocks.pickBrowserFile.mockResolvedValue({ name: "large.bin", size: 64 * 1024 + 1, text });
     mounted = await mountInlineForm(kind);
-    clickButton(mounted.container, "浏览…");
+    clickButton(mounted.container, "Browse…");
     await waitForRendered(() => {
       expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/64 KB/));
     });
@@ -154,7 +154,7 @@ describe.each<FormKind>(["credential", "asset"])("%s inline key picker ownership
       text: async () => Promise.reject(new Error("browser read failed")),
     });
     mounted = await mountInlineForm(kind);
-    clickButton(mounted.container, "浏览…");
+    clickButton(mounted.container, "Browse…");
     await waitForRendered(() => {
       expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/browser read failed/));
     });

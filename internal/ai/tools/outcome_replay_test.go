@@ -29,7 +29,7 @@ func TestSendKeysOutcomeReplayKeepsOperationID(t *testing.T) {
 	if len(terminal.writes) != 1 {
 		t.Fatalf("replayed effect ran %d times, want 1", len(terminal.writes))
 	}
-	if !strings.Contains(second.Text, "调用已执行过") {
+	if !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("second execution = %+v", second)
 	}
 	if second.OperationID != first.OperationID {
@@ -78,7 +78,7 @@ func TestSendKeysRecordFailureKeepsOperationID(t *testing.T) {
 	if len(terminal.writes) != 1 {
 		t.Fatalf("effect runs = %d, want 1", len(terminal.writes))
 	}
-	if !strings.Contains(result.Text, "操作已执行") {
+	if !strings.Contains(result.Text, "The operation was performed") {
 		t.Fatalf("record failure contract = %q", result.Text)
 	}
 	if result.OperationID != operationID("job", "keys", "send_keys") {

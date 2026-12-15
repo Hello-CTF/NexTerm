@@ -7,6 +7,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // captureRegistryBound caps how many completed job captures are retained
@@ -46,7 +47,7 @@ func (r *Runner) recordToolResult(current *job, text string, execFailed bool) {
 	}
 	at := time.Now().UnixMilli() - current.capture.StartedAt
 	if err := current.capture.RecordOutput(at, stream, []byte(text)); err != nil {
-		slog.Warn("AI 证据记录失败", "job", current.id, "error", err)
+		slog.Warn("Failed to record AI evidence", "job", current.id, "error", err)
 	}
 }
 
@@ -59,7 +60,7 @@ func (r *Runner) recordRunAnswer(current *job, answer string) {
 	}
 	at := time.Now().UnixMilli() - current.capture.StartedAt
 	if err := current.capture.RecordOutput(at, "stdout", []byte(answer)); err != nil {
-		slog.Warn("AI 证据记录失败", "job", current.id, "error", err)
+		slog.Warn("Failed to record AI evidence", "job", current.id, "error", err)
 	}
 }
 
@@ -77,7 +78,7 @@ func (r *Runner) sealJobCapture(ctx context.Context, current *job) {
 		return
 	}
 	if _, err := recorder.Seal(ctx, current.capture); err != nil {
-		slog.Warn("AI 证据封存失败", "job", current.id, "error", err)
+		slog.Warn("Failed to seal AI evidence", "job", current.id, "error", err)
 		return
 	}
 	r.rememberCapture(current.id, current.capture)
@@ -119,11 +120,11 @@ func (r *Runner) lookupCapture(jobID string) *Capture {
 func (r *Runner) SanitizeRunCapture(ctx context.Context, jobID string) (*Capture, *ProvenanceAnchor, error) {
 	verifier := r.evidenceVerifier()
 	if verifier == nil {
-		return nil, nil, ipc.NewError(ipc.CodeUnsupported, "evidence verifier 未配置")
+		return nil, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The evidence verifier is not configured"))
 	}
 	capture := r.lookupCapture(jobID)
 	if capture == nil {
-		return nil, nil, ipc.NewError(ipc.CodeNotFound, "capture 不存在")
+		return nil, nil, ipc.NewError(ipc.CodeNotFound, msg.T("The capture does not exist"))
 	}
 	return verifier.Sanitize(ctx, capture)
 }

@@ -33,7 +33,7 @@ function LayoutPreview({ layout }: { layout: LayoutTemplateNode }) {
     <span
       className="relative block h-9 w-14 shrink-0 overflow-hidden rounded border border-neutral-700/70 bg-neutral-950/40"
       role="img"
-      aria-label={t("{count} 个窗格的布局", { count: rects.length })}
+      aria-label={t("Layout with {count} panes", { count: rects.length })}
     >
       {rects.map(({ paneId, rect }, index) => (
         <span
@@ -72,7 +72,7 @@ export function LayoutTemplatesEditor() {
       setError(null);
       return true;
     } catch (cause) {
-      setError(t("保存失败：{value}", { value: describeError(cause) }));
+      setError(t("Save failed: {value}", { value: describeError(cause) }));
       return false;
     } finally {
       setSaving(false);
@@ -80,7 +80,7 @@ export function LayoutTemplatesEditor() {
   };
 
   const remove = async (template: LayoutTemplate) => {
-    if (!(await ask(t("删除布局模板「{name}」？", { name: template.name }), { kind: "warning" }))) return;
+    if (!(await ask(t("Delete layout template \"{name}\"?", { name: template.name }), { kind: "warning" }))) return;
     await run(() => deleteLayoutTemplate(template.id));
   };
 
@@ -100,17 +100,17 @@ export function LayoutTemplatesEditor() {
   };
 
   const snippetOptions = [
-    { value: "", label: t("不运行片段") },
+    { value: "", label: t("No snippet") },
     ...(snippets.data ?? []).map((snippet) => ({ value: snippet.id, label: snippet.name })),
   ];
 
   return (
     <div className="flex flex-col gap-2" aria-busy={saving}>
       {templates.length === 0 && (
-        <p className="nx-hint">{t("暂无布局模板。在主机工作区标签上右键，或在跳转面板中选择「保存当前布局为模板」。")}</p>
+        <p className="nx-hint">{t("No layout templates yet. Right-click a host workspace tab, or choose \"Save current layout as template\" in the jump palette.")}</p>
       )}
       {templates.length > 0 && (
-        <ul className="flex flex-col gap-1" aria-label={t("布局模板列表")}>
+        <ul className="flex flex-col gap-1" aria-label={t("Layout template list")}>
           {templates.map((template) => {
             const Icon = assetIcon("ssh", template.icon);
             const host = assetName(template.assetId);
@@ -126,14 +126,14 @@ export function LayoutTemplatesEditor() {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[12.5px] text-neutral-200">{template.name}</span>
                   <span className="truncate text-[11px] text-neutral-500">
-                    {[host, t("{count} 个窗格", { count: paneCount }), template.description].filter(Boolean).join(" · ")}
+                    {[host, t("{count} panes", { count: paneCount }), template.description].filter(Boolean).join(" · ")}
                   </span>
                 </span>
-                {missing && <span className="nx-badge nx-badge-amber shrink-0">{t("主机已不存在")}</span>}
+                {missing && <span className="nx-badge nx-badge-amber shrink-0">{t("Host no longer exists")}</span>}
                 <button
                   type="button"
                   className="nx-icon-btn nx-icon-btn-sm shrink-0"
-                  aria-label={t("打开 {name}", { name: template.name })}
+                  aria-label={t("Open {name}", { name: template.name })}
                   disabled={saving}
                   onClick={() => void openLayoutTemplate(template)}
                 >
@@ -142,7 +142,7 @@ export function LayoutTemplatesEditor() {
                 <button
                   type="button"
                   className="nx-icon-btn nx-icon-btn-sm shrink-0"
-                  aria-label={t("编辑 {name}", { name: template.name })}
+                  aria-label={t("Edit {name}", { name: template.name })}
                   disabled={saving}
                   onClick={() => {
                     setError(null);
@@ -154,7 +154,7 @@ export function LayoutTemplatesEditor() {
                 <button
                   type="button"
                   className="nx-icon-btn nx-icon-btn-sm shrink-0"
-                  aria-label={t("删除 {name}", { name: template.name })}
+                  aria-label={t("Delete {name}", { name: template.name })}
                   disabled={saving}
                   onClick={() => void remove(template)}
                 >
@@ -168,14 +168,14 @@ export function LayoutTemplatesEditor() {
       {draft && (
         <form
           className="flex flex-col gap-2 rounded-md border border-neutral-800/60 p-2"
-          aria-label={t("编辑布局模板")}
+          aria-label={t("Edit layout template")}
           onSubmit={(event) => {
             event.preventDefault();
             void submitDraft();
           }}
         >
           <label className="flex flex-col gap-1">
-            <span className="nx-setting-label">{t("名称")}</span>
+            <span className="nx-setting-label">{t("Name")}</span>
             <input
               className="nx-input"
               value={draft.name}
@@ -184,7 +184,7 @@ export function LayoutTemplatesEditor() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="nx-setting-label">{t("说明（可选）")}</span>
+            <span className="nx-setting-label">{t("Description (optional)")}</span>
             <input
               className="nx-input"
               value={draft.description ?? ""}
@@ -193,8 +193,8 @@ export function LayoutTemplatesEditor() {
             />
           </label>
           <div className="flex flex-col gap-1">
-            <span className="nx-setting-label">{t("图标")}</span>
-            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("图标")}>
+            <span className="nx-setting-label">{t("Icon")}</span>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("Icon")}>
               {TEMPLATE_ICONS.map((name) => {
                 const Icon = assetIcon("ssh", name);
                 const selected = (draft.icon ?? "") === name;
@@ -215,18 +215,18 @@ export function LayoutTemplatesEditor() {
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="nx-setting-label">{t("各窗格的启动片段")}</span>
-            <p className="nx-hint">{t("每个窗格打开一个终端；片段在终端就绪并经你确认后运行。")}</p>
+            <span className="nx-setting-label">{t("Startup snippet per pane")}</span>
+            <p className="nx-hint">{t("Each pane opens a terminal; a snippet runs once its terminal is ready and you confirm.")}</p>
             {layoutTemplatePanes(draft.layout).map((pane, index) => (
               <div key={index} className="flex items-center gap-2">
-                <span className="w-14 shrink-0 text-[12px] text-neutral-400">{t("窗格 {pane}", { pane: index + 1 })}</span>
+                <span className="w-14 shrink-0 text-[12px] text-neutral-400">{t("Pane {pane}", { pane: index + 1 })}</span>
                 <Select
                   className="min-w-0 flex-1"
-                  ariaLabel={t("窗格 {pane} 的启动片段", { pane: index + 1 })}
+                  ariaLabel={t("Startup snippet of pane {pane}", { pane: index + 1 })}
                   value={pane.snippetId ?? ""}
                   options={
                     pane.snippetId && snippets.isSuccess && !snippets.data.some((snippet) => snippet.id === pane.snippetId)
-                      ? [...snippetOptions, { value: pane.snippetId, label: t("片段已不存在") }]
+                      ? [...snippetOptions, { value: pane.snippetId, label: t("Snippet no longer exists") }]
                       : snippetOptions
                   }
                   onChange={(value) => setDraft({ ...draft, layout: withPaneSnippet(draft.layout, index, value || undefined) })}
@@ -243,10 +243,10 @@ export function LayoutTemplatesEditor() {
                 setDraft(null);
               }}
             >
-              {t("取消")}
+              {t("Cancel")}
             </button>
             <button type="submit" className="nx-btn nx-btn-primary" disabled={saving}>
-              {t("保存")}
+              {t("Save")}
             </button>
           </div>
         </form>

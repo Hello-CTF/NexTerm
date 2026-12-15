@@ -16,7 +16,7 @@ import {
 } from "../../ipc/execBatchApi";
 import { getProductionChallenge, type ExecBatchProductionChallenge } from "../production/productionChallenge";
 import { useAuth } from "../auth/store";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { IconPlay, IconServer, IconStop } from "../../ui/icons";
 import { assetTagValues } from "../explorer/assetSearch";
 import { useSnippetVariablePrompt } from "../explorer/SnippetVariablePrompt";
@@ -30,6 +30,7 @@ import { TargetSetPicker, type TargetSetPickerTarget } from "./TargetSetPicker";
 import { SavedTargetSets } from "./SavedTargetSets";
 import { BatchProgressPanel, liveBatchProgressApi, type BatchProgressHandle, type BatchRerunRequest } from "./BatchProgress";
 import { t } from "../../i18n";
+import { joinNames, quoted } from "../../ui/listText";
 
 const MAX_TARGETS = 64;
 const MAX_CONCURRENT = 32;
@@ -92,9 +93,9 @@ function collectTargets(
         endpoint: host
           ? `${username ? `${username}@` : ""}${host}`
           : session.kind === "device"
-            ? t("受管设备 · 执行前需确认")
+            ? t("Managed device · Confirm before running")
             : session.kind === "local"
-              ? t("本机会话")
+              ? t("Local session")
               : null,
         tags: assetTagValues(asset?.tags ?? ""),
         workspaceNames: [...new Set(sources.map((workspace) => workspace.title || workspace.id))],
@@ -104,12 +105,12 @@ function collectTargets(
 }
 
 const STATUS_LABELS: Record<ExecBatchStatus, string> = {
-  success: t("成功"),
-  exit_error: t("非零退出"),
-  transport_error: t("传输错误"),
-  timeout: t("超时"),
-  canceled: t("已取消"),
-  skipped: t("已跳过"),
+  success: t("Success"),
+  exit_error: t("Non-zero exit"),
+  transport_error: t("Transfer error"),
+  timeout: t("Timed out"),
+  canceled: t("Canceled"),
+  skipped: t("Skipped"),
 };
 
 const SHELL_LABELS: Record<ExecBatchShell, string> = {
@@ -119,15 +120,15 @@ const SHELL_LABELS: Record<ExecBatchShell, string> = {
 };
 
 const SHELL_PLACEHOLDERS: Record<ExecBatchShell, string> = {
-  posix: t("例如：uname -a"),
-  powershell: t("例如：Get-CimInstance Win32_OperatingSystem | Select-Object Caption"),
-  cmd: t("例如：ver"),
+  posix: t("For example: uname -a"),
+  powershell: t("e.g. Get-CimInstance Win32_OperatingSystem | Select-Object Caption"),
+  cmd: t("e.g. ver"),
 };
 
 const PLATFORM_LABELS: Record<string, string> = {
   posix: "POSIX",
   windows: "Windows",
-  unknown: t("平台未知"),
+  unknown: t("Unknown platform"),
 };
 
 function shellSupportFor(capability: TargetCapability | undefined, shell: ExecBatchShell) {
@@ -138,11 +139,11 @@ function shellSupportFor(capability: TargetCapability | undefined, shell: ExecBa
 // skipped by the backend and say so here before anything runs.
 function shellBadge(capability: TargetCapability | undefined, shell: ExecBatchShell): TargetSetPickerTarget["badge"] {
   if (!capability) return undefined;
-  if (capability.error) return { label: t("不可用"), tone: "skip", title: capability.error };
+  if (capability.error) return { label: t("Unavailable"), tone: "skip", title: capability.error };
   const support = shellSupportFor(capability, shell);
   const platform = PLATFORM_LABELS[capability.platform] ?? capability.platform;
-  if (support?.support === "unsupported") return { label: t("{platform} · 将跳过", { platform }), tone: "skip", title: support.reason };
-  if (support?.support === "detect") return { label: t("{platform} · 执行前检测", { platform }), tone: "warn", title: support.reason };
+  if (support?.support === "unsupported") return { label: t("{platform} · will be skipped", { platform }), tone: "skip", title: support.reason };
+  if (support?.support === "detect") return { label: t("{platform} · checked before running", { platform }), tone: "warn", title: support.reason };
   return { label: platform, tone: "ok" };
 }
 
@@ -170,10 +171,10 @@ function shellCommandText(shell: string | undefined, command: string): string {
 }
 
 function ResultOutput({ result }: { result: ExecBatchResult }) {
-  if (!result.stdout && !result.stderr) return <span className="text-neutral-500">{t("无输出")}</span>;
+  if (!result.stdout && !result.stderr) return <span className="text-neutral-500">{t("No output")}</span>;
   return (
     <details className="min-w-40">
-      <summary className="cursor-pointer select-none text-neutral-400">{t("查看输出")}</summary>
+      <summary className="cursor-pointer select-none text-neutral-400">{t("View output")}</summary>
       {result.stdout && (
         <div className="mt-2">
           <div className="mb-1 text-[10px] text-neutral-500">stdout</div>
@@ -333,7 +334,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
           const plan = executionPlanRef.current;
           if (plan) {
             if (plan.startedAt !== 0) setBatch(executionPlanBatch(plan));
-            setError(t("批次 {batchId} 失败，后续目标未执行：{value}", { batchId, value: describeError(cause) }));
+            setError(t("Batch {batchId} failed; later targets were not run: {value}", { batchId, value: describeError(cause) }));
             executionPlanRef.current = null;
           } else {
             setError(describeError(cause));
@@ -355,27 +356,27 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
     const maxConcurrent = Number(concurrency);
     const timeout = Number(timeoutSeconds);
     if (!command.trim()) {
-      setError(t("请输入要执行的单条命令"));
+      setError(t("Enter a single command to run"));
       return;
     }
     if (command.includes("\n") || command.includes("\r") || command.includes("\0")) {
-      setError(t("批量执行只接受一条单行命令"));
+      setError(t("Batch run accepts only a single-line command"));
       return;
     }
     if (selectedIds.length === 0) {
-      setError(t("请至少选择一个已连接的会话"));
+      setError(t("Select at least one connected session"));
       return;
     }
     if (selectedIds.length > MAX_TARGETS) {
-      setError(t("每批最多选择 {MAX_TARGETS} 个目标，当前已选 {length} 个", { MAX_TARGETS, length: selectedIds.length }));
+      setError(t("Select up to {MAX_TARGETS} targets per batch. {length} selected.", { MAX_TARGETS, length: selectedIds.length }));
       return;
     }
     if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > MAX_CONCURRENT) {
-      setError(t("并发数必须是 1-{MAX_CONCURRENT} 的整数", { MAX_CONCURRENT }));
+      setError(t("Concurrency must be an integer from 1 to {MAX_CONCURRENT}", { MAX_CONCURRENT }));
       return;
     }
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 600) {
-      setError(t("单目标超时必须是 1-600 秒的整数"));
+      setError(t("The per-target timeout must be an integer from 1 to 600 seconds"));
       return;
     }
 
@@ -385,7 +386,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
     try {
       analysis = analyzeSnippetTemplate(command);
     } catch (cause) {
-      setError(t("变量解析失败：{value}", { value: describeError(cause) }));
+      setError(t("Failed to resolve variables: {value}", { value: describeError(cause) }));
       return;
     }
     if (!analysis.hasVariables) {
@@ -400,11 +401,11 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
       return;
     }
     if (analysis.unknownVariables.length > 0) {
-      setError(t("未知变量：{join}", { join: analysis.unknownVariables.map((name) => `「${name}」`).join("、") }));
+      setError(t("Unknown variables: {join}", { join: joinNames(analysis.unknownVariables.map((name) => quoted(name))) }));
       return;
     }
 
-    const values = await promptForValues(t("填写批量执行变量"), analysis.variables);
+    const values = await promptForValues(t("Fill in batch run variables"), analysis.variables);
     if (values === null || activeRef.current) return;
     const targetsById = new Map(execTargets.map((target) => [target.id, target]));
     const sessionsById = new Map(sessions.map((session) => [session.id, session]));
@@ -419,9 +420,9 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
       const rendered = renderSnippetForTargets(command, values, renderTargets);
       const commandGroups = new Map<string, string[]>();
       for (const target of rendered) {
-        if (!target.command.trim()) throw new Error(t("目标「{id}」渲染后的命令不能为空", { id: target.id }));
+        if (!target.command.trim()) throw ownError(t("The rendered command for target \"{id}\" cannot be empty", { id: target.id }));
         if (target.command.includes("\n") || target.command.includes("\r") || target.command.includes("\0")) {
-          throw new Error(t("目标「{id}」渲染后的命令包含换行或 NUL；批量执行只接受一条单行命令", { id: target.id }));
+          throw ownError(t("The rendered command for target \"{id}\" contains line breaks or NUL. Batch run only accepts a single-line command.", { id: target.id }));
         }
         const group = commandGroups.get(target.command) ?? [];
         group.push(target.id);
@@ -452,7 +453,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
       await runExecute(first);
     } catch (cause) {
       executionPlanRef.current = null;
-      setError(t("变量渲染失败：{value}", { value: describeError(cause) }));
+      setError(t("Failed to render variables: {value}", { value: describeError(cause) }));
     }
   };
 
@@ -476,7 +477,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
     executionPlanRef.current = null;
     if (plan?.startedAt) {
       setBatch(executionPlanBatch(plan));
-      setError(t("已取消生产确认；已完成目标保留在结果中，后续目标未执行"));
+      setError(t("Production confirmation canceled; completed targets are kept in the results, and later targets were not run"));
     }
   };
 
@@ -519,24 +520,24 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
     try {
       await execBatchApi.cancel(batchId);
     } catch (cause) {
-      if (activeRef.current === batchId) setCancelError(t("取消失败：{value}", { value: describeError(cause) }));
+      if (activeRef.current === batchId) setCancelError(t("Cancel failed: {value}", { value: describeError(cause) }));
     } finally {
       if (activeRef.current === batchId) setCanceling(false);
     }
   };
 
   return (
-    <section className="nx-pane" aria-label={t("批量执行")} data-testid="exec-batch-panel">
+    <section className="nx-pane" aria-label={t("Batch run")} data-testid="exec-batch-panel">
       <div className="nx-toolbar nx-wrap-toolbar flex-wrap">
         <IconServer size={14} className="text-neutral-500" />
-        <h2 className="nx-toolbar-title">{t("多主机工具")}</h2>
-        <span className="nx-hint">{t("只能对当前已连接的会话执行；批量执行也支持 WinRM 与本机会话。受管设备无环境标记，执行前需要确认。")}</span>
+        <h2 className="nx-toolbar-title">{t("Multi-host tools")}</h2>
+        <span className="nx-hint">{t("Runs only on sessions that are currently connected; batch run also supports WinRM and local sessions. Managed devices have no environment tag and need confirmation before running.")}</span>
         <span className="nx-spacer" />
         <div className="nx-toolbar-views contents">
-        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "execute"} disabled={running || prompting} onClick={() => setView("execute")}>{t("批量执行")}</button>
-        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "drift"} disabled={running || prompting} onClick={() => { discardProductionConfirmation(); setView("drift"); }}>{t("漂移对比")}</button>
-        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "services"} disabled={running || prompting} onClick={() => { discardProductionConfirmation(); setView("services"); }}>{t("服务")}</button>
-        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "finder"} disabled={running || prompting} onClick={() => { discardProductionConfirmation(); setView("finder"); }}>{t("端口 / 进程")}</button>
+        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "execute"} disabled={running || prompting} onClick={() => setView("execute")}>{t("Batch run")}</button>
+        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "drift"} disabled={running || prompting} onClick={() => { discardProductionConfirmation(); setView("drift"); }}>{t("Drift comparison")}</button>
+        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "services"} disabled={running || prompting} onClick={() => { discardProductionConfirmation(); setView("services"); }}>{t("Services")}</button>
+        <button type="button" className="nx-btn nx-btn-sm" aria-pressed={view === "finder"} disabled={running || prompting} onClick={() => { discardProductionConfirmation(); setView("finder"); }}>{t("Port / process")}</button>
         </div>
       </div>
 
@@ -544,18 +545,18 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
         <ServicesPanel
           targets={targets}
           sessions={sessions}
-          metadataError={assetsQuery.isError ? t("未能加载资产详情：{value}", { value: describeError(assetsQuery.error) }) : null}
+          metadataError={assetsQuery.isError ? t("Failed to load asset details: {value}", { value: describeError(assetsQuery.error) }) : null}
         />
       ) : view === "finder" ? (
         <ProcessFinderPanel
           targets={targets}
           sessions={sessions}
-          metadataError={assetsQuery.isError ? t("未能加载资产详情：{value}", { value: describeError(assetsQuery.error) }) : null}
+          metadataError={assetsQuery.isError ? t("Failed to load asset details: {value}", { value: describeError(assetsQuery.error) }) : null}
         />
       ) : view === "drift" ? (
         <DriftComparePanel
           targets={targets}
-          metadataError={assetsQuery.isError ? t("未能加载资产详情：{value}", { value: describeError(assetsQuery.error) }) : null}
+          metadataError={assetsQuery.isError ? t("Failed to load asset details: {value}", { value: describeError(assetsQuery.error) }) : null}
         />
       ) : (
         <>
@@ -575,19 +576,19 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
         />
         <TargetSetPicker
           targets={execTargets}
-          emptyMessage={t("没有已连接的 SSH、受管设备、WinRM 或本机会话。请先手动连接目标，批量执行不会自动连接。")}
+          emptyMessage={t("No connected SSH, managed device, WinRM, or local session. Connect the targets manually first; batch run does not connect automatically.")}
           selectedIds={selectedIds}
           onChange={setSelected}
           disabled={running}
           maxTargets={MAX_TARGETS}
           metadataError={
             assetsQuery.isError
-              ? t("资产详情加载失败，别名、主机与标签搜索可能不完整：{value}", { value: describeError(assetsQuery.error) })
+              ? t("Failed to load asset details. Searching by alias, host, and tag may be incomplete: {value}", { value: describeError(assetsQuery.error) })
               : null
           }
         />
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-500" role="group" aria-label={t("命令 shell")}>
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-500" role="group" aria-label={t("Command shell")}>
           <span>{t("Shell")}</span>
           {EXEC_BATCH_SHELLS.map((value) => (
             <button
@@ -606,33 +607,33 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
             </button>
           ))}
           {shellsQuery.isError && (
-            <span className="text-amber-300">{t("未能读取目标平台：{value}", { value: describeError(shellsQuery.error) })}</span>
+            <span className="text-amber-300">{t("Could not read the target platform: {value}", { value: describeError(shellsQuery.error) })}</span>
           )}
         </div>
         {(skippedTargets.length > 0 || detectCount > 0) && (
           <div className="flex flex-col gap-0.5 text-[11px] text-amber-300" data-testid="exec-batch-skip-preview" role="status">
             {skippedTargets.length > 0 && (
-              <span>{t("将跳过 {count} 个目标，不会执行：", { count: skippedTargets.length })}</span>
+              <span>{t("{count} targets will be skipped and not run:", { count: skippedTargets.length })}</span>
             )}
             {skippedTargets.map((target) => (
               <span key={target.id} className="truncate pl-2" title={target.reason}>
-                {t("{label}：{reason}", { label: targetLabels.get(target.id) ?? target.id, reason: target.reason })}
+                {t("{label}: {reason}", { label: targetLabels.get(target.id) ?? target.id, reason: target.reason })}
               </span>
             ))}
             {detectCount > 0 && (
-              <span>{t("{count} 个 SSH 目标将在执行前检测是否为 Windows，不是则跳过", { count: detectCount })}</span>
+              <span>{t("{count} SSH targets will be checked for Windows before running and skipped if they are not", { count: detectCount })}</span>
             )}
           </div>
         )}
 
         <label className="flex flex-col gap-1 text-[11px] text-neutral-500">
-          {t("命令")}
+          {t("Commands")}
           <input
             className="nx-input font-mono text-xs"
             value={command}
             disabled={running}
             placeholder={SHELL_PLACEHOLDERS[shell]}
-            aria-label={t("批量执行命令")}
+            aria-label={t("Run batch command")}
             onChange={(event) => {
               setCommand(event.target.value);
               discardProductionConfirmation();
@@ -642,7 +643,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
 
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-[11px] text-neutral-500">
-            {t("并发数")}
+            {t("Concurrency")}
             <input
               type="number"
               className="nx-input w-24"
@@ -655,7 +656,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
             />
           </label>
           <label className="flex flex-col gap-1 text-[11px] text-neutral-500">
-            {t("单目标超时（秒）")}
+            {t("Per-target timeout (sec)")}
             <input
               type="number"
               className="nx-input w-28"
@@ -671,18 +672,18 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
           {running ? (
             <button type="button" className="nx-btn nx-btn-danger" disabled={canceling} onClick={() => void cancel()}>
               <IconStop size={13} />
-              {canceling ? t("正在取消…") : t("取消本批次")}
+              {canceling ? t("Canceling…") : t("Cancel this batch")}
             </button>
           ) : (
             <button type="submit" className="nx-btn nx-btn-primary" disabled={execTargets.length === 0}>
               <IconPlay size={13} />
-              {t("执行")}
+              {t("Run")}
             </button>
           )}
         </div>
 
         <div className="text-[11px] leading-relaxed text-neutral-500">
-          {t("输出过长会被截断；结果只保留在当前面板，审计记录不含命令输出。")}
+          {t("Long output is truncated. Results are kept only in the current panel, and audit records do not include command output.")}
         </div>
         {error && (
           <div role="alert" className="rounded border border-red-900/60 bg-red-950/20 px-2 py-1.5 text-[11px] text-red-300">
@@ -696,7 +697,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
         )}
         {running && (
           <div className="text-[11px] text-blue-300" role="status">
-            {t("正在执行批次 {runningId}；取消请求与执行请求可并行，等待各目标返回。", { runningId })}
+            {t("Batch {runningId} is running; cancel requests and run requests can proceed in parallel. Waiting for each target to return.", { runningId })}
           </div>
         )}
       </form>
@@ -748,23 +749,23 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
       {batch && (
         <div className="border-t border-neutral-800/70">
           <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-[11px]">
-            <span className="font-medium text-neutral-300">{t("结果矩阵")}</span>
+            <span className="font-medium text-neutral-300">{t("Result matrix")}</span>
             <span className="nx-hint">{resultSummary(batch.results)}</span>
             <span className="nx-badge">{SHELL_LABELS[(batch.shell || "posix") as ExecBatchShell] ?? batch.shell}</span>
             <span className="nx-spacer" />
             <span className="nx-hint" title={batch.batchId}>
-              {t("批次 {slice}", { slice: batch.batchId.slice(0, 8) })}
+              {t("Batch {slice}", { slice: batch.batchId.slice(0, 8) })}
             </span>
           </div>
           <div className="overflow-x-auto px-3 pb-3">
             <table className="nx-table nx-table-cards nx-table-fixed min-w-[720px]">
               <thead>
                 <tr>
-                  <th className="w-1/5">{t("目标")}</th>
-                  <th className="w-28">{t("状态")}</th>
-                  <th className="w-20">{t("退出码")}</th>
-                  <th className="w-24">{t("耗时")}</th>
-                  <th>{t("输出 / 错误")}</th>
+                  <th className="w-1/5">{t("Target")}</th>
+                  <th className="w-28">{t("Status")}</th>
+                  <th className="w-20">{t("Exit code")}</th>
+                  <th className="w-24">{t("Duration")}</th>
+                  <th>{t("Output / Error")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -776,15 +777,15 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
                       </div>
                       <div className="truncate font-mono text-[10px] text-neutral-500">{result.sessionId}</div>
                     </td>
-                    <td data-label={t("状态")} className={statusClass(result.status)}>
+                    <td data-label={t("Status")} className={statusClass(result.status)}>
                       {STATUS_LABELS[result.status]}
-                      {result.truncated && <span className="ml-1 text-[10px] text-amber-300">{t("已截断")}</span>}
+                      {result.truncated && <span className="ml-1 text-[10px] text-amber-300">{t("Truncated")}</span>}
                     </td>
-                    <td data-label={t("退出码")} className="nx-mono">
+                    <td data-label={t("Exit code")} className="nx-mono">
                       {result.exitCode ?? "—"}
                       {result.signal ? ` (${result.signal})` : ""}
                     </td>
-                    <td data-label={t("耗时")} className="nx-mono">{result.durationMs} ms</td>
+                    <td data-label={t("Duration")} className="nx-mono">{result.durationMs} ms</td>
                     <td>
                       {result.error && (
                         <div className={`mb-1 whitespace-pre-wrap break-all ${result.status === "skipped" ? "text-amber-300" : "text-red-300"}`}>

@@ -12,8 +12,8 @@ export interface PreviewGuestsBadgeProps {
 }
 
 // PreviewGuestsBadge is the sharer's view of the anonymous viewers of a preview link, a compact chip on the terminal:
-// how many watch, which guest controls the terminal with a one-click 「收回控制」, and, expanded, the viewer list with
-// 「踢出」 per viewer. Taking control back keeps guests from typing for a short cooldown; kicking disconnects the viewer,
+// how many watch, which guest controls the terminal with a one-click "Take back control", and, expanded, the viewer list with
+// "Kick out" per viewer. Taking control back keeps guests from typing for a short cooldown; kicking disconnects the viewer,
 // who can open the link again unless it is revoked. Long names truncate so the chip fits a narrow pane.
 export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }: PreviewGuestsBadgeProps) {
   const id = useId();
@@ -35,31 +35,31 @@ export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }
           className="pointer-events-auto shrink-0 rounded px-1 pointer-coarse:min-h-8"
           aria-expanded={expanded}
           aria-controls={`${id}-list`}
-          title={t("查看预览访客")}
+          title={t("Show preview guests")}
           data-preview-guests-toggle=""
           onClick={() => setExpanded((value) => !value)}
         >
-          {t("{count} 位访客", { count: viewers.length })}
+          {t("{count} guests", { count: viewers.length })}
         </button>
         {controller && (
           <>
             <span role="status" className="min-w-0 max-w-[14rem] truncate text-amber-300" data-preview-guests-controller="">
-              {t("{name} 正在控制", { name: previewViewerName(controller) })}
+              {t("{name} is in control", { name: previewViewerName(controller) })}
             </span>
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-sm pointer-events-auto pointer-coarse:min-h-8 shrink-0 px-1.5 py-0 text-[11px]"
-              title={t("收回终端控制权，访客暂时不能输入")}
+              title={t("Take back control of the terminal; guests cannot type for a while")}
               data-preview-guests-take-back=""
               onClick={onTakeBack}
             >
-              {t("收回控制")}
+              {t("Take back control")}
             </button>
           </>
         )}
         {!controller && blocked && (
           <span className="min-w-0 truncate text-neutral-400" data-preview-guests-blocked="">
-            {t("已收回控制，访客暂不能输入")}
+            {t("Control taken back; guests cannot type for now")}
           </span>
         )}
       </div>
@@ -72,15 +72,15 @@ export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }
           {viewers.map((viewer) => (
             <li key={viewer.id} className="flex min-w-0 items-center gap-1" data-preview-guest={viewer.id}>
               <span className="min-w-0 flex-1 truncate">{previewViewerName(viewer)}</span>
-              {viewer.controlling && <span className="shrink-0 text-amber-300">{t("控制中")}</span>}
+              {viewer.controlling && <span className="shrink-0 text-amber-300">{t("In control")}</span>}
               <button
                 type="button"
                 className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-8 shrink-0 px-1.5 py-0 text-[11px]"
-                title={t("断开该访客的预览连接")}
+                title={t("Disconnect this guest's preview")}
                 data-preview-guest-kick={viewer.id}
                 onClick={() => onKick(viewer.id)}
               >
-                {t("踢出")}
+                {t("Kick out")}
               </button>
             </li>
           ))}

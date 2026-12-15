@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -70,7 +71,7 @@ func (e *Exchange) ProtectJSON(ctx context.Context, raw string) (string, error) 
 			continue
 		}
 		if scanned.literals[index].key {
-			return "", errors.New("隐私保护检测到敏感 JSON 键，无法安全改写工具参数")
+			return "", msg.New("Privacy protection detected a sensitive JSON key and cannot rewrite the tool arguments safely")
 		}
 		if isTokenPlaceholderSpan(raw, span.Start, span.End) {
 			continue
@@ -118,7 +119,7 @@ func (e *Exchange) ProtectJSON(ctx context.Context, raw string) (string, error) 
 			return err
 		}
 		if protected != key {
-			return errors.New("隐私保护检测到敏感 JSON 键，无法安全改写工具参数")
+			return msg.New("Privacy protection detected a sensitive JSON key and cannot rewrite the tool arguments safely")
 		}
 		return nil
 	})
@@ -172,7 +173,7 @@ func (e *Exchange) RestoreJSON(raw string) (string, error) {
 		return restored, nil
 	}, func(key string) error {
 		if e.Restore(key) != key {
-			return errors.New("AI 工具参数包含需要还原的 JSON 键，无法安全改写")
+			return msg.New("AI tool arguments contain JSON keys that need restoring and cannot be rewritten safely")
 		}
 		return nil
 	})

@@ -62,15 +62,15 @@ describe("PreviewShareMenu WEB dispatch", () => {
   it("creates directly through previewApi and builds the public URL with previewPublicUrl, defaulting write to false", async () => {
     mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
     const container = mounted.container;
-    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Preview link")!;
     await act(async () => {
       open.click();
       await flush();
     });
-    expect(container.querySelector('button[aria-label="预览链接有效期"]')).not.toBeNull();
-    clickButton(container, "创建链接");
+    expect(container.querySelector('button[aria-label="Preview link validity"]')).not.toBeNull();
+    clickButton(container, "Create link");
     await flushUntil(
-      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === `${window.location.origin}/share/preview/tok-web`,
+      () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === `${window.location.origin}/share/preview/tok-web`,
     );
     await flushUntil(() => mocks.listPreviewLinks.mock.calls.length >= 2);
     await flush();
@@ -81,23 +81,23 @@ describe("PreviewShareMenu WEB dispatch", () => {
   it("sends write:true after checking allow control and resets the checkbox after success", async () => {
     mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
     const container = mounted.container;
-    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Preview link")!;
     await act(async () => {
       open.click();
       await flush();
     });
-    await flushUntil(() => container.querySelector('button[aria-label="预览链接有效期"]') !== null);
+    await flushUntil(() => container.querySelector('button[aria-label="Preview link validity"]') !== null);
     const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((candidate) =>
-      candidate.closest("label")?.textContent?.includes("允许控制"),
+      candidate.closest("label")?.textContent?.includes("Allow control"),
     );
     expect(checkbox).toBeDefined();
     expect(checkbox!.disabled).toBe(false);
     expect(checkbox!.checked).toBe(false);
     click(checkbox!);
     expect(checkbox!.checked).toBe(true);
-    clickButton(container, "创建链接");
+    clickButton(container, "Create link");
     await flushUntil(
-      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === `${window.location.origin}/share/preview/tok-web`,
+      () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === `${window.location.origin}/share/preview/tok-web`,
     );
     await flushUntil(() => mocks.listPreviewLinks.mock.calls.length >= 2);
     await flush();
@@ -129,15 +129,15 @@ describe("PreviewShareMenu WEB dispatch", () => {
     });
     mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
     const container = mounted.container;
-    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Preview link")!;
     await act(async () => {
       open.click();
       await flush();
     });
-    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flushUntil(() => container.textContent?.includes("Active previews") === true);
     const badges = [...container.querySelectorAll("span")].map((span) => span.textContent?.trim());
-    expect(badges.filter((text) => text === "可控制")).toHaveLength(1);
-    expect(badges.filter((text) => text === "只读")).toHaveLength(2);
+    expect(badges.filter((text) => text === "Can control")).toHaveLength(1);
+    expect(badges.filter((text) => text === "Read-only")).toHaveLength(2);
   });
 
   it("filters the list directly by tabId without querying desktop relay state", async () => {
@@ -149,13 +149,13 @@ describe("PreviewShareMenu WEB dispatch", () => {
     });
     mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
     const container = mounted.container;
-    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Preview link")!;
     await act(async () => {
       open.click();
       await flush();
     });
-    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
-    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接");
+    await flushUntil(() => container.textContent?.includes("Active previews") === true);
+    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Revoke link");
     expect(revokes).toHaveLength(1);
     expect(mocks.remoteActive).not.toHaveBeenCalled();
 

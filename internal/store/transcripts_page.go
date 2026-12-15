@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 )
@@ -46,7 +47,7 @@ func (s *Store) transcriptGet(ctx context.Context, tx *gorm.DB, transcriptID str
 		Where(ownerConditions(ctx, transcript.TableName())...).
 		First()
 	if isNoRows(err) {
-		return TranscriptRow{}, notFound("会话记录")
+		return TranscriptRow{}, notFound(msg.T("Session recording"))
 	}
 	if err != nil {
 		return TranscriptRow{}, dbError(err)
@@ -575,7 +576,7 @@ func (s *Store) transcriptBlockBySeq(ctx context.Context, tx *gorm.DB, transcrip
 		Where(ownerConditions(ctx, chunk.TableName())...).
 		Take()
 	if isNoRows(err) {
-		return TranscriptChunkRow{}, notFound("会话记录")
+		return TranscriptChunkRow{}, notFound(msg.T("Session recording"))
 	}
 	if err != nil {
 		return TranscriptChunkRow{}, dbError(err)

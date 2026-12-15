@@ -234,7 +234,7 @@ export function PaneGroup({
     let draft = title;
     let failure = "";
     for (;;) {
-      const next = await promptText(failure || tr("重命名标签页（留空恢复自动标题）："), draft);
+      const next = await promptText(failure || tr("Rename tab (leave empty to restore the automatic title):"), draft);
       if (next === null) return;
       const trimmed = sanitizeRemoteTabTitle(next);
       const current = pane.tabs.find((t) => t.id === id);
@@ -257,7 +257,7 @@ export function PaneGroup({
         return;
       } catch (error) {
         draft = trimmed;
-        failure = tr("重命名失败：{value}", { value: describeError(error) });
+        failure = tr("Rename failed: {value}", { value: describeError(error) });
       }
     }
   };
@@ -267,7 +267,7 @@ export function PaneGroup({
     if (t.kind === "terminal") {
       items.push({
         kind: "item",
-        label: tr("重命名"),
+        label: tr("Rename"),
         icon: <IconEdit size={12} />,
         onSelect: () => void renameTab(t.id, t.title),
       });
@@ -275,7 +275,7 @@ export function PaneGroup({
     const running = t.kind === "terminal" && Boolean(t.tabId) && !t.dead && !t.exited;
     items.push({
       kind: "item",
-      label: tr("关闭标签页"),
+      label: tr("Close tab"),
       icon: <IconClose size={12} />,
       hint: closeActionHint(t),
       disabled: !t.closable,
@@ -284,7 +284,7 @@ export function PaneGroup({
     const tabIndex = pane.tabs.findIndex((candidate) => candidate.id === t.id);
     items.push({
       kind: "item",
-      label: tr("左移标签页"),
+      label: tr("Move tab left"),
       icon: <IconChevronLeft size={12} />,
       accel: "Ctrl+Shift+←",
       disabled: tabIndex <= 0,
@@ -292,7 +292,7 @@ export function PaneGroup({
     });
     items.push({
       kind: "item",
-      label: tr("右移标签页"),
+      label: tr("Move tab right"),
       icon: <IconChevronRight size={12} />,
       accel: "Ctrl+Shift+→",
       disabled: tabIndex < 0 || tabIndex >= pane.tabs.length - 1,
@@ -302,14 +302,14 @@ export function PaneGroup({
     const closableRight = pane.tabs.slice(tabIndex + 1).filter((candidate) => candidate.closable);
     items.push({
       kind: "item",
-      label: tr("关闭左侧全部标签页"),
+      label: tr("Close all tabs to the left"),
       icon: <IconClose size={12} />,
       disabled: closableLeft.length === 0,
       onSelect: () => void requestCloseTabs(closableLeft.map((candidate) => candidate.id)),
     });
     items.push({
       kind: "item",
-      label: tr("关闭右侧全部标签页"),
+      label: tr("Close all tabs to the right"),
       icon: <IconClose size={12} />,
       disabled: closableRight.length === 0,
       onSelect: () => void requestCloseTabs(closableRight.map((candidate) => candidate.id)),
@@ -318,7 +318,7 @@ export function PaneGroup({
     for (const target of moveTargets) {
       items.push({
         kind: "item",
-        label: tr("移到{label}", { label: target.label }),
+        label: tr("Move to {label}", { label: target.label }),
         icon: <IconChevronRight size={12} />,
         onSelect: () => moveTabToPane(t.id, target.paneId),
       });
@@ -327,14 +327,14 @@ export function PaneGroup({
       // Keyboard equivalent of dropping the tab on this pane's right or bottom edge.
       const alone = pane.tabs.length < 2;
       for (const { edge, label, Icon } of [
-        { edge: "right", label: tr("移到右侧新窗格"), Icon: IconSplitV },
-        { edge: "bottom", label: tr("移到下方新窗格"), Icon: IconSplitH },
+        { edge: "right", label: tr("Move to new pane on the right"), Icon: IconSplitV },
+        { edge: "bottom", label: tr("Move to new pane below"), Icon: IconSplitH },
       ] as const) {
         items.push({
           kind: "item",
           label,
           icon: <Icon size={12} />,
-          hint: alone ? tr("窗格中只有一个标签页") : undefined,
+          hint: alone ? tr("The pane has only one tab") : undefined,
           disabled: alone,
           onSelect: () => void splitPaneWithTab(t.id, pane.id, edge),
         });
@@ -349,9 +349,9 @@ export function PaneGroup({
       items.push({ kind: "separator" });
       items.push({
         kind: "item",
-        label: tr("结束进程…"),
+        label: tr("End process…"),
         icon: <IconStop size={12} />,
-        hint: tr("终止进程，无法恢复"),
+        hint: tr("Terminate the process; this cannot be undone"),
         danger: true,
         onSelect: () => void requestKillTab(t.id),
       });
@@ -366,7 +366,7 @@ export function PaneGroup({
     setMenu({
       x,
       y,
-      title: tr("全部标签页"),
+      title: tr("All tabs"),
       items: pane.tabs.map((t): MenuItem => {
         const Icon = tabIcon(t);
         return {
@@ -420,9 +420,9 @@ export function PaneGroup({
             }}
           >
           {pane.tabs.length === 0 && (
-            <span className="px-1 text-xs text-neutral-500">{tr("该窗格暂无标签页")}</span>
+            <span className="px-1 text-xs text-neutral-500">{tr("This pane has no tabs")}</span>
           )}
-          <div role="tablist" aria-label={tr("标签页")} className="flex items-center gap-[3px]">
+          <div role="tablist" aria-label={tr("Tabs")} className="flex items-center gap-[3px]">
             {pane.tabs.map((t) => {
               const Icon = tabIcon(t);
               const isActive = t.id === activeTabId;
@@ -520,7 +520,7 @@ export function PaneGroup({
                   <TabStripTitle tab={t} />
                   {t.kind === "terminal" && <TabProductionBadge sessionId={t.sessionId} />}
                   {t.closeError && (
-                    <span className="flex shrink-0 items-center text-red-400" role="img" aria-label={tr("关闭失败：{closeError}", { closeError: t.closeError })}>
+                    <span className="flex shrink-0 items-center text-red-400" role="img" aria-label={tr("Close failed: {closeError}", { closeError: t.closeError })}>
                       <IconAlert size={11} />
                     </span>
                   )}
@@ -529,14 +529,14 @@ export function PaneGroup({
                     <span
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"
                       role="img"
-                      aria-label={tr("有新输出")}
+                      aria-label={tr("New output")}
                     />
                   )}
                   {t.closable && (
                     <button
                       type="button"
                       className="nx-tab-close"
-                      aria-label={tr("关闭标签页 {title}", { title: t.title })}
+                      aria-label={tr("Close tab {title}", { title: t.title })}
                       title={closeTabHint(t)}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -557,8 +557,8 @@ export function PaneGroup({
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm"
-            title={tr("全部标签页")}
-            aria-label={tr("全部标签页")}
+            title={tr("All tabs")}
+            aria-label={tr("All tabs")}
             aria-haspopup="menu"
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
@@ -571,8 +571,8 @@ export function PaneGroup({
         {canNewTerminal && (
           <button
             className="nx-tab-new"
-            title={tr("新建终端标签页 ({value})", { value: kbLabel("newTerminal") })}
-            aria-label={tr("新建终端标签页")}
+            title={tr("New terminal tab ({value})", { value: kbLabel("newTerminal") })}
+            aria-label={tr("New terminal tab")}
             onClick={onNewTerminal}
           >
             <IconPlus size={13} />
@@ -580,24 +580,24 @@ export function PaneGroup({
         )}
         <div className="nx-spacer" />
         {singlePane && paneCount > 1 && (
-          <span className="flex items-center" role="group" aria-label={tr("切换窗格")}>
+          <span className="flex items-center" role="group" aria-label={tr("Switch pane")}>
             <button
               type="button"
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("上一个窗格")}
-              aria-label={tr("上一个窗格")}
+              title={tr("Previous pane")}
+              aria-label={tr("Previous pane")}
               onClick={() => onCyclePane(-1)}
             >
               <IconChevronLeft size={13} />
             </button>
             <span className="px-0.5 text-[11px] tabular-nums text-neutral-400" aria-live="polite">
-              {tr("窗格 {paneNumber}/{paneCount}", { paneNumber, paneCount })}
+              {tr("Pane {paneNumber}/{paneCount}", { paneNumber, paneCount })}
             </span>
             <button
               type="button"
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("下一个窗格")}
-              aria-label={tr("下一个窗格")}
+              title={tr("Next pane")}
+              aria-label={tr("Next pane")}
               onClick={() => onCyclePane(1)}
             >
               <IconChevronRight size={13} />
@@ -609,8 +609,8 @@ export function PaneGroup({
             <button
               type="button"
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("向右分屏 ({value})", { value: kbLabel("splitRight") })}
-              aria-label={tr("向右分屏")}
+              title={tr("Split right ({value})", { value: kbLabel("splitRight") })}
+              aria-label={tr("Split right")}
               onClick={() => onSplit("right")}
             >
               <IconSplitV size={14} />
@@ -619,8 +619,8 @@ export function PaneGroup({
               type="button"
               className="nx-icon-btn nx-icon-btn-sm"
               disabled={!splitAllowed}
-              title={splitAllowed ? tr("向下分屏 ({value})", { value: kbLabel("splitDown") }) : tr("窗口高度不足，无法向下分屏")}
-              aria-label={tr("向下分屏")}
+              title={splitAllowed ? tr("Split down ({value})", { value: kbLabel("splitDown") }) : tr("Window height is too small to split down")}
+              aria-label={tr("Split down")}
               onClick={() => onSplit("down")}
             >
               <IconSplitH size={14} />
@@ -629,7 +629,7 @@ export function PaneGroup({
         )}
         {zoomed && (
           <span className="nx-pane-zoom-badge" role="status">
-            {tr("已最大化")}
+            {tr("Maximized")}
           </span>
         )}
         {split && !singlePane && (
@@ -639,10 +639,10 @@ export function PaneGroup({
             aria-pressed={zoomed}
             title={
               zoomed
-                ? tr("还原窗格布局 ({value})", { value: kbLabel("toggleZoomPane") })
-                : tr("最大化窗格 ({value})", { value: kbLabel("toggleZoomPane") })
+                ? tr("Restore pane layout ({value})", { value: kbLabel("toggleZoomPane") })
+                : tr("Maximize pane ({value})", { value: kbLabel("toggleZoomPane") })
             }
-            aria-label={zoomed ? tr("还原窗格布局") : tr("最大化窗格")}
+            aria-label={zoomed ? tr("Restore pane layout") : tr("Maximize pane")}
             onClick={() => {
               if (!active) onActivate();
               toggleZoomPane(workspaceId);
@@ -655,8 +655,8 @@ export function PaneGroup({
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm"
-            title={tr("关闭窗格，标签页移到相邻窗格 ({value})", { value: kbLabel("closePane") })}
-            aria-label={tr("关闭窗格（保留标签页）")}
+            title={tr("Close pane and move tabs to the adjacent pane ({value})", { value: kbLabel("closePane") })}
+            aria-label={tr("Close pane (keep tabs)")}
             onClick={onClosePane}
           >
             <IconMergeH size={14} />
@@ -664,8 +664,8 @@ export function PaneGroup({
         )}
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={leftOpen ? tr("收起左侧栏 ({value})", { value: kbLabel("toggleSidebar") }) : tr("展开左侧栏 ({value})", { value: kbLabel("toggleSidebar") })}
-          aria-label={leftOpen ? tr("收起左侧栏") : tr("展开左侧栏")}
+          title={leftOpen ? tr("Collapse left sidebar ({value})", { value: kbLabel("toggleSidebar") }) : tr("Expand left sidebar ({value})", { value: kbLabel("toggleSidebar") })}
+          aria-label={leftOpen ? tr("Collapse left sidebar") : tr("Expand left sidebar")}
           onClick={onToggleLeft}
         >
           <IconChevronLeft size={15} className={leftOpen ? "" : "rotate-180"} />

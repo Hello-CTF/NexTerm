@@ -3,6 +3,7 @@ package production
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -84,8 +85,15 @@ func TestAICommandGenerateReportsUnavailableAndBadInput(t *testing.T) {
 		t.Fatalf("empty prompt = %+v", response)
 	}
 	response = dispatchFSTransferTest(newAICommandDispatcher(t, &draftChatModel{err: errors.New("quota")}), context.Background(), "ai_command_generate", aiCommandGenerateRequest{Prompt: "list"}, nil)
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeIO || !strings.Contains(response.Error.Message, "quota") {
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeInternal || response.Error.Message != "AI command generation failed: quota" {
 		t.Fatalf("model error = %+v", response)
+	}
+	// A failure of a known kind reads as the plain sentence for it, with the provider's text kept as the detail.
+	response = dispatchFSTransferTest(newAICommandDispatcher(t, &draftChatModel{err: io.ErrUnexpectedEOF}), context.Background(), "ai_command_generate", aiCommandGenerateRequest{Prompt: "list"}, nil)
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeInternal ||
+		response.Error.Message != "AI command generation failed: Unable to connect to the AI service. Check your network or proxy settings and try again." ||
+		response.Error.Detail != "unexpected EOF" {
+		t.Fatalf("transport model error = %+v", response)
 	}
 	response = dispatchFSTransferTest(newAICommandDispatcher(t, &draftChatModel{reply: "```\n```"}), context.Background(), "ai_command_generate", aiCommandGenerateRequest{Prompt: "list"}, nil)
 	if response.OK || response.Error == nil {

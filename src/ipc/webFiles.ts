@@ -2,6 +2,7 @@
 import { WEB, httpUrl } from "./env";
 import { authedFetch } from "./serverAuth";
 import { t, translateMessage } from "../i18n";
+import { ownError } from "../ui/errorText";
 
 export interface StagedRef {
   id: string;
@@ -105,13 +106,13 @@ async function refusalReason(res: Response): Promise<string> {
 async function readStagedRef(res: Response, what: string): Promise<StagedRef> {
   if (!res.ok) {
     const reason = await refusalReason(res);
-    if (reason) throw new Error(t("{what}失败（HTTP {status}）：{reason}", { what, status: res.status, reason }));
-    throw new Error(t("{what}失败（HTTP {status}）", { what, status: res.status }));
+    if (reason) throw ownError(t("{what} failed (HTTP {status}): {reason}", { what, status: res.status, reason }));
+    throw ownError(t("{what} failed (HTTP {status})", { what, status: res.status }));
   }
   const body = (await res.json()) as { data?: Partial<StagedRef> };
   const id = body.data?.id;
   const path = body.data?.path;
-  if (!id || !path) throw new Error(t("{what}失败：服务返回的数据不完整，请重试", { what }));
+  if (!id || !path) throw ownError(t("{what} failed: the service returned incomplete data. Try again.", { what }));
   return { id, path };
 }
 
@@ -125,7 +126,7 @@ export async function stageFile(
     method: "POST",
     body: file,
   });
-  const ref = await readStagedRef(res, t("暂存"));
+  const ref = await readStagedRef(res, t("Staging"));
   if (!opts.persist) stagedIds.set(ref.path, ref.id);
   return ref;
 }
@@ -133,7 +134,7 @@ export async function stageFile(
 async function reserveTarget(name: string): Promise<StagedRef> {
   const q = new URLSearchParams({ name });
   const res = await csrfFetch(httpUrl(`/files/blob/reserve?${q.toString()}`), { method: "POST" });
-  const ref = await readStagedRef(res, t("预留落点"));
+  const ref = await readStagedRef(res, t("reserved drop location"));
   stagedIds.set(ref.path, ref.id);
   return ref;
 }
@@ -185,7 +186,7 @@ export async function deliverStaged(
   let cleanup = false;
   try {
     const res = await authedFetch(httpUrl(`/files/blob?id=${encodeURIComponent(id)}`));
-    if (!res.ok) throw new Error(t("回读暂存内容失败（HTTP {status}）", { status: res.status }));
+    if (!res.ok) throw ownError(t("Failed to read back the staged content (HTTP {status})", { status: res.status }));
     const blob = await res.blob();
     if (handle) {
       const writable = await handle.createWritable();

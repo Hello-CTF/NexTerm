@@ -70,9 +70,9 @@ describe("choosing a model in the AI panel", () => {
     await flush();
     // Each option shows its name and, on its own line, its model id; the default profile carries the default mark.
     expect(menuItem(first, "Work").querySelector("[data-model-option-model]")?.textContent).toBe("a-model");
-    expect(menuItem(first, "Work").textContent).toContain("默认");
+    expect(menuItem(first, "Work").textContent).toContain("Default");
     expect(menuItem(first, "Fast").querySelector("[data-model-option-model]")?.textContent).toBe("b-model");
-    expect(menuItem(first, "Fast").textContent).not.toContain("默认");
+    expect(menuItem(first, "Fast").textContent).not.toContain("Default");
     expect(chip(first).title).toContain("Work · a-model");
     click(menuItem(first, "Fast"));
     await flush();
@@ -177,17 +177,17 @@ describe("model settings respond before the backend answers", () => {
 
     const pending = deferred<void>();
     mocks.activate.mockReturnValue(pending.promise);
-    click(button(view, "设为默认"));
+    click(button(view, "Set as default"));
     await flush();
-    expect(profileRow(view, "b").textContent).toContain("默认");
-    expect(profileRow(view, "a").textContent).not.toContain("默认");
-    expect(view.container.querySelector("[data-profile-status]")?.textContent).toBe("默认");
+    expect(profileRow(view, "b").textContent).toContain("Default");
+    expect(profileRow(view, "a").textContent).not.toContain("Default");
+    expect(view.container.querySelector("[data-profile-status]")?.textContent).toBe("Default");
 
     pending.reject(new Error("offline"));
     await flush();
-    expect(profileRow(view, "a").textContent).toContain("默认");
-    expect(profileRow(view, "b").textContent).not.toContain("默认");
-    expect(mocks.toast).toHaveBeenCalledWith("error", "未能切换模型：offline");
+    expect(profileRow(view, "a").textContent).toContain("Default");
+    expect(profileRow(view, "b").textContent).not.toContain("Default");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to switch model: offline");
   });
 
   it("drops a deleted profile from the list at once and restores it when the delete fails", async () => {
@@ -199,7 +199,7 @@ describe("model settings respond before the backend answers", () => {
 
     const pending = deferred<void>();
     mocks.remove.mockReturnValue(pending.promise);
-    click(button(view, "删除档案"));
+    click(button(view, "Delete profile"));
     await flush();
     expect(mocks.remove).toHaveBeenCalledWith("b");
     expect(profileRow(view, "b")).toBeNull();
@@ -209,22 +209,22 @@ describe("model settings respond before the backend answers", () => {
     await flush();
     expect(profileRow(view, "b")).not.toBeNull();
     expect(profileRow(view, "b").className).toContain("bg-blue-500/15");
-    expect(mocks.toast).toHaveBeenCalledWith("error", "未能删除：offline");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to delete: offline");
   });
 });
 
 describe("copying a model profile", () => {
   it("copies the saved profile on the backend and opens the copy", async () => {
-    mocks.duplicate.mockResolvedValue({ ...profile("c", "Work 副本") });
+    mocks.duplicate.mockResolvedValue({ ...profile("c", "Work copy") });
     const view = mount(createElement(ModelManager, {}));
     views.push(view);
     await flush();
-    const copy = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "复制档案")!;
+    const copy = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Copy profile")!;
     expect(copy.disabled).toBe(false);
     click(copy);
     await flush();
-    expect(mocks.duplicate).toHaveBeenCalledWith("a", "Work 副本");
-    expect(view.container.textContent).toContain("Work 副本");
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已复制为「Work 副本」");
+    expect(mocks.duplicate).toHaveBeenCalledWith("a", "Work copy");
+    expect(view.container.textContent).toContain("Work copy");
+    expect(mocks.toast).toHaveBeenCalledWith("info", 'Copied as "Work copy"');
   });
 });

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -182,23 +182,23 @@ func registerAIWorkbenchCommands(dispatcher *ipc.Dispatcher, database *store.Sto
 
 func (f aiConversationFilter) validate() error {
 	if len(f.IDs) > aiConversationIDLimit {
-		return ipc.BadParam(fmt.Errorf("一次最多选择 %d 个会话", aiConversationIDLimit))
+		return ipc.BadParam(msg.Errorf("You can select at most %d sessions at a time", aiConversationIDLimit))
 	}
 	for _, id := range f.IDs {
 		if id == "" || len(id) > aiConversationKeyBytes {
-			return ipc.BadParam(errors.New("会话 ID 格式不正确"))
+			return ipc.BadParam(msg.New("Invalid session ID format"))
 		}
 	}
 	if len(f.AssetID) > aiConversationKeyBytes {
-		return ipc.BadParam(errors.New("主机 ID 格式不正确"))
+		return ipc.BadParam(msg.New("Invalid host ID format"))
 	}
 	if f.AssetID != "" && f.Unlinked {
-		return ipc.BadParam(errors.New("不能同时筛选主机和未关联主机"))
+		return ipc.BadParam(msg.New("Cannot filter by a host and by no host at the same time"))
 	}
 	switch f.Status {
 	case "", store.ConvStatusRunning, store.ConvStatusInterrupted, store.ConvStatusCompleted, store.ConvStatusFailed, store.ConvStatusIdle:
 	default:
-		return ipc.BadParam(fmt.Errorf("不支持的会话状态：%s", truncateForError(f.Status)))
+		return ipc.BadParam(msg.Errorf("Unsupported session status: %s", truncateForError(f.Status)))
 	}
 	return nil
 }
@@ -232,7 +232,7 @@ func (c *aiWorkbenchCommands) selectConversations(ctx context.Context, filter ai
 
 func (c *aiWorkbenchCommands) overview(ctx context.Context, input aiConversationOverviewRequest) (aiConversationOverviewResult, error) {
 	if input.Offset < 0 || input.Limit < 0 {
-		return aiConversationOverviewResult{}, ipc.BadParam(errors.New("分页参数无效"))
+		return aiConversationOverviewResult{}, ipc.BadParam(msg.New("Invalid pagination parameters"))
 	}
 	limit := input.Limit
 	if limit == 0 {
@@ -258,7 +258,7 @@ func (c *aiWorkbenchCommands) overview(ctx context.Context, input aiConversation
 
 func (c *aiWorkbenchCommands) approvals(ctx context.Context, conversationID string) ([]aiConversationApprovalDTO, error) {
 	if conversationID == "" || len(conversationID) > aiConversationKeyBytes {
-		return nil, ipc.BadParam(errors.New("会话 ID 格式不正确"))
+		return nil, ipc.BadParam(msg.New("Invalid session ID format"))
 	}
 	events, err := c.database.ConvInteractionEvents(ctx, conversationID)
 	if err != nil {
@@ -316,13 +316,13 @@ func (c *aiWorkbenchCommands) export(ctx context.Context, input aiConversationEx
 	switch input.Format {
 	case transcriptArchiveZip, transcriptArchiveTarGz, aiConversationExportMarkdown:
 	default:
-		return aiConversationExportResult{}, ipc.BadParam(fmt.Errorf("不支持的导出格式：%s", truncateForError(input.Format)))
+		return aiConversationExportResult{}, ipc.BadParam(msg.Errorf("Unsupported export format: %s", truncateForError(input.Format)))
 	}
 	if input.Format == aiConversationExportMarkdown && (len(input.IDs) != 1 || input.IncludeJSON) {
-		return aiConversationExportResult{}, ipc.BadParam(errors.New("Markdown 文件只能导出单个会话，且不含 JSON"))
+		return aiConversationExportResult{}, ipc.BadParam(msg.New("A Markdown file can export only a single session, without JSON"))
 	}
 	if len(input.Labels) > 200 || len(input.HostNames) > aiConversationIDLimit {
-		return aiConversationExportResult{}, ipc.BadParam(errors.New("导出参数过多"))
+		return aiConversationExportResult{}, ipc.BadParam(msg.New("Too many export parameters"))
 	}
 	location, err := viewerLocation(input.TimeZone, input.UTCOffsetMinutes)
 	if err != nil {
@@ -336,7 +336,7 @@ func (c *aiWorkbenchCommands) export(ctx context.Context, input aiConversationEx
 		return plan.result, nil
 	}
 	if plan.result.Exported == 0 {
-		return plan.result, ipc.BadParam(errors.New("所选范围内没有可导出的会话"))
+		return plan.result, ipc.BadParam(msg.New("No sessions to export in the selected range"))
 	}
 	path, maxBytes, release, err := resolveStagedWriteTarget(ctx, c.staged, input.Path)
 	if err != nil {

@@ -37,11 +37,11 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
           label: w.title,
           icon: <Icon size={12} />,
           hint: [
-            w.kind === "tools" ? t("工具") : null,
-            w.kind === "ai" ? t("AI 助手") : null,
-            w.panes.length > 1 ? t("已分屏") : null,
+            w.kind === "tools" ? t("Tools") : null,
+            w.kind === "ai" ? t("AI assistant") : null,
+            w.panes.length > 1 ? t("Split") : null,
             sessionReconnectStatusText(session) || (session ? sessionStatusText(session.status, session.liveness) : null),
-            w.kind === "ai" ? null : t("{tabCount} 个标签页", { tabCount }),
+            w.kind === "ai" ? null : t("{tabCount} tabs", { tabCount }),
           ]
             .filter(Boolean)
             .join(" · "),
@@ -50,7 +50,7 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
             setActiveWorkspace(w.id);
           },
           trailingAction: {
-            label: t("关闭工作区 {title}", { title: w.title }),
+            label: t("Close workspace {title}", { title: w.title }),
             icon: <IconClose size={12} />,
             disabled: !w.closable,
             keepOpen: true,
@@ -62,9 +62,9 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
       if (workspaces.length > 0) {
         items.push({
           kind: "item",
-          label: t("关闭所有工作区"),
+          label: t("Close all workspaces"),
           icon: <IconClose size={12} />,
-          hint: t("{length} 个可关闭", { length: workspaces.filter((workspace) => workspace.closable).length }),
+          hint: t("{length} can be closed", { length: workspaces.filter((workspace) => workspace.closable).length }),
           danger: true,
           disabled: !workspaces.some((workspace) => workspace.closable),
           onSelect: () => void closeAllWorkspaces(),
@@ -74,7 +74,7 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
       const latestClosed = closedTabEntries[0];
       items.push({
         kind: "item",
-        label: t("恢复关闭的标签页"),
+        label: t("Reopen closed tab"),
         icon: <IconHistory size={12} />,
         hint: latestClosed?.title,
         accel: restoreBinding === null ? undefined : formatBinding(restoreBinding),
@@ -90,7 +90,7 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
   const openWorkspaceSwitcher = useCallback(
     (anchor: HTMLElement) => {
       const rect = anchor.getBoundingClientRect();
-      setWsMenu({ x: rect.left, y: rect.bottom + 4, title: t("工作区"), items: buildWorkspaceMenuItems() });
+      setWsMenu({ x: rect.left, y: rect.bottom + 4, title: t("Workspace"), items: buildWorkspaceMenuItems() });
     },
     [buildWorkspaceMenuItems],
   );

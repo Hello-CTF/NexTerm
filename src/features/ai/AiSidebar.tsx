@@ -101,7 +101,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
         key,
         tabId,
         conversationId === undefined
-          ? { conversationId: undefined, title: tr("新对话") }
+          ? { conversationId: undefined, title: tr("New conversation") }
           : { conversationId, ...(title ? { title } : {}) },
         aiAccountEpoch,
       );
@@ -137,7 +137,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
       const title = await aiApi.conversationRetitle(tab.conversationId);
       updateAiTab(boardKey, tab.id, { title }, aiAccountEpoch);
     } catch (e) {
-      pushToast("error", tr("未能重新生成标题：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Failed to regenerate title: {value}", { value: describeError(e) }));
     } finally {
       setRetitlingTabId(null);
     }
@@ -178,7 +178,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
     ? aiDatabaseScopeLabel(activeWorkspace, dbAsset?.id === dbAssetId ? dbAsset : null)
     : activeWorkspace && activeWorkspace.kind !== "tools" && activeWorkspace.kind !== "ai"
       ? activeWorkspace.title
-      : tr("当前实例 / 全局");
+      : tr("Current instance / Global");
 
   return (
     <aside
@@ -186,7 +186,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
       style={{ width: rightWidth }}
     >
       <div className="nx-panel-head flex h-[38px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-2 pl-3 [@media(max-height:480px)]:h-8">
-        <span className="text-[12.5px] font-semibold text-neutral-100">{tr("AI 助手")}</span>
+        <span className="text-[12.5px] font-semibold text-neutral-100">{tr("AI assistant")}</span>
         <span className="min-w-0 truncate text-[11px] text-neutral-500" title={scopeLabel}>
           {scopeLabel}
         </span>
@@ -195,18 +195,18 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
             className="nx-badge nx-badge-red"
             title={
               bindings.reclaimTakeover
-                ? tr("终端接管进行中：按 {reclaimKeyLabel} 收回控制权", { reclaimKeyLabel })
-                : tr("终端接管进行中")
+                ? tr("Terminal takeover in progress: press {reclaimKeyLabel} to take back control", { reclaimKeyLabel })
+                : tr("Terminal takeover in progress")
             }
           >
             <span className="nx-dot nx-dot-pulse" />
-            {tr("接管中")}
+            {tr("Taking over")}
           </span>
         )}
         <div className="nx-spacer" />
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={tr("收起 AI 侧栏{value}", { value: bindings.toggleAiSidebar ? ` (${aiSidebarKeyLabel})` : "" })}
+          title={tr("Collapse AI sidebar{value}", { value: bindings.toggleAiSidebar ? ` (${aiSidebarKeyLabel})` : "" })}
           aria-keyshortcuts={formatBindingAria(bindings.toggleAiSidebar) ?? undefined}
           onClick={() => setRightOpen(false)}
         >
@@ -217,7 +217,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
       <div className="nx-ai-tabstrip flex h-[34px] shrink-0 items-center gap-1 border-b border-neutral-800/60 pl-1.5 pr-1 [@media(max-height:480px)]:h-7">
         <div
           role="tablist"
-          aria-label={tr("对话标签页")}
+          aria-label={tr("Conversation tabs")}
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
           {tabs.map((t) => {
@@ -288,7 +288,7 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
                     items: [
                       {
                         kind: "item",
-                        label: tr("重新生成标题"),
+                        label: tr("Regenerate title"),
                         disabled:
                           !t.conversationId ||
                           aiTabBusyIds.has(t.id) ||
@@ -297,27 +297,27 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
                       },
                       {
                         kind: "item",
-                        label: tr("左移标签页"),
+                        label: tr("Move tab left"),
                         disabled: tabIndex <= 0,
                         onSelect: () => moveAiTab(boardKey, tabIndex, tabIndex - 1),
                       },
                       {
                         kind: "item",
-                        label: tr("右移标签页"),
+                        label: tr("Move tab right"),
                         disabled: tabIndex < 0 || tabIndex >= tabs.length - 1,
                         onSelect: () => moveAiTab(boardKey, tabIndex, tabIndex + 1),
                       },
                       { kind: "separator" },
-                      { kind: "item", label: tr("关闭"), onSelect: () => requestCloseTab(t) },
+                      { kind: "item", label: tr("Close"), onSelect: () => requestCloseTab(t) },
                       {
                         kind: "item",
-                        label: tr("关闭左侧全部标签页"),
+                        label: tr("Close all tabs to the left"),
                         disabled: tabIndex <= 0,
                         onSelect: () => closeTabsInOrder(tabs.slice(0, tabIndex)),
                       },
                       {
                         kind: "item",
-                        label: tr("关闭右侧全部标签页"),
+                        label: tr("Close all tabs to the right"),
                         disabled: tabIndex < 0 || tabIndex >= tabs.length - 1,
                         onSelect: () => closeTabsInOrder(tabs.slice(tabIndex + 1)),
                       },
@@ -326,14 +326,14 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
                 }}
               >
                 {aiTabBusyIds.has(t.id) && (
-                  <span className="nx-dot shrink-0" role="img" aria-label={tr("AI 正在回答")} title={tr("AI 正在回答")} />
+                  <span className="nx-dot shrink-0" role="img" aria-label={tr("The AI is replying")} title={tr("The AI is replying")} />
                 )}
                 <span className="truncate">{t.title}</span>
                 <button
                   type="button"
                   className="nx-tab-close"
-                  aria-label={tr("关闭标签页 {title}", { title: t.title })}
-                  title={tr("关闭标签页")}
+                  aria-label={tr("Close tab {title}", { title: t.title })}
+                  title={tr("Close tab")}
                   onClick={(e) => {
                     e.stopPropagation();
                     requestCloseTab(t);
@@ -347,8 +347,8 @@ export function AiSidebar({ sessionId, tabId }: { sessionId?: string; tabId?: st
         </div>
         <button
           className="nx-icon-btn nx-icon-btn-sm shrink-0"
-          title={tr("新建对话")}
-          aria-label={tr("新建对话")}
+          title={tr("New chat")}
+          aria-label={tr("New chat")}
           onClick={handleNewTab}
         >
           <IconPlus size={13} />

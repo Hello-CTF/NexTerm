@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"runtime"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/sshconfig"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -370,9 +370,9 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 			return ipc.Register(dispatcher, "asset_list", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]assetDTO, error) {
 				if desktop && localTerminalSupported(runtime.GOOS) && ipc.OwnerID(ctx) == "" {
 					// The built-in local asset was created only by the first local terminal, so a fresh install
-					// listed no "当前设备" to open one from.
+					// listed no "This device" to open one from.
 					if _, err := database.AssetEnsureBuiltinLocal(ctx); err != nil {
-						slog.Warn("内置当前设备资产创建失败", "error", err)
+						slog.Warn("Could not create the built-in asset for this device", "error", err)
 					}
 				}
 				rows, err := database.AssetList(ctx, false)
@@ -503,7 +503,7 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 			// so arbitrary path reads cannot reach through the server-side /rpc, and the web side gets content via browser file selection.
 			return ipc.Register(dispatcher, "asset_read_key_file", func(_ context.Context, _ *ipc.Call, input idRequest) (string, error) {
 				if !desktop {
-					return "", ipc.NewError(ipc.CodeUnsupported, "读取本地密钥文件只在桌面端可用")
+					return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Reading local key files is only available on the desktop app"))
 				}
 				file, err := sshconfig.OpenSharedDelete(input.Path)
 				if err != nil {
@@ -515,7 +515,7 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 					return "", err
 				}
 				if len(data) > 64<<10 {
-					return "", ipc.BadParam(fmt.Errorf("私钥内容超过 64 KiB 上限"))
+					return "", ipc.BadParam(msg.Errorf("The private key content exceeds the 64 KiB limit"))
 				}
 				return string(data), nil
 			})
@@ -653,7 +653,7 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 		func() error {
 			return ipc.Register(dispatcher, "desktop_tray_get", func(ctx context.Context, _ *ipc.Call, _ struct{}) (desktopTrayDTO, error) {
 				if !desktop {
-					return desktopTrayDTO{}, ipc.NewError(ipc.CodeUnsupported, "托盘设置只在桌面端可用")
+					return desktopTrayDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Tray settings are available only on desktop"))
 				}
 				enabled, err := DesktopCloseToTray(ctx, database)
 				return desktopTrayDTO{Enabled: enabled}, err
@@ -662,7 +662,7 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 		func() error {
 			return ipc.Register(dispatcher, "desktop_tray_set", func(ctx context.Context, _ *ipc.Call, input desktopTraySetRequest) (desktopTrayDTO, error) {
 				if !desktop {
-					return desktopTrayDTO{}, ipc.NewError(ipc.CodeUnsupported, "托盘设置只在桌面端可用")
+					return desktopTrayDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Tray settings are available only on desktop"))
 				}
 				value := "0"
 				if input.Enabled {
@@ -737,7 +737,7 @@ func productionJSONText(raw json.RawMessage, fallback string) string {
 func validatedSnippetName(name string) (string, error) {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
-		return "", ipc.BadParam(fmt.Errorf("片段名称不能为空"))
+		return "", ipc.BadParam(msg.Errorf("The snippet name cannot be empty"))
 	}
 	return trimmed, nil
 }
@@ -748,7 +748,7 @@ func validateSnippetBody(body string, steps []store.SnippetStep) error {
 		return nil
 	}
 	if strings.TrimSpace(body) == "" {
-		return ipc.BadParam(fmt.Errorf("片段内容不能为空"))
+		return ipc.BadParam(msg.Errorf("The snippet content cannot be empty"))
 	}
 	return nil
 }

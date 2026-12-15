@@ -3,7 +3,7 @@ import { type ChatItem, type ConfirmItem, type StatusLine } from "../conversatio
 import type { AiRunDto } from "../../../ipc/types";
 import { useUi, aiSidebarBoardKey, AI_CONSOLE_BOARD_KEY } from "../../../app/store";
 import { formatBytes } from "../../../ui/format";
-import { describeErrorSource } from "../../../ui/errorText";
+import { errorSearchText, ownError, ownText } from "../../../ui/errorText";
 import { t } from "../../../i18n";
 
 export { CONFIRM_HELP, CONFIRM_RESOLUTION, confirmTitle, toolLabel } from "./aiConfirmLabels";
@@ -37,34 +37,34 @@ export interface RefFileSource {
 export { composeUserMessage, splitUserRefs } from "../userRefs";
 
 export const MODE_OPTIONS: { value: AiPermissionMode; label: string; hint: string }[] = [
-  { value: "read_only", label: t("只读"), hint: t("AI 只能查看，修改一律拒绝") },
-  { value: "read_write", label: t("读写"), hint: t("查看直接执行，修改前需你确认；选择「本对话允许」后，本对话同类操作不再询问") },
-  { value: "silent", label: t("自动执行"), hint: t("普通修改直接执行，高危和无法判断的操作仍需要你确认") },
+  { value: "read_only", label: t("Read-only"), hint: t("The AI can only view; any change is rejected") },
+  { value: "read_write", label: t("Read-write"), hint: t("Reads run directly; changes need your confirmation. After \"Allow for this conversation\", similar actions are not asked again here.") },
+  { value: "silent", label: t("Auto run"), hint: t("Ordinary changes run directly. High-risk operations and ones whose impact cannot be determined still require your confirmation.") },
   {
     value: "full_access",
-    label: t("完全放行"),
-    hint: t("除禁止的操作外都直接执行，含高危和无法判断的操作；命中拦截规则、跨主机或多主机的修改仍需确认。生产环境按「自动执行」处理；定时任务不使用此模式"),
+    label: t("Full access"),
+    hint: t("Runs everything except forbidden operations directly, including high-risk and undeterminable ones; block-rule hits and changes across hosts still ask. Production is treated as Auto-run; scheduled tasks never use this mode."),
   },
 ];
 
 export const MODE_LABEL: Record<AiPermissionMode, string> = {
-  read_only: t("只读"),
-  read_write: t("读写"),
-  silent: t("自动执行"),
-  full_access: t("完全放行"),
+  read_only: t("Read-only"),
+  read_write: t("Read-write"),
+  silent: t("Auto run"),
+  full_access: t("Full access"),
 };
 
 // Full access is the one mode that skips confirmation for high-risk commands,
 // so choosing it always goes through an explicit confirmation first.
 export function fullAccessConfirmText(perHost: boolean): string {
   return t(
-    "确定要切换到「完全放行」吗？\n\n{scope}，AI 将直接执行除禁止操作外的所有操作，包括高危和无法判断的命令（例如重启主机、运行解释器代码），执行前不再询问，可能造成数据丢失或服务中断。\n\n仍会询问：命中拦截规则的操作；生产环境中的高危和无法判断的操作；跨主机或多主机的修改。禁止的操作始终拒绝，定时任务不使用此模式。",
-    { scope: perHost ? t("在这台主机上") : t("在所有未单独设置模式的主机上") },
+    "Switch to Full access?\n\n{scope}, the AI will run every operation except forbidden ones directly, including high-risk and undeterminable commands (for example rebooting a host or running interpreter code), without asking first. This can cause data loss or service outages.\n\nStill asks: operations that hit an interception rule; high-risk and undeterminable operations on production; changes across hosts or on multiple hosts. Forbidden operations are always refused, and scheduled tasks never use this mode.",
+    { scope: perHost ? t("On this host") : t("On every host without its own mode") },
   );
 }
 
 // appliedPermissionMode is the mode a tool call on this scope is decided with: full access never reaches a production
-// target, which the backend decides as 自动执行.
+// target, which the backend decides as Auto run.
 export function appliedPermissionMode(mode: AiPermissionMode, production: boolean): { mode: AiPermissionMode; capped: boolean } {
   if (production && mode === "full_access") return { mode: "silent", capped: true };
   return { mode, capped: false };
@@ -72,12 +72,12 @@ export function appliedPermissionMode(mode: AiPermissionMode, production: boolea
 
 // permissionSourceText says why a mode applies: the global mode, or this host's own setting.
 export function permissionSourceText(source: "global" | "host"): string {
-  return source === "host" ? t("这台主机单独设置") : t("全局默认");
+  return source === "host" ? t("Separate setting for this host") : t("Global default");
 }
 
-export const PLAN_MODE_HINT =t("先生成方案，批准后执行");
+export const PLAN_MODE_HINT =t("Generate a plan first and run it after approval");
 
-export const PLAN_EXECUTE_MESSAGE = t("按上面的方案执行。");
+export const PLAN_EXECUTE_MESSAGE = t("Run the plan above.");
 
 export const AI_RESYNC_BACKOFF_MS = 1000;
 export const AI_RESYNC_MAX_ATTEMPTS = 2;
@@ -91,8 +91,8 @@ export const AI_LIVE_DELIVERY_WINDOW_MS = 10_000;
 // answer that no longer matches a pending request: another client handled it,
 // it expired, or its run ended.
 export function isStaleInteractionError(e: unknown): boolean {
-  const source = describeErrorSource(e);
-  return source.includes("确认已过期、重复或不属于当前工具调用") || source.includes("AI 任务不存在或已结束");
+  const source = errorSearchText(e);
+  return source.includes("The confirmation has expired, is a duplicate, or does not belong to the current tool call") || source.includes("AI task does not exist or has ended");
 }
 
 export function latestPlanApproved(items: ChatItem[]): boolean {
@@ -130,7 +130,7 @@ export function aiCreatedTerminalOf(ev: Record<string, unknown>): AiCreatedTermi
 export type SlashItem = { key: string; label: string; hint: string; run: () => void };
 
 export function permanentScopeText(card: ConfirmItem): string {
-  return t("永久允许{value}", { value: card.permanentScope ?? "" });
+  return t("Always allow {value}", { value: card.permanentScope ?? "" });
 }
 
 export function extractUrls(text: string): string[] {
@@ -187,9 +187,9 @@ export function aiDatabaseScopeLabel(
   asset: { name: string; kind: string } | null,
 ): string {
   const kind = workspace.dbKind || asset?.kind || workspace.assetKind;
-  const kindLabel = kind ? AI_DB_KIND_LABEL[kind] ?? kind : t("未知类型");
-  const target = asset?.name?.trim() || workspace.connId || workspace.title || t("未命名连接");
-  return t("数据库：{target} · {kindLabel}", { target, kindLabel });
+  const kindLabel = kind ? AI_DB_KIND_LABEL[kind] ?? kind : t("Unknown type");
+  const target = asset?.name?.trim() || workspace.connId || workspace.title || t("Unnamed connection");
+  return t("Database: {target} · {kindLabel}", { target, kindLabel });
 }
 
 export function runStatusOf(runs: AiRunDto[]): "running" | "interrupted" | null {
@@ -208,7 +208,7 @@ export function currentAiBoardKey(): string {
 }
 
 export function terminalEventOf(run: AiRunDto): Record<string, unknown> | null {
-  if (run.status === "canceled") return { type: "canceled", message: t("已停止") };
+  if (run.status === "canceled") return { type: "canceled", message: ownText(t("Stopped")) };
   if (run.status === "completed") {
     return {
       type: "done",
@@ -220,10 +220,10 @@ export function terminalEventOf(run: AiRunDto): Record<string, unknown> | null {
       latencyMs: run.latencyMs,
     };
   }
-  if (run.status === "failed") return { type: "error", message: run.error || t("AI 任务失败，请重试") };
-  if (run.status === "expired") return { type: "error", message: run.error || t("AI 任务已过期，请重新发送") };
+  if (run.status === "failed") return { type: "error", message: run.error || ownText(t("The AI task failed. Try again.")) };
+  if (run.status === "expired") return { type: "error", message: run.error || ownText(t("The AI task has expired. Send it again.")) };
   if (run.status === "interrupted" && run.finishedAt != null) {
-    return { type: "error", message: run.error || t("AI 任务被中断，请重试") };
+    return { type: "error", message: run.error || ownText(t("The AI task was interrupted. Try again.")) };
   }
   return null;
 }
@@ -248,17 +248,17 @@ export function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onload = () => resolve(String(fr.result));
-    fr.onerror = () => reject(new Error(t("读取图片失败")));
+    fr.onerror = () => reject(ownError(t("Failed to read the image")));
     fr.readAsDataURL(file);
   });
 }
 
 export function statusText(s: StatusLine): string {
-  if (s.phase === "paused") return t("接管已暂停：{value}", { value: s.detail ?? t("用户暂停") });
-  if (s.phase === "compacting") return s.detail ?? t("上下文接近上限，正在压缩早期的命令输出…");
-  if (s.phase === "thinking") return s.turn ? t("第 {turn} 步 · 正在思考…", { turn: s.turn }) : t("正在思考…");
+  if (s.phase === "paused") return t("Takeover paused: {value}", { value: s.detail ?? t("Paused by user") });
+  if (s.phase === "compacting") return s.detail ?? t("Context is near the limit; compressing earlier command output...");
+  if (s.phase === "thinking") return s.turn ? t("Step {turn} · Thinking…", { turn: s.turn }) : t("Thinking…");
   if (s.phase === "tool_args") {
-    return t("{value} · 已生成参数 {value2}", { value: preparingLabel(s.tool), value2: formatBytes(s.chars ?? 0) });
+    return t("{value} · generated arguments {value2}", { value: preparingLabel(s.tool), value2: formatBytes(s.chars ?? 0) });
   }
   return s.detail ?? s.phase;
 }
@@ -266,15 +266,15 @@ export function statusText(s: StatusLine): string {
 export function preparingLabel(tool?: string): string {
   switch (tool) {
     case "write_file":
-      return t("正在准备写入内容");
+      return t("Preparing content to write");
     case "edit_file":
-      return t("正在准备修改内容");
+      return t("Preparing changes");
     case "exec_commands":
-      return t("正在准备命令");
+      return t("Preparing command");
     case "send_keys":
-      return t("正在准备按键");
+      return t("Preparing keys");
     default:
-      return t("正在准备工具参数");
+      return t("Preparing tool parameters");
   }
 }
 

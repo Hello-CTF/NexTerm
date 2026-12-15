@@ -63,7 +63,7 @@ export function createSessionSlice(set: UiSet, get: UiGet) {
         console.error("[NexTerm] Failed to refresh session list", e);
         if (get().sessionResyncFailed) return;
         set({ sessionResyncFailed: true });
-        get().pushToast("error", t("刷新会话列表失败：{value}", { value: describeError(e) }));
+        get().pushToast("error", t("Failed to refresh the session list: {value}", { value: describeError(e) }));
       } finally {
         if (epoch === sessionsEpoch && seq === sessionsRequestSeq) set({ sessionResyncCompleted: true });
       }

@@ -81,10 +81,10 @@ afterEach(() => {
 describe("command palette keybinding hints", () => {
   it("shows the default bindings with their descriptions", async () => {
     await show();
-    expect(optionHint("快速连接…")).toBe("Ctrl+Shift+K · 只看主机 · Tab 切换");
-    expect(optionHint("打开本机终端")).toBe("当前设备");
-    expect(optionHint("向下分屏")).toBe("Ctrl+Shift+D · 拆分当前窗格");
-    expect(optionHint("向右分屏")).toBe("Ctrl+Shift+\\ · 拆分当前窗格");
+    expect(optionHint("Quick connect…")).toBe("Ctrl+Shift+K · Hosts only · Tab to switch");
+    expect(optionHint("Open local terminal")).toBe("This device");
+    expect(optionHint("Split down")).toBe("Ctrl+Shift+D · Split current pane");
+    expect(optionHint("Split right")).toBe("Ctrl+Shift+\\ · Split current pane");
   });
 
   it("follows rebound bindings and the displayed key matches the dispatched action", async () => {
@@ -94,9 +94,9 @@ describe("command palette keybinding hints", () => {
       setKeybinding("splitDown", "Alt+s");
     });
     await show();
-    expect(optionHint("快速连接…")).toBe("Alt+Q · 只看主机 · Tab 切换");
-    expect(optionHint("打开本机终端")).toBe("当前设备");
-    expect(optionHint("向下分屏")).toBe("Alt+S · 拆分当前窗格");
+    expect(optionHint("Quick connect…")).toBe("Alt+Q · Hosts only · Tab to switch");
+    expect(optionHint("Open local terminal")).toBe("This device");
+    expect(optionHint("Split down")).toBe("Alt+S · Split current pane");
 
     const quick = matchAppKeybinding(
       new KeyboardEvent("keydown", { key: "q", altKey: true }),
@@ -118,9 +118,9 @@ describe("command palette keybinding hints", () => {
       setKeybinding("splitDown", null);
     });
     await show();
-    expect(optionHint("快速连接…")).toBe("只看主机 · Tab 切换");
-    expect(optionHint("向下分屏")).toBe("拆分当前窗格");
-    expect(optionHint("打开本机终端")).toBe("当前设备");
+    expect(optionHint("Quick connect…")).toBe("Hosts only · Tab to switch");
+    expect(optionHint("Split down")).toBe("Split current pane");
+    expect(optionHint("Open local terminal")).toBe("This device");
   });
 
   it("reads persisted overrides in the storage format on load", async () => {
@@ -130,9 +130,9 @@ describe("command palette keybinding hints", () => {
     );
     act(() => loadKeybindings());
     await show();
-    expect(optionHint("快速连接…")).toBe("Alt+Q · 只看主机 · Tab 切换");
-    expect(optionHint("打开本机终端")).toBe("当前设备");
-    expect(optionHint("向下分屏")).toBe("Alt+S · 拆分当前窗格");
+    expect(optionHint("Quick connect…")).toBe("Alt+Q · Hosts only · Tab to switch");
+    expect(optionHint("Open local terminal")).toBe("This device");
+    expect(optionHint("Split down")).toBe("Alt+S · Split current pane");
     expect(getKeybinding("quickConnect")).toBe("Alt+q");
     expect(getKeybinding("closeTab")).toBe("Ctrl+Alt+w");
   });

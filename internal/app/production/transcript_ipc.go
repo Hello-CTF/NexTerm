@@ -3,11 +3,11 @@ package production
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -293,7 +293,7 @@ func (errTranscriptEmptyQuery) Error() string { return "transcript search query 
 func ensureTranscriptAssetID(assetID string) error {
 	if deviceID, ok := strings.CutPrefix(assetID, "device/"); ok {
 		if !ids.Valid(deviceID) {
-			return ipc.BadParam(fmt.Errorf("ID 格式不正确"))
+			return ipc.BadParam(msg.Errorf("ID has an invalid format"))
 		}
 		return nil
 	}

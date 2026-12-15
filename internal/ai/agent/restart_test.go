@@ -110,13 +110,13 @@ func TestRestartRecoversRunningRunAsInterrupted(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := waitRunStatus(t, storage, response.JobID, store.RunStatusInterrupted)
-	if row.FinishedAt == nil || !strings.Contains(row.Error, "重启") {
+	if row.FinishedAt == nil || !strings.Contains(row.Error, "restart") {
 		t.Fatalf("recovered row = %+v", row)
 	}
 	events := runEventsOf(t, storage, response.JobID)
 	requireContiguousSeq(t, events)
 	last := events[len(events)-1]
-	if last.Type != "error" || !strings.Contains(last.PayloadJSON, "重启") {
+	if last.Type != "error" || !strings.Contains(last.PayloadJSON, "restart") {
 		t.Fatalf("terminal journal event = %+v", last)
 	}
 	found := false
@@ -168,7 +168,7 @@ func TestRecoverRunsIsIdempotentAcrossRestarts(t *testing.T) {
 	}
 	terminal := 0
 	for _, event := range eventsAfterSecond {
-		if event.Type == "error" && strings.Contains(event.PayloadJSON, "重启") {
+		if event.Type == "error" && strings.Contains(event.PayloadJSON, "restart") {
 			terminal++
 		}
 	}
@@ -282,7 +282,7 @@ func TestRestartExpiresPendingHITL(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := waitRunStatus(t, storage, response.JobID, store.RunStatusExpired)
-	if !strings.Contains(row.Error, "过期") {
+	if !strings.Contains(row.Error, "expired") {
 		t.Fatalf("expired row = %+v", row)
 	}
 	snapshot, err := restarted.HITLSnapshot(response.JobID)
@@ -294,7 +294,7 @@ func TestRestartExpiresPendingHITL(t *testing.T) {
 	}
 	events := waitTerminalJournal(t, storage, response.JobID, "error")
 	last := events[len(events)-1]
-	if !strings.Contains(last.PayloadJSON, "过期") {
+	if !strings.Contains(last.PayloadJSON, "expired") {
 		t.Fatalf("terminal journal event = %+v", last)
 	}
 	resolved := events[len(events)-2]

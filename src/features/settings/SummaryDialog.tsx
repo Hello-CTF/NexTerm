@@ -7,7 +7,7 @@ import { t } from "../../i18n";
 
 export function SummaryDialog({
   summary,
-  buttonLabel = t("管理"),
+  buttonLabel = t("Manage"),
   manageable = true,
   title,
   description,
@@ -66,7 +66,7 @@ export function SummaryDialog({
                 </div>
                 {children}
                 <div className="flex justify-end">
-                  <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={close}>{t("完成")}</button>
+                  <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={close}>{t("Done")}</button>
                 </div>
               </div>
             </div>

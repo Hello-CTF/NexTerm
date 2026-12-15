@@ -292,7 +292,7 @@ func TestInventorySSHWatchTruncatedSnapshotPreservesLastGood(t *testing.T) {
 	}
 	writeInventoryTestFile(t, path, oversized.String())
 	waitForInventory(t, func() (bool, error) {
-		return strings.Contains(service.watchStatus(ctx).LastError, "快照不完整"), nil
+		return strings.Contains(service.watchStatus(ctx).LastError, "snapshot is incomplete"), nil
 	})
 	after, _, err := inventoryAssetByName(database, ctx, "alpha")
 	if err != nil || after.DeletedAt != nil || after.UpdatedAt != before.UpdatedAt || after.Host == nil || *after.Host != "10.0.0.1" {
@@ -326,7 +326,7 @@ func TestInventoryServerWatchIncludeEscapeKeepsLastGood(t *testing.T) {
 	writeInventoryTestFile(t, filepath.Join(home, "escape.conf"), "Host escaped\n  HostName escaped.example\n")
 	writeInventoryTestFile(t, mainPath, "Include "+filepath.Join(outside, "secret.conf")+"\nInclude ../escape.conf\nHost alpha\n  HostName 10.0.0.1\n")
 	waitForInventory(t, func() (bool, error) {
-		return strings.Contains(service.watchStatus(ctx).LastError, "快照不完整"), nil
+		return strings.Contains(service.watchStatus(ctx).LastError, "snapshot is incomplete"), nil
 	})
 	alpha, _, err := inventoryAssetByName(database, ctx, "alpha")
 	if err != nil || alpha.DeletedAt != nil || alpha.Host == nil || *alpha.Host != "10.0.0.1" {
@@ -388,7 +388,7 @@ func TestInventorySSHWatchIncludeDepthExceededRecovers(t *testing.T) {
 	writeInventoryTestFile(t, filepath.Join(dir, "c.conf"), "Host c\n  HostName 192.0.2.3\n")
 	writeInventoryTestFile(t, mainPath, "Include a.conf\nHost alpha\n  HostName 10.0.0.1\n")
 	waitForInventory(t, func() (bool, error) {
-		return strings.Contains(service.watchStatus(ctx).LastError, "快照不完整"), nil
+		return strings.Contains(service.watchStatus(ctx).LastError, "snapshot is incomplete"), nil
 	})
 	after, _, err := inventoryAssetByName(database, ctx, "alpha")
 	if err != nil || after.DeletedAt != nil || after.UpdatedAt != before.UpdatedAt || after.Host == nil || *after.Host != "10.0.0.1" {
@@ -427,7 +427,7 @@ func TestInventorySSHWatchIncludedFileTooLargeRecovers(t *testing.T) {
 	writeInventoryTestFile(t, filepath.Join(dir, "big.conf"), oversized.String())
 	writeInventoryTestFile(t, mainPath, "Include big.conf\nHost alpha\n  HostName 10.0.0.1\n")
 	waitForInventory(t, func() (bool, error) {
-		return strings.Contains(service.watchStatus(ctx).LastError, "快照不完整"), nil
+		return strings.Contains(service.watchStatus(ctx).LastError, "snapshot is incomplete"), nil
 	})
 	after, _, err := inventoryAssetByName(database, ctx, "alpha")
 	if err != nil || after.DeletedAt != nil || after.UpdatedAt != before.UpdatedAt || after.Host == nil || *after.Host != "10.0.0.1" {

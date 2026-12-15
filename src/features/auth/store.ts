@@ -37,6 +37,9 @@ import {
   type DeviceSessionCleanupFailure,
 } from "../fleet/deviceSessionCleanup";
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
+
+const ACCOUNTS_OFF_MESSAGE = /--auth=off|Shared workspace mode is active|当前为共享工作区模式/;
 
 // syncPreferenceStore registers the account preference store (M140 /auth/preferences) after login/refresh, and unregisters on logout.
 function syncPreferenceStore(loggedIn: boolean): void {
@@ -158,13 +161,17 @@ function logoutFailure(cleanupFailures: DeviceSessionCleanupFailure[], revocatio
   if (revocationError) {
     return {
       code: "logout_failed",
-      message: t("本地已退出登录，但服务端退出请求失败：{message}{value}", { message: toAppError(revocationError).message, value: cleanupMessage ? `；${cleanupMessage}` : "" }),
+      message: ownText(
+        cleanupMessage
+          ? t("Signed out locally, but the sign-out request to the server failed: {message}; {cleanupMessage}", { message: toAppError(revocationError).message, cleanupMessage })
+          : t("Signed out locally, but the sign-out request to the server failed: {message}", { message: toAppError(revocationError).message }),
+      ),
     };
   }
   if (cleanupMessage) {
     return {
       code: "cleanup_failed",
-      message: t("已退出登录；{cleanupMessage}。服务端已收到退出请求，并将按原会话补充清理。", { cleanupMessage }),
+      message: ownText(t("Signed out. {cleanupMessage}. The server received the sign-out request and will finish cleanup for the original session.", { cleanupMessage })),
     };
   }
   return null;
@@ -309,9 +316,10 @@ export const useAuth = create<AuthState>((set, get) => ({
       }
     } catch (e) {
       if (isAccountChangedError(e)) return;
-      // With auth=off, /auth/status is also 403'd by accountGuard (the message text is a server contract);
-      // normalize to the auth=off state so the UI shows "account features disabled" instead of a dead login entry.
-      if (e instanceof AuthApiError && e.status === 403 && e.message.includes("--auth=off")) {
+      // With auth=off, /auth/status is also 403'd by accountGuard with the accounts_off code; normalize to the
+      // auth=off state so the UI shows "account features disabled" instead of a dead login entry. Older servers
+      // sent forbidden with this message, in English or Chinese.
+      if (e instanceof AuthApiError && e.status === 403 && (e.code === "accounts_off" || ACCOUNTS_OFF_MESSAGE.test(e.message))) {
         set({ status: { initialized: false, registration_open: false, auth: "off" }, user: null, gate: "ready", error: null });
         syncPreferenceStore(false);
         return;

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -73,61 +74,58 @@ func (e *ConnectError) UserMessage() string {
 	if errors.As(e, &keyErr) {
 		return keyErr.UserMessage()
 	}
-	target := "目标主机"
-	if e.Host != "" {
-		target = endpointString(e.Host, e.Port)
-	}
+	target := e.target()
 	if e.Kind == ErrorKindCanceled {
-		return "SSH 连接 " + target + " 已取消"
+		return msg.Sprintf("SSH connection to %s was canceled", target)
 	}
-	var message strings.Builder
-	message.WriteString("SSH 连接 ")
-	message.WriteString(target)
+	route := target
 	if e.Jump != "" {
-		message.WriteString("（经由跳板机 ")
-		message.WriteString(e.Jump)
-		message.WriteString("）")
+		route = msg.Sprintf("%s (via jump host %s)", route, e.Jump)
 	}
 	if e.Proxy != "" {
-		message.WriteString("（经由代理 ")
-		message.WriteString(e.Proxy)
-		message.WriteString("）")
+		route = msg.Sprintf("%s (via proxy %s)", route, e.Proxy)
 	}
-	message.WriteString("失败：")
-	message.WriteString(userGuidanceForKind(e.Kind))
 	var exitErr *proxyCommandExitError
 	if errors.As(e, &exitErr) {
-		message.WriteString(exitErr.userDetail())
+		return msg.Sprintf("SSH connection to %s failed: %s (%s)", route, userGuidanceForKind(e.Kind), exitErr.userDetail())
 	}
-	return message.String()
+	return msg.Sprintf("SSH connection to %s failed: %s", route, userGuidanceForKind(e.Kind))
+}
+
+// target names the host a connection error is about, or the target host in general when the error has none.
+func (e *ConnectError) target() string {
+	if e.Host == "" {
+		return msg.T("the target host")
+	}
+	return endpointString(e.Host, e.Port)
 }
 
 func userGuidanceForKind(kind ErrorKind) string {
 	switch kind {
 	case ErrorKindConfig:
-		return "配置无效，请检查主机、端口、用户名与认证方式设置"
+		return msg.T("The configuration is invalid. Check the host, port, username, and authentication method settings.")
 	case ErrorKindDNS:
-		return "无法解析主机名，请检查主机地址是否拼写正确以及 DNS 是否可用"
+		return msg.T("Unable to resolve the host name. Check that the host address is spelled correctly and that DNS is available.")
 	case ErrorKindRefused:
-		return "目标主机拒绝连接，请确认主机在线且 SSH 端口已开放"
+		return msg.T("The target host refused the connection. Make sure the host is online and the SSH port is open.")
 	case ErrorKindUnreachable:
-		return "目标主机不可达，请检查网络路由与防火墙设置"
+		return msg.T("The target host is unreachable. Check the network routing and firewall settings.")
 	case ErrorKindTimeout:
-		return "连接超时，请检查网络连通性与防火墙设置"
+		return msg.T("The connection timed out. Check the network connectivity and firewall settings.")
 	case ErrorKindAuth:
-		return "认证失败，请检查用户名、密码、私钥或 SSH Agent 配置"
+		return msg.T("Authentication failed. Check the username, password, private key, or SSH Agent configuration.")
 	case ErrorKindHostKeyPending:
-		return "请核对主机指纹后确认是否信任该主机"
+		return msg.T("Verify the host fingerprint and then confirm whether to trust this host")
 	case ErrorKindHostKeyChanged:
-		return "主机指纹与已记录的不一致，请与服务器管理员核对后再确认替换"
+		return msg.T("The host fingerprint does not match the recorded one; check with the server administrator before confirming the replacement")
 	case ErrorKindProxy:
-		return "代理连接失败，请检查代理地址、凭据以及代理是否允许连接目标"
+		return msg.T("Proxy connection failed; check the proxy address, credentials, and whether the proxy allows connecting to the target")
 	case ErrorKindHandshake:
-		return "SSH 握手失败，请检查服务器 SSH 服务状态与其日志"
+		return msg.T("SSH handshake failed; check the server's SSH service status and logs")
 	case ErrorKindNetwork:
-		return "网络连接失败，请检查与目标主机的网络连通性"
+		return msg.T("The network connection failed. Check the network connectivity to the target host.")
 	}
-	return "连接失败，请检查网络与资产配置"
+	return msg.T("Connection failed. Check the network and the asset configuration.")
 }
 
 func (e *ConnectError) withJump(jump string) *ConnectError {

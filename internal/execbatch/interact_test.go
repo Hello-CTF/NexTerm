@@ -284,7 +284,7 @@ func TestInteractivePostExitPromptIsReported(t *testing.T) {
 	}
 	warned := false
 	for _, event := range interactor.snapshotEvents() {
-		warned = warned || (event.Level == LevelWarn && strings.Contains(event.Text, "丢弃"))
+		warned = warned || (event.Level == LevelWarn && strings.Contains(event.Text, "input request was discarded"))
 	}
 	if !warned {
 		t.Fatal("dropped prompt was not reported")
@@ -302,7 +302,7 @@ func TestInteractiveMalformedDirectiveIsVisible(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 	events := interactor.snapshotEvents()
-	if len(events) != 1 || events[0].Level != LevelWarn || !strings.Contains(events[0].Text, "格式错误") {
+	if len(events) != 1 || events[0].Level != LevelWarn || !strings.Contains(events[0].Text, "malformed directive") {
 		t.Fatalf("events = %+v", events)
 	}
 }
@@ -545,7 +545,7 @@ func TestInteractivePromptCountLimit(t *testing.T) {
 		return Answer{Value: "x"}, nil
 	}}
 	result, _ := runInteractive(context.Background(), t, transport, interactiveCommand, interactor, nil, 30*time.Second)
-	if result.Status != StatusTransportError || !strings.Contains(result.Error, "上限") || count.Load() != maxPromptsPerTarget {
+	if result.Status != StatusTransportError || !strings.Contains(result.Error, "more than the limit") || count.Load() != maxPromptsPerTarget {
 		t.Fatalf("result = %+v asked=%d", result, count.Load())
 	}
 }

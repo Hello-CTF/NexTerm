@@ -87,7 +87,7 @@ describe("FileEditor asks the AI about its content", () => {
     // Ending at the start of line 5 does not include line 5.
     act(() => view.dispatch({ selection: { anchor: from, head: view.state.doc.line(5).from } }));
     openMenu();
-    click(menuItem("向 AI 询问选中内容"));
+    click(menuItem("Ask AI about selection"));
     const [ref] = useUi.getState().aiPendingRefs;
     expect(ref).toMatchObject({
       kind: "text",
@@ -105,8 +105,8 @@ describe("FileEditor asks the AI about its content", () => {
   it("adds the whole file as a path reference when nothing is selected, from the menu or the shortcut", async () => {
     await mountEditor();
     openMenu();
-    expect((menuItem("向 AI 询问选中内容") as HTMLButtonElement).disabled).toBe(true);
-    click(menuItem("向 AI 询问当前文件"));
+    expect((menuItem("Ask AI about selection") as HTMLButtonElement).disabled).toBe(true);
+    click(menuItem("Ask AI about this file"));
     expect(useUi.getState().aiPendingRefs).toEqual([
       expect.objectContaining({ kind: "file", path: PATH, sessionId: "s", label: "main.go", sourceFile: { sessionId: "s", path: PATH } }),
     ]);

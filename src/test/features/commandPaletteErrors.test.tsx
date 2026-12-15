@@ -71,8 +71,8 @@ describe("command palette asset and snippet load failures remain independent", (
     await flushUntil(() => errorRows().length === 2);
 
     const rows = errorRows();
-    expect(rows[0].textContent).toContain("资产列表加载失败：asset boom");
-    expect(rows[1].textContent).toContain("片段列表加载失败：snippet boom");
+    expect(rows[0].textContent).toContain("Failed to load the asset list: asset boom");
+    expect(rows[1].textContent).toContain("Failed to load snippet list: snippet boom");
   });
 
   it("asset retry refetches only assets and clears only the asset error on success", async () => {
@@ -88,7 +88,7 @@ describe("command palette asset and snippet load failures remain independent", (
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(mocks.snippetList).toHaveBeenCalledTimes(1);
     const rows = errorRows();
-    expect(rows[0].textContent).toContain("片段列表加载失败：snippet boom");
+    expect(rows[0].textContent).toContain("Failed to load snippet list: snippet boom");
   });
 
   it("a successful snippet retry clears the snippet error while retaining the asset error", async () => {
@@ -103,6 +103,6 @@ describe("command palette asset and snippet load failures remain independent", (
 
     expect(mocks.snippetList).toHaveBeenCalledTimes(2);
     expect(mocks.list).toHaveBeenCalledTimes(1);
-    expect(errorRows()[0].textContent).toContain("资产列表加载失败：asset boom");
+    expect(errorRows()[0].textContent).toContain("Failed to load the asset list: asset boom");
   });
 });

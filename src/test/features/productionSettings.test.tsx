@@ -71,7 +71,7 @@ async function clickAndFlush(element: Element): Promise<void> {
 }
 
 function connectSelect(label: string): HTMLButtonElement {
-  const select = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}：自动连接"][aria-haspopup="listbox"]`);
+  const select = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}: auto-connect"][aria-haspopup="listbox"]`);
   if (!select) throw new Error(`connect choice not found: ${label}`);
   return select;
 }
@@ -202,8 +202,8 @@ describe("ProductionSettingsPanel", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("live") === true);
 
     expect(mocks.call).toHaveBeenCalledWith("production_settings_get");
-    for (const label of ["定时任务", "广播", "目标集批量执行", "AI 打开终端"]) {
-      expect(connectSelect(label).textContent).toContain("不自动连接");
+    for (const label of ["Scheduled tasks", "Broadcast", "Target set batch run", "AI opens terminals"]) {
+      expect(connectSelect(label).textContent).toContain("Do not auto-connect");
     }
     expect(mounted.container.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
   });
@@ -218,11 +218,11 @@ describe("ProductionSettingsPanel", () => {
     });
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    await flushUntil(() => !connectSelect("广播").disabled);
-    expect(connectSelect("定时任务").textContent).toContain("仅非生产主机");
-    expect(connectSelect("广播").textContent).toContain("包括生产主机");
+    await flushUntil(() => !connectSelect("Broadcast").disabled);
+    expect(connectSelect("Scheduled tasks").textContent).toContain("Non-production hosts only");
+    expect(connectSelect("Broadcast").textContent).toContain("Including production hosts");
     // The production flag only counts while auto-connect is on.
-    expect(connectSelect("目标集批量执行").textContent).toContain("不自动连接");
+    expect(connectSelect("Target set batch run").textContent).toContain("Do not auto-connect");
     expect(mocks.call.mock.calls.some(([cmd]) => cmd === "production_settings_set")).toBe(false);
   });
 
@@ -230,40 +230,40 @@ describe("ProductionSettingsPanel", () => {
     settingsGet({ ...DEFAULT_DTO, targetSetConnectProductionOptIn: true });
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    await flushUntil(() => !connectSelect("目标集批量执行").disabled);
+    await flushUntil(() => !connectSelect("Target set batch run").disabled);
 
-    await chooseAndFlush("目标集批量执行", "不自动连接");
+    await chooseAndFlush("Target set batch run", "Do not auto-connect");
     expect(mocks.call.mock.calls.some(([cmd]) => cmd === "production_settings_set")).toBe(false);
 
-    await chooseAndFlush("目标集批量执行", "仅非生产主机");
+    await chooseAndFlush("Target set batch run", "Non-production hosts only");
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", {
       targetSetConnectOptIn: true,
       targetSetConnectProductionOptIn: false,
     });
-    await flushUntil(() => connectSelect("目标集批量执行").textContent?.includes("仅非生产主机") === true);
+    await flushUntil(() => connectSelect("Target set batch run").textContent?.includes("Non-production hosts only") === true);
   });
 
   it("saves each choice as an explicit patch and reflects the returned settings", async () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    await flushUntil(() => !connectSelect("AI 打开终端").disabled);
+    await flushUntil(() => !connectSelect("AI opens terminals").disabled);
 
-    await chooseAndFlush("AI 打开终端", "包括生产主机");
+    await chooseAndFlush("AI opens terminals", "Including production hosts");
     expect(mocks.call).toHaveBeenLastCalledWith("production_settings_set", {
       aiTerminalConnectOptIn: true,
       aiTerminalConnectProductionOptIn: true,
     });
-    await flushUntil(() => connectSelect("AI 打开终端").textContent?.includes("包括生产主机") === true);
+    await flushUntil(() => connectSelect("AI opens terminals").textContent?.includes("Including production hosts") === true);
 
-    await chooseAndFlush("AI 打开终端", "不自动连接");
+    await chooseAndFlush("AI opens terminals", "Do not auto-connect");
     expect(mocks.call).toHaveBeenLastCalledWith("production_settings_set", { aiTerminalConnectOptIn: false });
-    await flushUntil(() => connectSelect("AI 打开终端").textContent?.includes("不自动连接") === true);
+    await flushUntil(() => connectSelect("AI opens terminals").textContent?.includes("Do not auto-connect") === true);
   });
 
   it("shows the stored durable wait and saves a valid value on Enter, rejecting out-of-range input", async () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    const selector = 'input[aria-label="等待持久终端的最长时间（秒）"]';
+    const selector = 'input[aria-label="Maximum wait for the persistent terminal (seconds)"]';
     await flushUntil(() => mounted!.container.querySelector<HTMLInputElement>(selector)?.value === "15");
     const input = mounted.container.querySelector<HTMLInputElement>(selector)!;
 
@@ -288,19 +288,19 @@ describe("ProductionSettingsPanel", () => {
   it("saves the whole environment list on every add and remove", async () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    await flushUntil(() => mounted!.container.querySelector('input[aria-label="新增生产环境名"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('input[aria-label="New production environment name"]') !== null);
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="新增生产环境名"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="New production environment name"]');
     if (!input) throw new Error("name input not found");
     setInputValue(input, "live");
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="添加生产环境名"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { productionEnvironments: ["live"] });
     setInputValue(input, "canary");
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="添加生产环境名"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
     await flushUntil(() => mounted!.container.textContent?.includes("canary") === true);
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { productionEnvironments: ["live", "canary"] });
 
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="移除生产环境名 live"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Remove production environment name live"]')!);
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { productionEnvironments: ["canary"] });
   });
 
@@ -313,10 +313,10 @@ describe("ProductionSettingsPanel", () => {
     await flush();
     await flushUntil(() => probeText(mounted!) === "staging:false");
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="新增生产环境名"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="New production environment name"]');
     if (!input) throw new Error("name input not found");
     setInputValue(input, "staging");
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="添加生产环境名"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
     await flushUntil(() => mocks.call.mock.calls.some(([cmd]) => cmd === "production_settings_set"));
 
     // The save invalidates and reloads the classification at the current
@@ -339,7 +339,7 @@ describe("ProductionSettingsPanel", () => {
 
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    expect(mounted.container.textContent).toContain("正在加载");
+    expect(mounted.container.textContent).toContain("Loading");
 
     act(() => {
       useUi.getState().advanceAccountEpoch();

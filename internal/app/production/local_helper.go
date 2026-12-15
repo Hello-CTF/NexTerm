@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 )
@@ -145,7 +146,7 @@ func localHelperDisabledByEnv(value string) bool {
 func registerLocalHelperCommands(dispatcher *ipc.Dispatcher, service *localhelper.Service, database localTerminalModeStore, onModeChange func()) error {
 	current := func() localHelperStatusDTO {
 		if service == nil {
-			return localHelperStatusDTO{State: string(localhelper.StateDisabled), Reason: "本机终端在此环境中不使用持久终端组件"}
+			return localHelperStatusDTO{State: string(localhelper.StateDisabled), Reason: msg.T("Local terminals do not use the persistent terminal component in this environment")}
 		}
 		return localHelperStatus(service.Status())
 	}
@@ -160,10 +161,10 @@ func registerLocalHelperCommands(dispatcher *ipc.Dispatcher, service *localhelpe
 			// proves the user approved exactly the helper and count they saw.
 			return ipc.Register(dispatcher, "local_helper_restart", func(ctx context.Context, _ *ipc.Call, input localHelperRestartRequest) (localHelperStatusDTO, error) {
 				if service == nil {
-					return localHelperStatusDTO{}, ipc.NewError(ipc.CodeUnsupported, "本机终端在此环境中不使用持久终端组件")
+					return localHelperStatusDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Local terminals do not use the persistent terminal component in this environment"))
 				}
 				if input.ConsentToken == "" {
-					return localHelperStatusDTO{}, ipc.BadParam(errors.New("缺少重启确认"))
+					return localHelperStatusDTO{}, ipc.BadParam(msg.New("Missing restart confirmation"))
 				}
 				if err := service.Restart(ctx, input.ConsentToken); err != nil {
 					return localHelperStatusDTO{}, localHelperIPCError(err)
@@ -180,11 +181,11 @@ func registerLocalHelperCommands(dispatcher *ipc.Dispatcher, service *localhelpe
 		func() error {
 			return ipc.Register(dispatcher, "local_helper_mode_set", func(ctx context.Context, _ *ipc.Call, input localTerminalModeDTO) (localTerminalModeDTO, error) {
 				if input.Mode != "durable" && input.Mode != "regular" {
-					return localTerminalModeDTO{}, ipc.BadParam(errors.New("本机终端模式无效"))
+					return localTerminalModeDTO{}, ipc.BadParam(msg.New("The local terminal mode is invalid"))
 				}
 				if service == nil || database == nil {
 					// Without a local helper local terminals are always regular.
-					return localTerminalModeDTO{}, ipc.NewError(ipc.CodeUnsupported, "本机终端在此环境中不使用持久终端组件")
+					return localTerminalModeDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Local terminals do not use the persistent terminal component in this environment"))
 				}
 				if err := database.SettingSet(ctx, LocalTerminalModeSettingKey, input.Mode); err != nil {
 					return localTerminalModeDTO{}, err
@@ -198,7 +199,7 @@ func registerLocalHelperCommands(dispatcher *ipc.Dispatcher, service *localhelpe
 		func() error {
 			return ipc.Register(dispatcher, "local_helper_retry", func(ctx context.Context, _ *ipc.Call, _ struct{}) (localHelperStatusDTO, error) {
 				if service == nil {
-					return localHelperStatusDTO{}, ipc.NewError(ipc.CodeUnsupported, "本机终端在此环境中不使用持久终端组件")
+					return localHelperStatusDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Local terminals do not use the persistent terminal component in this environment"))
 				}
 				if err := service.Retry(ctx); err != nil {
 					return localHelperStatusDTO{}, localHelperIPCError(err)
@@ -218,12 +219,12 @@ func registerLocalHelperCommands(dispatcher *ipc.Dispatcher, service *localhelpe
 func localHelperIPCError(err error) error {
 	switch {
 	case errors.Is(err, localhelper.ErrStaleConsent):
-		return ipc.WrapError(ipc.CodeNeedsConfirm, "本机持久终端组件的状态已变化，请重新确认后再重启", err)
+		return ipc.WrapError(ipc.CodeNeedsConfirm, msg.T("The state of the local persistent terminal component has changed. Confirm again before restarting."), err)
 	case errors.Is(err, localhelper.ErrNotOutdated):
-		return ipc.WrapError(ipc.CodeBadParam, "本机持久终端组件当前不需要重启", err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("The local persistent terminal component does not need to be restarted right now"), err)
 	case errors.Is(err, localhelper.ErrNotSupported), errors.Is(err, localhelper.ErrServiceClosed):
-		return ipc.WrapError(ipc.CodeUnsupported, "本机持久终端组件不可用", err)
+		return ipc.WrapError(ipc.CodeUnsupported, msg.T("The local persistent terminal component is unavailable"), err)
 	default:
-		return ipc.WrapError(ipc.Code("local_helper_restart_failed"), "重启本机持久终端组件失败："+err.Error(), err)
+		return ipc.WrapError(ipc.Code("local_helper_restart_failed"), msg.Sprintf("Failed to restart the local persistent terminal component: %s", err.Error()), err)
 	}
 }

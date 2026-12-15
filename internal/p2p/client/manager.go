@@ -18,6 +18,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/clock"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/leg"
@@ -233,11 +234,11 @@ func (m *Manager) existing(deviceID string) *device {
 // move the streams to a direct leg. A server or agent without stream carriers gets the raw relay bridge.
 func (m *Manager) Dial(ctx context.Context, deviceID, purpose string) (net.Conn, error) {
 	if deviceID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "deviceId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("deviceId cannot be empty"))
 	}
 	d, ok := m.device(ctx, deviceID)
 	if !ok {
-		return nil, ipc.NewError(ipc.CodeDisconnected, "直连管理已停止")
+		return nil, ipc.NewError(ipc.CodeDisconnected, msg.T("Direct connection management has stopped"))
 	}
 	return d.dial(ctx, purpose)
 }

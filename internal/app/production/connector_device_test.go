@@ -46,7 +46,7 @@ func TestConnectDeviceRequiresDeviceID(t *testing.T) {
 
 func TestConnectDeviceAuthorizesBeforeDial(t *testing.T) {
 	ctx := t.Context()
-	authorizeErr := ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+	authorizeErr := ipc.NewError(ipc.CodeForbidden, "The device does not belong to this user")
 	var calls []string
 	connector := &productionConnector{}
 	connector.device.Store(&DeviceConnectorConfig{
@@ -106,7 +106,7 @@ func TestConnectDeviceAuthorizeUserIDFromOptions(t *testing.T) {
 }
 
 func TestConnectDeviceDigestFailurePropagates(t *testing.T) {
-	digestErr := ipc.NewError(ipc.CodeDisconnected, "设备未返回终端状态，可能已离线")
+	digestErr := ipc.NewError(ipc.CodeDisconnected, "The device did not return the terminal state and may be offline")
 	connector := &productionConnector{}
 	connector.device.Store(&DeviceConnectorConfig{
 		Dial:   func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("dial must not run") },
@@ -171,7 +171,7 @@ func TestProductionDurableResolverFanOut(t *testing.T) {
 func TestConnectDeviceErrorMessageMentionsConfig(t *testing.T) {
 	connector := &productionConnector{}
 	_, err := connector.Connect(t.Context(), deviceAsset("dev-1"), 1)
-	if err == nil || !strings.Contains(err.Error(), "设备终端通道未配置") {
+	if err == nil || !strings.Contains(err.Error(), "device terminal channel is not configured") {
 		t.Fatalf("unset connector error = %v; want the configuration hint", err)
 	}
 }

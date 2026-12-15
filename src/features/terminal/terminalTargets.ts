@@ -204,7 +204,7 @@ export function attachTerminalTargets(term: Terminal, host: HTMLElement, options
     const snapshot = visibleRows(term);
     const labeled = labelQuickSelectMatches(findQuickSelectMatches(snapshot.rows, term.cols, pathOptions()));
     if (labeled.length === 0) {
-      useUi.getState().pushToast("info", t("屏幕上没有可快速选择的内容"));
+      useUi.getState().pushToast("info", t("Nothing on screen to quick-select"));
       return;
     }
     quick = showQuickSelect(term, host, snapshot.first, labeled, (match, insert) => {
@@ -220,19 +220,19 @@ export function attachTerminalTargets(term: Terminal, host: HTMLElement, options
   const insertMatch = (text: string) => {
     const tab = findTab(options.viewKey())?.tab;
     if (tab?.dead || tab?.exited) {
-      useUi.getState().pushToast("info", t("当前终端已断开或已结束"));
+      useUi.getState().pushToast("info", t("The current terminal is disconnected or has ended"));
       return;
     }
     if (insertRisk(text) !== "none") {
-      useUi.getState().pushToast("info", t("内容包含换行或控制字符，未填入终端"));
+      useUi.getState().pushToast("info", t("The text contains a line break or control characters and was not inserted"));
       return;
     }
     options.insert(quoteForShell(text, shellKind()));
   };
   const copyMatch = (text: string) => {
     void copyText(text).then(
-      () => useUi.getState().pushToast("success", t("已复制：{text}", { text: text.length > 80 ? `${text.slice(0, 80)}…` : text })),
-      (error: unknown) => useUi.getState().pushToast("error", t("复制失败：{value}", { value: describeError(error) })),
+      () => useUi.getState().pushToast("success", t("Copied: {text}", { text: text.length > 80 ? `${text.slice(0, 80)}…` : text })),
+      (error: unknown) => useUi.getState().pushToast("error", t("Copy failed: {value}", { value: describeError(error) })),
     );
   };
 
@@ -306,19 +306,19 @@ function showQuickSelect(
   const layer = document.createElement("div");
   layer.className = "nx-quick-select xterm-hover";
   layer.setAttribute("role", "dialog");
-  layer.setAttribute("aria-label", t("快速选择"));
+  layer.setAttribute("aria-label", t("Quick select"));
   const input = createQuickSelectInput(matches);
   let tapInsert = false;
 
   const bar = document.createElement("div");
   bar.className = "nx-quick-select-bar";
   const hint = document.createElement("span");
-  hint.textContent = t("按标签复制，Shift+标签插入到提示符，Esc 取消");
+  hint.textContent = t("Press a label to copy, Shift+label to insert at the prompt, Esc to cancel");
   const mode = document.createElement("button");
   mode.type = "button";
   mode.className = "nx-quick-select-mode";
   const renderMode = () => {
-    mode.textContent = tapInsert ? t("点按：插入") : t("点按：复制");
+    mode.textContent = tapInsert ? t("Tap: insert") : t("Tap: copy");
     mode.setAttribute("aria-pressed", tapInsert ? "true" : "false");
   };
   renderMode();
@@ -330,7 +330,7 @@ function showQuickSelect(
   const close = document.createElement("button");
   close.type = "button";
   close.className = "nx-quick-select-close";
-  close.textContent = t("取消");
+  close.textContent = t("Cancel");
   close.addEventListener("click", (event) => {
     event.stopPropagation();
     onCancel();

@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -53,9 +54,9 @@ func (e *HostKeyError) Unwrap() error {
 func (e *HostKeyError) UserMessage() string {
 	endpoint := endpointString(e.Presented.Host, e.Presented.Port)
 	if e.Pending {
-		return fmt.Sprintf("尚未确认主机 %s 的指纹，请在确认窗口中核对并信任该主机", endpoint)
+		return msg.Sprintf("The fingerprint of host %s has not been confirmed; check it in the confirmation window and trust the host", endpoint)
 	}
-	return fmt.Sprintf("主机 %s 的指纹与已记录的不一致，请在确认窗口中核对新指纹后再决定是否替换", endpoint)
+	return msg.Sprintf("The fingerprint of host %s does not match the recorded one; check the new fingerprint in the confirmation window before deciding whether to replace it", endpoint)
 }
 
 type HostKeyStore interface {

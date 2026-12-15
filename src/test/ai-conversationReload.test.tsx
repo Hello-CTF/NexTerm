@@ -229,9 +229,9 @@ describe("AiSidebar history reload", () => {
     await flushUntil(() => text().includes("systemctl reload demo"));
 
     expect(text()).toContain("帮我改配置");
-    expect(text()).toContain("工具执行成功");
+    expect(text()).toContain("Tool succeeded");
     expect(text()).not.toContain("Full file contents");
-    for (const toggle of view!.container.querySelectorAll<HTMLButtonElement>('button[title="展开输入和输出"]')) click(toggle);
+    for (const toggle of view!.container.querySelectorAll<HTMLButtonElement>('button[title="Expand input and output"]')) click(toggle);
     await flush();
     expect(text()).toContain("Full file contents");
     expect(text()).toContain("/etc/demo.conf");
@@ -292,7 +292,7 @@ describe("AiSidebar partial answers on reload", () => {
         jobId === "job-recent"
           ? [
               { type: "delta", text: "最近的部分回答", seq: 1 },
-              { type: "canceled", message: "已停止本轮", seq: 2 },
+              { type: "canceled", message: "Stopped this turn", seq: 2 },
             ]
           : [],
       ),
@@ -335,15 +335,15 @@ describe("AiSidebar partial answers on reload", () => {
 
   it("shows an old run's saved partial answer as interrupted and a replayed run's text once", async () => {
     const text = () => view!.container.textContent ?? "";
-    await flushUntil(() => text().includes("已停止本轮"));
+    await flushUntil(() => text().includes("Stopped this turn"));
     await flush();
 
     const occurrences = (needle: string) => text().split(needle).length - 1;
     expect(occurrences("旧的部分回答")).toBe(1);
     expect(occurrences("最近的部分回答")).toBe(1);
-    expect(occurrences("回答已中断")).toBe(1);
-    expect(text().indexOf("旧的部分回答")).toBeLessThan(text().indexOf("回答已中断"));
-    expect(text().indexOf("回答已中断")).toBeLessThan(text().indexOf("新问题"));
+    expect(occurrences("Answer interrupted")).toBe(1);
+    expect(text().indexOf("旧的部分回答")).toBeLessThan(text().indexOf("Answer interrupted"));
+    expect(text().indexOf("Answer interrupted")).toBeLessThan(text().indexOf("新问题"));
   });
 });
 
@@ -414,7 +414,7 @@ describe("AiSidebar automatic terminal_create opening", () => {
 
   const sendMessage = async () => {
     setInputValue(view!.container.querySelector("textarea")!, "Open a terminal");
-    click(view!.container.querySelector<HTMLButtonElement>('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector<HTMLButtonElement>('button[title="Send (Enter)"]')!);
     await flush();
     const channel = mocks.channels[0];
     return { onEvent: (ev: Record<string, unknown>) => act(() => channel.onEvent(ev)) };
@@ -452,7 +452,7 @@ describe("AiSidebar automatic terminal_create opening", () => {
       id: "call-1",
       ok: true,
       summary: "Terminal tab created",
-      text: "Created a detached terminal in the background (tab_id=tab-9); AI can work in it, and the user can take over from Background Sessions",
+      text: "Created a detached terminal in the background (tab_id=tab-9); AI can work in it, and the user can take over from Background sessions",
       exitCode: 0,
     });
     await flush();

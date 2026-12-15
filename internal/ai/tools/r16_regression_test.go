@@ -117,7 +117,7 @@ func TestTerminalCreateDurableAdjudicationCrossRegistryReplay(t *testing.T) {
 	vacated = true
 	registryB := r16Registry(t, fake, connector, resolver, idempotency, durable)
 	second := registryB.Execute(context.Background(), "job", scope, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("cross-registry retry did not replay: %+v", second)
 	}
 	if !strings.Contains(second.Text, "session_id=s9") {
@@ -174,7 +174,7 @@ func TestTerminalCreateDurableAdjudicationSurvivesRestart(t *testing.T) {
 	vacated = true
 	registryB := r16Registry(t, fake, connector, resolver, idempotency, newR16DurableOutcomes(t, reopened))
 	second := registryB.Execute(context.Background(), "job", scope, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") || !strings.Contains(second.Text, "session_id=s9") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") || !strings.Contains(second.Text, "session_id=s9") {
 		t.Fatalf("post-restart retry did not replay: %+v", second)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -219,7 +219,7 @@ func TestTerminalCreateDurableAdjudicationPendingBlocksReconnect(t *testing.T) {
 	if result.OK {
 		t.Fatalf("pending-record retry reported success: %+v", result)
 	}
-	if !strings.Contains(result.Text, "未完成") || !strings.Contains(result.Text, "session_id=s9") {
+	if !strings.Contains(result.Text, "unfinished execution record") || !strings.Contains(result.Text, "session_id=s9") {
 		t.Fatalf("pending record not surfaced with its residual: %+v", result)
 	}
 	if connector.callCount() != 0 || len(fake.created) != 0 {
@@ -255,7 +255,7 @@ func TestTerminalCreateDurableAdjudicationConflictBlocksReconnect(t *testing.T) 
 	call.AuthorizationID = "guard:test"
 
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"}, call, nil)
-	if result.OK || !strings.Contains(result.Text, "冲突") {
+	if result.OK || !strings.Contains(result.Text, "conflicting execution records") {
 		t.Fatalf("conflicted record retry = %+v", result)
 	}
 	if connector.callCount() != 0 || len(fake.created) != 0 {
@@ -296,7 +296,7 @@ func TestTerminalCreateDurableAdjudicationRejectsChangedArguments(t *testing.T) 
 	changed := p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true,"title":"changed"}`)
 	changed.AuthorizationID = "guard:test"
 	second := registry.Execute(context.Background(), "job", scope, changed, nil)
-	if second.OK || !strings.Contains(second.Text, "冲突") {
+	if second.OK || !strings.Contains(second.Text, "conflicts with the recorded execution") {
 		t.Fatalf("changed-argument retry = %+v", second)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -304,7 +304,7 @@ func TestTerminalCreateDurableAdjudicationRejectsChangedArguments(t *testing.T) 
 	}
 	// The unchanged retry replays under the same contract.
 	third := registry.Execute(context.Background(), "job", scope, first, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("unchanged-argument retry did not replay: %+v", third)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -348,7 +348,7 @@ func TestTerminalCreateDurableAdjudicationReconfiguredExecutesFresh(t *testing.T
 	if !second.OK {
 		t.Fatalf("reconfigured retry = %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("reconfigured retry replayed the stale record: %+v", second)
 	}
 	if connector.callCount() != 2 || len(fake.created) != 2 {
@@ -356,7 +356,7 @@ func TestTerminalCreateDurableAdjudicationReconfiguredExecutesFresh(t *testing.T
 	}
 	// A later retry replays the fresh attempt's recorded result.
 	third := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("post-reconfiguration retry did not replay: %+v", third)
 	}
 	if connector.callCount() != 2 || len(fake.created) != 2 {
@@ -401,7 +401,7 @@ func TestOperationResultQuery(t *testing.T) {
 		}
 	}
 	missing := registry.Execute(context.Background(), "job", scope, Call{ID: "q2", Name: "operation_result", Args: json.RawMessage(`{"operation_id":"op-unknown"}`)}, nil)
-	if missing.OK || !strings.Contains(missing.Text, "没有执行记录") || !strings.Contains(missing.Text, "不代表它没有执行") {
+	if missing.OK || !strings.Contains(missing.Text, "has no record") || !strings.Contains(missing.Text, "does not mean it never ran") {
 		t.Fatalf("operation_result unknown = %+v", missing)
 	}
 }

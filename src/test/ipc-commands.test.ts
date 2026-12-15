@@ -329,7 +329,7 @@ describe("desktop command envelopes", () => {
     await aiApi.chat({ conversationId: "conv-1", scope: {}, message: "ls -la", channel: { toJSON: () => "ai-1" } });
     expect(JSON.parse(JSON.stringify(requestAt()))).toEqual({
       cmd: "ai_chat",
-      args: { args: { conversationId: "conv-1", scope: {}, message: "ls -la", locale: "zh-CN" } },
+      args: { args: { conversationId: "conv-1", scope: {}, message: "ls -la", locale: "en" } },
       channel: "ai-1",
     });
   });
@@ -347,7 +347,7 @@ describe("desktop command envelopes", () => {
     });
     expect(JSON.parse(JSON.stringify(requestAt()))).toEqual({
       cmd: "ai_takeover_run",
-      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "zh-CN" },
+      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "en" },
       channel: "ai-1",
     });
   });
@@ -373,7 +373,7 @@ describe("desktop command envelopes", () => {
     ).resolves.toEqual({ jobId: "job-1", token: "token-1" });
     expect(JSON.parse(JSON.stringify(requestAt(3)))).toEqual({
       cmd: "ai_takeover_resume",
-      args: { tabId: "tab-1", token: "token-1", jobId: "job-1", locale: "zh-CN" },
+      args: { tabId: "tab-1", token: "token-1", jobId: "job-1", locale: "en" },
       channel: "ai-resume-1",
     });
   });
@@ -606,7 +606,7 @@ describe("desktop command envelopes", () => {
 
     await expect(systemApi.platform()).rejects.toEqual({
       code: "internal",
-      message: "网络请求失败，请检查网络连接后重试",
+      message: "The network request failed. Check your network connection and try again.",
     });
   });
 
@@ -1073,7 +1073,7 @@ describe("web command behavior compatibility", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
     expect(JSON.parse(init.body)).toEqual({
       cmd: "ai_takeover_run",
-      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "zh-CN" },
+      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "en" },
       channel: "ai-1",
     });
   });
@@ -1140,7 +1140,7 @@ describe("web command behavior compatibility", () => {
 
     await expect(dbApi.query("c1", "UPDATE orders SET paid = true")).rejects.toEqual({
       code: "disconnected",
-      message: "网络请求失败，请检查网络连接后重试",
+      message: "The network request failed. Check your network connection and try again.",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -1173,7 +1173,7 @@ describe("web command behavior compatibility", () => {
 
     await expect(dbApi.query("c1", "SELECT 1")).rejects.toEqual({
       code: "internal",
-      message: "网络请求失败，请检查网络连接后重试",
+      message: "The network request failed. Check your network connection and try again.",
     });
   });
 
@@ -1197,7 +1197,7 @@ describe("web command behavior compatibility", () => {
     await expect(systemApi.platform()).rejects.toEqual(error);
     await expect(systemApi.platform()).rejects.toMatchObject({
       code: "internal",
-      message: "服务未返回有效结果，请稍后重试；若持续出现，请检查服务版本或网络代理",
+      message: "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.",
     });
   });
 });

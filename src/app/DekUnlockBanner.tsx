@@ -34,7 +34,7 @@ function WebDekUnlockBanner() {
     try {
       await unlockDEK(password);
       setPassword("");
-      useUi.getState().pushToast("success", t("已解锁，正在恢复同步"));
+      useUi.getState().pushToast("success", t("Unlocked; resuming sync"));
     } catch (e) {
       setError(describeError(e));
       setPassword("");
@@ -47,11 +47,11 @@ function WebDekUnlockBanner() {
     <div
       className="flex h-[34px] shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 text-xs text-amber-300"
       role="region"
-      aria-label={t("数据密钥未解锁")}
+      aria-label={t("Data key is locked")}
     >
       <IconLock size={13} className="shrink-0 text-amber-300" />
       <span className="min-w-0 truncate">
-        {t("数据密钥未解锁，同步已暂停；输入账号密码即可恢复同步与加密内容")}
+        {t("The data key is locked and sync is paused. Enter your account password to resume sync and restore encrypted content.")}
       </span>
       <div className="nx-spacer" />
       {error && (
@@ -65,8 +65,8 @@ function WebDekUnlockBanner() {
       <input
         className="nx-input nx-input-sm w-40 shrink-0"
         type="password"
-        placeholder={t("账号密码")}
-        aria-label={t("账号密码")}
+        placeholder={t("Account password")}
+        aria-label={t("Account password")}
         autoComplete="current-password"
         value={password}
         disabled={busy}
@@ -81,14 +81,14 @@ function WebDekUnlockBanner() {
         disabled={busy || !password}
         onClick={() => void submit()}
       >
-        {busy ? t("解锁中…") : t("解锁")}
+        {busy ? t("Unlocking…") : t("Unlock")}
       </button>
       <button
         type="button"
         className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
         onClick={() => setDismissedFor(user.id)}
       >
-        {t("稍后")}
+        {t("Later")}
       </button>
     </div>
   );
@@ -116,7 +116,7 @@ function NativeVaultUnlockBanner() {
   const mobile = platform.data === "ios" || platform.data === "android";
   const supported =
     mobile || platform.data === "darwin" || platform.data === "windows" || platform.data === "linux";
-  const bioLabel = platform.data === "ios" ? t("面容 ID") : t("生物识别");
+  const bioLabel = platform.data === "ios" ? t("Face ID") : t("Biometrics");
   const vault = useQuery({ queryKey: ["vault-status"], queryFn: () => vaultApi.status(), enabled: supported });
   const bio = useQuery({
     queryKey: ["biometric-status"],
@@ -156,7 +156,7 @@ function NativeVaultUnlockBanner() {
       if (b?.canEvaluate && !b.hasMaterial && !dontAskBiometricAgain()) {
         setOfferEnable(pw);
       } else {
-        pushToast("success", t("已解锁，正在恢复同步"));
+        pushToast("success", t("Unlocked; resuming sync"));
       }
     } catch (e) {
       setError(describeError(e));
@@ -174,12 +174,12 @@ function NativeVaultUnlockBanner() {
     try {
       const r = await biometricApi.unlock();
       if (!r.ok || !r.password) {
-        setNotice(r.message ?? t("验证未通过，请使用密码解锁"));
+        setNotice(r.message ?? t("Verification failed. Unlock with your password."));
         return;
       }
       await vaultApi.unlock(r.password);
       await refreshUnlocked();
-      pushToast("success", t("已解锁，正在恢复同步"));
+      pushToast("success", t("Unlocked; resuming sync"));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -195,7 +195,7 @@ function NativeVaultUnlockBanner() {
       await biometricApi.enable(offerEnable);
       setOfferEnable(null);
       void qc.invalidateQueries({ queryKey: ["biometric-status"] });
-      pushToast("success", t("已启用{bioLabel}快捷解锁", { bioLabel }));
+      pushToast("success", t("Quick unlock with {bioLabel} turned on", { bioLabel }));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -211,7 +211,7 @@ function NativeVaultUnlockBanner() {
       await biometricApi.disable();
       setConfirmDisable(false);
       void qc.invalidateQueries({ queryKey: ["biometric-status"] });
-      pushToast("success", t("已关闭{bioLabel}快捷解锁", { bioLabel }));
+      pushToast("success", t("Quick unlock with {bioLabel} turned off", { bioLabel }));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -224,10 +224,10 @@ function NativeVaultUnlockBanner() {
       <div
         className="flex h-[34px] shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 text-xs text-amber-300"
         role="region"
-        aria-label={t("启用{bioLabel}快捷解锁", { bioLabel })}
+        aria-label={t("Enable quick unlock with {bioLabel}", { bioLabel })}
       >
         <IconLock size={13} className="shrink-0 text-amber-300" />
-        <span className="min-w-0 truncate">{t("已解锁。启用{bioLabel}快捷解锁？验证通过后即可免输密码", { bioLabel })}</span>
+        <span className="min-w-0 truncate">{t("Unlocked. Enable quick unlock with {bioLabel}? After verification you won't need to type the password", { bioLabel })}</span>
         <div className="nx-spacer" />
         {error && (
           <span className="flex min-w-0 shrink items-center gap-1 text-red-300" role="alert">
@@ -243,7 +243,7 @@ function NativeVaultUnlockBanner() {
           disabled={busy}
           onClick={() => void enableBiometric()}
         >
-          {t("启用{bioLabel}", { bioLabel })}
+          {t("Enable {bioLabel}", { bioLabel })}
         </button>
         <button
           type="button"
@@ -251,7 +251,7 @@ function NativeVaultUnlockBanner() {
           disabled={busy}
           onClick={() => setOfferEnable(null)}
         >
-          {t("暂不")}
+          {t("Not now")}
         </button>
         <button
           type="button"
@@ -266,7 +266,7 @@ function NativeVaultUnlockBanner() {
             setOfferEnable(null);
           }}
         >
-          {t("不再提示")}
+          {t("Do not show again")}
         </button>
       </div>
     );
@@ -278,13 +278,13 @@ function NativeVaultUnlockBanner() {
     <div
       className="flex h-[34px] shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 text-xs text-amber-300"
       role="region"
-      aria-label={t("凭据库已锁定")}
+      aria-label={t("Credential vault locked")}
     >
       <IconLock size={13} className="shrink-0 text-amber-300" />
       <span className="min-w-0 truncate">
         {mobile
-          ? t("凭据库已锁定，同步已暂停；输入保护密码或使用{bioLabel}解锁", { bioLabel })
-          : t("凭据库已锁定，同步已暂停；输入保护密码即可恢复同步并使用凭据")}
+          ? t("The credential vault is locked and sync is paused; enter the protection password or unlock with {bioLabel}", { bioLabel })
+          : t("The credential vault is locked and sync is paused; enter the protection password to resume sync and use credentials")}
       </span>
       <div className="nx-spacer" />
       {error && (
@@ -303,14 +303,14 @@ function NativeVaultUnlockBanner() {
       {canFaceUnlock &&
         (confirmDisable ? (
           <>
-            <span className="min-w-0 shrink truncate text-amber-300">{t("关闭后下次需输入保护密码解锁")}</span>
+            <span className="min-w-0 shrink truncate text-amber-300">{t("After turning this off, you must enter the protection password to unlock next time")}</span>
             <button
               type="button"
               className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
               disabled={busy}
               onClick={() => void disableBiometric()}
             >
-              {t("确认关闭")}
+              {t("Confirm turning off")}
             </button>
             <button
               type="button"
@@ -318,7 +318,7 @@ function NativeVaultUnlockBanner() {
               disabled={busy}
               onClick={() => setConfirmDisable(false)}
             >
-              {t("取消")}
+              {t("Cancel")}
             </button>
           </>
         ) : (
@@ -329,24 +329,24 @@ function NativeVaultUnlockBanner() {
               disabled={busy}
               onClick={() => void faceUnlock()}
             >
-              {busy ? t("验证中…") : t("用{bioLabel}解锁", { bioLabel })}
+              {busy ? t("Verifying…") : t("Unlock with {bioLabel}", { bioLabel })}
             </button>
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
               disabled={busy}
-              title={t("删除本机保存的解锁材料")}
+              title={t("Delete unlock material saved on this machine")}
               onClick={() => setConfirmDisable(true)}
             >
-              {t("关闭{bioLabel}", { bioLabel })}
+              {t("Turn off {bioLabel}", { bioLabel })}
             </button>
           </>
         ))}
       <input
         className="nx-input nx-input-sm w-40 shrink-0"
         type="password"
-        placeholder={t("保护密码")}
-        aria-label={t("保护密码")}
+        placeholder={t("Protection password")}
+        aria-label={t("Protection password")}
         autoComplete="current-password"
         value={password}
         disabled={busy}
@@ -361,7 +361,7 @@ function NativeVaultUnlockBanner() {
         disabled={busy || !password}
         onClick={() => void submit()}
       >
-        {t("解锁")}
+        {t("Unlock")}
       </button>
       <button
         type="button"
@@ -369,7 +369,7 @@ function NativeVaultUnlockBanner() {
         disabled={busy}
         onClick={() => setDismissed(true)}
       >
-        {t("稍后")}
+        {t("Later")}
       </button>
     </div>
   );

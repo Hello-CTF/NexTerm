@@ -76,7 +76,7 @@ function textOf(view: MountedView): string {
 }
 
 function cronButton(view: MountedView): HTMLButtonElement {
-  const button = view.container.querySelector<HTMLButtonElement>('button[aria-label^="后台任务"]');
+  const button = view.container.querySelector<HTMLButtonElement>('button[aria-label^="Background tasks"]');
   if (!button) throw new Error("background tasks button not found");
   return button;
 }
@@ -104,7 +104,7 @@ async function send(view: MountedView, text: string) {
   const textarea = view.container.querySelector("textarea");
   if (!textarea) throw new Error("input textarea not found");
   setInputValue(textarea, text);
-  click(view.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -168,21 +168,21 @@ describe("AiSidebar cron entry point", () => {
 
   it("always offers the background tasks button and explains what appears there before anything exists", async () => {
     await flush();
-    expect(cronButton(view!).getAttribute("aria-label")).toBe("后台任务");
+    expect(cronButton(view!).getAttribute("aria-label")).toBe("Background tasks");
     expect(cronButton(view!).querySelector(".nx-badge")).toBeNull();
     expect(mocks.cronList).not.toHaveBeenCalled();
 
     click(cronButton(view!));
     await flush();
     expect(cronButton(view!).getAttribute("aria-expanded")).toBe("true");
-    expect(textOf(view!)).toContain("暂无后台任务");
+    expect(textOf(view!)).toContain("No background tasks yet");
 
     await send(view!, "Question A");
     emitDone("Answer A");
-    await flushUntil(() => textOf(view!).includes("此对话暂无定时任务"));
+    await flushUntil(() => textOf(view!).includes("This chat has no scheduled tasks yet."));
     expect(mocks.cronList).toHaveBeenCalledWith("conv-1");
     await flush();
-    expect(cronButton(view!).getAttribute("aria-label")).toBe("后台任务");
+    expect(cronButton(view!).getAttribute("aria-label")).toBe("Background tasks");
     expect(cronButton(view!).querySelector(".nx-badge")).toBeNull();
   });
 
@@ -200,17 +200,17 @@ describe("AiSidebar cron entry point", () => {
     await flush();
     await send(view!, "Question A");
     emitDone("Answer A");
-    await flushUntil(() => cronButton(view!).getAttribute("aria-label") === "后台任务，共 1 项");
-    expect(cronButton(view!).getAttribute("aria-label")).toBe("后台任务，共 1 项");
+    await flushUntil(() => cronButton(view!).getAttribute("aria-label") === "Background tasks, 1 in total");
+    expect(cronButton(view!).getAttribute("aria-label")).toBe("Background tasks, 1 in total");
 
     click(cronButton(view!));
     await flushUntil(() => textOf(view!).includes("每日巡检"));
     expect(mocks.cronList).toHaveBeenCalledWith("conv-1");
-    expect(textOf(view!)).toContain("定时任务");
-    expect(textOf(view!)).toContain("所属主机：prod-host");
+    expect(textOf(view!)).toContain("Scheduled tasks");
+    expect(textOf(view!)).toContain("Host: prod-host");
     expect(cronButton(view!).getAttribute("aria-expanded")).toBe("true");
 
-    click(view!.container.querySelector('button[title="关闭"]')!);
+    click(view!.container.querySelector('button[title="Close"]')!);
     await flush();
     expect(textOf(view!)).not.toContain("每日巡检");
     expect(cronButton(view!).getAttribute("aria-expanded")).toBe("false");
@@ -221,15 +221,15 @@ describe("AiSidebar cron entry point", () => {
     await flush();
     await send(view!, "Question A");
     emitDone("Answer A");
-    await flushUntil(() => cronButton(view!).getAttribute("aria-label") === "后台任务，共 1 项");
+    await flushUntil(() => cronButton(view!).getAttribute("aria-label") === "Background tasks, 1 in total");
     mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "Conversation A", updatedAt: 0 }]);
 
     click(cronButton(view!));
     await flushUntil(() => textOf(view!).includes("每日巡检"));
 
-    click(view!.container.querySelector('button[title="终端历史"]')!);
+    click(view!.container.querySelector('button[title="Terminal history"]')!);
     await flushUntil(() => textOf(view!).includes("Conversation A"));
-    click(view!.container.querySelector('button[aria-label="删除对话「Conversation A」"]')!);
+    click(view!.container.querySelector('button[aria-label=\'Delete conversation "Conversation A"\']')!);
     await flushUntil(() => mocks.conversationDelete.mock.calls.length > 0);
     expect(mocks.conversationDelete).toHaveBeenCalledWith("conv-1");
     await flush();
@@ -241,14 +241,14 @@ describe("AiSidebar cron entry point", () => {
     await flush();
     await send(view!, "Question A");
     emitDone("Answer A");
-    await flushUntil(() => cronButton(view!).getAttribute("aria-label") === "后台任务，共 1 项");
+    await flushUntil(() => cronButton(view!).getAttribute("aria-label") === "Background tasks, 1 in total");
     click(cronButton(view!));
     await flushUntil(() => textOf(view!).includes("每日巡检"));
 
     mocks.cronList.mockResolvedValue([]);
-    click(view!.container.querySelector('button[aria-label="刷新定时任务"]')!);
-    await flushUntil(() => textOf(view!).includes("此对话暂无定时任务"));
+    click(view!.container.querySelector('button[aria-label="Refresh scheduled jobs"]')!);
+    await flushUntil(() => textOf(view!).includes("This chat has no scheduled tasks yet."));
     expect(cronButton(view!).getAttribute("aria-expanded")).toBe("true");
-    expect(view!.container.querySelector('section[aria-label="后台任务"]')).not.toBeNull();
+    expect(view!.container.querySelector('section[aria-label="Background tasks"]')).not.toBeNull();
   });
 });

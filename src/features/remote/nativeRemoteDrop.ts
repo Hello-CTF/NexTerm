@@ -47,14 +47,14 @@ export async function readNativeDrop(paths: NativeDroppedPath[]): Promise<Native
   for (const entry of paths) {
     const name = baseName(entry.path);
     if (entry.dir) {
-      skipped.push(t("文件夹「{value}」", { value: displayFileName(name) }));
+      skipped.push(t("Folder \"{value}\"", { value: displayFileName(name) }));
       continue;
     }
     try {
       const read = await localFileApi.read(entry.path, NATIVE_DROP_MAX_BYTES);
       files.push(new File([base64ToBytes(read.contentBase64)], name, { type: mimeOf(name) }));
     } catch (error) {
-      skipped.push(t("「{name}」（{reason}）", { name: displayFileName(name), reason: describeError(error) }));
+      skipped.push(t("\"{name}\" ({reason})", { name: displayFileName(name), reason: describeError(error) }));
     }
   }
   return { files, skipped };

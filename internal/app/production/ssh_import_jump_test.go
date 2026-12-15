@@ -75,7 +75,7 @@ func TestBlockUnmappableJumps(t *testing.T) {
 		{
 			name:   "chain longer than the connector accepts",
 			config: chainConfig(maxJumpAssetHops),
-			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "上限 " + strconv.Itoa(maxJumpAssetHops-1)}},
+			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "limit of " + strconv.Itoa(maxJumpAssetHops-1)}},
 		},
 		{
 			name:     "first hop may be an existing asset",
@@ -87,33 +87,33 @@ func TestBlockUnmappableJumps(t *testing.T) {
 			name:     "middle hop is an existing asset",
 			config:   "Host bastion\nHost app\n  ProxyJump bastion,mid\n",
 			existing: []string{"mid"},
-			want:     map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "不是本次新增的主机"}},
+			want:     map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "is not created by this import"}},
 		},
 		{
 			name:   "middle hop has a different jump",
 			config: "Host bastion\nHost other\nHost mid\n  ProxyJump other\nHost app\n  ProxyJump bastion,mid\n",
-			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "自己的 ProxyJump"}, "mid": {action: sshconfig.PlanAdd}},
+			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "its own ProxyJump"}, "mid": {action: sshconfig.PlanAdd}},
 		},
 		{
 			name:   "two chains need different jumps for one middle hop",
 			config: "Host b1\nHost b2\nHost mid\nHost a\n  ProxyJump b1,mid\nHost c\n  ProxyJump b2,mid\n",
-			want:   map[string]want{"a": {action: sshconfig.PlanAdd}, "c": {action: sshconfig.PlanBlockedJump, warning: "另一台主机"}},
+			want:   map[string]want{"a": {action: sshconfig.PlanAdd}, "c": {action: sshconfig.PlanBlockedJump, warning: "another host"}},
 		},
 		{
 			name:   "host jumping through a blocked host is blocked",
 			config: "Host bastion\nHost other\nHost mid\n  ProxyJump other\nHost app\n  ProxyJump bastion,mid\nHost web\n  ProxyJump app\n",
-			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump}, "web": {action: sshconfig.PlanBlockedJump, warning: "不可导入"}},
+			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump}, "web": {action: sshconfig.PlanBlockedJump, warning: "cannot be imported"}},
 		},
 		{
 			name:   "mapped chain would loop",
 			config: "Host b\nHost c\n  ProxyJump b\nHost app\n  ProxyJump c,b\n",
-			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "循环"}, "b": {action: sshconfig.PlanAdd}, "c": {action: sshconfig.PlanAdd}},
+			want:   map[string]want{"app": {action: sshconfig.PlanBlockedJump, warning: "loops"}, "b": {action: sshconfig.PlanAdd}, "c": {action: sshconfig.PlanAdd}},
 		},
 		{
 			name:    "proxyjump fixture: db via app,bastion loops since app jumps through bastion",
 			fixture: "proxyjump",
 			want: map[string]want{
-				"db":       {action: sshconfig.PlanBlockedJump, warning: "循环"},
+				"db":       {action: sshconfig.PlanBlockedJump, warning: "loops"},
 				"app":      {action: sshconfig.PlanAdd},
 				"bastion":  {action: sshconfig.PlanAdd},
 				"dangling": {action: sshconfig.PlanBlockedJump},

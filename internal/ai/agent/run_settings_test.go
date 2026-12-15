@@ -82,7 +82,7 @@ func TestStepLimitSettingAppliesToNextRun(t *testing.T) {
 	first := &SliceStream{}
 	response := startTestJob(t, runner, first, "go")
 	terminal := stepLimitTerminal(t, waitClosed(t, first))
-	if !strings.Contains(terminal.Message, "（3）") {
+	if !strings.Contains(terminal.Message, "(3)") {
 		t.Fatalf("first terminal message = %q", terminal.Message)
 	}
 	if got := len(loop.calls()); got != 3 {
@@ -99,7 +99,7 @@ func TestStepLimitSettingAppliesToNextRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	terminal = stepLimitTerminal(t, waitClosed(t, second))
-	if !strings.Contains(terminal.Message, "（2）") {
+	if !strings.Contains(terminal.Message, "(2)") {
 		t.Fatalf("second terminal message = %q", terminal.Message)
 	}
 	calls := loop.calls()

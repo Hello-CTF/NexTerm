@@ -69,7 +69,7 @@ func TestWaitForCancellation(t *testing.T) {
 func TestInvalidRegexReturnsImmediately(t *testing.T) {
 	registry := NewRegistry(Dependencies{Terminal: &fakeTerminal{}})
 	result := registry.Execute(context.Background(), "j", Scope{TabID: "t"}, Call{ID: "w", Name: "wait_for", Args: json.RawMessage(`{"pattern":"[","timeout_ms":120000}`)}, nil)
-	if result.OK || !strings.Contains(result.Text, "正则无效") {
+	if result.OK || !strings.Contains(result.Text, "Invalid regular expression") {
 		t.Fatalf("result=%+v", result)
 	}
 }
@@ -161,7 +161,7 @@ func TestTerminalCreateForegroundOpensTab(t *testing.T) {
 	if result.Terminal == nil || result.Terminal.TabID != "tab-new" || result.Terminal.SessionID != "s" || result.Terminal.Title != "构建机" {
 		t.Fatalf("terminal payload = %+v", result.Terminal)
 	}
-	if !strings.Contains(result.Text, "已创建并在前台展示") {
+	if !strings.Contains(result.Text, "Created a terminal tab and showed it in the foreground") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	read := registry.Execute(context.Background(), "j", Scope{SessionID: "s", TabID: "t"}, Call{ID: "r", Name: "read_screen", Args: json.RawMessage(`{"tab_id":"tab-new"}`)}, nil)
@@ -196,7 +196,7 @@ func TestTerminalCreateBackgroundStaysDetached(t *testing.T) {
 	if result.Terminal != nil {
 		t.Fatalf("background create must not carry a foreground payload: %+v", result.Terminal)
 	}
-	if !strings.Contains(result.Text, "分离终端") || !strings.Contains(result.Text, "「后台会话」") {
+	if !strings.Contains(result.Text, "detached terminal") || !strings.Contains(result.Text, `"Background sessions"`) {
 		t.Fatalf("text=%q", result.Text)
 	}
 	read := registry.Execute(context.Background(), "j", Scope{SessionID: "s", TabID: "t"}, Call{ID: "r", Name: "read_screen", Args: json.RawMessage(`{"tab_id":"tab-new"}`)}, nil)
@@ -214,7 +214,7 @@ func TestTerminalCreateRequiresSessionScope(t *testing.T) {
 	}
 	registry = NewRegistry(Dependencies{})
 	result = registry.Execute(context.Background(), "j", Scope{SessionID: "s"}, Call{ID: "c", Name: "terminal_create", Args: json.RawMessage(`{}`)}, nil)
-	if result.OK || !strings.Contains(result.Text, "终端服务未配置") {
+	if result.OK || !strings.Contains(result.Text, "The terminal service is not configured") {
 		t.Fatalf("result=%+v", result)
 	}
 }

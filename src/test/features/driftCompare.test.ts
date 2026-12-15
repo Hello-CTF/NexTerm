@@ -69,8 +69,8 @@ describe("drift output analysis", () => {
 describe("drift diff and file command", () => {
   it("handles empty, added, removed and changed lines", () => {
     expect(driftTextDiff("", "")).toEqual([]);
-    expect(driftTextDiff("", "new").map(driftDiffLineText)).toEqual(["+ new [末行无换行]"]);
-    expect(driftTextDiff("old", "").map(driftDiffLineText)).toEqual(["- old [末行无换行]"]);
+    expect(driftTextDiff("", "new").map(driftDiffLineText)).toEqual(["+ new [no newline at end]"]);
+    expect(driftTextDiff("old", "").map(driftDiffLineText)).toEqual(["- old [no newline at end]"]);
     expect(driftTextDiff("same\nold\n", "same\nnew\n").map(driftDiffLineText)).toEqual([
       "  same",
       "- old",
@@ -80,12 +80,12 @@ describe("drift diff and file command", () => {
 
   it("keeps a final-newline-only drift visible", () => {
     expect(driftTextDiff("value", "value\n").map(driftDiffLineText)).toEqual([
-      "- value [末行无换行]",
+      "- value [no newline at end]",
       "+ value",
     ]);
     expect(driftTextDiff("value\n", "value").map(driftDiffLineText)).toEqual([
       "- value",
-      "+ value [末行无换行]",
+      "+ value [no newline at end]",
     ]);
   });
 

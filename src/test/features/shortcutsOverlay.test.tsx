@@ -69,7 +69,7 @@ describe("shortcut cheat sheet", () => {
   });
 
   it("filters by name and by chord", () => {
-    const byName = shortcutGroups(getKeybindings(), "字号").flatMap((group) => group.rows.map((row) => row.id));
+    const byName = shortcutGroups(getKeybindings(), "Font size").flatMap((group) => group.rows.map((row) => row.id));
     expect(byName).toEqual(["terminalFontIncrease", "terminalFontDecrease", "terminalFontReset"]);
     const byChord = shortcutGroups(getKeybindings(), "ctrl+shift+enter").flatMap((group) => group.rows.map((row) => row.id));
     expect(byChord).toEqual(["toggleZoomPane"]);
@@ -84,7 +84,7 @@ describe("shortcut cheat sheet", () => {
     const input = dialog()!.querySelector<HTMLInputElement>('input[type="search"]')!;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(input, "最大化");
+      setter.call(input, "Maximize");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect([...dialog()!.querySelectorAll("[data-shortcut]")].map((row) => row.getAttribute("data-shortcut"))).toEqual(["toggleZoomPane"]);

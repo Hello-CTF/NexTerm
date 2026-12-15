@@ -3,8 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -73,21 +72,21 @@ func scheduledJobTool(name string) bool {
 func ValidateScheduleJobArgs(args ScheduleJobArgs) (ScheduledJobSpec, error) {
 	prompt := strings.TrimSpace(args.Prompt)
 	if prompt == "" {
-		return ScheduledJobSpec{}, invalid("定时任务内容不能为空")
+		return ScheduledJobSpec{}, invalid("%s", msg.T("Scheduled job prompt cannot be empty"))
 	}
 	if !utf8.ValidString(prompt) || utf8.RuneCountInString(prompt) > scheduledJobPromptMax {
-		return ScheduledJobSpec{}, invalid("定时任务内容过长或不是有效 UTF-8（上限 %d 字符）", scheduledJobPromptMax)
+		return ScheduledJobSpec{}, invalid(msg.T("Scheduled job prompt is too long or is not valid UTF-8 (maximum %d characters)"), scheduledJobPromptMax)
 	}
 	name := strings.TrimSpace(args.Name)
 	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > scheduledJobNameMax {
-		return ScheduledJobSpec{}, invalid("定时任务名称过长或不是有效 UTF-8（上限 %d 字符）", scheduledJobNameMax)
+		return ScheduledJobSpec{}, invalid(msg.T("Scheduled job name is too long or is not valid UTF-8 (maximum %d characters)"), scheduledJobNameMax)
 	}
 	schedule := strings.TrimSpace(args.Schedule)
 	if schedule == "" {
-		return ScheduledJobSpec{}, invalid("schedule 不能为空")
+		return ScheduledJobSpec{}, invalid("%s", msg.T("schedule cannot be empty"))
 	}
 	if strings.HasPrefix(strings.ToLower(schedule), "@at") {
-		return ScheduledJobSpec{}, invalid("schedule_job 只创建循环执行的任务，一次性提醒请使用 send_reminder")
+		return ScheduledJobSpec{}, invalid("%s", msg.T("schedule_job only creates recurring jobs; use send_reminder for a one-time reminder"))
 	}
 	return ScheduledJobSpec{Name: name, Prompt: prompt, Schedule: schedule, Timezone: strings.TrimSpace(args.Timezone)}, nil
 }
@@ -96,7 +95,7 @@ func ValidateScheduleJobArgs(args ScheduleJobArgs) (ScheduledJobSpec, error) {
 // asked to confirm it.
 func (e *Execution) precheckScheduledJob(ctx context.Context, call Call) error {
 	if e.ConversationID == "" {
-		return errors.New("当前运行缺少会话标识，无法管理定时任务")
+		return msg.New("The current run has no session identifier, so scheduled jobs cannot be managed")
 	}
 	switch call.Name {
 	case ScheduleJobTool:
@@ -115,7 +114,7 @@ func (e *Execution) precheckScheduledJob(ctx context.Context, call Call) error {
 			return err
 		}
 		if strings.TrimSpace(args.JobID) == "" {
-			return invalid("job_id 不能为空")
+			return invalid("%s", msg.T("job_id cannot be empty"))
 		}
 	}
 	return nil
@@ -133,15 +132,15 @@ func (e *Execution) executeScheduledJob(ctx context.Context, call Call) Output {
 		spec, _ := ValidateScheduleJobArgs(args)
 		job, err := jobs.CreateJob(ctx, e.ConversationID, spec)
 		if err != nil {
-			return Fail(fmt.Errorf("创建定时任务失败: %w", err))
+			return Fail(msg.Errorf("Failed to create scheduled job: %w", err))
 		}
 		e.auditScheduledJob(ctx, call)
-		return OK(fmt.Sprintf("定时任务已创建（任务 %s）：%s（%s），下次执行 %s；每次到点 AI 会在当前会话无人值守地执行，需要确认的操作会被拒绝；用户可在「后台任务」中查看、停用或删除",
+		return OK(msg.Sprintf("Scheduled job created (job %s): %s (%s), next run %s. At every occurrence the AI runs it unattended in the current session, and operations that need confirmation are denied. The user can view, disable or delete it in Background tasks",
 			job.ID, job.Schedule, job.Timezone, job.NextRunAt.Format(time.RFC3339)))
 	case ListScheduledJobsTool:
 		listed, err := jobs.ListJobs(ctx, e.ConversationID)
 		if err != nil {
-			return Fail(fmt.Errorf("读取定时任务失败: %w", err))
+			return Fail(msg.Errorf("Failed to list scheduled jobs: %w", err))
 		}
 		if listed == nil {
 			listed = []ScheduledJob{}
@@ -156,12 +155,12 @@ func (e *Execution) executeScheduledJob(ctx context.Context, call Call) Output {
 		_ = decode(call.Args, &args)
 		job, err := jobs.CancelJob(ctx, e.ConversationID, strings.TrimSpace(args.JobID))
 		if err != nil {
-			return Fail(fmt.Errorf("删除定时任务失败: %w", err))
+			return Fail(msg.Errorf("Failed to delete scheduled job: %w", err))
 		}
 		e.auditScheduledJob(ctx, call)
-		return OK(fmt.Sprintf("定时任务 %s 已删除，不会再执行", job.ID))
+		return OK(msg.Sprintf("Scheduled job %s deleted; it will not run again", job.ID))
 	default:
-		return Fail(invalid("未知工具 %s", call.Name))
+		return Fail(invalid(msg.T("Unknown tool %s"), call.Name))
 	}
 }
 

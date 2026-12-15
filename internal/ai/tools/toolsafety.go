@@ -10,6 +10,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
@@ -45,9 +46,9 @@ type RepeatedToolFailureError struct {
 
 func (e *RepeatedToolFailureError) Error() string {
 	if e.Tool == "" {
-		return fmt.Sprintf("模型反复发出无效的工具调用（连续 %d 次），已停止本轮；请检查模型或换个说法重试", e.Count)
+		return msg.Sprintf("The model kept making invalid tool calls (%d in a row), so this run was stopped; check the model or rephrase and try again", e.Count)
 	}
-	return fmt.Sprintf("模型反复调用失败的工具 %s（连续 %d 次），已停止本轮；请检查模型或换个说法重试", e.Tool, e.Count)
+	return msg.Sprintf("The model kept calling the failing tool %s (%d in a row), so this run was stopped; check the model or rephrase and try again", e.Tool, e.Count)
 }
 
 func (e *RepeatedToolFailureError) Unwrap() error { return ErrRepeatedToolFailure }
@@ -161,7 +162,7 @@ func (s *toolSafetyState) limit(name string, output Output) Output {
 	}
 	s.mu.Unlock()
 	if count >= maxRepeatedToolFailures {
-		output.Text += fmt.Sprintf("（已连续失败 %d 次，请停止重试）", count)
+		output.Text += msg.Sprintf(" (failed %d times in a row; stop retrying)", count)
 		output.ModelText += fmt.Sprintf(" This call has now failed %d times in a row. Stop retrying it: tell the user what is going wrong and ask how to proceed.", count)
 	}
 	return output
@@ -258,23 +259,23 @@ func toolErrorOutput(name string, err error) Output {
 	detail := clipToolFailure(RedactText(err.Error()))
 	if strings.Contains(err.Error(), "failed to unmarshal arguments") {
 		return Output{
-			Text:      "工具参数无法解析：" + detail,
+			Text:      msg.Sprintf("Could not parse the tool arguments: %s", detail),
 			ModelText: fmt.Sprintf("The arguments for tool %s are not valid JSON for its schema (%s). The tool did not run. Fix the arguments and call it again.", name, detail),
 			ExitCode:  1,
 		}
 	}
 	return Output{
-		Text:      "工具执行出错：" + detail,
+		Text:      msg.Sprintf("Tool execution failed: %s", detail),
 		ModelText: fmt.Sprintf("Tool %s failed with an error (%s). Check the arguments and the current state, then retry or choose another approach.", name, detail),
 		ExitCode:  1,
 	}
 }
 
 func invalidArgumentsOutput(name string, lengthCutOff bool) Output {
-	text := "工具参数不是有效的 JSON，可能被截断；请用更短的参数重试（例如把大段文件内容拆成多次写入）"
+	text := msg.T("The tool arguments are not valid JSON and were probably truncated; retry with shorter arguments (for example, split large file content into several writes)")
 	modelText := fmt.Sprintf("The arguments for tool %s are not valid JSON, probably because they were truncated. The tool did not run. Retry with shorter arguments (for example split large file content into several smaller writes).", name)
 	if lengthCutOff {
-		text = "模型输出达到长度上限，工具参数被截断；" + text
+		text = msg.Sprintf("The model output hit its length limit and the tool arguments were truncated; %s", text)
 		modelText = "The model's output hit the length limit, so the tool arguments were cut off. " + modelText
 	}
 	return Output{Text: text, ModelText: modelText, ExitCode: 1}
@@ -284,7 +285,7 @@ func unknownToolOutput(name string, available []string) Output {
 	shown := clipToolFailure(RedactText(name))
 	list := strings.Join(available, ", ")
 	return Output{
-		Text:      fmt.Sprintf("工具 %s 不存在；可用工具：%s", shown, list),
+		Text:      msg.Sprintf("Tool %s does not exist; available tools: %s", shown, list),
 		ModelText: fmt.Sprintf("Tool %s does not exist and was not run. Available tools: %s. Call one of these exactly by name.", shown, list),
 		ExitCode:  1,
 	}
@@ -293,7 +294,7 @@ func unknownToolOutput(name string, available []string) Output {
 func encodeToolFailure(output Output) string {
 	encoded, err := json.Marshal(output)
 	if err != nil {
-		return `{"ok":false,"text":"工具执行出错","exitCode":1,"truncated":false}`
+		return `{"ok":false,"text":"Tool execution failed","exitCode":1,"truncated":false}`
 	}
 	return string(encoded)
 }

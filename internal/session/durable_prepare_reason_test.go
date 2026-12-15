@@ -18,7 +18,7 @@ func TestDurableReadinessReasonExplainsHelperUpgrade(t *testing.T) {
 	if strings.Contains(reason, "protocol") {
 		t.Fatalf("reason = %q; want a user-facing message without the protocol error text", reason)
 	}
-	if !strings.Contains(reason, "升级") {
+	if !strings.Contains(reason, "upgrade it") {
 		t.Fatalf("reason = %q; want it to ask for the upgrade", reason)
 	}
 }

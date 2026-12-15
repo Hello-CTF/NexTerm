@@ -833,7 +833,7 @@ func TestProductionRegularSSHModeOnlyAffectsNewTabs(t *testing.T) {
 		t.Fatalf("helper resolution calls = %d; regular mode must not start helper for new tabs", calls)
 	}
 	forced := dispatchDurableTest(t, production, "terminal_attach", `{"sessionId":"`+connected.ID+`","cols":80,"rows":24,"durable":true}`, "regular-forced-channel", "client-a")
-	if forced.OK || forced.Error == nil || forced.Error.Code != ipc.CodeUnsupported || !strings.Contains(forced.Error.Message, "临时终端") {
+	if forced.OK || forced.Error == nil || forced.Error.Code != ipc.CodeUnsupported || !strings.Contains(forced.Error.Message, "temporary terminal") {
 		t.Fatalf("explicit durable attach in regular mode = %+v", forced)
 	}
 	if len(resolver.recorded()) != 0 {
@@ -1175,7 +1175,7 @@ func TestProductionAttachTabHonorsDiscoveredSessionScope(t *testing.T) {
 		t.Fatalf("requested host descriptors = %+v, want shared id %s", descriptors, tabID)
 	}
 	unscoped := dispatchDurableTest(t, production, "terminal_attach_tab", `{"tabId":"`+tabID+`","replayBytes":262144}`, "ambiguous-durable-channel", "client-a")
-	if unscoped.OK || unscoped.Error == nil || unscoped.Error.Code != ipc.CodeBadParam || !strings.Contains(unscoped.Error.Message, "指定会话") {
+	if unscoped.OK || unscoped.Error == nil || unscoped.Error.Code != ipc.CodeBadParam || !strings.Contains(unscoped.Error.Message, "specify a session") {
 		t.Fatalf("unscoped duplicate attach = %+v", unscoped)
 	}
 
@@ -1192,7 +1192,7 @@ func TestProductionAttachTabHonorsDiscoveredSessionScope(t *testing.T) {
 		t.Fatalf("scoped attach replayed the other daemon: %q", stream.output())
 	}
 	unscopedInMemory := dispatchDurableTest(t, production, "terminal_attach_tab", `{"tabId":"`+tabID+`","replayBytes":1024}`, "ambiguous-in-memory-channel", "client-b")
-	if unscopedInMemory.OK || unscopedInMemory.Error == nil || unscopedInMemory.Error.Code != ipc.CodeBadParam || !strings.Contains(unscopedInMemory.Error.Message, "指定会话") {
+	if unscopedInMemory.OK || unscopedInMemory.Error == nil || unscopedInMemory.Error.Code != ipc.CodeBadParam || !strings.Contains(unscopedInMemory.Error.Message, "specify a session") {
 		t.Fatalf("unscoped in-memory duplicate attach = %+v", unscopedInMemory)
 	}
 	requireProductionNull(t, dispatchDurableTest(t, production, "terminal_close_tab", `{"tabId":"`+tabID+`","clientId":"client-a","mode":"kill"}`, "", "client-a"))

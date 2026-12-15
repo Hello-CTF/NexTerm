@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { call } from "../../ipc/commands";
 import type { ForwardRecoverySettings, ForwardRecoverySkip,ForwardRuleSettings, ForwardSettingsApi } from "./forwardSettingsApi";
+import { joinClauses } from "../../ui/listText";
 
 // Production IPC adapter for the R-11/R-12 settings slice. The backend keeps
 // every guardrail: saved rules are loopback-only local forwards by
@@ -50,9 +51,9 @@ export function createForwardSettingsIpcApi(): ForwardSettingsApi {
         const lines = failures.map((outcome) => `${outcome.assetId}: ${outcome.error}`);
         if (skips.length > 0) {
           lines.push(
-            t("已跳过 {count} 个：{items}", {
+            t("Skipped {count}: {items}", {
               count: skips.length,
-              items: skips.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
+              items: joinClauses(skips.map((skip) => `${skip.assetId} — ${skip.reason}`)),
             }),
           );
         }

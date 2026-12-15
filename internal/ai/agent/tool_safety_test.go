@@ -31,7 +31,7 @@ func TestMalformedArgumentsAndUnknownToolDoNotEndRun(t *testing.T) {
 			results[event.ID] = event
 		}
 	}
-	if bad := results["bad"]; bad.OK || !strings.Contains(bad.Text, "不是有效的 JSON") {
+	if bad := results["bad"]; bad.OK || !strings.Contains(bad.Text, "not valid JSON") {
 		t.Fatalf("malformed result=%+v", bad)
 	}
 	if ghost := results["ghost"]; ghost.OK || !strings.Contains(ghost.Text, "no_such_tool") || !strings.Contains(ghost.Text, "docker_control") {

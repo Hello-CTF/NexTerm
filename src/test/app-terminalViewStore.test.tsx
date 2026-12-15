@@ -482,13 +482,13 @@ describe("TerminalPane attach/control title wiring (real onAttachInfo)", () => {
     act(() => setTerminalHistoryView("t1", { from: 4096 }));
     expect(entry()).toBeNull();
     act(() => setTerminalHistoryView("t1", { atTop: true }));
-    expect(entry()?.textContent).toContain("加载更早历史");
+    expect(entry()?.textContent).toContain("Load earlier history");
     act(() => setTerminalHistoryView("t1", { atTop: false }));
     expect(entry()).toBeNull();
     // The history limit dropped everything before the view's start.
     deliverControl(control(2, { historyBase: 4096, historyTruncated: true }));
     act(() => setTerminalHistoryView("t1", { atTop: true }));
-    expect(entry()?.textContent).toContain("早期历史已截断");
+    expect(entry()?.textContent).toContain("Earlier history was truncated");
   });
 
   it("narrow scroll resets clear the top-of-scrollback state with the lines below", () => {

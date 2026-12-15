@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	sshtransport "github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -48,7 +48,7 @@ func (s *Service) serveSOCKS(f *forwarder, client net.Conn) error {
 	}
 	if command != socksConnect {
 		_ = writeSOCKSReply(client, socksCommandUnsupported)
-		return fmt.Errorf("SOCKS 命令 %d 不受支持", command)
+		return msg.Errorf("SOCKS command %d is not supported", command)
 	}
 	// The upstream dial ends before the client deadline so the failure reply
 	// still reaches the client instead of a reset.
@@ -80,7 +80,7 @@ func negotiateSOCKS(conn net.Conn) error {
 	}
 	if header[1] == 0 {
 		_ = writeAll(conn, []byte{socksVersion, socksNoAcceptable})
-		return errors.New("SOCKS 客户端未提供认证方法")
+		return msg.New("The SOCKS client did not provide an authentication method")
 	}
 	methods := make([]byte, int(header[1]))
 	if _, err := io.ReadFull(conn, methods); err != nil {
@@ -94,7 +94,7 @@ func negotiateSOCKS(conn net.Conn) error {
 	if err := writeAll(conn, []byte{socksVersion, socksNoAcceptable}); err != nil {
 		return err
 	}
-	return errors.New("SOCKS 客户端不支持无认证模式")
+	return msg.New("The SOCKS client does not support no-authentication mode")
 }
 
 func readSOCKSRequest(conn net.Conn) (string, byte, error) {
@@ -106,7 +106,7 @@ func readSOCKSRequest(conn net.Conn) (string, byte, error) {
 		return "", 0, errSOCKSVersion
 	}
 	if header[2] != 0 {
-		return "", 0, errors.New("SOCKS RSV 必须为 0")
+		return "", 0, msg.New("SOCKS RSV must be 0")
 	}
 	var host string
 	switch header[3] {
@@ -122,14 +122,14 @@ func readSOCKSRequest(conn net.Conn) (string, byte, error) {
 			return "", 0, err
 		}
 		if length[0] == 0 {
-			return "", 0, errors.New("SOCKS 域名为空")
+			return "", 0, msg.New("The SOCKS domain name is empty")
 		}
 		address := make([]byte, int(length[0]))
 		if _, err := io.ReadFull(conn, address); err != nil {
 			return "", 0, err
 		}
 		if !utf8.Valid(address) {
-			return "", 0, errors.New("SOCKS 域名不是有效 UTF-8")
+			return "", 0, msg.New("The SOCKS domain name is not valid UTF-8")
 		}
 		host = string(address)
 	case 4:
@@ -139,7 +139,7 @@ func readSOCKSRequest(conn net.Conn) (string, byte, error) {
 		}
 		host = net.IP(address[:]).String()
 	default:
-		return "", 0, fmt.Errorf("SOCKS 地址类型 %d 不受支持", header[3])
+		return "", 0, msg.Errorf("SOCKS address type %d is not supported", header[3])
 	}
 	var port [2]byte
 	if _, err := io.ReadFull(conn, port[:]); err != nil {
@@ -147,7 +147,7 @@ func readSOCKSRequest(conn net.Conn) (string, byte, error) {
 	}
 	value := binary.BigEndian.Uint16(port[:])
 	if value == 0 {
-		return "", 0, errors.New("SOCKS 目标端口为 0")
+		return "", 0, msg.New("The SOCKS destination port is 0")
 	}
 	return net.JoinHostPort(host, strconv.Itoa(int(value))), header[1], nil
 }

@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // ChannelStore is the subset of the local Setting table the channel needs.
@@ -47,7 +48,7 @@ func ChannelLookupFor(store ChannelStore) func(context.Context) (ReleaseChannel,
 // StoreChannel persists a validated channel to the local settings only.
 func StoreChannel(ctx context.Context, store ChannelStore, channel ReleaseChannel) error {
 	if _, ok := ParseReleaseChannel(string(channel)); !ok {
-		return userErrorf(UserErrorBadParam, "未知的更新通道 %q", string(channel))
+		return userErrorf(UserErrorBadParam, msg.T("Unknown update channel %q"), string(channel))
 	}
 	return store.SettingSet(ctx, ReleaseChannelSettingKey, string(channel))
 }

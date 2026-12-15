@@ -42,7 +42,7 @@ func TestLinuxInstallBlockedBeforeDownload(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Chmod(directory, 0o755) })
 			},
-			contains: "不可写",
+			contains: "is not writable",
 		},
 	}
 	for _, test := range tests {

@@ -96,7 +96,7 @@ vi.mock("../../ipc/commands", () => ({
   localFileApi: {},
   toAppError: (e: { code?: string; message?: string } | null) => ({
     code: e?.code,
-    message: e?.message ?? "错误",
+    message: e?.message ?? "Error",
   }),
 }));
 vi.mock("../../ipc/wails", () => ({
@@ -281,7 +281,7 @@ function seedClosedTabStack(tab: AppTab, workspaceId: string, options?: { detach
 }
 
 async function openWorkspaceSwitcher(): Promise<void> {
-  const button = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label^="切换工作区"]');
+  const button = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label^="Switch workspace"]');
   if (!button) throw new Error("Workspace switcher not found");
   click(button);
   await flush();
@@ -289,7 +289,7 @@ async function openWorkspaceSwitcher(): Promise<void> {
 
 function restoreMenuItem(): HTMLButtonElement | undefined {
   return [...(mounted?.container.querySelectorAll<HTMLButtonElement>(".nx-menu-item") ?? [])].find(
-    (item) => item.textContent?.includes("恢复关闭的标签页"),
+    (item) => item.textContent?.includes("Reopen closed tab"),
   );
 }
 
@@ -389,11 +389,11 @@ describe("closed-tab restore UX", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted?.container.textContent).toContain("新开终端");
+    expect(mounted?.container.textContent).toContain("Open new terminal");
     expect(mocks.terminalPaneProps.some((props) => props.storeTabId === "t1")).toBe(false);
 
     const reconnect = [...(mounted?.container.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent?.trim() === "新开终端",
+      (button) => button.textContent?.trim() === "Open new terminal",
     );
     expect(reconnect).toBeDefined();
     click(reconnect as HTMLButtonElement);
@@ -420,14 +420,14 @@ describe("closed-tab restore UX", () => {
     expect(restored).toBe(false);
     expect(findTab("t1")).toBeUndefined();
     // The shortcut path says there is nothing to restore instead of doing nothing.
-    expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("没有可恢复的已关闭标签页");
+    expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("No closed tabs to restore");
   });
 });
 
 describe("restorePending file and log tabs mount only after an explicit reconnect", () => {
   function reconnectButton(): HTMLButtonElement {
     const button = [...(mounted?.container.querySelectorAll("button") ?? [])].find(
-      (candidate) => candidate.textContent?.trim() === "连接并打开",
+      (candidate) => candidate.textContent?.trim() === "Connect and open",
     );
     if (!button) throw new Error("Reconnect button not found");
     return button;
@@ -447,7 +447,7 @@ describe("restorePending file and log tabs mount only after an explicit reconnec
     mounted = mountApp();
     await flush();
 
-    expect(mounted?.container.textContent).toContain("连接并打开");
+    expect(mounted?.container.textContent).toContain("Connect and open");
     expect(mocks.fsRead).not.toHaveBeenCalled();
     expect(mocks.fsReadRange).not.toHaveBeenCalled();
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
@@ -474,7 +474,7 @@ describe("restorePending file and log tabs mount only after an explicit reconnec
     mounted = mountApp();
     await flush();
 
-    expect(mounted?.container.textContent).toContain("连接并打开");
+    expect(mounted?.container.textContent).toContain("Connect and open");
     expect(mocks.fsReadRange).not.toHaveBeenCalled();
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
 
@@ -501,12 +501,12 @@ describe("restorePending file and log tabs mount only after an explicit reconnec
     mounted = mountApp();
     await flush();
 
-    expect(mounted?.container.textContent).toContain("连接并打开");
+    expect(mounted?.container.textContent).toContain("Connect and open");
     click(reconnectButton());
     await flush();
 
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("已删除"))).toBe(true);
-    expect(mounted?.container.textContent).toContain("连接并打开");
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("deleted"))).toBe(true);
+    expect(mounted?.container.textContent).toContain("Connect and open");
     expect(findTab("f1")?.restorePending).toBe(true);
     expect(mocks.fsRead).not.toHaveBeenCalled();
     expect(mocks.fsReadRange).not.toHaveBeenCalled();

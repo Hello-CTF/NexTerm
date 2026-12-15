@@ -4,17 +4,17 @@ import { t } from "../../i18n";
 export type BackgroundAttentionState = "running" | "needs_me" | "just_finished" | "idle" | "exited";
 
 export const STATE_LABELS: Record<BackgroundAttentionState, string> = {
-  running: t("运行中"),
-  needs_me: t("需要处理"),
-  just_finished: t("刚完成"),
-  idle: t("空闲"),
-  exited: t("已退出"),
+  running: t("Running"),
+  needs_me: t("Needs attention"),
+  just_finished: t("Just finished"),
+  idle: t("Idle"),
+  exited: t("Exited"),
 };
 
 export const STATE_HINTS: Record<BackgroundAttentionState, string> = {
-  running: t("终端最近一直有输出"),
-  needs_me: t("程序正在等待回应：响铃、发出通知或显示了提示"),
-  just_finished: t("刚有命令运行结束"),
-  idle: t("没有新的输出，也未在等待回应"),
-  exited: t("终端里的程序已经退出"),
+  running: t("The terminal has been producing output recently"),
+  needs_me: t("The program is waiting for a response: it rang the bell, sent a notification, or showed a prompt"),
+  just_finished: t("A command just finished"),
+  idle: t("No new output, and not waiting for a response"),
+  exited: t("The program in the terminal has exited"),
 };

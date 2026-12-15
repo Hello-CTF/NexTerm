@@ -291,9 +291,9 @@ export function useChatRunSession(p: AiChatBase) {
       : null;
   const productionBlocked = productionNames !== undefined && currentProductionConfirm?.canConfirm !== true;
   const hitlWaiting = confirmCard
-    ? t("等待你确认后继续…")
+    ? t("Waiting for your confirmation to continue…")
     : questionCard
-      ? t("等待你回答后继续…")
+      ? t("Waiting for your answer to continue…")
       : null;
   useEffect(() => {
     setQuestionInput("");

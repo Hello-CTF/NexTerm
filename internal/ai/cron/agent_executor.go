@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type AgentRunner interface {
@@ -78,7 +79,7 @@ func (e *AgentExecutor) Execute(ctx context.Context, trigger Trigger) error {
 		if err != nil {
 			scope, err = e.connectDisconnectedScope(ctx, trigger, err)
 			if err != nil {
-				return fmt.Errorf("无法查询会话的终端范围，本次定时运行已终止，请确认会话仍然存在后重试: %w", err)
+				return msg.Errorf("Unable to query the session's terminal scope; this scheduled run was terminated. Confirm the session still exists and try again: %w", err)
 			}
 		}
 		args.Scope = scope

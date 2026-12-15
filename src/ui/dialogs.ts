@@ -15,7 +15,7 @@ export { dropStaged as discardStaged };
 type AskOptions = {
   title?: string;
   kind?: "info" | "warning" | "error";
-  /** The confirm button's text (for example 删除, 覆盖, 结束进程); 确定 when omitted. */
+  /** The confirm button's text (for example Delete, Overwrite, End process); OK when omitted. */
   confirmLabel?: string;
   /** Whether the confirm button is red. Defaults to the warning kind; a non-destructive warning passes false. */
   danger?: boolean;
@@ -38,7 +38,7 @@ export type ChoiceOptions = {
   level?: "info" | "warning";
   choices: ChoiceOption[];
   rememberLabel?: string;
-  /** Focus 取消 first instead of the primary choice, for a dialog a key chord opened (a held key must not pick). */
+  /** Focus Cancel first instead of the primary choice, for a dialog a key chord opened (a held key must not pick). */
   focusCancel?: boolean;
 };
 
@@ -179,10 +179,10 @@ export async function pickLocalFolder(): Promise<string | null> {
 export async function pickKeyFile(): Promise<string | null> {
   return openWailsFile([
     {
-      name: t("私钥文件"),
+      name: t("Private key file"),
       extensions: ["pem", "key", "ppk", "id_rsa", "id_ed25519", "openssh"],
     },
-    { name: t("所有文件"), extensions: ["*"] },
+    { name: t("All files"), extensions: ["*"] },
   ]);
 }
 
@@ -209,7 +209,7 @@ export async function pickDownloadTarget(defaultName: string): Promise<string | 
 }
 
 export async function finishSave(target: string, name: string): Promise<string | null> {
-  if (target.startsWith(MOBILE_DOWNLOAD_PREFIX)) return t("应用下载目录/{name}", { name });
+  if (target.startsWith(MOBILE_DOWNLOAD_PREFIX)) return t("App downloads folder/{name}", { name });
   if (TRANSPORT !== "web") return target;
   const outcome = await deliverStaged(target, name);
   if (outcome === "cancelled") return null;
@@ -220,7 +220,7 @@ export async function finishSave(target: string, name: string): Promise<string |
 }
 
 export function describeTarget(path: string, name: string): string {
-  if (path.startsWith(MOBILE_DOWNLOAD_PREFIX)) return t("应用下载目录/{name}", { name });
+  if (path.startsWith(MOBILE_DOWNLOAD_PREFIX)) return t("App downloads folder/{name}", { name });
   return TRANSPORT === "web" && isStagedPath(path) ? name : path;
 }
 

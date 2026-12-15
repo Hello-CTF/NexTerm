@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"path"
 	"sort"
@@ -90,7 +91,7 @@ type ComposeAttachRequest struct {
 }
 
 // ErrComposeChanged reports that the stack no longer matches the confirmed command.
-var ErrComposeChanged = errors.New("栈配置已变化，请重新确认")
+var ErrComposeChanged = msg.New("The stack configuration has changed. Confirm again.")
 
 type composeProbe struct {
 	ready chan struct{}
@@ -137,7 +138,7 @@ func (s *Service) ComposeStacks(ctx context.Context, sessionID string) (ComposeO
 		}
 		stack.EnvExists = status.EnvExists
 		if len(status.Missing) > 0 {
-			markComposeReadOnly(stack, "Compose 文件或工作目录不存在: "+strings.Join(status.Missing, ", "))
+			markComposeReadOnly(stack, msg.Sprintf("The Compose file or working directory does not exist: %s", strings.Join(status.Missing, ", ")))
 			continue
 		}
 		if liner, ok := backend.(interface {
@@ -245,9 +246,9 @@ func composeStackFromLabels(project string, labels map[string]string) ComposeSta
 		}
 	}
 	if stack.WorkingDir == "" {
-		markComposeReadOnly(&stack, "容器缺少 Compose working_dir 标签")
+		markComposeReadOnly(&stack, msg.T("The container is missing the Compose working_dir label"))
 	} else if len(stack.ConfigFiles) == 0 {
-		markComposeReadOnly(&stack, "容器缺少 Compose config_files 标签")
+		markComposeReadOnly(&stack, msg.T("The container is missing the Compose config_files label"))
 	}
 	if stack.WorkingDir != "" {
 		stack.EnvPath = joinComposePath(stack.WorkingDir, ".env")
@@ -317,7 +318,7 @@ func (s *Service) probeComposeCLI(ctx context.Context, sessionID string) (Compos
 	if legacyErr == nil {
 		return ComposeCLILegacy, nil
 	}
-	return "", fmt.Errorf("%w: docker compose 与 docker-compose 均不可用: %w", ErrUnsupported, errors.Join(pluginErr, legacyErr))
+	return "", msg.Errorf("%w: neither docker compose nor docker-compose is available: %w", ErrUnsupported, errors.Join(pluginErr, legacyErr))
 }
 
 func (s *Service) composeCommandBackend(ctx context.Context, sessionID string) (ComposeCommandBackend, error) {
@@ -565,13 +566,13 @@ func (r *composeResultReader) Read(buffer []byte) (int, error) {
 	switch {
 	case waitErr != nil:
 		r.final = waitErr
-		r.trailer = []byte(fmt.Sprintf("\r\n[NexTerm] %s 结束状态未知：%v\r\n", r.commandName(), waitErr))
+		r.trailer = []byte(msg.Sprintf("\r\n[NexTerm] %s exit status unknown: %v\r\n", r.commandName(), waitErr))
 	case exitCode != 0:
 		r.final = &composeExitError{code: exitCode}
-		r.trailer = []byte(fmt.Sprintf("\r\n[NexTerm] %s 已结束，退出码 %d\r\n", r.commandName(), exitCode))
+		r.trailer = []byte(msg.Sprintf("\r\n[NexTerm] %s exited with code %d\r\n", r.commandName(), exitCode))
 	default:
 		r.final = io.EOF
-		r.trailer = []byte(fmt.Sprintf("\r\n[NexTerm] %s 已结束，退出码 0\r\n", r.commandName()))
+		r.trailer = []byte(msg.Sprintf("\r\n[NexTerm] %s exited with code 0\r\n", r.commandName()))
 	}
 	r.ended = true
 	if count > 0 {

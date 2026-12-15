@@ -614,6 +614,20 @@ func TestInventoryTargetExecLocalPathExitCodeContract(t *testing.T) {
 	}
 }
 
+// A failure that is neither an exit code nor a refusal names the operation in front of the raw error, so the
+// interface can say what failed instead of reporting an internal app error.
+func TestInventoryTargetExecRuntimeFailureNamesTheOperation(t *testing.T) {
+	service, _ := newInventoryTestService(t, true)
+	cause := errors.New("dial unix /var/run/docker.sock: connect: no such file or directory")
+	service.runner = &recordingInventoryRunner{errors: map[string]error{"docker --context prod exec web uname -a": cause}}
+	dispatcher := newInventoryExecDispatcher(t, service)
+	response := dispatchInventoryTest(t, dispatcher, context.Background(), "inventory_target_exec", inventoryDockerExecRequest(), nil)
+	requireInventoryIPCError(t, response, ipc.CodeInternal)
+	if message := response.Error.Message; !strings.HasPrefix(message, "Running the command on the target failed: ") || !strings.HasSuffix(message, cause.Error()) {
+		t.Fatalf("message = %q", message)
+	}
+}
+
 func requireInventoryExecCancelled(t *testing.T, response ipc.Response) {
 	t.Helper()
 	requireInventoryIPCError(t, response, ipc.CodeIO)
@@ -1425,7 +1439,7 @@ func TestInventoryServerWatchStoreRequiresDataDir(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(home, ".ssh", "config")
 	writeInventoryTestFile(t, path, "Host alpha\n  HostName 10.0.0.1\n")
-	if _, err := service.startWatch(ctx, path, ""); err == nil || !strings.Contains(err.Error(), "数据目录") {
+	if _, err := service.startWatch(ctx, path, ""); err == nil || !strings.Contains(err.Error(), "data directory") {
 		t.Fatalf("startWatch with an empty data dir must fail visibly: %v", err)
 	}
 	if status := service.watchStatus(ctx); status.Watching {

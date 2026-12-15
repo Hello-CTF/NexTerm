@@ -2608,6 +2608,12 @@
       "channel": false,
       "stream": "none"
     },
+    "voice_finalize": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "voice_settings_get": {
       "scope": "voice",
       "nested": false,

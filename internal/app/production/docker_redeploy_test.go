@@ -344,7 +344,7 @@ func TestComposeRedeployPrepareReturnsAndBindsCommand(t *testing.T) {
 	mismatch := fixture.confirmed(t, request)
 	mismatch.ConfirmedCommand = stack.UpCommand + " --other"
 	response := dispatchExecBatchTest(fixture.dispatcher, fixture.ctx, "docker_compose_redeploy_prepare", mismatch)
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || fixture.content(t) != "old\n" {
+	if response.OK || response.Error == nil || response.Error.Code != "compose_changed" || fixture.content(t) != "old\n" {
 		t.Fatalf("mismatched command response = %+v content=%q", response, fixture.content(t))
 	}
 
@@ -401,7 +401,7 @@ func TestComposeRedeployPrepareRequiresConfirmedCommand(t *testing.T) {
 	request.ConfirmedCommand = ""
 	request.ProductionConfirmation = &dockerProductionConfirmation{Confirmed: true}
 	response := dispatchExecBatchTest(fixture.dispatcher, fixture.ctx, "docker_compose_redeploy_prepare", request)
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || fixture.content(t) != "old\n" {
+	if response.OK || response.Error == nil || response.Error.Code != "compose_changed" || fixture.content(t) != "old\n" {
 		t.Fatalf("missing confirmedCommand response = %+v content=%q", response, fixture.content(t))
 	}
 }

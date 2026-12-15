@@ -4,10 +4,10 @@ import { collectBroadcastCandidates } from "./broadcast";
 import { t } from "../../i18n";
 
 const STATUS_LABEL: Record<BroadcastTargetStatus, string> = {
-  pending: t("发送中"),
-  sent: t("已发送"),
-  skipped: t("已跳过"),
-  failed: t("失败"),
+  pending: t("Sending"),
+  sent: t("Sent"),
+  skipped: t("Skipped"),
+  failed: t("Failed"),
 };
 
 export function BroadcastStrip(props: {
@@ -38,27 +38,27 @@ export function BroadcastStrip(props: {
       <div className="flex flex-wrap items-center gap-2">
         <IconZap size={13} className="shrink-0" />
         <span>
-          {t("广播已开启：此来源终端的输入将发送到 {length} 个目标{value}", { length: broadcast.targetIds.length, value: writable < broadcast.targetIds.length
-            ? t("（{value} 个当前不可写）", { value: broadcast.targetIds.length - writable })
+          {t("Broadcast is on: input from this source terminal is sent to {length} targets{value}", { length: broadcast.targetIds.length, value: writable < broadcast.targetIds.length
+            ? t("({value} not writable right now)", { value: broadcast.targetIds.length - writable })
             : "" })}
         </span>
         <div className="nx-spacer" />
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={props.onManage}>
-          {t("管理目标")}
+          {t("Manage targets")}
         </button>
         <button
           type="button"
           className="nx-btn nx-btn-ghost nx-btn-sm"
           onClick={() => {
             setBroadcast(null);
-            pushToast("info", t("广播已关闭，输入只发送到当前终端"));
+            pushToast("info", t("Broadcast is off; input goes only to the current terminal"));
           }}
         >
           <IconClose size={12} />
-          {t("关闭广播")}
+          {t("Turn off broadcast")}
         </button>
       </div>
-      <div className="mt-1.5 flex max-h-24 flex-wrap gap-1 overflow-y-auto" aria-label={t("广播目标状态")}>
+      <div className="mt-1.5 flex max-h-24 flex-wrap gap-1 overflow-y-auto" aria-label={t("Broadcast target status")}>
         {broadcast.targetIds.map((targetId) => {
           const candidate = candidateById.get(targetId);
           const report = broadcast.results[targetId];
@@ -74,7 +74,7 @@ export function BroadcastStrip(props: {
             >
               <span className="min-w-0 truncate">{label}</span>
               <span className="shrink-0 font-medium">
-                {report ? STATUS_LABEL[report.status] : t("等待输入")}
+                {report ? STATUS_LABEL[report.status] : t("Waiting for input")}
               </span>
             </span>
           );

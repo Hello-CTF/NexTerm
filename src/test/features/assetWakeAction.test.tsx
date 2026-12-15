@@ -84,7 +84,7 @@ function mountWithClient(node: ReactNode): MountedView {
 function openRowMenu(container: HTMLElement, name: string): void {
   click(
     [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === `更多操作 ${name}`,
+      (b) => b.getAttribute("aria-label") === `More actions for ${name}`,
     ) ?? (() => { throw new Error(`More button not found: ${name}`); })(),
   );
 }
@@ -122,20 +122,20 @@ describe("asset wake action", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="treeitem"][title]')).toBeTruthy());
     openRowMenu(mounted.container, "web-1");
-    const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes("唤醒"));
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes("Wake"));
     expect(item).toBeTruthy();
     click(item!);
     await waitForRendered(() => expect(mocks.wake).toHaveBeenCalledWith("a1"));
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("不代表主机已经唤醒")));
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("that does not mean the host has woken up")));
   });
 
   it("shows a failed wake as an error", async () => {
-    mocks.wake.mockRejectedValue({ code: "forbidden", message: "无权访问该资产" });
+    mocks.wake.mockRejectedValue({ code: "forbidden", message: "You have no permission to access this asset" });
     mounted = mountWithClient(createElement(AssetTree));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="treeitem"][title]')).toBeTruthy());
     openRowMenu(mounted.container, "web-1");
-    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes("唤醒"))!);
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("无权访问该资产")));
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes("Wake"))!);
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("You have no permission to access this asset")));
   });
 
   it("hides the action when the asset has no wake MAC", async () => {
@@ -143,7 +143,7 @@ describe("asset wake action", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="treeitem"][title]')).toBeTruthy());
     openRowMenu(mounted.container, "web-1");
-    expect(menuLabels().some((label) => label.includes("唤醒"))).toBe(false);
-    expect(menuLabels().some((label) => label.includes("编辑"))).toBe(true);
+    expect(menuLabels().some((label) => label.includes("Wake"))).toBe(false);
+    expect(menuLabels().some((label) => label.includes("Edit"))).toBe(true);
   });
 });

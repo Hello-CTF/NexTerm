@@ -73,7 +73,7 @@ func TestQuietGroupVanishedTabRevokesAllSuccess(t *testing.T) {
 		if tab.TabID == "t1" && tab.Matched {
 			t.Fatalf("vanished t1 reported satisfied: %+v", result.Wait.Tabs)
 		}
-		if tab.TabID == "t1" && !strings.Contains(tab.Note, "安静快照失败") {
+		if tab.TabID == "t1" && !strings.Contains(tab.Note, "Quiet snapshot failed") {
 			t.Fatalf("vanished t1 failure not visible: %+v", result.Wait.Tabs)
 		}
 	}

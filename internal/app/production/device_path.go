@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/selector"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -295,7 +295,7 @@ func validDeviceMode(text string) (selector.Mode, bool) {
 func registerDevicePathCommands(dispatcher *ipc.Dispatcher, service *devicePathService) error {
 	requireDevice := func(deviceID string) error {
 		if strings.TrimSpace(deviceID) == "" {
-			return ipc.BadParam(errors.New("deviceId 不能为空"))
+			return ipc.BadParam(msg.New("deviceId cannot be empty"))
 		}
 		return nil
 	}
@@ -316,7 +316,7 @@ func registerDevicePathCommands(dispatcher *ipc.Dispatcher, service *devicePathS
 				}
 				mode, ok := validDeviceMode(input.Mode)
 				if !ok {
-					return deviceModeDTO{}, ipc.BadParam(errors.New("连接方式只能是 auto、relay 或 direct"))
+					return deviceModeDTO{}, ipc.BadParam(msg.New("The connection mode must be auto, relay or direct"))
 				}
 				name := ""
 				if service.deviceName != nil {

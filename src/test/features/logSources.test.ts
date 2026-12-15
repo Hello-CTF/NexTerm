@@ -23,7 +23,7 @@ describe("log source kinds", () => {
   it("leads with the event log for Windows hosts and keeps it selectable elsewhere", () => {
     expect(sourceKindOptions(true).map((option) => option.value)).toEqual(["winevent", "file", "docker"]);
     expect(sourceKindOptions(false).map((option) => option.value)).toEqual(["file", "journal", "docker", "winevent"]);
-    expect(SOURCE_KIND_LABELS.winevent).toBe("Windows 事件日志");
+    expect(SOURCE_KIND_LABELS.winevent).toBe("Windows event log");
   });
 
   it("defaults Windows hosts to the System channel and fills it when switching to the event log", () => {

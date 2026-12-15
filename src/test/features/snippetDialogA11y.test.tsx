@@ -135,8 +135,8 @@ describe("snippets panel dialog accessibility", () => {
     if (!modal) throw new Error("List dialog not found");
     expect(modal.getAttribute("aria-modal")).toBe("true");
     const title = document.getElementById(modal.getAttribute("aria-labelledby") ?? "");
-    expect(title?.textContent).toBe("命令片段");
-    expect(document.activeElement).toBe(buttonByTitle(mounted.container, "新建片段"));
+    expect(title?.textContent).toBe("Command snippets");
+    expect(document.activeElement).toBe(buttonByTitle(mounted.container, "New snippet"));
     expect(trigger.inert).toBe(true);
     expect(document.body.style.overflow).toBe("hidden");
   });
@@ -164,8 +164,8 @@ describe("snippets panel dialog accessibility", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    const first = buttonByTitle(mounted.container, "新建片段");
-    const last = buttonByText(mounted.container, "关闭");
+    const first = buttonByTitle(mounted.container, "New snippet");
+    const last = buttonByText(mounted.container, "Close");
     last.focus();
     keyDown(last, "Tab");
     expect(document.activeElement).toBe(first);
@@ -179,12 +179,12 @@ describe("snippets panel dialog accessibility", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
     const listModal = mounted.container.querySelector<HTMLElement>(".nx-modal");
-    click(buttonByTitle(mounted.container, "新建片段"));
+    click(buttonByTitle(mounted.container, "New snippet"));
     const editor = editorModal(mounted.container);
     expect(editor.getAttribute("role")).toBe("dialog");
     expect(editor.getAttribute("aria-modal")).toBe("true");
     const editorTitle = document.getElementById(editor.getAttribute("aria-labelledby") ?? "");
-    expect(editorTitle?.textContent).toBe("新建片段");
+    expect(editorTitle?.textContent).toBe("New snippet");
     const nameInput = editor.querySelector<HTMLInputElement>("input.nx-input");
     if (!nameInput) throw new Error("Name input not found");
     expect(document.activeElement).toBe(nameInput);
@@ -197,14 +197,14 @@ describe("snippets panel dialog accessibility", () => {
     expect(mounted.container.querySelectorAll(".nx-modal")).toHaveLength(1);
     expect(onClose).not.toHaveBeenCalled();
     expect(listModal?.inert).toBe(false);
-    expect(document.activeElement).toBe(buttonByTitle(mounted.container, "新建片段"));
+    expect(document.activeElement).toBe(buttonByTitle(mounted.container, "New snippet"));
   });
 
   it("ignores repeated and IME-composing Escape in the editor", async () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByTitle(mounted.container, "新建片段"));
+    click(buttonByTitle(mounted.container, "New snippet"));
     const nameInput = editorModal(mounted.container).querySelector<HTMLInputElement>("input.nx-input");
     if (!nameInput) throw new Error("Name input not found");
 
@@ -220,7 +220,7 @@ describe("snippets panel dialog accessibility", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByTitle(mounted.container, "新建片段"));
+    click(buttonByTitle(mounted.container, "New snippet"));
     const editor = editorModal(mounted.container);
     const nameInput = editor.querySelector<HTMLInputElement>("input.nx-input");
     if (!nameInput) throw new Error("Name input not found");
@@ -230,8 +230,8 @@ describe("snippets panel dialog accessibility", () => {
     keyDown(nameInput, "Escape");
     await flush();
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining("尚未保存"),
-      expect.objectContaining({ title: "放弃未保存的修改", kind: "warning" }),
+      expect.stringContaining("are not saved"),
+      expect.objectContaining({ title: "Discard unsaved changes", kind: "warning" }),
     );
     expect(mounted.container.querySelectorAll(".nx-modal")).toHaveLength(2);
     expect(onClose).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe("snippets panel dialog accessibility", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByTitle(mounted.container, "新建片段"));
+    click(buttonByTitle(mounted.container, "New snippet"));
     const editor = editorModal(mounted.container);
     const nameInput = editor.querySelector<HTMLInputElement>("input.nx-input");
     if (!nameInput) throw new Error("Name input not found");
@@ -274,20 +274,20 @@ describe("snippets panel dialog accessibility", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByTitle(mounted.container, "编辑片段"));
+    click(buttonByTitle(mounted.container, "Edit snippet"));
     const editor = editorModal(mounted.container);
     const body = editor.querySelector<HTMLTextAreaElement>("textarea");
     if (!body) throw new Error("Body textarea not found");
     setInputValue(body, "docker ps -a");
 
     mocks.ask.mockResolvedValueOnce(false);
-    click(buttonByText(editor, "取消"));
+    click(buttonByText(editor, "Cancel"));
     await flush();
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mounted.container.querySelectorAll(".nx-modal")).toHaveLength(2);
 
     mocks.ask.mockResolvedValueOnce(true);
-    click(buttonByText(editor, "取消"));
+    click(buttonByText(editor, "Cancel"));
     await flush();
     expect(mounted.container.querySelectorAll(".nx-modal")).toHaveLength(1);
   });
@@ -304,7 +304,7 @@ describe("snippets panel dialog accessibility", () => {
       keyDown(modal, "Escape");
       expect(windowSpy).not.toHaveBeenCalled();
 
-      click(buttonByTitle(mounted.container, "新建片段"));
+      click(buttonByTitle(mounted.container, "New snippet"));
       const nameInput = editorModal(mounted.container).querySelector<HTMLInputElement>("input.nx-input");
       if (!nameInput) throw new Error("Name input not found");
       keyDown(nameInput, "Escape");
@@ -319,7 +319,7 @@ describe("snippets panel dialog accessibility", () => {
     mounted = mountPanel(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
-    click(buttonByTitle(mounted.container, "新建片段"));
+    click(buttonByTitle(mounted.container, "New snippet"));
     const editor = editorModal(mounted.container);
     const nameInput = editor.querySelector<HTMLInputElement>("input.nx-input");
     const bodyInput = editor.querySelector<HTMLTextAreaElement>("textarea");
@@ -327,7 +327,7 @@ describe("snippets panel dialog accessibility", () => {
     setInputValue(nameInput, "draft");
     setInputValue(bodyInput, "docker ps");
 
-    const save = buttonByText(editor, "保存");
+    const save = buttonByText(editor, "Save");
     expect(save.disabled).toBe(false);
     save.focus();
     keyDown(save, "Tab");

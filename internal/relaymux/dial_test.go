@@ -185,7 +185,7 @@ func TestDialReturnsRefusal(t *testing.T) {
 	go func() {
 		for session := range quicServer.sessions {
 			if pending, err := AcceptHandshake(context.Background(), session); err == nil {
-				pending.Refuse(Reply{Status: http.StatusUnauthorized, Code: "forbidden", Message: "会话无效或缺失，请重新登录"})
+				pending.Refuse(Reply{Status: http.StatusUnauthorized, Code: "forbidden", Message: "The session is invalid or missing; sign in again"})
 			}
 		}
 	}()

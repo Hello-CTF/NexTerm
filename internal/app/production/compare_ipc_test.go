@@ -22,7 +22,7 @@ func TestSyncCompareCommandWithoutLinkRejected(t *testing.T) {
 	if response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("error=%+v", response.Error)
 	}
-	if !strings.Contains(response.Error.Message, "同步链接") {
+	if !strings.Contains(response.Error.Message, "sync link") {
 		t.Fatalf("message=%q", response.Error.Message)
 	}
 }

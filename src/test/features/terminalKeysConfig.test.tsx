@@ -54,11 +54,13 @@ function dialog(): HTMLElement | null {
 }
 
 function openConfig() {
-  click(buttonByAria("配置终端按键"));
+  click(buttonByAria("Configure terminal keys"));
 }
 
 function toggleCheckbox(container: ParentNode, ariaLabel: string) {
-  const box = container.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${ariaLabel}"]`);
+  const box = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+    (candidate) => candidate.getAttribute("aria-label") === ariaLabel,
+  );
   if (!box) throw new Error(`checkbox not found: ${ariaLabel}`);
   act(() => {
     box.click();
@@ -96,11 +98,11 @@ describe("TerminalKeysBar default keys", () => {
       "Z",
       "^L",
       "^R",
-      "命令",
+      "Commands",
       "",
     ]);
-    expect(buttonByAria("聚焦终端并打开系统键盘")).toBeTruthy();
-    expect(buttonByAria("配置终端按键")).toBeTruthy();
+    expect(buttonByAria("Focus the terminal and open the system keyboard")).toBeTruthy();
+    expect(buttonByAria("Configure terminal keys")).toBeTruthy();
   });
 
   it("sends the exact byte sequence for plain and dedicated-Ctrl keys", () => {
@@ -114,8 +116,8 @@ describe("TerminalKeysBar default keys", () => {
 
   it("composes one-shot Ctrl/Alt modifiers and resets them after a key", () => {
     renderBar();
-    const ctrl = buttonByAria("Ctrl 修饰键");
-    const alt = buttonByAria("Alt 修饰键");
+    const ctrl = buttonByAria("Ctrl modifier");
+    const alt = buttonByAria("Alt modifier");
     expect(ctrl.getAttribute("aria-pressed")).toBe("false");
     expect(alt.getAttribute("aria-pressed")).toBe("false");
 
@@ -145,20 +147,20 @@ describe("TerminalKeysBar default keys", () => {
 
   it("composes Alt with navigation keys as an ESC prefix", () => {
     renderBar();
-    click(buttonByAria("Alt 修饰键"));
+    click(buttonByAria("Alt modifier"));
     click(keyButton("↑"));
     expect(sent).toEqual(["\x1b\x1b[A"]);
   });
 
   it("keyboard button clears modifiers and focuses the terminal without sending input", () => {
     renderBar();
-    click(buttonByAria("Ctrl 修饰键"));
-    click(buttonByAria("Alt 修饰键"));
-    click(buttonByAria("聚焦终端并打开系统键盘"));
+    click(buttonByAria("Ctrl modifier"));
+    click(buttonByAria("Alt modifier"));
+    click(buttonByAria("Focus the terminal and open the system keyboard"));
     expect(focused).toBe(1);
     expect(sent).toEqual([]);
-    expect(buttonByAria("Ctrl 修饰键").getAttribute("aria-pressed")).toBe("false");
-    expect(buttonByAria("Alt 修饰键").getAttribute("aria-pressed")).toBe("false");
+    expect(buttonByAria("Ctrl modifier").getAttribute("aria-pressed")).toBe("false");
+    expect(buttonByAria("Alt modifier").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("dismiss button blurs the focused terminal input and later bar keys do not refocus it", () => {
@@ -169,7 +171,7 @@ describe("TerminalKeysBar default keys", () => {
       textarea.focus();
       expect(document.activeElement).toBe(textarea);
 
-      const dismiss = buttonByAria("收起系统键盘");
+      const dismiss = buttonByAria("Hide the system keyboard");
       const pointerDown = new Event("pointerdown", { bubbles: true, cancelable: true });
       act(() => {
         dismiss.dispatchEvent(pointerDown);
@@ -196,7 +198,7 @@ describe("TerminalKeysBar default keys", () => {
     document.body.appendChild(other);
     try {
       other.focus();
-      click(buttonByAria("收起系统键盘"));
+      click(buttonByAria("Hide the system keyboard"));
       expect(document.activeElement).toBe(other);
     } finally {
       other.remove();
@@ -207,13 +209,13 @@ describe("TerminalKeysBar default keys", () => {
 describe("TerminalKeysBar configuration", () => {
   it("opens an accessible dialog without arbitrary escape-sequence inputs", () => {
     renderBar();
-    const config = buttonByAria("配置终端按键");
+    const config = buttonByAria("Configure terminal keys");
     expect(config.getAttribute("aria-haspopup")).toBe("dialog");
     expect(config.getAttribute("aria-expanded")).toBe("false");
     openConfig();
     const modal = dialog();
     expect(modal).not.toBeNull();
-    expect(modal!.getAttribute("aria-label")).toBe("终端按键配置");
+    expect(modal!.getAttribute("aria-label")).toBe("Terminal key settings");
     expect(config.getAttribute("aria-expanded")).toBe("true");
     expect(modal!.querySelectorAll('input[type="text"], textarea')).toHaveLength(0);
     expect(modal!.textContent).toContain("^[[5~");
@@ -222,7 +224,7 @@ describe("TerminalKeysBar configuration", () => {
   it("disables a key, persists the choice, and hides it from the bar", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
     expect(barLabels()).not.toContain("PgUp");
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual(
       DEFAULT_TERMINAL_KEY_IDS.filter((id) => id !== "pageup"),
@@ -232,7 +234,7 @@ describe("TerminalKeysBar configuration", () => {
   it("re-enables a catalog-only key at the end of the bar", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「Ctrl+U（删除到行首）」');
+    toggleCheckbox(dialog()!, 'Show "Ctrl+U (delete to line start)" in the key bar');
     const labels = barLabels();
     expect(labels[labels.length - 3]).toBe("^U");
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual([
@@ -244,21 +246,21 @@ describe("TerminalKeysBar configuration", () => {
   it("reorders enabled keys and persists the new order", () => {
     renderBar();
     openConfig();
-    click(buttonByAria("下移 Escape"));
+    click(buttonByAria("Move Escape down"));
     expect(barLabels().slice(2, 5)).toEqual(["Tab", "Esc", "↑"]);
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as string[];
     expect(stored.slice(0, 3)).toEqual(["tab", "escape", "up"]);
-    click(buttonByAria("上移 Escape"));
+    click(buttonByAria("Move Escape up"));
     expect(barLabels().slice(2, 5)).toEqual(["Esc", "Tab", "↑"]);
   });
 
   it("reset restores the defaults and clears the stored config", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
-    toggleCheckbox(dialog()!, '在按键条中显示「向下翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
+    toggleCheckbox(dialog()!, 'Show "Page down" in the key bar');
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
-    click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "恢复默认")!);
+    click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Restore defaults")!);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(barLabels().slice(2)).toEqual([
       "Esc",
@@ -276,7 +278,7 @@ describe("TerminalKeysBar configuration", () => {
       "Z",
       "^L",
       "^R",
-      "命令",
+      "Commands",
       "",
     ]);
   });
@@ -284,8 +286,8 @@ describe("TerminalKeysBar configuration", () => {
   it("keeps the configured keys across remounts (per-device persistence)", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
-    click(buttonByAria("下移 Escape"));
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
+    click(buttonByAria("Move Escape down"));
     const before = barLabels();
     mounted!.unmount();
 
@@ -302,32 +304,32 @@ describe("TerminalKeysBar configuration", () => {
     mounted!.unmount();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(["bogus", "escape", "escape", 42]));
     renderBar();
-    expect(barLabels().slice(2)).toEqual(["Esc", "命令", ""]);
+    expect(barLabels().slice(2)).toEqual(["Esc", "Commands", ""]);
     expect(barLabels()).toHaveLength(2 + 3);
   });
 
   it("keeps focus on the toggled checkbox after it moves between sections", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
     const active = document.activeElement;
-    expect(active?.getAttribute("aria-label")).toBe('在按键条中显示「向上翻页」');
+    expect(active?.getAttribute("aria-label")).toBe('Show "Page up" in the key bar');
     expect(dialog()!.contains(active)).toBe(true);
 
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
-    expect(document.activeElement?.getAttribute("aria-label")).toBe('在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
+    expect(document.activeElement?.getAttribute("aria-label")).toBe('Show "Page up" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
   });
 
   it("keeps focus on the reorder button, falling back to the checkbox at the boundary", () => {
     renderBar();
     openConfig();
-    click(buttonByAria("下移 Escape"));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("下移 Escape");
+    click(buttonByAria("Move Escape down"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Escape down");
     expect(dialog()!.contains(document.activeElement)).toBe(true);
 
-    click(buttonByAria("下移 Ctrl+L（清屏）"));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe('在按键条中显示「Ctrl+L（清屏）」');
+    click(buttonByAria("Move Ctrl+L (clear screen) down"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe('Show "Ctrl+L (clear screen)" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
   });
 
@@ -340,32 +342,32 @@ describe("TerminalKeysBar configuration", () => {
     });
     await flush();
     expect(dialog()).toBeNull();
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("配置终端按键");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Configure terminal keys");
 
     openConfig();
-    click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "完成")!);
+    click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Done")!);
     expect(dialog()).toBeNull();
-    expect(buttonByAria("配置终端按键").getAttribute("aria-expanded")).toBe("false");
+    expect(buttonByAria("Configure terminal keys").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("Escape still closes after a toggle moved focus across sections", async () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     await flush();
     expect(dialog()).toBeNull();
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("配置终端按键");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Configure terminal keys");
   });
 
   it("modifier state is cleared when the config dialog opens", () => {
     renderBar();
-    click(buttonByAria("Ctrl 修饰键"));
+    click(buttonByAria("Ctrl modifier"));
     openConfig();
-    expect(buttonByAria("Ctrl 修饰键").getAttribute("aria-pressed")).toBe("false");
+    expect(buttonByAria("Ctrl modifier").getAttribute("aria-pressed")).toBe("false");
     expect(sent).toEqual([]);
   });
 });

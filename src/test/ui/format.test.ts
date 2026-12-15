@@ -7,7 +7,7 @@ import {
 
 describe("formatTime", () => {
   it("returns the never placeholder for 0", () => {
-    expect(formatTime(0)).toBe("从未");
+    expect(formatTime(0)).toBe("Never");
   });
 
   it("formats local time as YYYY-MM-DD HH:mm", () => {

@@ -16,11 +16,11 @@ import { createTranscriptLink, listTranscriptLinks, revokeTranscriptLink, type T
 
 // The same choices as preview links; 24 hours is the default and the server's own default.
 const TTL_OPTIONS = [
-  { label: t("15 分钟"), ms: 15 * 60_000 },
-  { label: t("1 小时"), ms: 60 * 60_000 },
-  { label: t("6 小时"), ms: 6 * 60 * 60_000 },
-  { label: t("24 小时"), ms: 24 * 60 * 60_000 },
-  { label: t("7 天"), ms: 7 * 24 * 60 * 60_000 },
+  { label: t("15 minutes"), ms: 15 * 60_000 },
+  { label: t("1 hour"), ms: 60 * 60_000 },
+  { label: t("6 hours"), ms: 6 * 60 * 60_000 },
+  { label: t("24 hours"), ms: 24 * 60 * 60_000 },
+  { label: t("7 days"), ms: 7 * 24 * 60 * 60_000 },
 ];
 const DEFAULT_TTL_MS = TTL_OPTIONS[3].ms;
 const PANEL_WIDTH = 320;
@@ -33,10 +33,10 @@ function activeLinks(links: TranscriptLinkView[]): TranscriptLinkView[] {
 
 // unavailableReason says why this transcript cannot be shared, or null when it can.
 function unavailableReason(summary: TranscriptSummary, linked: boolean | null): string | null {
-  if (summary.endedAt === null) return t("记录结束后才能分享");
-  if (summary.contentOmitted) return t("该记录只同步了元数据，没有可分享的内容");
-  if (!summary.syncOptIn) return t("开启该记录的同步后才能分享");
-  if (!WEB && linked === false) return t("连接服务器账号后才能分享回放链接");
+  if (summary.endedAt === null) return t("The record can be shared once it has ended");
+  if (summary.contentOmitted) return t("This record only synced its metadata and has no content to share");
+  if (!summary.syncOptIn) return t("Turn on sync for this record before sharing it");
+  if (!WEB && linked === false) return t("Connect a server account to share replay links");
   return null;
 }
 
@@ -192,9 +192,9 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     try {
       await copyText(url);
-      setCopyHint(t("链接已复制"));
+      setCopyHint(t("Link copied"));
     } catch {
-      setCopyHint(t("复制失败，请手动复制链接"));
+      setCopyHint(t("Copy failed. Copy the link manually."));
     }
     copyTimerRef.current = window.setTimeout(() => {
       copyTimerRef.current = null;
@@ -209,34 +209,34 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
         type="button"
         className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-11"
         data-testid="transcript-share"
-        aria-label={t("分享回放链接")}
+        aria-label={t("Share replay link")}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         disabled={reason !== null || linked === null}
-        title={reason ?? t("创建限时回放链接：获得链接的人无需登录即可观看这段终端输出，不含键盘输入")}
+        title={reason ?? t("Create a time-limited replay link: anyone with the link can watch this terminal output without signing in; keyboard input is not included")}
         onClick={() => (open ? close() : setOpen(true))}
       >
         <IconGlobe size={12} />
-        {t("分享")}
+        {t("Share")}
       </button>
       {open && (
         <div
           ref={panelRef}
           id={panelId}
           role="dialog"
-          aria-label={t("分享回放链接")}
+          aria-label={t("Share replay link")}
           tabIndex={-1}
           data-testid="transcript-share-panel"
           className="fixed left-0 top-0 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none"
         >
           <p className="text-xs text-neutral-300">
-            {t("获得链接的人无需登录即可在浏览器中观看这段记录的回放，链接到期后失效。回放在本机加密后上传，解密密钥只在链接里，不会发送给服务器；键盘输入不会包含在内。")}
+            {t("Anyone with the link can watch a replay of this record in a browser without signing in, until the link expires. The replay is encrypted on this device before upload, and the decryption key exists only in the link and is never sent to the server; keyboard input is not included.")}
           </p>
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
             <Select
               className="w-32 shrink-0"
-              ariaLabel={t("回放链接有效期")}
+              ariaLabel={t("Replay link validity")}
               value={String(ttlMs)}
               onChange={(value) => setTtlMs(Number(value))}
               options={TTL_OPTIONS.map((option) => ({ value: String(option.ms), label: option.label }))}
@@ -248,7 +248,7 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
               disabled={creating}
               onClick={() => void create()}
             >
-              {creating ? t("正在创建…") : t("创建链接")}
+              {creating ? t("Creating…") : t("Create link")}
             </button>
           </div>
           {error && (
@@ -263,7 +263,7 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
                   type="text"
                   readOnly
                   value={createdUrl}
-                  aria-label={t("回放链接")}
+                  aria-label={t("Replay link")}
                   data-testid="transcript-share-url"
                   spellCheck={false}
                   className="nx-input nx-input-sm w-full min-w-0 flex-1 truncate font-mono text-xs"
@@ -275,10 +275,10 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
                   className="shrink-0 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs max-sm:min-h-9 text-neutral-200 hover:bg-neutral-700"
                   onClick={() => void copyUrl(createdUrl)}
                 >
-                  {t("复制链接")}
+                  {t("Copy link")}
                 </button>
               </div>
-              <p className="mt-1 text-xs text-neutral-400">{t("链接只显示这一次，请现在复制保存")}</p>
+              <p className="mt-1 text-xs text-neutral-400">{t("The link is shown only once; copy and keep it now")}</p>
               <p aria-live="polite" className="min-h-4 text-xs text-neutral-400">
                 {copyHint}
               </p>
@@ -286,17 +286,17 @@ export function TranscriptShareMenu({ summary }: { summary: TranscriptSummary })
           )}
           {links.length > 0 && (
             <div className="mt-3 border-t border-neutral-800 pt-2" data-testid="transcript-share-links">
-              <p className="text-xs text-neutral-500">{t("有效的回放链接")}</p>
+              <p className="text-xs text-neutral-500">{t("Active replay links")}</p>
               {links.map((link) => (
                 <div key={link.id} className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs" data-link-id={link.id}>
-                  <span className="min-w-0 text-neutral-400">{t("有效期至 {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
+                  <span className="min-w-0 text-neutral-400">{t("Valid until {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
                   <button
                     type="button"
                     data-testid="transcript-share-revoke"
                     className="rounded-md px-2 py-0.5 max-sm:min-h-9 text-red-400 hover:bg-neutral-800"
                     onClick={() => void revoke(link.id)}
                   >
-                    {t("撤销链接")}
+                    {t("Revoke link")}
                   </button>
                 </div>
               ))}

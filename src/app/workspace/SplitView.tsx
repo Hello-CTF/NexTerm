@@ -358,14 +358,14 @@ function SplitHandle({
     window.dispatchEvent(new Event(RESIZE_END_EVENT));
   };
   const share = Math.round(currentRatio * 100);
-  const first = row ? t("左栏") : t("上栏");
+  const first = row ? t("Left column") : t("Top");
 
   return (
     <div
       role="separator"
       tabIndex={0}
       aria-orientation={row ? "vertical" : "horizontal"}
-      aria-label={row ? t("调整左右分屏比例") : t("调整上下分屏比例")}
+      aria-label={row ? t("Resize left and right panes") : t("Resize top and bottom panes")}
       aria-valuemin={15}
       aria-valuemax={85}
       aria-valuenow={share}
@@ -373,7 +373,9 @@ function SplitHandle({
       data-split-id={handle.id}
       className={`nx-split-handle ${row ? "is-row" : "is-col"} ${active ? "is-dragging" : ""}`}
       style={{ position: "absolute", ...handleStyle(handle) }}
-      title={t("拖动调整{value}比例（双击或回车复位，方向键微调）", { value: row ? t("左右") : t("上下") })}
+      title={row
+        ? t("Drag to resize the left and right ratio (double-click or Enter to reset, arrow keys to fine-tune)")
+        : t("Drag to resize the top and bottom ratio (double-click or Enter to reset, arrow keys to fine-tune)")}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();

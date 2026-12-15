@@ -156,7 +156,7 @@ func TestFSWriteRejectsInvalidBase64(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("fs_write = %+v, want bad_param", response)
 	}
-	if !strings.HasPrefix(response.Error.Message, "参数错误: 文件内容不是有效的 Base64: ") {
+	if !strings.HasPrefix(response.Error.Message, "Argument error: The file content is not valid Base64: ") {
 		t.Fatalf("fs_write message = %q", response.Error.Message)
 	}
 }

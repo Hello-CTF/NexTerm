@@ -62,10 +62,10 @@ export function ConversationReadView({ record, running }: { record: Conversation
     return (
       <div className="flex flex-col items-center gap-2 p-6 text-center">
         <IconAlert size={16} className="text-red-300" />
-        <div className="text-xs text-red-300">{t("未能读取对话：{value}", { value: error })}</div>
+        <div className="text-xs text-red-300">{t("Failed to read the conversation: {value}", { value: error })}</div>
         <button type="button" className="nx-btn nx-btn-outline nx-btn-xs" onClick={reload}>
           <IconRefresh size={11} />
-          {t("重试")}
+          {t("Retry")}
         </button>
       </div>
     );
@@ -77,8 +77,8 @@ export function ConversationReadView({ record, running }: { record: Conversation
         <IconSearch size={12} className="shrink-0 text-neutral-500" />
         <input
           className="nx-input nx-input-sm min-w-0 flex-1"
-          placeholder={t("在此对话中搜索，Enter 下一个")}
-          aria-label={t("在此对话中搜索")}
+          placeholder={t("Search in this conversation, Enter for next")}
+          aria-label={t("Search in this conversation")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -89,22 +89,22 @@ export function ConversationReadView({ record, running }: { record: Conversation
           }}
         />
         <span className="shrink-0 font-mono text-[10.5px] text-neutral-500" aria-live="polite">
-          {query.trim() ? (matches.length > 0 ? `${cursor >= 0 ? cursor + 1 : 0}/${matches.length}` : t("无匹配")) : ""}
+          {query.trim() ? (matches.length > 0 ? `${cursor >= 0 ? cursor + 1 : 0}/${matches.length}` : t("No matches")) : ""}
         </span>
-        <button type="button" className="nx-icon-btn shrink-0" aria-label={t("上一个匹配")} disabled={matches.length === 0} onClick={() => jump(-1)}>
+        <button type="button" className="nx-icon-btn shrink-0" aria-label={t("Previous match")} disabled={matches.length === 0} onClick={() => jump(-1)}>
           <IconChevronUp size={12} />
         </button>
-        <button type="button" className="nx-icon-btn shrink-0" aria-label={t("下一个匹配")} disabled={matches.length === 0} onClick={() => jump(1)}>
+        <button type="button" className="nx-icon-btn shrink-0" aria-label={t("Next match")} disabled={matches.length === 0} onClick={() => jump(1)}>
           <IconChevronDown size={12} />
         </button>
       </div>
-      <div ref={scrollRef} role="log" aria-label={t("AI 对话记录（只读）")} className="min-h-0 flex-1 overflow-y-auto p-3">
-        {loading ? <div className="nx-hint py-6 text-center">{t("正在读取对话…")}</div> : null}
-        {!loading && items.length === 0 ? <div className="nx-hint py-6 text-center">{t("此对话还没有保存的消息")}</div> : null}
+      <div ref={scrollRef} role="log" aria-label={t("AI conversation history (read-only)")} className="min-h-0 flex-1 overflow-y-auto p-3">
+        {loading ? <div className="nx-hint py-6 text-center">{t("Loading conversation…")}</div> : null}
+        {!loading && items.length === 0 ? <div className="nx-hint py-6 text-center">{t("This conversation has no saved messages yet")}</div> : null}
         {start > 0 ? (
           <div className="mb-2 flex justify-center">
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => setWindowSize((size) => size + READ_WINDOW)}>
-              {t("加载更早消息")}
+              {t("Load earlier messages")}
             </button>
           </div>
         ) : null}
@@ -148,7 +148,7 @@ export function ConversationReadView({ record, running }: { record: Conversation
         })}
         {running ? (
           <div role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-2.5 py-2 text-[11.5px] text-[var(--nx-fg-warning)]">
-            {t("AI 仍在运行，仅显示已保存的进度；确认和停止请在侧边栏操作。")}
+            {t("The AI is still running; only saved progress is shown. Confirm and stop from the sidebar.")}
           </div>
         ) : null}
       </div>

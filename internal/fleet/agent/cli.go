@@ -18,6 +18,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/applog"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/pprof"
 	"github.com/Hello-CTF/NexTerm/internal/shellenv"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
@@ -72,7 +73,7 @@ func RunCLI(args []string, getenv func(string) string, stdout, stderr io.Writer)
 		fmt.Fprintln(stdout, version.Version)
 		return 0
 	default:
-		fmt.Fprintf(stderr, "agent: 未知子命令 %q\n", applog.RedactText(command))
+		fmt.Fprintf(stderr, "agent: unknown subcommand %q\n", applog.RedactText(command))
 		printCLIUsage(stderr)
 		return ExitUsage
 	}
@@ -90,9 +91,9 @@ func RunCLIWithServicePrefix(args []string, servicePrefix []string, getenv func(
 }
 
 func printCLIUsage(stderr io.Writer) {
-	fmt.Fprintln(stderr, "用法：agent <enroll|run|install|uninstall|status|update|version> [选项]")
-	fmt.Fprintln(stderr, "  --data-dir <目录>  数据目录（可选；默认 ~/.local/share/NexTerm，Windows 为 %LOCALAPPDATA%\\NexTerm，也可通过 NEXTERM_DATA_DIR 指定）")
-	fmt.Fprintln(stderr, "  update|upgrade [--version <版本>] [--yes|-y] [--force|-f] [--check]  从官方 release 升级已安装的设备代理")
+	fmt.Fprintln(stderr, "Usage: agent <enroll|run|install|uninstall|status|update|version> [options]")
+	fmt.Fprintln(stderr, "  --data-dir <dir>  Data directory (optional; defaults to ~/.local/share/NexTerm, or %LOCALAPPDATA%\\NexTerm on Windows; can also be set with NEXTERM_DATA_DIR)")
+	fmt.Fprintln(stderr, "  update|upgrade [--version <version>] [--yes|-y] [--force|-f] [--check]  Upgrade the installed device agent from the official release")
 }
 
 func newFlagSet(name string, stderr io.Writer) *flag.FlagSet {
@@ -116,7 +117,7 @@ func (writer redactingCLIWriter) Write(input []byte) (int, error) {
 }
 
 // dataDirUsage is the shared flag description; the default mirrors public/install-device.sh and install-device.ps1.
-const dataDirUsage = "数据目录（可选；默认 ~/.local/share/NexTerm（Windows 为 %LOCALAPPDATA%\\NexTerm），也可通过 NEXTERM_DATA_DIR 指定）"
+const dataDirUsage = "Data directory (optional; defaults to ~/.local/share/NexTerm (%LOCALAPPDATA%\\NexTerm on Windows); can also be set with NEXTERM_DATA_DIR)"
 
 // DefaultDataDir returns the standard agent data directory for goos. Unix hosts use
 // ${XDG_DATA_HOME:-$HOME/.local/share}/NexTerm and Windows uses %LOCALAPPDATA%\NexTerm, identical to the install scripts.
@@ -127,7 +128,7 @@ func DefaultDataDir(goos string, getenv func(string) string, homeDir func() (str
 		}
 		home, err := homeDir()
 		if err != nil || home == "" {
-			return "", errors.New("无法确定默认数据目录，请使用 --data-dir 或 NEXTERM_DATA_DIR 指定")
+			return "", msg.New("Unable to determine the default data directory. Specify one with --data-dir or NEXTERM_DATA_DIR.")
 		}
 		return filepath.Join(home, "AppData", "Local", "NexTerm"), nil
 	}
@@ -136,7 +137,7 @@ func DefaultDataDir(goos string, getenv func(string) string, homeDir func() (str
 	}
 	home, err := homeDir()
 	if err != nil || home == "" {
-		return "", errors.New("无法确定默认数据目录，请使用 --data-dir 或 NEXTERM_DATA_DIR 指定")
+		return "", msg.New("Unable to determine the default data directory. Specify one with --data-dir or NEXTERM_DATA_DIR.")
 	}
 	return filepath.Join(home, ".local", "share", "NexTerm"), nil
 }
@@ -158,16 +159,16 @@ func resolveDataDirFor(flagValue, goos string, getenv func(string) string, homeD
 
 func cliEnroll(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	set := newFlagSet("enroll", stderr)
-	server := set.String("server", "", "服务端地址（必填）")
-	code := set.String("code", "", "设备注册码（必填）")
-	name := set.String("name", "", "设备名（默认为主机名）")
+	server := set.String("server", "", "Server address (required)")
+	code := set.String("code", "", "Device enrollment code (required)")
+	name := set.String("name", "", "Device name (defaults to the host name)")
 	dataDir := set.String("data-dir", "", dataDirUsage)
-	insecure := set.Bool("insecure", false, "跳过 TLS 证书校验（仅用于受信任的自签名服务器）")
+	insecure := set.Bool("insecure", false, "Skip TLS certificate verification (only for trusted self-signed servers)")
 	if err := set.Parse(args); err != nil {
 		return ExitUsage
 	}
 	if *server == "" || *code == "" {
-		fmt.Fprintln(stderr, "agent enroll: 必须指定 --server 与 --code")
+		fmt.Fprintln(stderr, "agent enroll: --server and --code are required")
 		return ExitUsage
 	}
 	dir, err := resolveDataDir(*dataDir, getenv)
@@ -195,7 +196,7 @@ func cliEnroll(args []string, getenv func(string) string, stdout, stderr io.Writ
 		AppVersion: version.Version,
 	})
 	if err != nil {
-		printServerError(stderr, "注册失败", err)
+		printServerError(stderr, msg.T("Enrollment failed"), err)
 		return ExitError
 	}
 	config := &Config{
@@ -212,7 +213,7 @@ func cliEnroll(args []string, getenv func(string) string, stdout, stderr io.Writ
 		EnrolledAt:        ids.NowMS(),
 	}
 	if len(config.BaseURLs) == 0 {
-		fmt.Fprintln(stderr, "agent enroll: 服务端未返回任何接入地址")
+		fmt.Fprintln(stderr, "agent enroll: the server returned no access address")
 		return ExitError
 	}
 	store := StoreAt(dir)
@@ -220,16 +221,16 @@ func cliEnroll(args []string, getenv func(string) string, stdout, stderr io.Writ
 		printCLIError(stderr, "agent enroll:", err)
 		return ExitError
 	}
-	fmt.Fprintf(stdout, "注册成功：device_id=%s name=%s base_urls=%d metrics_interval=%ds desired_autostart=%t terminal=%s\n",
+	fmt.Fprintf(stdout, "Enrolled: device_id=%s name=%s base_urls=%d metrics_interval=%ds desired_autostart=%t terminal=%s\n",
 		config.DeviceID, config.Name, len(config.BaseURLs), config.MetricsIntervalMS/1000, config.DesiredAutostart, enabledText(config.TerminalEnabled))
-	fmt.Fprintf(stdout, "配置已写入 %s (0600)\n", store.Path())
+	fmt.Fprintf(stdout, "Configuration written to %s (0600)\n", store.Path())
 	return ExitOK
 }
 
 func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	set := newFlagSet("run", stderr)
 	dataDir := set.String("data-dir", "", dataDirUsage)
-	pprofAddr := set.String("pprof-addr", "", "pprof 监听地址（默认为 NEXTERM_PPROF_ADDR；仅限回环地址，显式指定 0.0.0.0 除外）")
+	pprofAddr := set.String("pprof-addr", "", "pprof listen address (defaults to NEXTERM_PPROF_ADDR; loopback addresses only, except when 0.0.0.0 is specified explicitly)")
 	if err := set.Parse(args); err != nil {
 		return ExitUsage
 	}
@@ -250,7 +251,7 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 	}
 	unlock, err := acquireLock(filepath.Join(dir, "fleet", "agent.lock"))
 	if errors.Is(err, errLockBusy) {
-		fmt.Fprintln(stdout, "已有另一个设备代理实例正在运行，本实例已退出")
+		fmt.Fprintln(stdout, "Another device agent instance is already running; this instance has exited")
 		return ExitOK
 	}
 	if err != nil {
@@ -273,13 +274,13 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 		_ = pprofServer.Close(shutdownCtx)
 	}()
 	if _, statErr := os.Stat(dir); errors.Is(statErr, os.ErrNotExist) {
-		fmt.Fprintf(stderr, "未找到设备代理的数据目录：%s。设备可能尚未接入。\n", dir)
+		fmt.Fprintf(stderr, "Data directory of the device agent not found: %s. The device may not be connected yet.\n", dir)
 		return ExitError
 	}
 	store := StoreAt(dir)
 	config, err := store.Load()
 	if errors.Is(err, ErrNotEnrolled) {
-		fmt.Fprintln(stderr, "agent run: 设备未注册，请先执行 agent enroll")
+		fmt.Fprintln(stderr, "agent run: the device is not enrolled; run agent enroll first")
 		return ExitError
 	}
 	if err != nil {
@@ -301,22 +302,22 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	fmt.Fprintf(stdout, "设备代理运行中：device_id=%s name=%s\n", config.DeviceID, config.Name)
+	fmt.Fprintf(stdout, "Device agent running: device_id=%s name=%s\n", config.DeviceID, config.Name)
 	err = agentRuntime.Run(ctx)
 	switch {
 	case err == nil:
 		return ExitOK
 	case errors.Is(err, errUpgradeStaged):
-		fmt.Fprintln(stdout, "agent: 已下载并校验新版本，稍后将自动完成替换并启动服务")
+		fmt.Fprintln(stdout, "agent: the new version was downloaded and verified; it will replace the current one and start the service shortly")
 		return ExitOK
 	case errors.Is(err, ErrRevoked):
-		fmt.Fprintln(stderr, "agent: 设备已被撤销，已停止运行；如需重新接入，请执行 agent enroll")
+		fmt.Fprintln(stderr, "agent: the device has been revoked and stopped running; to enroll it again, run agent enroll")
 		return ExitRevoked
 	case errors.Is(err, ErrProtocolMismatch):
-		fmt.Fprintln(stderr, "agent: 控制通道协议版本不兼容，且自动升级不可用或已失败；请执行 agent update --force，或使用 install-device.sh 重新安装")
+		fmt.Fprintln(stderr, "agent: the control channel protocol version is incompatible, and automatic upgrade is unavailable or failed; run agent update --force, or reinstall with install-device.sh")
 		var failed *selfUpgradeFailedError
 		if errors.As(err, &failed) {
-			printCLIError(stderr, "agent: 原因：", failed.cause)
+			printCLIError(stderr, msg.T("agent: reason: "), failed.cause)
 		}
 		return ExitProtocol
 	default:
@@ -340,7 +341,7 @@ func cliUninstall(args []string, getenv func(string) string, stdout, stderr io.W
 func cliServiceChange(command string, args []string, getenv func(string) string, stdout, stderr io.Writer, action func(context.Context, ServiceManager, string, string) error) int {
 	set := newFlagSet(command, stderr)
 	dataDir := set.String("data-dir", "", dataDirUsage)
-	shell := set.String("shell", "", "终端使用的 shell 绝对路径（仅 install 使用；auto 表示清除设置，改用账户登录 shell）")
+	shell := set.String("shell", "", "Absolute path of the shell used by the terminal (install only; auto clears the setting and uses the account login shell)")
 	if err := set.Parse(args); err != nil {
 		return ExitUsage
 	}
@@ -350,7 +351,7 @@ func cliServiceChange(command string, args []string, getenv func(string) string,
 		return ExitUsage
 	}
 	if *shell != "" && command != "install" {
-		fmt.Fprintf(stderr, "agent %s: --shell 仅适用于 install\n", command)
+		fmt.Fprintf(stderr, "agent %s: --shell applies only to install\n", command)
 		return ExitUsage
 	}
 	if message, err := applyShellFlag(dir, *shell); err != nil {
@@ -372,9 +373,9 @@ func cliServiceChange(command string, args []string, getenv func(string) string,
 		return ExitError
 	}
 	status := manager.Status(ctx)
-	fmt.Fprintf(stdout, "%s 完成：installed=%t enabled=%t active=%t\n", command, status.Installed, status.Enabled, status.Active)
+	fmt.Fprintf(stdout, "%s completed: installed=%t enabled=%t active=%t\n", command, status.Installed, status.Enabled, status.Active)
 	if status.LastError != "" {
-		fmt.Fprintf(stdout, "注意：%s\n", applog.RedactText(status.LastError))
+		fmt.Fprintf(stdout, "Note: %s\n", applog.RedactText(status.LastError))
 	}
 	return ExitOK
 }
@@ -382,7 +383,7 @@ func cliServiceChange(command string, args []string, getenv func(string) string,
 func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	set := newFlagSet("status", stderr)
 	dataDir := set.String("data-dir", "", dataDirUsage)
-	verbose := set.Bool("verbose", false, "同时显示诊断信息（shell 与环境解析、组件目录和进程）")
+	verbose := set.Bool("verbose", false, "Also show diagnostics (shell and environment resolution, component directory and process)")
 	if err := set.Parse(args); err != nil {
 		return ExitUsage
 	}
@@ -392,44 +393,44 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 		return ExitUsage
 	}
 	if _, statErr := os.Stat(dir); errors.Is(statErr, os.ErrNotExist) {
-		fmt.Fprintf(stderr, "未找到设备代理的数据目录：%s。设备可能尚未接入。\n", dir)
+		fmt.Fprintf(stderr, "Data directory of the device agent not found: %s. The device may not be connected yet.\n", dir)
 		return ExitError
 	}
 	store := StoreAt(dir)
 	config, err := store.Load()
 	switch {
 	case errors.Is(err, ErrNotEnrolled):
-		fmt.Fprintf(stdout, "设备：未注册\n")
+		fmt.Fprintf(stdout, "Device: not enrolled\n")
 	case err != nil:
-		fmt.Fprintf(stdout, "设备：配置读取失败（%s）\n", applog.RedactText(err.Error()))
+		fmt.Fprintf(stdout, "Device: failed to read the configuration (%s)\n", applog.RedactText(err.Error()))
 	default:
-		fmt.Fprintf(stdout, "设备：%s（%s）\n", config.Name, config.DeviceID)
-		fmt.Fprintf(stdout, "服务器：%s\n", applog.RedactText(orNone(config.CurrentURL)))
-		fmt.Fprintf(stdout, "远程终端：%s\n", enabledText(config.TerminalEnabled))
+		fmt.Fprintf(stdout, "Device: %s (%s)\n", config.Name, config.DeviceID)
+		fmt.Fprintf(stdout, "Server: %s\n", applog.RedactText(orNone(config.CurrentURL)))
+		fmt.Fprintf(stdout, "Remote terminal: %s\n", enabledText(config.TerminalEnabled))
 		if *verbose {
-			fmt.Fprintf(stdout, "配置：platform=%s app_version=%s 接入地址=%d metrics_interval=%ds desired_autostart=%t 路径=%s\n",
+			fmt.Fprintf(stdout, "Configuration: platform=%s app_version=%s endpoints=%d metrics_interval=%ds desired_autostart=%t path=%s\n",
 				config.Platform, config.AppVersion, len(config.BaseURLs), config.MetricsIntervalMS/1000, config.DesiredAutostart, store.Path())
 		}
 	}
 	if since, waiting := ReadOwnerWait(dir); waiting {
-		fmt.Fprintf(stdout, "状态：所属账号暂不可用，正在等待恢复（自 %s）\n", since.Local().Format(time.RFC3339))
+		fmt.Fprintf(stdout, "Status: the owning account is temporarily unavailable; waiting for it to recover (since %s)\n", since.Local().Format(time.RFC3339))
 	}
 	manager := cliNewManager(getenv)
 	ctx, cancel := context.WithTimeout(context.Background(), cliTimeout)
 	defer cancel()
 	status := manager.Status(ctx)
-	fmt.Fprintf(stdout, "服务：%s\n", serviceStateText(status))
+	fmt.Fprintf(stdout, "Service: %s\n", serviceStateText(status))
 	// A service that is not installed reports the manager's lookup failure, which says nothing new.
 	if status.LastError != "" && (status.Installed || *verbose) {
-		fmt.Fprintf(stdout, "服务错误：%s\n", applog.RedactText(status.LastError))
+		fmt.Fprintf(stdout, "Service error: %s\n", applog.RedactText(status.LastError))
 	}
 	if *verbose {
-		fmt.Fprintf(stdout, "服务详情：installed=%t enabled=%t active=%t\n", status.Installed, status.Enabled, status.Active)
+		fmt.Fprintf(stdout, "Service details: installed=%t enabled=%t active=%t\n", status.Installed, status.Enabled, status.Active)
 		printStatusShell(stdout, dir, getenv, 8*time.Second, runtime.GOOS, exec.LookPath)
 	}
 	stateDir, stateNote := statusStateDir(dir)
 	if *verbose {
-		fmt.Fprintf(stdout, "持久终端组件目录：%s（%s）\n", stateDir, stateNote)
+		fmt.Fprintf(stdout, "Persistent terminal component directory: %s (%s)\n", stateDir, stateNote)
 	}
 	if endpoint, err := supervisor.HelperEndpoint(stateDir); err == nil {
 		probeCtx, probeCancel := context.WithTimeout(ctx, 3*time.Second)
@@ -437,9 +438,9 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 		probeCancel()
 		switch {
 		case probeErr != nil && *verbose:
-			fmt.Fprintf(stdout, "持久终端组件：未运行（%s）\n", applog.RedactText(probeErr.Error()))
+			fmt.Fprintf(stdout, "Persistent terminal component: not running (%s)\n", applog.RedactText(probeErr.Error()))
 		case probeErr != nil:
-			fmt.Fprintln(stdout, "持久终端组件：未运行")
+			fmt.Fprintln(stdout, "Persistent terminal component: not running")
 		default:
 			shared, ok := sharedHelperDir(dir)
 			printHelperBuild(ctx, stdout, stateDir, endpoint, ok && filepath.Clean(shared) == filepath.Clean(stateDir), *verbose)
@@ -447,9 +448,9 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 	}
 	collector := NewCollector(dir, time.Now)
 	if _, err := collector.Collect(); err != nil {
-		fmt.Fprintf(stdout, "指标采集：不可用（%s）\n", applog.RedactText(err.Error()))
+		fmt.Fprintf(stdout, "Metrics collection: unavailable (%s)\n", applog.RedactText(err.Error()))
 	} else if *verbose {
-		fmt.Fprintln(stdout, "指标采集：正常")
+		fmt.Fprintln(stdout, "Metrics collection: healthy")
 	}
 	return ExitOK
 }
@@ -466,8 +467,8 @@ func printStatusShell(stdout io.Writer, dataDir string, getenv func(string) stri
 	if path, err := lookPath("pwsh.exe"); err == nil && strings.TrimSpace(path) != "" {
 		shell = path
 	}
-	fmt.Fprintf(stdout, "新终端 shell: %s (来源: default)\n", shell)
-	fmt.Fprintln(stdout, "环境解析: 使用进程环境 (Windows)")
+	fmt.Fprintf(stdout, "New terminal shell: %s (source: default)\n", shell)
+	fmt.Fprintln(stdout, "Environment resolution: using the process environment (Windows)")
 }
 
 func statusExplicitShell(dataDir string, getenv func(string) string) string {
@@ -481,13 +482,13 @@ func statusExplicitShell(dataDir string, getenv func(string) string) string {
 func serviceStateText(status ServiceState) string {
 	switch {
 	case !status.Installed:
-		return "未安装"
+		return msg.T("Not installed")
 	case status.Active:
-		return "运行中"
+		return msg.T("Running")
 	case status.Enabled:
-		return "已安装，未运行"
+		return msg.T("Installed, not running")
 	default:
-		return "已安装，未启用"
+		return msg.T("Installed, not enabled")
 	}
 }
 
@@ -498,9 +499,9 @@ func printHelperBuild(ctx context.Context, stdout io.Writer, stateDir, endpoint 
 	defer cancel()
 	build, err := supervisor.InspectHelperBuild(inspectCtx, stateDir)
 	if err != nil {
-		fmt.Fprintln(stdout, "持久终端组件：正常")
+		fmt.Fprintln(stdout, "Persistent terminal component: healthy")
 		if verbose {
-			fmt.Fprintf(stdout, "组件详情：无法读取（%s）\n", applog.RedactText(err.Error()))
+			fmt.Fprintf(stdout, "Component details: unreadable (%s)\n", applog.RedactText(err.Error()))
 		}
 		return
 	}
@@ -512,7 +513,7 @@ func printHelperBuild(ctx context.Context, stdout io.Writer, stateDir, endpoint 
 		fmt.Fprintln(stdout, line)
 	}
 	if verbose {
-		fmt.Fprintf(stdout, "组件地址：%s\n", endpoint)
+		fmt.Fprintf(stdout, "Component address: %s\n", endpoint)
 	}
 }
 
@@ -528,28 +529,28 @@ func describeHelperBuildIn(build supervisor.HelperBuild, started string, inShare
 	if inSharedDir && build.Stale && build.StaleReason == "env" && build.Helper.SpawnedBy == supervisor.SpawnedByDesktop {
 		build.EnvKept = true
 	}
-	release := "未知"
+	release := msg.T("Unknown")
 	if build.Helper.Runtime != nil && build.Helper.Runtime.Version != "" {
 		release = build.Helper.Runtime.Version
 	}
-	sessions := "未知"
+	sessions := msg.T("Unknown")
 	if build.SessionsKnown {
 		sessions = fmt.Sprintf("%d", build.Sessions)
 	}
-	lines := []string{fmt.Sprintf("持久终端组件：正常，版本 %s，运行中的持久终端 %s 个", release, sessions)}
+	lines := []string{msg.Sprintf("Persistent terminal component: healthy, version %s, %s persistent terminals running", release, sessions)}
 	if verbose {
 		if started == "" {
-			started = "未知"
+			started = msg.T("Unknown")
 		}
-		lines = append(lines, fmt.Sprintf("组件进程：%d，启动于 %s", build.Helper.PID, started))
+		lines = append(lines, msg.Sprintf("Component process: %d, started %s", build.Helper.PID, started))
 	}
 	switch {
 	case build.Notice() != "":
-		lines = append(lines, "提示: "+build.Notice())
+		lines = append(lines, msg.Sprintf("Note: %s", build.Notice()))
 	case build.Stale && build.StaleReason == "env":
 		// Outside the shared directory it is replaced on the next check, so there is nothing to tell.
 	case build.Stale:
-		lines = append(lines, "提示: 主机端组件版本较旧，当前没有持久终端，将自动更新。")
+		lines = append(lines, msg.T("Note: the host-side component is outdated and has no persistent terminals right now; it will update automatically."))
 	}
 	return lines
 }
@@ -577,14 +578,14 @@ func mustHomeDir() string {
 
 func enabledText(enabled bool) string {
 	if enabled {
-		return "开启"
+		return msg.T("On")
 	}
-	return "关闭"
+	return msg.T("Close")
 }
 
 func orNone(value string) string {
 	if value == "" {
-		return "无"
+		return msg.T("None")
 	}
 	return value
 }
@@ -593,7 +594,7 @@ func orNone(value string) string {
 func statusStateDir(dataDir string) (string, string) {
 	shared, ok := sharedHelperDir(dataDir)
 	if !ok {
-		return filepath.Join(dataDir, "durable", "supervisor"), "独立目录：使用了自定义数据目录或此平台不共享，不与桌面应用共用"
+		return filepath.Join(dataDir, "durable", "supervisor"), msg.T("Standalone directory: a custom data directory is in use or this platform does not share one, so it is not shared with the desktop app")
 	}
-	return shared, "与桌面应用共用"
+	return shared, msg.T("Shared with the desktop app")
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/memory"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -114,7 +115,7 @@ func memorySecretPolicy(name string) (memory.SecretPolicy, error) {
 	case "redact":
 		return memory.SecretRedact, nil
 	default:
-		return 0, ipc.BadParam(errors.New("secrets 必须是 reject 或 redact"))
+		return 0, ipc.BadParam(msg.New("secrets must be reject or redact"))
 	}
 }
 

@@ -38,7 +38,7 @@ export function InboxGuidance({ onNavigate }: { onNavigate: () => void }) {
   }, []);
 
   const openSettings = useCallback(() => {
-    useUi.getState().addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true });
+    useUi.getState().addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true });
     showSettingsSection("settings-notifications");
     dismissInboxGuidance();
     onNavigate();
@@ -49,23 +49,23 @@ export function InboxGuidance({ onNavigate }: { onNavigate: () => void }) {
     <section
       className="mb-1.5 rounded-md border border-neutral-800 bg-neutral-950/60 px-2.5 py-2 text-[12px] text-neutral-300"
       data-inbox-guidance
-      aria-label={t("收件箱说明")}
+      aria-label={t("About the inbox")}
     >
-      <p className="text-neutral-200">{t("收件箱说明")}</p>
-      <p className="nx-hint mt-1">{t("标签页圆点表示会话需要处理或长命令已结束，铃铛汇总全部。")}</p>
-      {canEnable && <p className="nx-hint mt-1">{t("开启系统通知，窗口在后台也能提醒。")}</p>}
+      <p className="text-neutral-200">{t("About the inbox")}</p>
+      <p className="nx-hint mt-1">{t("A dot on a tab means a session needs attention or a long command has finished. The bell summarizes them all.")}</p>
+      {canEnable && <p className="nx-hint mt-1">{t("Turn on system notifications so you are alerted even when the window is in the background.")}</p>}
       {error && <p className="mt-1 text-[11.5px] text-red-400">{error}</p>}
       <div className="mt-2 flex flex-wrap gap-1.5">
         {canEnable && (
           <button type="button" className="nx-btn nx-btn-outline nx-btn-xs" data-guidance="enable" onClick={enable}>
-            {t("允许系统通知")}
+            {t("Allow system notifications")}
           </button>
         )}
         <button type="button" className="nx-btn nx-btn-outline nx-btn-xs" data-guidance="settings" onClick={openSettings}>
-          {t("通知设置")}
+          {t("Notification settings")}
         </button>
         <button type="button" className="nx-btn nx-btn-outline nx-btn-xs" data-guidance="dismiss" onClick={dismissInboxGuidance}>
-          {t("确定")}
+          {t("OK")}
         </button>
       </div>
     </section>

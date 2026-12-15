@@ -14,6 +14,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/gobackend"
 	"github.com/gomlx/gomlx/core/graph"
@@ -30,7 +31,7 @@ const Precision = "fp32"
 
 // ErrUnsupportedPrecision rejects an installed INT8 or FP16 model, which
 // earlier releases ran through ONNX Runtime.
-var ErrUnsupportedPrecision = errors.New("本地隐私引擎只支持 FP32 模型，请下载 FP32 模型后选择它")
+var ErrUnsupportedPrecision = msg.New("The local privacy engine supports only FP32 models. Download the FP32 model and select it")
 
 // threads bounds the compute workers. macOS gives goroutine threads the
 // default QoS class, so they use at most half the cores and leave room for
@@ -67,7 +68,7 @@ func Open(modelDirectory, precision string) (*Engine, error) {
 	}
 	manifest, err := os.Open(filepath.Join(modelDirectory, "installation.json"))
 	if err != nil {
-		return nil, errors.New("隐私模型安装信息不可用")
+		return nil, msg.New("The privacy model installation information is unavailable")
 	}
 	var installation struct {
 		Precision string `json:"precision"`
@@ -75,7 +76,7 @@ func Open(modelDirectory, precision string) (*Engine, error) {
 	err = json.NewDecoder(io.LimitReader(manifest, 2<<20)).Decode(&installation)
 	manifest.Close()
 	if err != nil || installation.Precision != precision {
-		return nil, errors.New("隐私模型安装精度与请求不一致")
+		return nil, msg.New("The installed privacy model precision does not match the request")
 	}
 	engine, err := openEngine(modelDirectory)
 	if err != nil {
@@ -217,7 +218,7 @@ func (e *Engine) release() {
 // takes effect between windows.
 func (e *Engine) Detect(ctx context.Context, text string) ([]Span, error) {
 	if !utf8.ValidString(text) || len(text) > 16<<20 {
-		return nil, errors.New("隐私检测文本无效或超过 16 MiB")
+		return nil, msg.New("The text for privacy detection is invalid or exceeds 16 MiB")
 	}
 	select {
 	case <-ctx.Done():

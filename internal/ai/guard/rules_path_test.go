@@ -227,7 +227,7 @@ func TestGrantRuleDoesNotCoverParentTraversal(t *testing.T) {
 	if _, err := grants.AddRule(ctx, "device-a", "write_file", "/var/log/**", RuleScope{}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindWriteFS, "写入或编辑文件")
+	ruling := Confirm(KindWriteFS, "Write or edit files")
 	config := Config{Mode: ReadWrite}
 	if decision := grants.EvaluateResource(ctx, config, ruling, nil, "device-a", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/../etc/cron.d/x"}); decision.Action != ActionAsk {
 		t.Fatalf("traversal covered by rule: %+v", decision)
@@ -253,7 +253,7 @@ func TestMemoryPathRuleDoesNotCoverParentTraversal(t *testing.T) {
 	if !memory.CoversPathRule("write_file", "/var/log/../log/app.log") {
 		t.Fatal("session path rule does not cover normalized in-tree path")
 	}
-	ruling := Confirm(KindWriteFS, "写入或编辑文件")
+	ruling := Confirm(KindWriteFS, "Write or edit files")
 	if decision := DecideResource(Config{Mode: ReadWrite}, ruling, memory, Resource{Action: "write_file", Path: "/var/log/../etc/cron.d/x"}); decision.Action != ActionAsk {
 		t.Fatalf("traversal covered by session rule: %+v", decision)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/runbook"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -144,7 +145,7 @@ func (s *runbookIPCService) register(dispatcher *ipc.Dispatcher) error {
 	}
 	return ipc.Register(dispatcher, "runbook_run_history_get", func(ctx context.Context, _ *ipc.Call, input runbook.RunRequest) (store.ExecBatchRunHistory, error) {
 		if s.history == nil {
-			return store.ExecBatchRunHistory{}, ipc.NewError(ipc.CodeUnsupported, "Runbook 运行历史不可用")
+			return store.ExecBatchRunHistory{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Runbook run history is unavailable"))
 		}
 		return s.history.ExecBatchRunHistoryGet(ctx, input.RunID)
 	})

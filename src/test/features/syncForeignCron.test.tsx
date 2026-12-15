@@ -29,7 +29,7 @@ afterEach(() => {
 function button(label: string): HTMLButtonElement {
   return [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === label)!;
 }
-const removeButton = () => button("删除");
+const removeButton = () => button("Delete");
 
 const JOB = { id: "job-1", name: "disk report", prompt: "report disk usage", schedule: "0 9 * * *", timezone: "UTC", enabled: true, deviceId: "dev-a", deviceName: "laptop" };
 
@@ -41,7 +41,7 @@ describe("ForeignCronSection", () => {
     mounted = mount(createElement(ForeignCronSection));
     await flush();
     expect(mounted.container.textContent).toContain("disk report");
-    expect(mounted.container.textContent).toContain("运行于 laptop");
+    expect(mounted.container.textContent).toContain("runs on laptop");
 
     click(removeButton());
     await flush();
@@ -56,7 +56,7 @@ describe("ForeignCronSection", () => {
     mocks.ask.mockResolvedValue(true);
     mounted = mount(createElement(ForeignCronSection));
     await flush();
-    click(button("改由本机运行"));
+    click(button("Run on this device instead"));
     await flush();
     await flush();
     expect(mocks.cronForeignAdopt).toHaveBeenCalledWith("job-1");

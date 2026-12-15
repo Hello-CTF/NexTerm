@@ -14,6 +14,7 @@ import (
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
@@ -260,7 +261,7 @@ func (s *Server) serveChannel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if identity != nil && (resolver == nil || ownerErr != nil || ownerID == "" || ownerID != identity.UserID) {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "无权访问该终端通道"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to access this terminal channel")))
 		return
 	}
 	connection, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Terminal, &websocket.AcceptOptions{

@@ -44,9 +44,9 @@ describe("desktop background durable account scope", () => {
     mocks.linkGet.mockImplementation(async () => ({ url: "https://sync.invalid", username: account, insecure: false }));
     mocks.listDurable.mockResolvedValue([{ id: "private-tab", cols: 80, rows: 24, dead: false, title: "账号 A 的任务" }]);
     useUi.setState({
-      sessions: [{ id: "session-a", assetId: "asset-a", name: "测试主机", kind: "ssh", status: "connected", tabs: [], createdAt: 0 }],
+      sessions: [{ id: "session-a", assetId: "asset-a", name: "Test host", kind: "ssh", status: "connected", tabs: [], createdAt: 0 }],
       workspaces: [{
-        id: "workspace-a", kind: "session", title: "测试主机", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh",
+        id: "workspace-a", kind: "session", title: "Test host", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh",
         panes: [{ id: "pane-a", tabs: [], activeTabId: null }], activePaneId: "pane-a", closable: true,
       }],
       activeWorkspaceId: "workspace-a",
@@ -60,7 +60,7 @@ describe("desktop background durable account scope", () => {
       const late = deferred<unknown>();
       mocks.listDurable.mockImplementation(async () => account === "account-a" ? late.promise : []);
       await act(async () => {
-        const refresh = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("刷新"));
+        const refresh = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Refresh"));
         refresh?.click();
         await flush();
       });
@@ -102,7 +102,7 @@ describe("desktop background durable account scope", () => {
     mocks.linkGet.mockImplementation(async () => ({ url: "https://sync.invalid", username: account, insecure: false }));
     useUi.setState({
       sessions: [],
-      workspaces: [{ id: "tools", kind: "tools", title: "工具", panes: [{ id: "pane", tabs: [], activeTabId: null }], activePaneId: "pane", closable: true }],
+      workspaces: [{ id: "tools", kind: "tools", title: "Tools", panes: [{ id: "pane", tabs: [], activeTabId: null }], activePaneId: "pane", closable: true }],
       activeWorkspaceId: "tools",
     });
     const view = mount(createElement(BackgroundSessions, { workspaceId: "tools" }));
@@ -126,11 +126,11 @@ describe("desktop background durable account scope", () => {
       id: "private-tab", cols: 80, rows: 24, dead: false,
       title: account?.id === "a" ? "账号 A 的私有任务" : "账号 B 的私有任务",
     }]);
-    const connected = { id: "session-a", assetId: "asset-a", name: "测试主机", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
+    const connected = { id: "session-a", assetId: "asset-a", name: "Test host", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
     useUi.setState({
       sessions: [],
       workspaces: [{
-        id: "workspace-a", kind: "session", title: "测试主机", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh",
+        id: "workspace-a", kind: "session", title: "Test host", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh",
         panes: [{ id: "pane-a", tabs: [], activeTabId: null }], activePaneId: "pane-a", closable: true,
       }],
       activeWorkspaceId: "workspace-a",
@@ -139,7 +139,7 @@ describe("desktop background durable account scope", () => {
     try {
       await flush();
       await flush();
-      expect(view.container.textContent).toContain("尚未查找的终端");
+      expect(view.container.textContent).toContain("Terminals not found yet");
 
       account = { id: "a", username: "alice" };
       act(() => { emitShellSyncStatus(); });
@@ -153,7 +153,7 @@ describe("desktop background durable account scope", () => {
       act(() => { emitShellSyncStatus(); });
       await flush();
       expect(view.container.textContent).not.toContain("账号 A 的私有任务");
-      expect(view.container.textContent).toContain("尚未查找的终端");
+      expect(view.container.textContent).toContain("Terminals not found yet");
       act(() => useUi.setState({ sessions: [connected] }));
       await flushUntil(() => view.container.textContent?.includes("账号 B 的私有任务") ?? false);
       act(() => useUi.setState({ sessions: [{ ...connected, status: "disconnected" }] }));
@@ -162,7 +162,7 @@ describe("desktop background durable account scope", () => {
       act(() => { emitShellSyncStatus(); });
       await flush();
       expect(view.container.textContent).not.toContain("账号 B 的私有任务");
-      expect(view.container.textContent).toContain("尚未查找的终端");
+      expect(view.container.textContent).toContain("Terminals not found yet");
       expect([...Array(window.localStorage.length)].some((_, index) =>
         window.localStorage.getItem(window.localStorage.key(index) ?? "")?.includes("私有任务") ?? false)).toBe(false);
     } finally {
@@ -175,11 +175,11 @@ describe("desktop background durable account scope", () => {
     mocks.status.mockResolvedValue(status);
     mocks.linkGet.mockResolvedValue({ url: "https://sync.invalid", username: "alice", insecure: false });
     mocks.listDurable.mockResolvedValue([{ id: "known-tab", cols: 80, rows: 24, dead: false, title: "当前账号的任务" }]);
-    const connected = { id: "session-a", assetId: "asset-a", name: "测试主机", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
+    const connected = { id: "session-a", assetId: "asset-a", name: "Test host", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
     useUi.setState({
       sessions: [connected],
       workspaces: [{
-        id: "workspace-a", kind: "session", title: "测试主机", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh",
+        id: "workspace-a", kind: "session", title: "Test host", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh",
         panes: [{ id: "pane-a", tabs: [], activeTabId: null }], activePaneId: "pane-a", closable: true,
       }],
       activeWorkspaceId: "workspace-a",
@@ -208,9 +208,9 @@ describe("desktop background durable account scope", () => {
     mocks.status.mockResolvedValue(status);
     mocks.linkGet.mockResolvedValue({ url: "https://sync.invalid", username: "alice", insecure: false });
     mocks.listDurable.mockResolvedValue([{ id: "known-tab", cols: 80, rows: 24, dead: false, title: "当前账号的任务" }]);
-    const connected = { id: "session-a", assetId: "asset-a", name: "测试主机", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
+    const connected = { id: "session-a", assetId: "asset-a", name: "Test host", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
     const workspace = {
-      id: "workspace-a", kind: "session" as const, title: "测试主机", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh" as const,
+      id: "workspace-a", kind: "session" as const, title: "Test host", sessionId: "session-a", assetId: "asset-a", assetKind: "ssh" as const,
       panes: [{ id: "pane-a", tabs: [], activeTabId: null }], activePaneId: "pane-a", closable: true,
     };
     useUi.setState({ sessions: [connected], workspaces: [workspace], activeWorkspaceId: "workspace-a" });

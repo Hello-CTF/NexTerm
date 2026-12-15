@@ -2,12 +2,11 @@ package ssh
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/fs/remote"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	transportssh "github.com/Hello-CTF/NexTerm/internal/transport/ssh"
@@ -34,7 +33,7 @@ func (r *Resolver) OpenFileChannel(ctx context.Context, client *transportssh.Cli
 		return nil, err
 	}
 	if daemon.Target.GOOS == "windows" {
-		return nil, fmt.Errorf("%w: Windows 主机的文件继续使用 SFTP", base.ErrUnsupported)
+		return nil, msg.Errorf("%w: files on Windows hosts keep using SFTP", base.ErrUnsupported)
 	}
 	command := "exec " + quoteShell(daemon.Binary) + " " + supervisor.HelperCommand + " " + supervisor.FilesOption
 	host := daemon.host
@@ -46,7 +45,7 @@ func (r *Resolver) OpenFileChannel(ctx context.Context, client *transportssh.Cli
 	if err != nil {
 		_ = mux.Close()
 		if strings.Contains(err.Error(), "unknown option "+supervisor.FilesOption) {
-			return nil, errors.New("主机上的持久终端组件版本较旧，不支持文件通道，组件更新后自动启用")
+			return nil, msg.New("The persistent terminal component on the host is too old for the file channel; it is used automatically once the component is updated")
 		}
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -116,29 +117,27 @@ func shellSupport(exec TargetExec, shell Shell) ShellSupport {
 	case ShellPOSIX:
 		if exec == ExecPowerShellScript || exec == ExecPowerShellCommand {
 			support.Support = ShellUnsupported
-			support.Reason = "Windows 目标不能执行 POSIX shell 命令，请选择 PowerShell 或 cmd"
+			support.Reason = msg.T("Windows targets cannot run POSIX shell commands; choose PowerShell or cmd")
 		}
 	default:
 		switch exec {
 		case ExecPOSIX:
 			support.Support = ShellUnsupported
-			support.Reason = "目标不是 Windows，不能执行 " + shellLabel(shell) + " 命令"
+			support.Reason = shellUnsupportedReason(shell)
 		case ExecSSH:
 			support.Support = ShellDetect
-			support.Reason = "执行前检测该 SSH 主机是否为 Windows"
+			support.Reason = msg.T("Check whether this SSH host is Windows before running")
 		}
 	}
 	return support
 }
 
-func shellLabel(shell Shell) string {
-	switch shell {
-	case ShellPowerShell:
-		return "PowerShell"
-	case ShellCmd:
-		return "cmd"
+// shellUnsupportedReason says why a target that is not Windows cannot run a Windows shell's command.
+func shellUnsupportedReason(shell Shell) string {
+	if shell == ShellCmd {
+		return msg.T("The target is not Windows, so it cannot run cmd commands")
 	}
-	return "POSIX shell"
+	return msg.T("The target is not Windows, so it cannot run PowerShell commands")
 }
 
 // capabilityFor reports what a resolved target supports.
@@ -231,7 +230,7 @@ func planTargets(ctx context.Context, shell Shell, raw bool, targets []Target, c
 // probeWindows reports whether an SSH host runs Windows with PowerShell available.
 func probeWindows(ctx context.Context, target Target) (bool, string) {
 	if target.Transport == nil {
-		return false, "目标没有可用的连接"
+		return false, msg.T("The target has no available connection")
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, windowsProbeTimeout)
 	defer cancel()
@@ -243,14 +242,14 @@ func probeWindows(ctx context.Context, target Target) (bool, string) {
 		return true, ""
 	}
 	if ctx.Err() != nil {
-		return false, "平台检测已取消"
+		return false, msg.T("Platform detection canceled")
 	}
 	if err != nil {
 		if _, remoteExit := base.ExitCode(err); !remoteExit {
-			return false, "平台检测失败，未执行：" + err.Error()
+			return false, msg.Sprintf("Platform detection failed, not run: %s", err.Error())
 		}
 	}
-	return false, "该 SSH 主机不是 Windows（未检测到 Windows PowerShell），未执行"
+	return false, msg.T("This SSH host is not Windows (Windows PowerShell not detected); not run")
 }
 
 // commandPlan wraps command for the way exec runs strings. The caller has already decided that exec supports shell.
@@ -270,14 +269,14 @@ func commandPlan(shell Shell, exec TargetExec, command string) targetPlan {
 	case ExecPowerShellCommand:
 		wrapped := script + "\nexit $global:LASTEXITCODE"
 		if len(wrapped) > createProcessLimit-64 {
-			return targetPlan{skip: fmt.Sprintf("命令包装后超过 Windows 命令行长度上限（%d 字符），未执行", createProcessLimit)}
+			return targetPlan{skip: msg.Sprintf("The wrapped command exceeds the Windows command line length limit (%d characters); not run", createProcessLimit)}
 		}
 		return targetPlan{command: wrapped}
 	default:
 		// The remote default shell may be cmd or PowerShell; an encoded command runs the same under both.
 		wrapped := psquote.ShortCommand(script + "\nexit $global:LASTEXITCODE")
 		if len(wrapped) > windowsCommandLineLimit {
-			return targetPlan{skip: fmt.Sprintf("命令编码后超过 Windows 命令行长度上限（%d 字符），请缩短命令；未执行", windowsCommandLineLimit)}
+			return targetPlan{skip: msg.Sprintf("The encoded command exceeds the Windows command line length limit (%d characters); shorten the command. Not run", windowsCommandLineLimit)}
 		}
 		return targetPlan{command: wrapped}
 	}

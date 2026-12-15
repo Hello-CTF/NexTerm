@@ -10,7 +10,7 @@ import "./voice.css";
 export const VOICE_SETTINGS_SECTION = "settings-voice";
 
 export function openVoiceSettings(): void {
-  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true });
+  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true });
   showSettingsSection(VOICE_SETTINGS_SECTION);
 }
 
@@ -43,10 +43,10 @@ export function VoicePanel({
         <span className="min-w-0 flex-1 break-words">{voiceErrorMessage(error, mobile)}</span>
         {voiceErrorNeedsSettings(error) && (
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={openVoiceSettings}>
-            {t("语音设置")}
+            {t("Voice settings")}
           </button>
         )}
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm shrink-0" aria-label={t("关闭")} onClick={() => controller.reset()}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm shrink-0" aria-label={t("Close")} onClick={() => controller.reset()}>
           <IconClose size={11} />
         </button>
       </div>
@@ -55,14 +55,14 @@ export function VoicePanel({
   const recording = state.phase === "recording";
   const status =
     state.phase === "starting"
-      ? t("正在打开麦克风…")
+      ? t("Opening the microphone…")
       : state.phase === "transcribing"
-        ? t("正在识别…")
+        ? t("Recognizing…")
         : state.phase === "cleaning"
-          ? t("AI 正在整理文字…")
+          ? t("AI is cleaning up the text…")
           : state.streaming || state.engine === "browser"
-            ? t("正在聆听…")
-            : t("录音中，结束后识别");
+            ? t("Listening…")
+            : t("Recording; recognizes when it ends");
   const text = state.phase === "cleaning" ? state.raw : state.partial;
   return (
     <div className={`nx-voice-panel ${className}`} role="status" aria-live="polite">
@@ -75,11 +75,17 @@ export function VoicePanel({
       )}
       <span className="min-w-0 flex-1">
         {text ? <span className="nx-voice-partial">{text}</span> : <span className="text-[var(--nx-fg-tertiary)]">{status}</span>}
-        {state.limited && <span className="block text-amber-300">{t("已达到单次录音时长上限，已自动结束。")}</span>}
+        {state.limited && <span className="block text-amber-300">{t("The single-recording time limit was reached and recording ended automatically.")}</span>}
+        {recording && state.remaining !== null && (
+          <span className={`block ${state.remaining <= 10 ? "text-red-300" : "text-amber-300"}`}>
+            {t("{seconds} seconds left before the maximum recording length; recording will then end and be recognized automatically.", { seconds: state.remaining })}
+          </span>
+        )}
+        {state.silenceStopped && <span className="block text-amber-300">{t("No sound for a long time, so recording ended automatically.")}</span>}
       </span>
       {(recording || state.phase === "starting") && (
         <button type="button" className="nx-btn nx-btn-primary nx-btn-xs shrink-0" onPointerDown={(event) => event.preventDefault()} onClick={() => void controller.stop()}>
-          {t("完成")}
+          {t("Done")}
         </button>
       )}
       <button
@@ -88,7 +94,7 @@ export function VoicePanel({
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => controller.cancel()}
       >
-        {t("取消")}
+        {t("Cancel")}
       </button>
     </div>
   );

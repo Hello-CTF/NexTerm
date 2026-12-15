@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 // Whether this device already acknowledged that images bypass the privacy guard. Per-device, never synced.
 const STORAGE_KEY = "nexterm.ai-privacy-image-notice.v1";
 
-export const PRIVACY_IMAGE_NOTICE = t("已开启 AI 信息脱敏，但图片不脱敏，将原样发送。");
+export const PRIVACY_IMAGE_NOTICE = t("AI data masking is on, but images are not masked and are sent as they are.");
 
 let seen: boolean | null = null;
 const listeners = new Set<() => void>();

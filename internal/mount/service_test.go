@@ -279,7 +279,7 @@ func TestSessionMountScopeAndUnknownRemoval(t *testing.T) {
 	}
 	restarted := newTestService("linux", runner, nil)
 	restarted.sessionHost = service.sessionHost
-	if err := restarted.Remove(t.Context(), RemoveArgs{SessionID: "first", LocalPoint: "/mnt/shared"}); err == nil || !strings.Contains(err.Error(), "应用重启") {
+	if err := restarted.Remove(t.Context(), RemoveArgs{SessionID: "first", LocalPoint: "/mnt/shared"}); err == nil || !strings.Contains(err.Error(), "After the app restarts") {
 		t.Fatalf("removal after restart = %v", err)
 	}
 	requireCommandCount(t, runner, 5)
@@ -295,7 +295,7 @@ func TestMountPointReplacementIsNotUnmounted(t *testing.T) {
 	if _, err := service.Create(t.Context(), CreateArgs{SessionID: "first", RemotePath: "host:/srv", LocalPoint: "/mnt/shared"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Remove(t.Context(), RemoveArgs{SessionID: "first", LocalPoint: "/mnt/shared"}); err == nil || !strings.Contains(err.Error(), "未执行卸载") {
+	if err := service.Remove(t.Context(), RemoveArgs{SessionID: "first", LocalPoint: "/mnt/shared"}); err == nil || !strings.Contains(err.Error(), "no unmount was performed") {
 		t.Fatalf("replacement removal = %v", err)
 	}
 	requireCommandCount(t, runner, 2)

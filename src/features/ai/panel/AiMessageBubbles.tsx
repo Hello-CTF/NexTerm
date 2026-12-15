@@ -7,10 +7,11 @@ import { simpleDiff, hasVisibleChange, diffLineText } from "../diff";
 import { useUi } from "../../../app/store";
 import { openAiChangeReview } from "../../files/aiReview";
 import { toolLabel, extractUrls, splitUserRefs } from "./aiSidebarShared";
-import { confirmCommandText, resolutionLabel, TOOL_USER_DENIED } from "./aiConfirmLabels";
+import { blockedOutcome, confirmCommandText, resolutionLabel, TOOL_USER_DENIED } from "./aiConfirmLabels";
 import { type ToolGroup, toolGroupSummary, toolGroupFailedText } from "../toolGroups";
 import { scheduledRunLabel } from "../scheduledRun";
 import { t, translateMessage } from "../../../i18n";
+import { joinStats } from "../../../ui/listText";
 
 
 export const ChatBubble = memo(function ChatBubble({
@@ -38,7 +39,7 @@ export const ChatBubble = memo(function ChatBubble({
     return (
       <div className="flex items-center gap-1.5 text-[11px] text-neutral-500" data-testid="ai-event-trigger">
         <span className="h-px flex-1 bg-neutral-800" />
-        <span title={item.text}>{t("由终端事件触发的运行")}</span>
+        <span title={item.text}>{t("Run triggered by a terminal event")}</span>
         <span className="h-px flex-1 bg-neutral-800" />
       </div>
     );
@@ -69,8 +70,8 @@ export const ChatBubble = memo(function ChatBubble({
           <button
             type="button"
             className="absolute right-1.5 top-1.5 rounded p-0.5 text-[var(--nx-fg-soft)] opacity-0 transition-opacity hover:text-neutral-100 focus:opacity-100 group-hover/user:opacity-100 pointer-coarse:opacity-100"
-            title={t("编辑并重新发送")}
-            aria-label={t("编辑并重新发送")}
+            title={t("Edit and resend")}
+            aria-label={t("Edit and resend")}
             onClick={() => onEdit(item)}
           >
             <IconEdit size={11} />
@@ -79,11 +80,11 @@ export const ChatBubble = memo(function ChatBubble({
         {item.imageCount ? (
           <div className="mb-1 flex items-center gap-1 text-[11px] text-[var(--nx-fg-soft)]">
             <IconImage size={11} />
-            {t("{imageCount} 张图片", { imageCount: item.imageCount })}
+            {t("{imageCount} images", { imageCount: item.imageCount })}
           </div>
         ) : null}
         {refs.length > 0 ? (
-          <ul className="mb-1 flex flex-wrap gap-1" aria-label={t("引用")}>
+          <ul className="mb-1 flex flex-wrap gap-1" aria-label={t("Reference")}>
             {refs.map((ref, index) => (
               <li
                 key={`${index}:${ref}`}
@@ -99,10 +100,10 @@ export const ChatBubble = memo(function ChatBubble({
         {item.steer ? (
           <div className="mt-1 text-[10.5px] text-[var(--nx-fg-soft)]">
             {item.steer === "pending"
-              ? t("补充指令 · 等待送达…")
+              ? t("Extra instruction · Waiting to be delivered…")
               : item.steer === "delivered"
-                ? t("补充指令 · 已送达")
-                : t("补充指令 · 未送达")}
+                ? t("Extra instruction · Delivered")
+                : t("Extra instruction · Not delivered")}
           </div>
         ) : null}
       </div>
@@ -113,7 +114,7 @@ export const ChatBubble = memo(function ChatBubble({
       <div className="mr-2 rounded-[10px] rounded-bl-[3px] border border-neutral-800 bg-neutral-800 px-3 py-2 text-[12.3px] leading-relaxed text-neutral-200">
         <Markdown text={item.text} streaming={streaming} />
         {item.interrupted ? (
-          <div className="mt-1 text-[10.5px] text-[var(--nx-fg-tertiary)]">{t("回答已中断")}</div>
+          <div className="mt-1 text-[10.5px] text-[var(--nx-fg-tertiary)]">{t("Answer interrupted")}</div>
         ) : null}
       </div>
     );
@@ -128,7 +129,9 @@ export const ChatBubble = memo(function ChatBubble({
     return (
       <details className="rounded-lg border border-dashed border-neutral-800 px-2.5 py-1.5 text-[11px] text-neutral-500">
         <summary className="cursor-pointer select-none">
-          {t("已压缩上下文{value}，之后的回答基于下方摘要", { value: item.messages > 0 ? t("（{messages} 条消息）", { messages: item.messages }) : "" })}
+          {item.messages > 0
+            ? t("Context compressed ({messages} messages); later replies are based on the summary below", { messages: item.messages })
+            : t("Context compressed; later replies are based on the summary below")}
         </summary>
         <div className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-neutral-400">{item.text}</div>
       </details>
@@ -148,11 +151,11 @@ export const ChatBubble = memo(function ChatBubble({
             <button
               type="button"
               className="nx-btn nx-btn-outline nx-btn-xs ml-auto shrink-0"
-              title={t("在当前对话中让 AI 接着执行")}
+              title={t("Let the AI continue in this conversation")}
               onClick={onContinue}
             >
               <IconPlay size={11} />
-              {t("继续")}
+              {t("Continue")}
             </button>
           ) : null}
         </div>
@@ -165,15 +168,15 @@ export const ChatBubble = memo(function ChatBubble({
           className="flex items-start gap-1.5 rounded-lg border border-red-500/30 bg-red-500/[0.08] px-2.5 py-2 text-[11.5px] leading-relaxed text-red-200"
         >
           <IconAlert size={12} className="mt-0.5 shrink-0 text-red-300" />
-          <span className="whitespace-pre-wrap">{t("本次回答失败：{text}", { text: item.text })}</span>
+          <span className="whitespace-pre-wrap">{t("This reply failed: {text}", { text: item.text })}</span>
           {item.retryable && !readOnly ? (
             <button
               className="nx-btn nx-btn-outline nx-btn-xs ml-auto shrink-0"
-              title={t("使用同一条消息重新回答")}
+              title={t("Answer again using the same message")}
               onClick={() => onRetry(item)}
             >
               <IconRefresh size={11} />
-              {t("重试")}
+              {t("Retry")}
             </button>
           ) : null}
         </div>
@@ -216,7 +219,7 @@ export function ToolGroupSummary({
       data-tool-group={group.key}
       className="flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-900/40 px-2.5 py-1.5 text-left text-[11px] text-neutral-400 hover:text-neutral-200"
       aria-expanded={expanded}
-      title={expanded ? t("收起工具调用") : t("展开工具调用")}
+      title={expanded ? t("Collapse tool calls") : t("Expand tool calls")}
       onClick={() => onToggle(group.key)}
     >
       <IconChevronRight size={10} className={`shrink-0 text-neutral-500 ${expanded ? "rotate-90" : ""}`} />
@@ -235,7 +238,9 @@ function ReasoningBubble({ text, streaming }: { text: string; streaming: boolean
     <div className="ml-1 border-l-2 border-neutral-700 pl-2.5 text-[11.5px] leading-relaxed text-neutral-500">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer select-none text-[10.5px] text-[var(--nx-fg-tertiary)] hover:text-neutral-400">
-          {t("思考过程（{length} 字）{value}", { length: text.length, value: streaming ? t(" · 进行中") : "" })}
+          {streaming
+            ? t("Reasoning ({length} characters) · In progress", { length: text.length })
+            : t("Reasoning ({length} characters)", { length: text.length })}
         </summary>
         <div className="mt-1 whitespace-pre-wrap italic">{text}</div>
       </details>
@@ -256,11 +261,11 @@ function InteractionRecord({ item }: { item: ConfirmItem | QuestionItem }) {
   const text =
     item.role === "confirm"
       ? pending
-        ? t("等待确认：{value}", { value: toolLabel(item.tool) })
+        ? t("Waiting for confirmation: {value}", { value: toolLabel(item.tool) })
         : `${toolLabel(item.tool)} · ${resolutionLabel(item.resolution ?? "")}`
       : pending
-        ? t("等待回答：{question}", { question: item.question })
-        : t("提问 · {resolution}", { resolution: item.resolution });
+        ? t("Waiting for an answer: {question}", { question: item.question })
+        : t("Question · {resolution}", { resolution: item.resolution });
   return (
     <div
       className={`flex items-center gap-1.5 text-[10.5px] ${
@@ -274,18 +279,6 @@ function InteractionRecord({ item }: { item: ConfirmItem | QuestionItem }) {
   );
 }
 
-// Matches the backend refusal text exactly, half-width colon included; it is not display copy.
-const POLICY_DENIED_PREFIX = t("权限策略已拒绝: ");
-const USER_DENIED_TEXT = t("用户拒绝了此操作");
-
-// blockedOutcome recognizes the two refusals the backend reports as tool
-// failures, so the card shows them as interceptions rather than errors.
-function blockedOutcome(text: string): { by: "policy" | "user"; reason: string } | null {
-  const trimmed = text.trim();
-  if (trimmed.startsWith(POLICY_DENIED_PREFIX)) return { by: "policy", reason: trimmed.slice(POLICY_DENIED_PREFIX.length) };
-  if (trimmed === USER_DENIED_TEXT) return { by: "user", reason: "" };
-  return null;
-}
 
 function firstLine(text: string): string {
   return text.trim().split(/\r?\n/, 1)[0] ?? "";
@@ -300,7 +293,7 @@ function ToolBubble({ item }: { item: Extract<ChatItem, { role: "tool" }> }) {
   const preview = item.summary ?? "";
   const output = full || preview;
   const blocked = !running && !item.ok && !item.panic ? blockedOutcome(output) : null;
-  const body = blocked ? (blocked.by === "policy" ? t("拦截原因：{reason}", { reason: blocked.reason }) : TOOL_USER_DENIED.body) : output;
+  const body = blocked ? (blocked.by === "policy" ? t("Blocked because: {reason}", { reason: blocked.reason }) : TOOL_USER_DENIED.body) : output;
   const headline = !running && !item.ok ? firstLine(body) : "";
   return (
     <div
@@ -312,7 +305,7 @@ function ToolBubble({ item }: { item: Extract<ChatItem, { role: "tool" }> }) {
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
           aria-expanded={open}
-          title={open ? t("收起输入和输出") : t("展开输入和输出")}
+          title={open ? t("Collapse input and output") : t("Expand input and output")}
           onClick={() => setOpen((v) => !v)}
         >
           <IconChevronRight size={10} className={`shrink-0 text-neutral-500 ${open ? "rotate-90" : ""}`} />
@@ -320,13 +313,13 @@ function ToolBubble({ item }: { item: Extract<ChatItem, { role: "tool" }> }) {
           <span className="min-w-0 flex-1 truncate font-mono text-neutral-400">{item.display}</span>
         </button>
         <span className="sr-only">
-          {running ? t("工具执行中") : item.panic ? t("工具执行出错") : item.ok ? t("工具执行成功") : blocked ? (blocked.by === "policy" ? t("已被权限策略拦截") : TOOL_USER_DENIED.status) : t("工具执行失败")}
+          {running ? t("Tool running") : item.panic ? t("Tool error") : item.ok ? t("Tool succeeded") : blocked ? (blocked.by === "policy" ? t("Blocked by permission policy") : TOOL_USER_DENIED.status) : t("Tool failed")}
         </span>
-        {item.panic && !running ? <span className="nx-badge nx-badge-red">{t("出错")}</span> : null}
+        {item.panic && !running ? <span className="nx-badge nx-badge-red">{t("Error")}</span> : null}
         {blocked ? (
           <span className={blocked.by === "policy" ? "nx-badge nx-badge-amber" : "nx-badge"}>
             <IconShield size={10} className="mr-0.5 inline" />
-            {blocked.by === "policy" ? t("已拦截") : TOOL_USER_DENIED.badge}
+            {blocked.by === "policy" ? t("Blocked") : TOOL_USER_DENIED.badge}
           </span>
         ) : running ? (
           <IconLoader size={11} className="animate-spin text-amber-300" />
@@ -349,7 +342,7 @@ function ToolBubble({ item }: { item: Extract<ChatItem, { role: "tool" }> }) {
         <div className="mt-1.5 flex flex-col gap-1.5">
           {item.display && (
             <div>
-              <div className="text-[10px] text-neutral-500">{t("输入")}</div>
+              <div className="text-[10px] text-neutral-500">{t("Input")}</div>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-[10.5px] text-neutral-300">
                 {item.display}
               </pre>
@@ -357,7 +350,7 @@ function ToolBubble({ item }: { item: Extract<ChatItem, { role: "tool" }> }) {
           )}
           {body && (
             <div>
-              <div className="text-[10px] text-neutral-500">{blocked ? t("结果") : t("输出（{length} 字）", { length: output.length })}</div>
+              <div className="text-[10px] text-neutral-500">{blocked ? t("Result") : t("Output ({length} characters)", { length: output.length })}</div>
               <pre className="max-h-[26rem] overflow-auto whitespace-pre-wrap font-mono text-[10.5px] text-neutral-300">
                 {body}
               </pre>
@@ -373,12 +366,12 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
   const [open, setOpen] = useState(timeline.status === "running");
   const running = timeline.status === "running";
   const label = running
-    ? t("子任务 · 运行中")
+    ? t("Subtask · Running")
     : timeline.status === "completed"
-      ? t("子任务 · 已完成")
+      ? t("Subtask · Completed")
       : timeline.status === "canceled"
-        ? t("子任务 · 已取消")
-        : t("子任务 · 失败");
+        ? t("Subtask · Canceled")
+        : t("Subtask · Failed");
   return (
     <div className="mt-1.5 border-t border-neutral-800 pt-1.5">
       <button
@@ -396,7 +389,7 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
         <IconBot size={11} className="shrink-0 text-neutral-500" />
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         <span className="shrink-0 text-neutral-500">
-          {t("{length} 字 · {length2} 个工具", { length: timeline.text.length, length2: timeline.tools.length })}
+          {joinStats([t("{count} characters", { count: timeline.text.length }), t("{count} tools", { count: timeline.tools.length })])}
         </span>
         <IconChevronRight size={10} className={open ? "rotate-90" : undefined} />
       </button>
@@ -417,7 +410,7 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
                 <IconXCircle size={10} className="shrink-0 text-red-300" />
               )}
               <span className="shrink-0 font-mono text-neutral-400">{tool.name || "tool"}</span>
-              {tool.panic && tool.status !== "running" ? <span className="nx-badge nx-badge-red">{t("出错")}</span> : null}
+              {tool.panic && tool.status !== "running" ? <span className="nx-badge nx-badge-red">{t("Error")}</span> : null}
               {tool.summary ? (
                 <span className="min-w-0 flex-1 truncate text-neutral-500" title={tool.summary}>
                   {tool.summary}
@@ -428,8 +421,8 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
           {!running ? (
             <div className="text-[10.5px] text-neutral-500">
               {timeline.status === "completed"
-                ? (timeline.summary ?? t("已完成"))
-                : (timeline.error ?? timeline.summary ?? t("已结束"))}
+                ? (timeline.summary ?? t("Completed"))
+                : (timeline.error ?? timeline.summary ?? t("Ended"))}
             </div>
           ) : null}
         </div>
@@ -453,8 +446,8 @@ function PlanBubble({
     <div className="rounded-lg border border-blue-500/30 bg-blue-500/[0.07] px-2.5 py-2 text-[11.5px]">
       <div className="mb-1.5 flex items-center gap-1.5">
         <IconList size={12} className="shrink-0 text-blue-300" />
-        <span className="font-medium text-[var(--nx-fg-on-tint)]">{t("方案已提交")}</span>
-        <span className="text-neutral-500">{approved ? t("已批准") : t("尚未执行任何操作")}</span>
+        <span className="font-medium text-[var(--nx-fg-on-tint)]">{t("Plan submitted")}</span>
+        <span className="text-neutral-500">{approved ? t("Approved") : t("No actions performed yet")}</span>
       </div>
       <div className="max-h-72 overflow-y-auto">
         <Markdown text={item.text} className="text-neutral-300" />
@@ -462,7 +455,7 @@ function PlanBubble({
       {!approved && !readOnly && (
         <button className="nx-btn nx-btn-outline nx-btn-xs mt-2" onClick={onApprove}>
           <IconPlay size={11} />
-          {t("批准并执行方案")}
+          {t("Approve and run the plan")}
         </button>
       )}
     </div>
@@ -478,7 +471,7 @@ function ConfirmReason({ card }: { card: ConfirmItem }) {
       {card.reason ? <div>{translateMessage(card.reason)}</div> : null}
       {card.reasonDetail ? (
         <details className="mt-0.5">
-          <summary className="cursor-pointer text-[var(--nx-fg-tertiary)] hover:text-neutral-400">{t("详情")}</summary>
+          <summary className="cursor-pointer text-[var(--nx-fg-tertiary)] hover:text-neutral-400">{t("Details")}</summary>
           <pre className="mt-0.5 whitespace-pre-wrap break-all font-mono text-neutral-500">{card.reasonDetail}</pre>
         </details>
       ) : null}
@@ -492,7 +485,7 @@ export function ConfirmBody({ card }: { card: ConfirmItem }) {
   const urlBlock =
     urls.length > 0 ? (
       <div className="mb-1.5 rounded border border-neutral-800 bg-neutral-950/70 px-2 py-1.5">
-        <div className="mb-0.5 text-[10.5px] text-neutral-500">{t("包含 URL")}</div>
+        <div className="mb-0.5 text-[10.5px] text-neutral-500">{t("Includes URL")}</div>
         {urls.map((url) => (
           <div key={url} className="truncate font-mono text-[10.5px] text-blue-300" title={url}>
             {url}
@@ -528,7 +521,7 @@ export function ConfirmBody({ card }: { card: ConfirmItem }) {
     <>
       <div className="mb-1 flex items-baseline gap-1.5 font-mono text-[11px]">
         <span className="shrink-0 text-neutral-500">
-          {pv.kind === "create" ? t("将新建") : t("将修改")}
+          {pv.kind === "create" ? t("Will create") : t("Will modify")}
         </span>
         <span className="min-w-0 flex-1 truncate text-neutral-200" title={pv.path}>
           {pv.path}
@@ -541,7 +534,7 @@ export function ConfirmBody({ card }: { card: ConfirmItem }) {
       <ConfirmReason card={card} />
       <details className="mb-2">
         <summary className="cursor-pointer text-[10.5px] text-[var(--nx-fg-tertiary)] hover:text-neutral-400">
-          {t("查看原始参数")}
+          {t("View raw parameters")}
         </summary>
         <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap font-mono text-[10.5px] text-neutral-500">
           {card.rendered}
@@ -588,25 +581,25 @@ export function ProductionEnvironmentChallenge({
     <div className="mb-2 rounded border border-amber-900/50 bg-amber-950/10 px-2.5 py-2" role="note">
       <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-amber-300">
         <IconAlert size={12} />
-        {t("生产环境写入风险：AI 写入将需要逐次输入实际环境名确认，本对话不会记住授权。")}
+        {t("Production write risk: AI writes will require typing the actual environment name each time, and authorization is not remembered for this conversation.")}
       </div>
       {names.some(isManagedDeviceEnvironment) && (
         <p className="mb-1.5 text-[11px] leading-relaxed text-neutral-300">{MANAGED_DEVICE_ENVIRONMENT_HINT}</p>
       )}
-      <ul className="flex flex-col gap-1.5" aria-label={t("生产环境名列表")}>
+      <ul className="flex flex-col gap-1.5" aria-label={t("Production environment names")}>
         {state.targets.map(({ target, typed, missing, matches }) => (
           <li key={targetKey(target)} className="flex items-center gap-2 text-[11px]">
             <span className="nx-badge nx-badge-amber shrink-0">{environmentDisplayLabel(target.environment)}</span>
             <input
               className="nx-input font-mono text-xs"
-              aria-label={t("输入环境名 {environment}", { environment: target.environment })}
+              aria-label={t("Enter the environment name {environment}", { environment: target.environment })}
               autoComplete="off"
               value={typed}
               onChange={(event) =>
                 setTypedByTarget((current) => ({ ...current, [targetKey(target)]: event.target.value }))
               }
             />
-            {!missing && !matches && <span className="shrink-0 text-red-300">{t("环境名不匹配")}</span>}
+            {!missing && !matches && <span className="shrink-0 text-red-300">{t("Environment name does not match")}</span>}
           </li>
         ))}
       </ul>
@@ -621,7 +614,7 @@ function DiffBubble({ item, readOnly }: { item: Extract<ChatItem, { role: "diff"
     <div className="rounded-lg border border-neutral-700 bg-neutral-900/70 px-2.5 py-2 text-[11.5px]">
       <div className="mb-1.5 flex items-center gap-1.5">
         <IconEdit size={12} className="shrink-0 text-neutral-400" />
-        <span className="shrink-0 font-medium text-neutral-200">{t("文件已修改")}</span>
+        <span className="shrink-0 font-medium text-neutral-200">{t("File modified")}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-neutral-400" title={item.path}>
           {item.path}
         </span>
@@ -630,10 +623,10 @@ function DiffBubble({ item, readOnly }: { item: Extract<ChatItem, { role: "diff"
             type="button"
             className="nx-link shrink-0"
             disabled={!sessionOpen}
-            title={sessionOpen ? undefined : t("该文件所在的会话已关闭")}
+            title={sessionOpen ? undefined : t("The session of this file is closed")}
             onClick={() => openAiChangeReview(sessionId, item.path, { before: item.before, after: item.after })}
           >
-            {t("在编辑器中查看差异")}
+            {t("View diff in editor")}
           </button>
         )}
       </div>
@@ -649,7 +642,7 @@ function DiffLines({ before, after }: { before: string; after: string }) {
   if (!hasVisibleChange(lines)) {
     return (
       <div className="text-neutral-500">
-        {before === after ? t("（内容无变化）") : t("（仅文件末尾换行不同）")}
+        {before === after ? t("(content unchanged)") : t("(only the newline at the end of the file differs)")}
       </div>
     );
   }

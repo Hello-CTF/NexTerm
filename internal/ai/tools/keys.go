@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"unicode/utf8"
 )
@@ -85,13 +85,13 @@ func EncodeKeys(input string, enter bool) ([]byte, error) {
 		} else if strings.HasPrefix(tag, "ctrl+") || strings.HasPrefix(tag, "c-") {
 			value, ok := controlKey(tag)
 			if !ok {
-				return nil, fmt.Errorf("未知控制键 <%s>；ctrl+ 仅支持字母与 [ \\ ] ^ _ ?，字面文本请用 <lt> 代替 <，或设置 paste=true 按字面发送", raw)
+				return nil, msg.Errorf("Unknown control key <%s>; ctrl+ supports only letters and [ \\ ] ^ _ ?, and for literal text use <lt> instead of < or set paste=true to send it as is", raw)
 			}
 			output.WriteByte(value)
 		} else if value, ok := specialKeys[tag]; ok {
 			output.WriteString(value)
 		} else if unsupportedKeyTag(tag) {
-			return nil, fmt.Errorf("不支持的按键 <%s>；请使用 send_keys 说明中列出的按键名，字面文本请用 <lt> 代替 <，或设置 paste=true 按字面发送", raw)
+			return nil, msg.Errorf("Unsupported key <%s>; use a key name listed in the send_keys description, and for literal text use <lt> instead of < or set paste=true to send it as is", raw)
 		} else {
 			output.WriteString(string(runes[i : end+1]))
 		}

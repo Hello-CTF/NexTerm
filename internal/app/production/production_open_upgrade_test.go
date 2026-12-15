@@ -319,7 +319,7 @@ func TestProductionDeferredUpgradeFailureIsVisibleAndRetries(t *testing.T) {
 		t.Fatalf("retry failure was not logged: %s", logs.String())
 	}
 	messages := events.appErrorMessages()
-	if len(messages) == 0 || !strings.Contains(messages[len(messages)-1], "重试失败") {
+	if len(messages) == 0 || !strings.Contains(messages[len(messages)-1], "retry after the first super administrator was created failed") {
 		t.Fatalf("retry failure was not emitted: %v", messages)
 	}
 	var ownerID string
@@ -379,7 +379,7 @@ func TestProductionUpgradeConflictIsVisible(t *testing.T) {
 		t.Fatalf("conflict log leaked record content: %s", logs.String())
 	}
 	messages := events.appErrorMessages()
-	if len(messages) == 0 || !strings.Contains(messages[len(messages)-1], "冲突") {
+	if len(messages) == 0 || !strings.Contains(messages[len(messages)-1], "conflicts") {
 		t.Fatalf("conflict was not emitted: %v", messages)
 	}
 	var ownerID string

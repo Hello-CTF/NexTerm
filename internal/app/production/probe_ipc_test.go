@@ -391,7 +391,7 @@ func TestProductionAssetProbeBatchThroughJump(t *testing.T) {
 	if result := batch.Results[0]; !result.Reachable || result.AssetID != targetAssetID {
 		t.Fatalf("reachable through jump = %+v", result)
 	}
-	if result := batch.Results[1]; result.Reachable || result.Kind != "refused" || !strings.Contains(result.Error, "经由跳板机") {
+	if result := batch.Results[1]; result.Reachable || result.Kind != "refused" || !strings.Contains(result.Error, "via jump host") {
 		t.Fatalf("unreachable through jump = %+v", result)
 	}
 }
@@ -435,7 +435,7 @@ func testProductionAssetProbeBatchJumpConfigFailures(t *testing.T, production *P
 	if result := batch.Results[0]; result.Kind != "config" || !strings.Contains(result.Error, "missing-jump") {
 		t.Fatalf("missing jump result = %+v", result)
 	}
-	if result := batch.Results[1]; result.Kind != "config" || !strings.Contains(result.Error, "循环") {
+	if result := batch.Results[1]; result.Kind != "config" || !strings.Contains(result.Error, "form a cycle") {
 		t.Fatalf("jump cycle result = %+v", result)
 	}
 

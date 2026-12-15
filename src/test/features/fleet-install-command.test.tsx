@@ -144,8 +144,8 @@ afterEach(() => {
 async function openIssuedPanel(): Promise<void> {
   mounted = mountWithClient(createElement(DevicesView));
   await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
-  click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("接入新设备")) as HTMLButtonElement);
-  await flushUntil(() => document.body.textContent?.includes("等待设备接入") ?? false);
+  click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
+  await flushUntil(() => document.body.textContent?.includes("Waiting for the device to enroll") ?? false);
 }
 
 function commandTexts(): string[] {
@@ -163,7 +163,7 @@ function buttonByText(text: string): HTMLButtonElement | undefined {
 }
 
 function mainCommand(): string {
-  return document.querySelector('code[aria-label="安装命令"]')?.textContent ?? "";
+  return document.querySelector('code[aria-label="Install command"]')?.textContent ?? "";
 }
 
 async function advance(ms: number): Promise<void> {
@@ -271,15 +271,15 @@ describe("Device management - guided enrollment", () => {
     // Platform defaults to macOS / Linux (jsdom is not a Windows host) and only that command is shown.
     expect(document.querySelector('button[aria-pressed="true"]')?.textContent).toBe("macOS / Linux");
     expect(mainCommand()).not.toContain("install-device.ps1");
-    expect([...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "复制命令")).toHaveLength(1);
-    expect(document.body.textContent).toContain("在目标设备上用普通用户运行，无需管理员权限");
-    expect(document.body.textContent).toContain("接入码仅可使用一次，设备凭据只保存在设备上。");
-    expect(document.body.textContent).not.toContain("本页面不会执行安装");
+    expect([...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Copy command")).toHaveLength(1);
+    expect(document.body.textContent).toContain("Run as a regular user on the target device; administrator rights are not needed");
+    expect(document.body.textContent).toContain("An enrollment code can be used only once, and the device credential is stored only on the device.");
+    expect(document.body.textContent).not.toContain("This page does not run the installation");
 
     // The raw code is not displayed on its own until the manual disclosure is opened.
     expect(commandTexts().some((c) => c === "fleet-code-1")).toBe(false);
-    expect(document.querySelector('button[aria-label="复制接入码"]')).toBeNull();
-    const manual = [...document.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "手动接入");
+    expect(document.querySelector('button[aria-label="Copy enrollment code"]')).toBeNull();
+    const manual = [...document.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "Manual enrollment");
     expect(manual?.open).toBe(false);
     act(() => {
       if (manual) manual.open = true;
@@ -299,14 +299,14 @@ describe("Device management - guided enrollment", () => {
         "-Server 'https://nexterm.example.com' -Code 'fleet-code-1' -Version '0.2.2'",
     );
     expect(mainCommand()).not.toContain("install-device.sh");
-    expect(document.body.textContent).toContain("无需管理员权限");
+    expect(document.body.textContent).toContain("administrator rights are not needed");
     expect(document.body.textContent).toContain("PowerShell");
   });
 
   it("keeps fallback addresses inside the more-options disclosure", async () => {
     route();
     await openIssuedPanel();
-    const more = [...document.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "更多选项");
+    const more = [...document.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "More options");
     expect(more?.open).toBe(false);
     const fallback = [...more!.querySelectorAll("code")].map((c) => c.textContent ?? "");
     expect(fallback).toContain(
@@ -339,24 +339,24 @@ describe("Device management - guided enrollment", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText, readText: async () => "" } });
     await openIssuedPanel();
-    click(buttonByText("复制命令") as HTMLButtonElement);
+    click(buttonByText("Copy command") as HTMLButtonElement);
     await advance(0);
     expect(writeText).toHaveBeenCalledWith(mainCommand());
-    expect(buttonByText("已复制")).toBeTruthy();
+    expect(buttonByText("Copied")).toBeTruthy();
     await advance(1900);
-    expect(buttonByText("已复制")).toBeTruthy();
+    expect(buttonByText("Copied")).toBeTruthy();
     await advance(200);
-    expect(buttonByText("已复制")).toBeUndefined();
-    expect(buttonByText("复制命令")).toBeTruthy();
+    expect(buttonByText("Copied")).toBeUndefined();
+    expect(buttonByText("Copy command")).toBeTruthy();
   });
 
   it("shows the waiting state with a live status region and the remaining validity", async () => {
     route();
     await openIssuedPanel();
-    const status = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent?.includes("等待设备接入"));
+    const status = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent?.includes("Waiting for the device to enroll"));
     expect(status?.getAttribute("aria-live")).toBe("polite");
-    expect(document.body.textContent).toContain("接入码 15 分钟后失效");
-    expect(panelButton("打开工作区")).toBeUndefined();
+    expect(document.body.textContent).toContain("Enrollment code expires in 15 minutes");
+    expect(panelButton("Open workspace")).toBeUndefined();
   });
 
   it("polls every 3 seconds and switches to the connected state when a new device appears", async () => {
@@ -368,15 +368,15 @@ describe("Device management - guided enrollment", () => {
 
     await advance(3000);
     expect(listCalls()).toBeGreaterThan(before);
-    expect(document.body.textContent).toContain("等待设备接入");
+    expect(document.body.textContent).toContain("Waiting for the device to enroll");
 
     scenario.devices = [AGENT_DEVICE, { ...NEW_DEVICE, last_seen_at: Date.now(), agent: { ...NEW_DEVICE.agent, last_seen_at: Date.now() } }];
     await advance(3000);
     await advance(0);
-    expect(document.body.textContent).toContain("已接入：new-host");
-    expect(document.body.textContent).not.toContain("等待设备接入");
-    expect(panelButton("打开工作区")?.disabled).toBe(false);
-    expect(buttonByText("再接入一台")).toBeTruthy();
+    expect(document.body.textContent).toContain("Enrolled: new-host");
+    expect(document.body.textContent).not.toContain("Waiting for the device to enroll");
+    expect(panelButton("Open workspace")?.disabled).toBe(false);
+    expect(buttonByText("Enroll another")).toBeTruthy();
     expect(commandTexts().some((c) => c.includes("install-device"))).toBe(false);
 
     const afterJoin = listCalls();
@@ -384,19 +384,19 @@ describe("Device management - guided enrollment", () => {
     expect(listCalls()).toBe(afterJoin);
   });
 
-  it("generates a new code with 再接入一台 and starts waiting again from the new baseline", async () => {
+  it("generates a new code with Enroll another and starts waiting again from the new baseline", async () => {
     vi.useFakeTimers();
     route();
     await openIssuedPanel();
     scenario.devices = [AGENT_DEVICE, { ...NEW_DEVICE, last_seen_at: Date.now(), agent: { ...NEW_DEVICE.agent, last_seen_at: Date.now() } }];
     await advance(3000);
     await advance(0);
-    expect(document.body.textContent).toContain("已接入：new-host");
-    click(buttonByText("再接入一台") as HTMLButtonElement);
+    expect(document.body.textContent).toContain("Enrolled: new-host");
+    click(buttonByText("Enroll another") as HTMLButtonElement);
     await advance(0);
     await advance(0);
     expect(scenario.issued).toBe(2);
-    expect(document.body.textContent).toContain("等待设备接入");
+    expect(document.body.textContent).toContain("Waiting for the device to enroll");
     expect(mainCommand()).toContain("'fleet-code-2'");
   });
 
@@ -405,20 +405,20 @@ describe("Device management - guided enrollment", () => {
     scenario.ttlMs = 60_000;
     route();
     await openIssuedPanel();
-    expect(document.body.textContent).toContain("接入码不足 1 分钟后失效");
+    expect(document.body.textContent).toContain("Enrollment code expires in less than 1 minute");
 
     await advance(65_000);
-    expect(document.body.textContent).toContain("接入码已失效");
+    expect(document.body.textContent).toContain("Enrollment code expired");
     expect(commandTexts().some((c) => c.includes("install-device"))).toBe(false);
-    expect(document.body.textContent).not.toContain("等待设备接入");
+    expect(document.body.textContent).not.toContain("Waiting for the device to enroll");
 
     scenario.ttlMs = 900_000;
-    click(buttonByText("重新生成") as HTMLButtonElement);
+    click(buttonByText("Regenerate") as HTMLButtonElement);
     await advance(0);
     await advance(0);
     expect(scenario.issued).toBe(2);
-    expect(document.body.textContent).toContain("等待设备接入");
-    expect(document.body.textContent).toContain("接入码 15 分钟后失效");
+    expect(document.body.textContent).toContain("Waiting for the device to enroll");
+    expect(document.body.textContent).toContain("Enrollment code expires in 15 minutes");
     expect(mainCommand()).toContain("'fleet-code-2'");
   });
 
@@ -440,8 +440,8 @@ describe("Device management - guided enrollment", () => {
     route();
     await openIssuedPanel();
     expect(document.activeElement?.id).toBe("enroll-panel-title");
-    click(buttonByText("关闭") as HTMLButtonElement);
-    expect(document.activeElement?.textContent).toContain("接入新设备");
+    click(buttonByText("Close") as HTMLButtonElement);
+    expect(document.activeElement?.textContent).toContain("Enroll a new device");
   });
 
   it("hides the one-click commands when /healthz fails and explains the manual path instead of fabricating a version", async () => {
@@ -450,7 +450,7 @@ describe("Device management - guided enrollment", () => {
     await openIssuedPanel();
     expect(commandTexts().some((c) => c.includes("install-device"))).toBe(false);
     expect(document.body.textContent).not.toContain("--version");
-    expect(document.body.textContent).toContain("无法读取服务端版本");
+    expect(document.body.textContent).toContain("Cannot read the server version");
     expect(commandTexts().some((c) => c.includes("nexterm-agent enroll"))).toBe(true);
   });
 
@@ -460,7 +460,7 @@ describe("Device management - guided enrollment", () => {
       route();
       await openIssuedPanel();
       expect(commandTexts().some((c) => c.includes("install-device"))).toBe(false);
-      expect(document.body.textContent).toContain("无法读取服务端版本");
+      expect(document.body.textContent).toContain("Cannot read the server version");
     });
   }
 
@@ -474,7 +474,7 @@ describe("Device management - guided enrollment", () => {
     await advance(3000);
     await advance(0);
     const panel = document.querySelector("section[aria-labelledby]");
-    expect(panel?.textContent).toContain("设备代理版本较旧");
+    expect(panel?.textContent).toContain("The device agent is outdated");
     expect(panel?.textContent).toContain("nexterm-agent update");
   });
 });

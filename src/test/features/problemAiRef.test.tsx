@@ -13,7 +13,7 @@ function problem(overrides: Partial<WorkspaceProblem> = {}): WorkspaceProblem {
     generation: 1,
     createdAt: Date.UTC(2026, 10, 25, 8, 0, 0),
     source: "sql-query",
-    operation: "执行 SQL",
+    operation: "Run SQL",
     target: { title: "orders-db", identity: "postgres@db-01:5432/orders" },
     summary: "relation \"order_items\" does not exist",
     detail: "ERROR: relation \"order_items\" does not exist (SQLSTATE 42P01)",
@@ -42,17 +42,17 @@ describe("asking the AI about a recorded problem", () => {
   });
 
   it("adds a problem chip with its text, source and statement, redacted, and opens the AI sidebar", () => {
-    click(view!.container.querySelector('button[aria-label="让 AI 看看：relation \\"order_items\\" does not exist"]')!);
+    click(view!.container.querySelector('button[aria-label="Ask AI: relation \\"order_items\\" does not exist"]')!);
     const [ref] = useUi.getState().aiPendingRefs;
     expect(ref).toMatchObject({
       kind: "problem",
-      label: "问题 · relation \"order_items\" d…",
-      detail: "执行 SQL · orders-db · postgres@db-01:5432/orders",
+      label: "Problem · relation \"order_items\" d…",
+      detail: "Run SQL · orders-db · postgres@db-01:5432/orders",
     });
     expect(ref.refId).toBe(ref.id);
-    expect(ref.text).toContain("摘要：relation \"order_items\" does not exist");
-    expect(ref.text).toContain("详情：ERROR: relation \"order_items\" does not exist (SQLSTATE 42P01)");
-    expect(ref.text).toContain("来源：SQL 执行");
+    expect(ref.text).toContain("Summary: relation \"order_items\" does not exist");
+    expect(ref.text).toContain("Details: ERROR: relation \"order_items\" does not exist (SQLSTATE 42P01)");
+    expect(ref.text).toContain("Source: SQL execution");
     expect(ref.text).toContain("select * from order_items");
     expect(ref.text).not.toContain("hunter2");
     expect(setRightOpen).toHaveBeenCalledWith(true);
@@ -63,10 +63,10 @@ describe("asking the AI about a recorded problem", () => {
     act(() => {
       useUi.setState({ workspaceRuntime: { w1: { generation: 1, problems: [problem({ detail: "x".repeat(REF_TEXT_RUNES * 2), sql: undefined })] } } });
     });
-    click(view!.container.querySelector('button[aria-label^="让 AI 看看"]')!);
+    click(view!.container.querySelector('button[aria-label^="Ask AI"]')!);
     const [ref] = useUi.getState().aiPendingRefs;
     expect(Array.from(ref.text!)).toHaveLength(REF_TEXT_RUNES);
-    expect(ref.text!.startsWith("时间：")).toBe(true);
-    expect(pushToast).toHaveBeenCalledWith("info", `问题详情较长，AI 只会看到前 ${REF_TEXT_RUNES} 个字符`);
+    expect(ref.text!.startsWith("Time: ")).toBe(true);
+    expect(pushToast).toHaveBeenCalledWith("info", `The problem details are long; the AI only sees the first ${REF_TEXT_RUNES} characters`);
   });
 });

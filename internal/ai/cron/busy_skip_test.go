@@ -38,7 +38,7 @@ func TestSkippedRecurringRunIsRecordedWithoutFailure(t *testing.T) {
 	}
 	scheduler.wg.Wait()
 	job := store.job(t, "job")
-	if job.Running() || job.ConsecutiveFailures != 0 || !job.RetryAt.IsZero() || !strings.Contains(job.LastError, "已跳过") {
+	if job.Running() || job.ConsecutiveFailures != 0 || !job.RetryAt.IsZero() || !strings.Contains(job.LastError, "was skipped") {
 		t.Fatalf("skipped run state = %+v", job)
 	}
 	select {
@@ -69,7 +69,7 @@ func TestSkippedOneShotRetriesLater(t *testing.T) {
 	}
 	scheduler.wg.Wait()
 	skipped := store.job(t, job.ID)
-	if !skipped.Enabled || skipped.ConsecutiveFailures != 0 || skipped.RetryAt.IsZero() || !strings.Contains(skipped.LastError, "已跳过") {
+	if !skipped.Enabled || skipped.ConsecutiveFailures != 0 || skipped.RetryAt.IsZero() || !strings.Contains(skipped.LastError, "was skipped") {
 		t.Fatalf("skipped one-shot state = %+v", skipped)
 	}
 }

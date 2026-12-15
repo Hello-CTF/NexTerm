@@ -17,7 +17,7 @@ func TestTerminalErrorMessageShowsProviderDetail(t *testing.T) {
 	})
 	got := terminalErrorMessage(rejected)
 	for _, want := range []string{
-		"AI 服务拒绝了请求，请检查模型档案中的密钥与模型配置（服务端返回 HTTP 400：",
+		"The AI service rejected the request; check the key and model settings in the model profile (the service returned HTTP 400: ",
 		"messages with role 'assistant' must have content or tool_calls",
 		"api_key=<redacted>",
 	} {
@@ -29,7 +29,7 @@ func TestTerminalErrorMessageShowsProviderDetail(t *testing.T) {
 		t.Fatalf("message leaks the key: %q", got)
 	}
 
-	if got := terminalErrorMessage(&provider.HTTPError{Operation: "chat", StatusCode: 503}); got != "AI 服务暂时不可用（服务端错误），请稍后重试（服务端返回 HTTP 503）" {
+	if got := terminalErrorMessage(&provider.HTTPError{Operation: "chat", StatusCode: 503}); got != "The AI service is temporarily unavailable (server error); try again later (the service returned HTTP 503)" {
 		t.Fatalf("message without a body = %q", got)
 	}
 	if got := terminalErrorMessage(errors.New("plain failure")); got != "plain failure" {

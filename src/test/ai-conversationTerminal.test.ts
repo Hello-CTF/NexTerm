@@ -66,9 +66,9 @@ describe("MaxIterations terminal outcome", () => {
     });
     const confirm = result.state.items.find((item) => item.role === "confirm");
     expect(confirm && confirm.role === "confirm" ? confirm.resolution : undefined).toBe(
-      "本次回答已出错，无需再处理",
+      "This answer ended with an error. No further action is needed.",
     );
     const tool = result.state.items.find((item) => item.role === "tool");
-    expect(tool && tool.role === "tool" ? tool.summary : undefined).toBe("回答出错而中断");
+    expect(tool && tool.role === "tool" ? tool.summary : undefined).toBe("The answer was interrupted by an error");
   });
 });

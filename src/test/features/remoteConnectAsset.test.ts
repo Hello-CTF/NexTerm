@@ -44,7 +44,7 @@ describe("opening a remote desktop asset", () => {
     expect(workspaces).toHaveLength(1);
     expect(workspaces[0]).toMatchObject({ kind: "remote", assetId: "asset-1", assetKind: "rdp", title: "win-01" });
     expect(activeWorkspaceId).toBe(workspaces[0].id);
-    expect(workspaces[0].panes[0].tabs[0]).toMatchObject({ kind: "remote", assetId: "asset-1", title: "远程桌面" });
+    expect(workspaces[0].panes[0].tabs[0]).toMatchObject({ kind: "remote", assetId: "asset-1", title: "Remote desktop" });
   });
 
   it("shows the open workspace when the asset is connected again", async () => {
@@ -79,7 +79,7 @@ describe("opening a remote desktop asset", () => {
     await connectAsset(rdp, { newConnection: true });
     const { workspaces, activeWorkspaceId } = useUi.getState();
     expect(workspaces).toHaveLength(2);
-    expect(workspaces.map((workspace) => workspace.title)).toEqual(["win-01", "win-01（2）"]);
+    expect(workspaces.map((workspace) => workspace.title)).toEqual(["win-01", "win-01 (2)"]);
     expect(activeWorkspaceId).toBe(workspaces[1].id);
     expect(new Set(workspaces.flatMap((workspace) => workspace.panes.flatMap((pane) => pane.tabs.map((tab) => tab.id)))).size).toBe(2);
   });
@@ -102,7 +102,7 @@ describe("closing remote desktops", () => {
     expect(summary.liveRemote).toHaveLength(1);
     expect(await confirmWorkspaceClose(summary, workspace.title)).toBe(true);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(String(mocks.ask.mock.calls[0][0])).toContain("断开后会话结束");
+    expect(String(mocks.ask.mock.calls[0][0])).toContain("the session ends when disconnected");
   });
 
   it("returns false when the user keeps the connection", async () => {
@@ -124,7 +124,7 @@ describe("closing remote desktops", () => {
   });
 
   it("describes the close button as ending the session", () => {
-    expect(closeTabHint({ id: "t", kind: "remote", title: "远程桌面", closable: true })).toContain("断开后会话结束");
+    expect(closeTabHint({ id: "t", kind: "remote", title: "Remote desktop", closable: true })).toContain("session ends when disconnected");
   });
 });
 

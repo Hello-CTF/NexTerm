@@ -254,7 +254,7 @@ export interface ToastAction {
 }
 
 // CloseTabReport tells a caller of closeTab what happened beyond the local close: a kill that could not reach the
-// host, so the process still runs and stays listed in 后台会话.
+// host, so the process still runs and stays listed in Background sessions.
 export interface CloseTabReport {
   remoteKillSkipped?: boolean;
 }
@@ -264,7 +264,7 @@ export interface ToastItem {
   kind: "info" | "warning" | "error" | "success";
   text: string;
   action?: ToastAction;
-  // detail is the raw technical text, shown only after the user opens 「详情」.
+  // detail is the raw technical text, shown only after the user opens "Details".
   detail?: string;
   // duration is the full auto-dismiss time; remaining is what was left when the timer last started or was held.
   // The countdown bar draws from them, and held freezes it while the timer is paused.

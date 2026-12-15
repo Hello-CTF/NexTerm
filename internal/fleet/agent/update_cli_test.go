@@ -227,7 +227,7 @@ func TestUpdateWithoutSigningKeyShowsReason(t *testing.T) {
 	}
 	hitsBefore := h.hits.Load()
 	code, _, errOut := runUpdate("--yes")
-	if code != ExitError || !strings.Contains(errOut, "签名公钥") {
+	if code != ExitError || !strings.Contains(errOut, "signing public key") {
 		t.Fatalf("code=%d stderr=%q, want a failure naming the missing signing key", code, errOut)
 	}
 	if len(h.replaced) != 0 {

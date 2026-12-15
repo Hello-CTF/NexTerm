@@ -91,7 +91,7 @@ func TestProxyCommandFailureReportsExitStatusAndStderr(t *testing.T) {
 		}
 	}
 	message := connectErr.UserMessage()
-	for _, want := range []string{"退出码 3", "boom"} {
+	for _, want := range []string{"exited with code 3", "boom"} {
 		if !strings.Contains(message, want) {
 			t.Fatalf("user message %q does not contain %q", message, want)
 		}
@@ -144,7 +144,7 @@ func TestProxyCommandDiagnosticsDoNotRelabelPeerHandshakeErrors(t *testing.T) {
 		t.Fatalf("clean exit kind = %q, want %q", got.Kind, ErrorKindHandshake)
 	}
 	message := got.UserMessage()
-	if !strings.Contains(message, "Warning: Permanently added bastion") || strings.Contains(message, "退出码") {
+	if !strings.Contains(message, "Warning: Permanently added bastion") || strings.Contains(message, "Exit code") {
 		t.Fatalf("clean exit message = %q", message)
 	}
 }

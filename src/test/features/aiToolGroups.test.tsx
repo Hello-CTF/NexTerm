@@ -8,6 +8,8 @@ import { groupToolRuns, toolGroupSummary, toolGroupFailedText } from "../../feat
 import { AiChatMessageStream } from "../../features/ai/panel/AiChatMessageStream";
 import type { AiChatCtx } from "../../features/ai/panel/aiChatCtx";
 
+// The summaries take counts, so the English plural forms are installed to check the text users read.
+
 let seq = 0;
 
 function tool(name: string, display: string, partial: Partial<ToolItem> = {}): ToolItem {
@@ -106,13 +108,13 @@ describe("tool call groups", () => {
     const groups = groupToolRuns(items);
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ start: 1, end: 5, calls: 3, failed: 0, key: items[1].id });
-    expect(toolGroupSummary(groups[0])).toBe("执行了 1 次命令，读取了 2 个文件");
+    expect(toolGroupSummary(groups[0])).toBe("Ran 1 command, read 2 files");
   });
 
   it("counts file finds and content searches as searches", () => {
     const items = [tool("find_files", 'find_files "*.go"'), tool("grep_files", 'grep_files "TODO"')];
     const [group] = groupToolRuns(items);
-    expect(toolGroupSummary(group)).toBe("搜索了 2 次");
+    expect(toolGroupSummary(group)).toBe("Searched 2 times");
   });
 
   it("names every category and counts unknown tools and failures", () => {
@@ -133,9 +135,9 @@ describe("tool call groups", () => {
     ];
     const [group] = groupToolRuns(items);
     expect(toolGroupSummary(group)).toBe(
-      "执行了 2 次命令，读取了 1 个文件，查看了 1 个目录，修改了 2 个文件，搜索了 1 次，读取了 1 次屏幕，发送了 1 次按键，等待了 1 次输出，查询了 1 次数据库，调用了 2 个工具",
+      "Ran 2 commands, read 1 file, listed 1 directory, changed 2 files, searched 1 time, read the screen 1 time, sent keys 1 time, waited for output 1 time, ran 1 database query, called 2 tools",
     );
-    expect(toolGroupFailedText(group)).toBe("1 个失败");
+    expect(toolGroupFailedText(group)).toBe("1 failed");
   });
 
   it("folds finished calls behind the summary and expands to the unchanged bubbles", () => {
@@ -144,13 +146,13 @@ describe("tool call groups", () => {
       tool("exec_commands", "uptime"),
       tool("read_file", "/etc/hosts"),
       tool("read_file", "/etc/fstab"),
-      other("assistant", "完成"),
+      other("assistant", "Done"),
     ]);
     const [toggle] = groupToggles(container);
-    expect(toggle.textContent).toContain("执行了 1 次命令，读取了 2 个文件");
+    expect(toggle.textContent).toContain("Ran 1 command, read 2 files");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(container.textContent).not.toContain("/etc/hosts");
-    expect(container.textContent).toContain("完成");
+    expect(container.textContent).toContain("Done");
 
     click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -181,12 +183,12 @@ describe("tool call groups", () => {
     ]);
     const [toggle] = groupToggles(container);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.querySelector(".nx-badge-red")?.textContent).toBe("1 个失败");
+    expect(toggle.querySelector(".nx-badge-red")?.textContent).toBe("1 failed");
     expect(container.textContent).not.toContain("folded.txt");
     expect(container.textContent).toContain("failing-cmd");
-    expect(container.textContent).toContain("工具执行失败");
+    expect(container.textContent).toContain("Tool failed");
     expect(container.textContent).toContain("running-tab");
-    expect(container.textContent).toContain("工具执行中");
+    expect(container.textContent).toContain("Tool running");
     expect(container.textContent).toContain("pending.conf");
   });
 

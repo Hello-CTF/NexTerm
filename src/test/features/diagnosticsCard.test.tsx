@@ -65,22 +65,22 @@ describe("DiagnosticsCard", () => {
     mocks.status.mockResolvedValue(idle);
     mocks.arm.mockResolvedValueOnce({ ...idle, armed: true }).mockResolvedValueOnce(idle);
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("开启下次启动的调试模式") && !button("开启下次启动的调试模式").disabled);
+    await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(text()).toContain("发送前请自行检查");
+    expect(text()).toContain("Check host names, paths and similar details before sharing");
 
     await act(async () => {
-      button("开启下次启动的调试模式").click();
+      button("Turn on debug mode for the next launch").click();
     });
-    await flushUntil(() => hasButton("取消"));
+    await flushUntil(() => hasButton("Cancel"));
     expect(mocks.arm).toHaveBeenLastCalledWith(true);
-    expect(text()).toContain("重启应用后开始记录");
-    expect(hasButton("开启下次启动的调试模式")).toBe(false);
+    expect(text()).toContain("Restart the app to start recording");
+    expect(hasButton("Turn on debug mode for the next launch")).toBe(false);
 
     await act(async () => {
-      button("取消").click();
+      button("Cancel").click();
     });
-    await flushUntil(() => hasButton("开启下次启动的调试模式"));
+    await flushUntil(() => hasButton("Turn on debug mode for the next launch"));
     expect(mocks.arm).toHaveBeenLastCalledWith(false);
   });
 
@@ -99,16 +99,16 @@ describe("DiagnosticsCard", () => {
     mocks.status.mockResolvedValue(both);
     mocks.remove.mockResolvedValue({ ...both, captures: [both.captures[0]] });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("历史记录"));
-    expect(mounted.container.querySelector('[aria-label="删除 20260102T000000Z"]')).toBeNull();
+    await flushUntil(() => text().includes("History"));
+    expect(mounted.container.querySelector('[aria-label="Delete 20260102T000000Z"]')).toBeNull();
 
     await act(async () => {
-      mounted!.container.querySelector<HTMLButtonElement>('[aria-label="删除 20260101T000000Z"]')!.click();
+      mounted!.container.querySelector<HTMLButtonElement>('[aria-label="Delete 20260101T000000Z"]')!.click();
     });
     await flushUntil(() => mocks.remove.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalled();
     expect(mocks.remove).toHaveBeenCalledWith(old);
-    await flushUntil(() => mounted!.container.querySelector('[aria-label="删除 20260101T000000Z"]') === null);
+    await flushUntil(() => mounted!.container.querySelector('[aria-label="Delete 20260101T000000Z"]') === null);
   });
 
   it("does not delete when the confirmation is declined, and clears everything on confirm", async () => {
@@ -117,20 +117,20 @@ describe("DiagnosticsCard", () => {
     mocks.status.mockResolvedValue(withOne);
     mocks.clear.mockResolvedValue(idle);
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("清空全部记录"));
+    await flushUntil(() => hasButton("Clear all records"));
 
     mocks.ask.mockResolvedValueOnce(false);
     await act(async () => {
-      button("清空全部记录").click();
+      button("Clear all records").click();
     });
     await flush();
     expect(mocks.clear).not.toHaveBeenCalled();
 
     await act(async () => {
-      button("清空全部记录").click();
+      button("Clear all records").click();
     });
     await flushUntil(() => mocks.clear.mock.calls.length === 1);
-    await flushUntil(() => !text().includes("历史记录"));
+    await flushUntil(() => !text().includes("History"));
   });
 
   it("shows the active banner with folder actions and packs the running capture", async () => {
@@ -145,13 +145,13 @@ describe("DiagnosticsCard", () => {
     mocks.pack.mockResolvedValue({ path: `${dir}.zip` });
     mocks.openFolder.mockResolvedValue(null);
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("本次启动正在记录调试信息"));
+    await flushUntil(() => text().includes("Debug information is being recorded for this launch"));
     expect(text()).toContain(dir);
 
-    clickButton(mounted.container, "打开文件夹");
+    clickButton(mounted.container, "Open folder");
     expect(mocks.openFolder).toHaveBeenCalledWith(dir);
 
-    clickButton(mounted.container, "打包");
+    clickButton(mounted.container, "Package");
     await flush();
     expect(mocks.pack).toHaveBeenCalledWith(dir);
     await flushUntil(() => text().includes(`${dir}.zip`));
@@ -164,43 +164,43 @@ describe("DiagnosticsCard", () => {
       captures: [{ name: "old", path: "/logs/debug-capture/old", sizeBytes: 10, timeMs: 0 }],
     });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("历史记录"));
-    expect(mounted.container.querySelector('[aria-label="打开 old"]')).toBeNull();
-    expect(mounted.container.querySelector('[aria-label="打包 old"]')).not.toBeNull();
+    await flushUntil(() => text().includes("History"));
+    expect(mounted.container.querySelector('[aria-label="Open old"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Package old"]')).not.toBeNull();
   });
 
   it("shows an error when arming fails and stays unarmed", async () => {
     mocks.status.mockResolvedValue(idle);
-    mocks.arm.mockRejectedValue({ code: "io", message: "无法更新调试模式开关：disk full" });
+    mocks.arm.mockRejectedValue({ code: "io", message: "Unable to update the debug mode switch: disk full" });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("开启下次启动的调试模式") && !button("开启下次启动的调试模式").disabled);
+    await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
     await act(async () => {
-      button("开启下次启动的调试模式").click();
+      button("Turn on debug mode for the next launch").click();
     });
     await flushUntil(() => text().includes("disk full"));
-    expect(hasButton("开启下次启动的调试模式")).toBe(true);
-    expect(hasButton("取消")).toBe(false);
+    expect(hasButton("Turn on debug mode for the next launch")).toBe(true);
+    expect(hasButton("Cancel")).toBe(false);
   });
 
   it("explains the missing permission instead of leaving an empty section", async () => {
-    mocks.status.mockRejectedValue({ code: "forbidden", message: "仅超级管理员可使用诊断功能" });
+    mocks.status.mockRejectedValue({ code: "forbidden", message: "Only super administrators can use diagnostics" });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("仅超级管理员可使用调试模式"));
-    expect(hasButton("开启下次启动的调试模式")).toBe(false);
+    await flushUntil(() => text().includes("Only super administrators can use debug mode"));
+    expect(hasButton("Turn on debug mode for the next launch")).toBe(false);
   });
 
   it("surfaces status load failures", async () => {
     mocks.status.mockRejectedValue({ code: "internal", message: "boom" });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("应用内部出现错误，请稍后重试"));
+    await flushUntil(() => text().includes("An internal app error occurred. Try again later"));
   });
 
   it("opens the capture root from the top-level button", async () => {
     mocks.status.mockResolvedValue(idle);
     mocks.openFolder.mockResolvedValue(null);
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("打开记录目录"));
-    clickButton(mounted.container, "打开记录目录");
+    await flushUntil(() => hasButton("Open log folder"));
+    clickButton(mounted.container, "Open log folder");
     await flush();
     expect(mocks.openFolder).toHaveBeenCalledWith("");
   });
@@ -208,8 +208,8 @@ describe("DiagnosticsCard", () => {
   it("hides the capture root button when the host cannot open folders", async () => {
     mocks.status.mockResolvedValue({ ...idle, canOpenFolder: false });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("开启下次启动的调试模式") && !button("开启下次启动的调试模式").disabled);
-    expect(hasButton("打开记录目录")).toBe(false);
+    await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
+    expect(hasButton("Open log folder")).toBe(false);
   });
 
   it("reveals and copies the path of an existing archive, and offers neither without one", async () => {
@@ -224,15 +224,15 @@ describe("DiagnosticsCard", () => {
     mocks.revealArchive.mockResolvedValue(null);
     mocks.copyText.mockResolvedValue(undefined);
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("在文件夹中显示"));
-    expect(mounted.container.querySelectorAll('[aria-label^="在文件夹中显示"]').length).toBe(1);
+    await flushUntil(() => hasButton("Show in folder"));
+    expect(mounted.container.querySelectorAll('[aria-label$="in folder"][aria-label^="Show "]').length).toBe(1);
 
     await act(async () => {
-      button("在文件夹中显示").click();
+      button("Show in folder").click();
     });
     expect(mocks.revealArchive).toHaveBeenCalledWith(`${dir}.zip`);
     await act(async () => {
-      button("复制路径").click();
+      button("Copy path").click();
     });
     expect(mocks.copyText).toHaveBeenCalledWith(`${dir}.zip`);
   });
@@ -245,7 +245,7 @@ describe("DiagnosticsCard", () => {
       captures: [{ name: "a", path: dir, sizeBytes: 1, timeMs: 0, archive: `${dir}.zip` }],
     });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => hasButton("复制路径"));
-    expect(hasButton("在文件夹中显示")).toBe(false);
+    await flushUntil(() => hasButton("Copy path"));
+    expect(hasButton("Show in folder")).toBe(false);
   });
 });

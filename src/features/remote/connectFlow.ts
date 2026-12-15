@@ -6,6 +6,7 @@ import type {
 import { describeRdpFailure, describeVncFailure, IRON_ACCESS_DENIED, IRON_LOGON_FAILURE, IRON_NEGOTIATION, IRON_PROXY_CONNECT, IRON_RDCLEANPATH, IRON_WRONG_PASSWORD, isCredsspText } from "./rdpFailure";
 import { RemoteEngineError, type EngineFailure, type RemoteClient, type RemoteSecret } from "./remoteTypes";
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
 
 // retryable: a network drop worth reconnecting automatically; auth, certificate and permission failures never are,
 // because retrying cannot fix them and would only repeat a rejected login.
@@ -23,8 +24,8 @@ export interface Failure {
 }
 
 const PERMISSION_CODES = new Set(["vault_locked", "unauthorized", "forbidden", "permission_denied", "account_changed"]);
-const AUTH_TEXT = /认证失败|密码|authentication|password|credential/i;
-const CERT_TEXT = /证书|指纹|certificate|fingerprint/i;
+const AUTH_TEXT = /authentication|password|credential/i;
+const CERT_TEXT = /certificate|fingerprint/i;
 
 // textOf is the user-facing wording of a failure: the title replaces the generic one for its kind, the advice is the
 // message, and the raw engine text sits in the collapsed details.
@@ -34,7 +35,7 @@ function textOf(input: EngineFailure): Pick<Failure, "title" | "message" | "deta
 }
 
 export function classifyFailure(input: EngineFailure): Failure {
-  const base = { message: input.message || t("连接失败"), code: input.code };
+  const base = { message: input.message || ownText(t("Connection failed")), code: input.code };
   if (input.code === "needs_confirm") return { ...base, kind: "certificate" };
   if (input.code && PERMISSION_CODES.has(input.code)) return { ...base, kind: "permission" };
   if (input.code && input.stage !== "closed" && input.protocol && input.rdpKind === undefined) {
@@ -73,7 +74,7 @@ export function classifyFailure(input: EngineFailure): Failure {
     return { ...base, ...text, kind: "fatal" };
   }
   if (input.stage === "closed") {
-    if (input.clean) return { ...base, kind: "ended", message: input.message || t("远程桌面已断开") };
+    if (input.clean) return { ...base, kind: "ended", message: input.message || ownText(t("The remote desktop is disconnected")) };
     return { ...base, ...textOf(input), kind: input.wasConnected ? "retryable" : "fatal" };
   }
   if (input.protocol === "rdp" || input.protocol === "vnc") return { ...base, ...textOf(input), kind: "fatal" };
@@ -137,7 +138,7 @@ function engineFailureOf(error: unknown, protocol: EngineFailure["protocol"]): E
   return {
     protocol,
     stage: "connect",
-    message: typeof record.message === "string" && record.message ? record.message : t("连接失败"),
+    message: typeof record.message === "string" && record.message ? record.message : t("Connection failed"),
     code: typeof record.code === "string" ? record.code : undefined,
   };
 }
@@ -170,7 +171,7 @@ export async function runConnectFlow(
   let prompted = false;
   let staleRetried = false;
   let kept: string | null = null;
-  const cancelledResult = (): FlowResult => ({ ok: false, canceled: true, prompted, failure: { kind: "ended", message: t("已取消") } });
+  const cancelledResult = (): FlowResult => ({ ok: false, canceled: true, prompted, failure: { kind: "ended", message: ownText(t("Canceled")) } });
   const isCancelled = () => deps.cancelled?.() === true;
   try {
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
@@ -246,7 +247,7 @@ export async function runConnectFlow(
                 ok: false,
                 canceled: true,
                 prompted,
-                failure: { kind: "certificate", message: t("未信任服务器证书，连接已取消") },
+                failure: { kind: "certificate", message: ownText(t("The server certificate was not trusted, so the connection was canceled")) },
               };
             }
             if (isCancelled()) return cancelledResult();
@@ -263,7 +264,7 @@ export async function runConnectFlow(
               staleRetried = true;
               continue;
             }
-            failure = { kind: "fatal", message: t("连接被中继拒绝（票据已失效），请重新连接"), code: raw.code };
+            failure = { kind: "fatal", message: ownText(t("The relay rejected the connection (ticket no longer valid). Please reconnect.")), code: raw.code };
           }
         }
         // A VNC server that wants a password the asset does not hold: ask once instead of failing.
@@ -278,27 +279,27 @@ export async function runConnectFlow(
         secret = null;
       }
     }
-    return { ok: false, prompted, failure: { kind: "fatal", message: t("服务器证书确认后仍无法连接") } };
+    return { ok: false, prompted, failure: { kind: "fatal", message: ownText(t("Still cannot connect after confirming the server certificate")) } };
   } finally {
     kept = null;
   }
 }
 
 export function describeCertificate(status: RemoteDesktopCertificateStatus): { title: string; body: string } {
-  const lines = [t("主机：{host}:{port}", { host: status.host, port: status.port })];
-  if (status.subject) lines.push(t("证书主体：{subject}", { subject: status.subject }));
-  if (status.notAfterMs) lines.push(t("有效期至：{toLocaleString}", { toLocaleString: new Date(status.notAfterMs).toLocaleString() }));
+  const lines = [t("Host: {host}:{port}", { host: status.host, port: status.port })];
+  if (status.subject) lines.push(t("Certificate subject: {subject}", { subject: status.subject }));
+  if (status.notAfterMs) lines.push(t("Valid until: {toLocaleString}", { toLocaleString: new Date(status.notAfterMs).toLocaleString() }));
   if (status.status === "changed") {
-    lines.push(t("原指纹（SHA-256）：{value}", { value: status.previousFingerprint ?? t("未知") }));
-    lines.push(t("新指纹（SHA-256）：{fingerprint}", { fingerprint: status.fingerprint }));
+    lines.push(t("Previous fingerprint (SHA-256): {value}", { value: status.previousFingerprint ?? t("Unknown") }));
+    lines.push(t("New fingerprint (SHA-256): {fingerprint}", { fingerprint: status.fingerprint }));
     return {
-      title: t("服务器证书已变更"),
-      body: t("{join}\n\n仅在确认服务器更换过证书时继续，否则可能连到冒充的主机。\n信任新证书并继续？", { join: lines.join("\n") }),
+      title: t("The server certificate has changed"),
+      body: t("{join}\n\nContinue only if you know the server's certificate was replaced; otherwise you may be connecting to an impostor.\nTrust the new certificate and continue?", { join: lines.join("\n") }),
     };
   }
-  lines.push(t("指纹（SHA-256）：{fingerprint}", { fingerprint: status.fingerprint }));
+  lines.push(t("Fingerprint (SHA-256): {fingerprint}", { fingerprint: status.fingerprint }));
   return {
-    title: t("确认服务器证书"),
-    body: t("{join}\n\n首次连接该主机。信任并继续？之后会自动核对指纹。", { join: lines.join("\n") }),
+    title: t("Confirm server certificate"),
+    body: t("{join}\n\nThis is the first connection to this host. Trust it and continue? The fingerprint will be verified automatically from now on.", { join: lines.join("\n") }),
   };
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/rstream"
 )
@@ -39,7 +40,7 @@ func (s *Service) checkRelayStream(ctx context.Context, identity *account.Identi
 	case agent.PurposeP2PSignal:
 		action = "p2p_signal_open"
 	default:
-		refusal := relayReply(http.StatusBadRequest, ipc.CodeBadParam, "未知的桥接用途")
+		refusal := relayReply(http.StatusBadRequest, ipc.CodeBadParam, msg.T("Unknown bridge purpose"))
 		return relayStreamPlan{}, &refusal
 	}
 	resume := header.Params[relaymux.ParamResume] == "1"
@@ -57,7 +58,7 @@ func (s *Service) checkRelayStream(ctx context.Context, identity *account.Identi
 		return relayStreamPlan{}, &refusal
 	}
 	if !desired.TerminalEnabled {
-		refusal := relayReply(http.StatusForbidden, ipc.CodeForbidden, "设备已关闭远程访问")
+		refusal := relayReply(http.StatusForbidden, ipc.CodeForbidden, msg.T("The device has disabled remote access"))
 		return relayStreamPlan{}, &refusal
 	}
 	if !s.registry.AgentOnline(deviceID) {
@@ -71,7 +72,7 @@ func (s *Service) checkRelayStream(ctx context.Context, identity *account.Identi
 	}
 	stream = stream && hasCapability(capabilities, rstream.Capability)
 	if resume && !stream {
-		refusal := relayReply(http.StatusConflict, ipc.CodeUnsupported, "设备代理不支持续传通道")
+		refusal := relayReply(http.StatusConflict, ipc.CodeUnsupported, msg.T("The device agent does not support resumable channels"))
 		return relayStreamPlan{}, &refusal
 	}
 	return relayStreamPlan{purpose: purpose, stream: stream, resume: resume}, nil

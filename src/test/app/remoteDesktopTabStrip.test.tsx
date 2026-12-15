@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 const desktop: AppTab = { id: "rd", kind: "remote", title: "build-box", assetId: "asset-rd", closable: true };
-const notes: AppTab = { id: "audit", kind: "audit", title: "审计", closable: true };
+const notes: AppTab = { id: "audit", kind: "audit", title: "Audit", closable: true };
 
 function remoteWorkspace(tabs: AppTab[]): Workspace {
   return {
@@ -106,6 +106,6 @@ describe("remote desktop workspace chrome", () => {
     useUi.setState({ workspaces: [remoteWorkspace([desktop, notes])], activeWorkspaceId: "ws" });
     await render();
     expect(desktopLeftDock()).toBeNull();
-    expect(view!.container.querySelector('[aria-label="收起左侧栏"]')).not.toBeNull();
+    expect(view!.container.querySelector('[aria-label="Collapse left sidebar"]')).not.toBeNull();
   });
 });

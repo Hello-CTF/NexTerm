@@ -3,13 +3,13 @@ package fleetserver
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/realip"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/version"
@@ -55,7 +55,7 @@ func decodeFleetJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(dst); err != nil {
-		return ipc.BadParam(fmt.Errorf("请求体不是合法 JSON: %w", err))
+		return ipc.BadParam(msg.Errorf("The request body is not valid JSON: %w", err))
 	}
 	return nil
 }
@@ -176,7 +176,7 @@ func (s *Service) fleetGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s.authOff {
-			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "当前为共享工作区模式（未启用账号登录），设备管理不可用")))
+			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("Shared workspace mode is active (account sign-in is not enabled), so device management is unavailable"))))
 			return
 		}
 		if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
@@ -192,11 +192,11 @@ func (s *Service) requireFleetSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := identityFrom(r)
 		if identity == nil {
-			writeFleetJSON(w, http.StatusUnauthorized, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录")))
+			writeFleetJSON(w, http.StatusUnauthorized, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid or missing; sign in again"))))
 			return
 		}
 		if identity.State == account.StateResetRequired {
-			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "必须先完成密码重置")))
+			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("Complete the password reset first"))))
 			return
 		}
 		locked, err := s.mfaEnrollLocked(r)
@@ -205,7 +205,7 @@ func (s *Service) requireFleetSession(next http.Handler) http.Handler {
 			return
 		}
 		if locked {
-			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeMFAEnrollmentRequired, "超级管理员已要求启用两步验证：完成 TOTP 绑定前，该账号只能使用绑定相关功能")))
+			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeMFAEnrollmentRequired, msg.T("The super administrator requires two-factor authentication. Until TOTP is set up, this account can only use the features related to setting it up."))))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -239,7 +239,7 @@ func (s *Service) requireFleetCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := identityFrom(r)
 		if identity == nil || !s.accounts.CSRFValid(identity.SessionID, r.Header.Get(csrfHeaderName)) {
-			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "CSRF 校验失败：页面已过期，请刷新后重试")))
+			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("CSRF check failed: the page has expired; refresh and try again"))))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -250,7 +250,7 @@ func (s *Service) requireFleetSuperadmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := identityFrom(r)
 		if identity == nil || identity.Role != account.RoleSuperadmin {
-			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "需要超级管理员权限")))
+			writeFleetJSON(w, http.StatusForbidden, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("Super administrator permission is required"))))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -308,7 +308,7 @@ func (s *Service) serveDeviceEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	key := "fleet-enroll|" + clientIP(r)
 	if !s.enrollGate.Allow(key) {
-		writeFleetJSON(w, http.StatusTooManyRequests, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试")))
+		writeFleetJSON(w, http.StatusTooManyRequests, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later"))))
 		return
 	}
 	result, err := s.ConsumeEnrollCodeKind(r.Context(), request.Code, request.Name, request.Platform, request.AppVersion, request.Kind)
@@ -450,7 +450,7 @@ func (s *Service) serveDeviceTerminalAccess(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if request.Enabled == nil {
-		writeFleetFailure(w, ipc.BadParam(errors.New("缺少 enabled 字段")))
+		writeFleetFailure(w, ipc.BadParam(msg.New("The enabled field is missing")))
 		return
 	}
 	if err := s.SetTerminalEnabled(r.Context(), identityFrom(r), r.PathValue("id"), *request.Enabled); err != nil {
@@ -464,7 +464,7 @@ func (s *Service) serveDeviceMetrics(w http.ResponseWriter, r *http.Request) {
 	var since int64
 	if raw := r.URL.Query().Get("since_ms"); raw != "" {
 		if _, err := fmt.Sscanf(raw, "%d", &since); err != nil {
-			writeFleetFailure(w, ipc.BadParam(fmt.Errorf("指标起始时间（毫秒时间戳）必须是整数")))
+			writeFleetFailure(w, ipc.BadParam(msg.Errorf("The metrics start time (millisecond timestamp) must be an integer")))
 			return
 		}
 	}

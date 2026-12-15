@@ -767,7 +767,7 @@ func TestAIDualAccountTakeoverOverRPC(t *testing.T) {
 	}
 	fixture.requireTakeoverStatus(t, fixture.alice, tab.ID, aliceToken, true)
 	// Takeover state lives in the UI; nothing is written into the terminal.
-	if screen := fixture.screenText(t, aliceCtx, tab.ID); strings.Contains(screen, "接管") || strings.Contains(screen, "AI 正在操作") {
+	if screen := fixture.screenText(t, aliceCtx, tab.ID); strings.Contains(screen, "take over") || strings.Contains(screen, "The AI is operating") {
 		t.Fatalf("takeover wrote into the terminal: %q", screen)
 	}
 

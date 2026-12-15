@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -46,7 +47,7 @@ func Unlock() (string, error) {
 
 func Enable(password string) error {
 	if password == "" {
-		return errors.New("解锁材料为空")
+		return msg.New("The unlock material is empty")
 	}
 	return application.Android.SecureSet(materialAccount, password)
 }
@@ -86,16 +87,16 @@ func authenticate(reason string) error {
 	case err := <-result:
 		return err
 	case <-time.After(authenticateTimeout):
-		return errors.New("生物识别验证超时，请重试")
+		return msg.New("Biometric verification timed out. Try again.")
 	}
 }
 
 func authenticateErrorMessage(raw string) string {
 	if raw == "" {
-		return "生物识别验证未通过"
+		return msg.T("Biometric verification failed")
 	}
 	if strings.Contains(raw, "no biometrics or device credential") {
-		return "设备未录入生物识别或锁屏密码，请使用密码解锁"
+		return msg.T("The device has no biometrics or screen lock password enrolled. Unlock with a password.")
 	}
 	return raw
 }

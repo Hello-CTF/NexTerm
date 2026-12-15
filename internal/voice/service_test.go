@@ -65,7 +65,7 @@ func TestServiceAppendStopAndOwnership(t *testing.T) {
 	defer service.Shutdown(context.Background())
 	stream := &fakeStream{final: "hello\x1b[31m world\u202e"}
 	ctx := context.Background()
-	id, err := service.Start(ctx, "alice", opener(stream))
+	id, err := service.Start(ctx, "alice", SessionConfig{}, opener(stream))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestServiceRejectsOutOfOrderAppend(t *testing.T) {
 	service := newService(time.Now, time.Hour)
 	defer service.Shutdown(context.Background())
 	stream := &fakeStream{}
-	id, err := service.Start(context.Background(), "", opener(stream))
+	id, err := service.Start(context.Background(), "", SessionConfig{}, opener(stream))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,14 +115,14 @@ func TestServicePerOwnerLimit(t *testing.T) {
 	service := newService(time.Now, time.Hour)
 	defer service.Shutdown(context.Background())
 	for range maxPerOwner {
-		if _, err := service.Start(context.Background(), "alice", opener(&fakeStream{})); err != nil {
+		if _, err := service.Start(context.Background(), "alice", SessionConfig{}, opener(&fakeStream{})); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := service.Start(context.Background(), "alice", opener(&fakeStream{})); !errors.Is(err, ErrTooManySessions) {
+	if _, err := service.Start(context.Background(), "alice", SessionConfig{}, opener(&fakeStream{})); !errors.Is(err, ErrTooManySessions) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := service.Start(context.Background(), "bob", opener(&fakeStream{})); err != nil {
+	if _, err := service.Start(context.Background(), "bob", SessionConfig{}, opener(&fakeStream{})); err != nil {
 		t.Fatalf("one owner's sessions limited another: %v", err)
 	}
 }
@@ -131,7 +131,7 @@ func TestServiceFailedOpenReleasesSlot(t *testing.T) {
 	service := newService(time.Now, time.Hour)
 	defer service.Shutdown(context.Background())
 	boom := errors.New("dial failed")
-	if _, err := service.Start(context.Background(), "", func(context.Context) (Stream, error) { return nil, boom }); !errors.Is(err, boom) {
+	if _, err := service.Start(context.Background(), "", SessionConfig{}, func(context.Context) (Stream, error) { return nil, boom }); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
 	}
 	if service.Active() != 0 {
@@ -143,7 +143,7 @@ func TestServiceProviderErrorEndsSession(t *testing.T) {
 	service := newService(time.Now, time.Hour)
 	defer service.Shutdown(context.Background())
 	stream := &fakeStream{err: errors.New("provider closed")}
-	id, _ := service.Start(context.Background(), "", opener(stream))
+	id, _ := service.Start(context.Background(), "", SessionConfig{}, opener(stream))
 	if _, err := service.Append(context.Background(), "", id, 0, []byte{0, 0}); err == nil || err.Error() != "provider closed" {
 		t.Fatalf("err = %v", err)
 	}
@@ -156,7 +156,7 @@ func TestServiceLimitKeepsSessionForStop(t *testing.T) {
 	service := newService(time.Now, time.Hour)
 	defer service.Shutdown(context.Background())
 	stream := &fakeStream{final: "done"}
-	id, _ := service.Start(context.Background(), "", opener(stream))
+	id, _ := service.Start(context.Background(), "", SessionConfig{}, opener(stream))
 	chunk := make([]byte, MaxAppendBytes)
 	seq := int64(0)
 	var err error
@@ -182,7 +182,7 @@ func TestServiceReapsIdleSessions(t *testing.T) {
 	service := newService(clock, time.Hour)
 	defer service.Shutdown(context.Background())
 	stream := &fakeStream{}
-	id, _ := service.Start(context.Background(), "", opener(stream))
+	id, _ := service.Start(context.Background(), "", SessionConfig{}, opener(stream))
 	mu.Lock()
 	now = now.Add(idleTimeout - time.Second)
 	mu.Unlock()
@@ -206,7 +206,7 @@ func TestServiceCancelRacesAppend(t *testing.T) {
 	service := newService(time.Now, time.Millisecond)
 	defer service.Shutdown(context.Background())
 	stream := &fakeStream{}
-	id, _ := service.Start(context.Background(), "", opener(stream))
+	id, _ := service.Start(context.Background(), "", SessionConfig{}, opener(stream))
 	errs := make(chan error, 1)
 	go func() {
 		var err error
@@ -232,7 +232,7 @@ func TestServiceCancelRacesAppend(t *testing.T) {
 func TestServiceShutdownClosesSessions(t *testing.T) {
 	service := newService(time.Now, time.Hour)
 	stream := &fakeStream{}
-	if _, err := service.Start(context.Background(), "", opener(stream)); err != nil {
+	if _, err := service.Start(context.Background(), "", SessionConfig{}, opener(stream)); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.Shutdown(context.Background()); err != nil {
@@ -241,7 +241,7 @@ func TestServiceShutdownClosesSessions(t *testing.T) {
 	if !stream.isClosed() || service.Active() != 0 {
 		t.Fatal("shutdown left a session open")
 	}
-	if _, err := service.Start(context.Background(), "", opener(&fakeStream{})); err == nil {
+	if _, err := service.Start(context.Background(), "", SessionConfig{}, opener(&fakeStream{})); err == nil {
 		t.Fatal("started a session after shutdown")
 	}
 }

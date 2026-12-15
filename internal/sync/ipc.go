@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -105,7 +106,7 @@ func (s *Service) KindOptInSet(ctx context.Context, patch KindOptInPatch) (KindO
 	defer s.settingsMu.Unlock()
 	userID, ok := s.kindOptInUserID(ctx)
 	if !ok {
-		return KindOptIn{}, ipc.NewError(ipc.CodeForbidden, "需要账号会话才能修改同步内容开关")
+		return KindOptIn{}, ipc.NewError(ipc.CodeForbidden, msg.T("An account session is required to change the sync content switch"))
 	}
 	for _, spec := range optInSpecs {
 		if enabled := spec.patch(patch); enabled != nil {
@@ -171,7 +172,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 					return struct{}{}, err
 				}
 				if input.ID == "" {
-					return struct{}{}, ipc.NewError(ipc.CodeBadParam, "会话记录 ID 不能为空")
+					return struct{}{}, ipc.NewError(ipc.CodeBadParam, msg.T("The session recording ID cannot be empty"))
 				}
 				return struct{}{}, s.store.TranscriptSetSyncOptIn(ctx, input.ID, input.OptIn)
 			})
@@ -285,7 +286,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 
 func (s *Service) requireDesktop() error {
 	if !s.desktop {
-		return ipc.NewError(ipc.CodeUnsupported, "该同步操作只在桌面端可用")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("This sync operation is only available on the desktop app"))
 	}
 	return nil
 }

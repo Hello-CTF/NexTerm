@@ -94,7 +94,7 @@ export function NewCredentialModal({
   const save = async () => {
     setSaving(true);
     try {
-      if (!(await ensureVaultReady(t("保存凭据前需要解锁凭据库")))) return;
+      if (!(await ensureVaultReady(t("Unlock the credential vault before saving credentials")))) return;
       let secret = value;
       let source: CredentialSource | undefined;
       if (isKey) {
@@ -116,7 +116,7 @@ export function NewCredentialModal({
         source,
         ...(isKey && passphrase ? { passphrase } : {}),
       });
-      pushToast("success", t("已创建凭据「{trim}」", { trim: name.trim() }));
+      pushToast("success", t("Created credential \"{trim}\"", { trim: name.trim() }));
       onSaved(id);
     } catch (e) {
       pushToast("error", describeError(e));
@@ -148,11 +148,11 @@ export function NewCredentialModal({
         }}
       >
         <div className="nx-modal-header shrink-0">
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("新建凭据")}</span>
+          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("New credential")}</span>
         </div>
         <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
           <div className="nx-form-row">
-            <span className="nx-label">{t("类型")}</span>
+            <span className="nx-label">{t("Type")}</span>
             <div className="grid grid-cols-3 gap-1.5">
               {NEW_KIND_ORDER.map((k) => {
                 const meta = KIND_META[k];
@@ -181,34 +181,34 @@ export function NewCredentialModal({
           </div>
 
           <div className="nx-form-row">
-            <label className="nx-label" htmlFor={nameId}>{t("名称")}</label>
+            <label className="nx-label" htmlFor={nameId}>{t("Name")}</label>
             <input
               id={nameId}
               ref={nameInputRef}
               className="nx-input"
               value={name}
-              placeholder={t("例如：db-prod")}
+              placeholder={t("For example: db-prod")}
               onChange={(e) => setName(e.target.value)}
             />
-            <span className="nx-hint mt-1.5 block">{t("名称用于区分凭据，之后选择凭据时会显示。")}</span>
+            <span className="nx-hint mt-1.5 block">{t("The name tells credentials apart and is shown when you choose a credential later.")}</span>
           </div>
 
           {isKey ? (
             <>
               {onGenerateKey && (
                 <div className="nx-form-row flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-purple-500/25 bg-purple-500/[.06] px-2.5 py-2 text-[12px] text-neutral-300">
-                  <span className="min-w-0 flex-1">{t("还没有私钥？可以直接生成新的密钥对并加密入库。")}</span>
+                  <span className="min-w-0 flex-1">{t("No private key yet? You can generate a new key pair and store it encrypted.")}</span>
                   <button
                     type="button"
                     className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
                     onClick={() => onGenerateKey(name.trim())}
                   >
-                    {t("生成新密钥对")}
+                    {t("Generate new key pair")}
                   </button>
                 </div>
               )}
               <div className="nx-form-row">
-                <span className="nx-label">{t("私钥来源")}</span>
+                <span className="nx-label">{t("Private key source")}</span>
                 <div className="nx-segment mb-2">
                   <button
                     type="button"
@@ -217,14 +217,14 @@ export function NewCredentialModal({
                     title={serverLimited ? serverText.fileCredential : undefined}
                     onClick={() => changeOrigin("ref")}
                   >
-                    {t("引用本地文件")}
+                    {t("Reference local file")}
                   </button>
                   <button
                     type="button"
                     className={`nx-segment-item ${origin === "vault" ? "is-active" : ""}`}
                     onClick={() => changeOrigin("vault")}
                   >
-                    {t("存入凭据库")}
+                    {t("Save to credential vault")}
                   </button>
                 </div>
                 {serverLimited && <ServerRestrictionNote text={serverText.fileCredential} />}
@@ -237,7 +237,7 @@ export function NewCredentialModal({
                         value={keyFilePath}
                         onChange={(e) => setKeyFilePath(e.target.value)}
                         placeholder="C:\Users\you\.ssh\id_rsa"
-                        aria-label={t("私钥文件路径")}
+                        aria-label={t("Private key file path")}
                         autoComplete="off"
                       />
                       {!webFiles && (
@@ -246,14 +246,14 @@ export function NewCredentialModal({
                           className="nx-btn nx-btn-outline shrink-0"
                           onClick={() => pick(setKeyFilePath)}
                         >
-                          {t("浏览…")}
+                          {t("Browse…")}
                         </button>
                       )}
                     </div>
                     <div className="nx-hint mt-1.5">
                       {webFiles
-                        ? t("↳ Web 模式只能填写服务器上的私钥路径；要引用浏览器侧的私钥文件，请改用「存入凭据库」。")
-                        : t("↳ 仅保存路径，不复制私钥内容。文件被移动或删除后，使用该凭据的资产将无法连接。")}
+                        ? t("↳ In web mode you can only enter a private key path on the server. To use a key file on the browser side, choose \"Save to credential vault\" instead.")
+                        : t("↳ Only the path is saved; the private key content is not copied. If the file is moved or deleted, assets using this credential can no longer connect.")}
                     </div>
                   </>
                 ) : (
@@ -264,14 +264,14 @@ export function NewCredentialModal({
                         className={`nx-segment-item ${contentMode === "file" ? "is-active" : ""}`}
                         onClick={() => changeContentMode("file")}
                       >
-                        {t("私钥文件")}
+                        {t("Private key file")}
                       </button>
                       <button
                         type="button"
                         className={`nx-segment-item ${contentMode === "paste" ? "is-active" : ""}`}
                         onClick={() => changeContentMode("paste")}
                       >
-                        {t("粘贴内容")}
+                        {t("Pasted content")}
                       </button>
                     </div>
                     {contentMode === "file" ? (
@@ -280,8 +280,8 @@ export function NewCredentialModal({
                           className="nx-input font-mono text-[12px]"
                           value={keyFilePath}
                           onChange={(e) => changeInlinePath(e.target.value)}
-                          placeholder={t("选择私钥文件")}
-                          aria-label={t("私钥文件路径")}
+                          placeholder={t("Choose private key file")}
+                          aria-label={t("Private key file path")}
                           autoComplete="off"
                         />
                         <button
@@ -290,7 +290,7 @@ export function NewCredentialModal({
                           onClick={() => void pickInline()}
                           disabled={inlinePicker.pending}
                         >
-                          {t("浏览…")}
+                          {t("Browse…")}
                         </button>
                       </div>
                     ) : (
@@ -302,19 +302,19 @@ export function NewCredentialModal({
                         placeholder={
                           "-----BEGIN OPENSSH PRIVATE KEY-----\n…\n-----END OPENSSH PRIVATE KEY-----"
                         }
-                        aria-label={t("私钥内容")}
+                        aria-label={t("Private key content")}
                         autoComplete="off"
                       />
                     )}
                     <div className="nx-hint mt-1.5">
-                      {t("↳ 保存时读取内容并加密入库，之后不再依赖原文件。")}
+                      {t("↳ The content is read, encrypted and stored on save; the original file is no longer needed afterwards.")}
                     </div>
                   </>
                 )}
               </div>
 
               <div className="nx-form-row">
-                <label className="nx-label" htmlFor={passphraseId}>{t("私钥口令")}</label>
+                <label className="nx-label" htmlFor={passphraseId}>{t("Private key passphrase")}</label>
                 <input
                   id={passphraseId}
                   type="password"
@@ -322,21 +322,21 @@ export function NewCredentialModal({
                   value={passphrase}
                   autoComplete="off"
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder={t("没有则留空")}
+                  placeholder={t("Leave empty if none")}
                 />
                 <div className="nx-hint mt-1.5">
-                  {t("↳ 选填。仅当私钥本身设有口令时填写，连接时自动使用。")}
+                  {t("↳ Optional. Enter this only if the private key itself has a passphrase; it is used automatically when connecting.")}
                 </div>
               </div>
             </>
           ) : (
             <div className="nx-form-row">
               <div className="flex items-center justify-between gap-2">
-                <label className="nx-label" htmlFor={valueId}>{t("值")}</label>
+                <label className="nx-label" htmlFor={valueId}>{t("Value")}</label>
                 <GeneratorToggle
                   open={generatorOpen}
                   onToggle={() => setGeneratorOpen((open) => !open)}
-                  label={kind === "password" ? t("生成随机密码") : t("生成随机密钥")}
+                  label={kind === "password" ? t("Generate random password") : t("Generate random key")}
                 />
               </div>
               <input
@@ -349,7 +349,7 @@ export function NewCredentialModal({
               />
               {generatorOpen && (
                 <PasswordGenerator
-                  useLabel={kind === "password" ? undefined : t("使用此密钥")}
+                  useLabel={kind === "password" ? undefined : t("Use this key")}
                   onUse={(generated) => {
                     setValue(generated);
                     setGeneratorOpen(false);
@@ -357,21 +357,21 @@ export function NewCredentialModal({
                 />
               )}
               <div className="nx-hint mt-1.5">
-                {t("↳ 填写密码或 API 密钥，保存后将加密存入凭据库。")}
+                {t("↳ Enter a password or API key; it is encrypted and stored in the credential vault on save.")}
               </div>
             </div>
           )}
         </div>
         <div className="nx-modal-footer shrink-0">
           <button className="nx-btn nx-btn-ghost" onClick={onClose}>
-            {t("取消")}
+            {t("Cancel")}
           </button>
           <button
             className="nx-btn nx-btn-primary"
             disabled={!ready || saving}
             onClick={() => void save()}
           >
-            {saving ? t("正在保存…") : t("保存")}
+            {saving ? t("Saving…") : t("Save")}
           </button>
         </div>
       </div>

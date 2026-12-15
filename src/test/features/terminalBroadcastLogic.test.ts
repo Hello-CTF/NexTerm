@@ -125,11 +125,11 @@ describe("collectBroadcastCandidates", () => {
     expect(candidates.map((candidate) => candidate.storeTabId)).toEqual(["t1", "t2", "t3", "t4", "t6", "t7"]);
     const byId = new Map(candidates.map((candidate) => [candidate.storeTabId, candidate]));
     expect(byId.get("t1")?.eligible).toBe(true);
-    expect(byId.get("t2")?.ineligibleReason).toBe("终端已失效");
-    expect(byId.get("t3")?.ineligibleReason).toBe("进程已退出");
-    expect(byId.get("t4")?.ineligibleReason).toBe("WinRM 非交互终端不支持广播");
-    expect(byId.get("t6")?.ineligibleReason).toBe("终端尚未连接");
-    expect(byId.get("t7")?.ineligibleReason).toBe("主机未连接");
+    expect(byId.get("t2")?.ineligibleReason).toBe("The terminal is no longer valid");
+    expect(byId.get("t3")?.ineligibleReason).toBe("The process has exited");
+    expect(byId.get("t4")?.ineligibleReason).toBe("WinRM non-interactive terminals do not support broadcast");
+    expect(byId.get("t6")?.ineligibleReason).toBe("The terminal is not connected yet");
+    expect(byId.get("t7")?.ineligibleReason).toBe("Host not connected");
   });
 
   it("skips a terminal while a trzsz transfer runs in it", () => {
@@ -139,7 +139,7 @@ describe("collectBroadcastCandidates", () => {
       const byId = new Map(collectBroadcastCandidates([ws], [session("s1", "ssh")]).map((c) => [c.storeTabId, c]));
       expect(byId.get("t1")?.eligible).toBe(true);
       expect(byId.get("t2")?.eligible).toBe(false);
-      expect(byId.get("t2")?.ineligibleReason).toBe("正在通过 trzsz 传输文件");
+      expect(byId.get("t2")?.ineligibleReason).toBe("A trzsz file transfer is in progress");
     } finally {
       setTrzszTransferActive("k-t2", false);
     }
@@ -213,7 +213,7 @@ describe("localRemoteMix / broadcastRiskMessage", () => {
     const candidates = collectBroadcastCandidates([ws], [session("s1", "local"), session("s2", "ssh")]);
     const mix = localRemoteMix(candidates);
     expect(mix).toEqual({ local: 1, remote: 1, mixed: true });
-    expect(broadcastRiskMessage(2, mix)).toContain("本机终端（1 个）与远程终端（1 个）");
+    expect(broadcastRiskMessage(2, mix)).toContain("both local terminals (1) and remote terminals (1)");
   });
 
   it("does not add the mixed warning for pure remote sets", () => {
@@ -222,8 +222,8 @@ describe("localRemoteMix / broadcastRiskMessage", () => {
     const mix = localRemoteMix(candidates);
     expect(mix.mixed).toBe(false);
     const message = broadcastRiskMessage(2, mix);
-    expect(message).toContain("2 个终端");
-    expect(message).not.toContain("本机终端");
+    expect(message).toContain("to 2 terminals at once");
+    expect(message).not.toContain("local terminals");
   });
 });
 
@@ -257,9 +257,9 @@ describe("broadcastInput", () => {
     expect(outcome.sent).toBe(2);
     expect(outcome.failed).toEqual([]);
     expect(outcome.skipped).toEqual([
-      { title: "t3", reason: "终端已失效" },
-      { title: "t4", reason: "终端尚未连接" },
-      { title: "gone", reason: "标签页已关闭" },
+      { title: "t3", reason: "The terminal is no longer valid" },
+      { title: "t4", reason: "The terminal is not connected yet" },
+      { title: "gone", reason: "The tab was closed" },
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("broadcastInput", () => {
     const outcome = await broadcastInput({ candidates, targetIds: ["t1"], data: "x", write });
     expect(outcome.sent).toBe(0);
     expect(outcome.skipped).toEqual([]);
-    expect(outcome.failed).toEqual([{ title: "t1", reason: "写入失败" }]);
+    expect(outcome.failed).toEqual([{ title: "t1", reason: "Write failed" }]);
     expect(outcome.results[0]?.status).toBe("failed");
   });
 });
@@ -368,7 +368,7 @@ describe("BroadcastInputQueue", () => {
     const [firstOutcome, secondOutcome] = await Promise.all([first, second]);
     expect(firstOutcome?.sent).toBe(1);
     expect(secondOutcome?.results).toEqual([
-      { targetId: "t1", title: "t1", status: "skipped", reason: "标签页已关闭" },
+      { targetId: "t1", title: "t1", status: "skipped", reason: "The tab was closed" },
     ]);
     expect(calls).toEqual(["a"]);
   });
@@ -420,7 +420,7 @@ describe("BroadcastInputQueue", () => {
     rejectSlow?.(new Error("boom"));
     const outcome = await outcomePromise;
     expect(outcome?.sent).toBe(1);
-    expect(outcome?.failed).toEqual([{ title: "t1", reason: "写入失败" }]);
+    expect(outcome?.failed).toEqual([{ title: "t1", reason: "Write failed" }]);
   });
 
   it("bounds pending writes for a slow target and reports overflow as skipped", async () => {
@@ -439,7 +439,7 @@ describe("BroadcastInputQueue", () => {
     );
     await flushTasks();
     expect(pending).toHaveLength(1);
-    expect(progress.filter((result) => result.reason === "目标写入积压，本次输入已丢弃")).toHaveLength(2);
+    expect(progress.filter((result) => result.reason === "The target has a write backlog, so this input was discarded")).toHaveLength(2);
     for (let index = 0; index < 3; index += 1) {
       await flushTasks();
       expect(pending).toHaveLength(index + 1);
@@ -449,8 +449,8 @@ describe("BroadcastInputQueue", () => {
     expect(pending).toHaveLength(3);
     expect(settled.slice(0, 3).map((outcome) => outcome?.sent)).toEqual([1, 1, 1]);
     expect(settled.slice(3).map((outcome) => outcome?.skipped[0]?.reason)).toEqual([
-      "目标写入积压，本次输入已丢弃",
-      "目标写入积压，本次输入已丢弃",
+      "The target has a write backlog, so this input was discarded",
+      "The target has a write backlog, so this input was discarded",
     ]);
   });
 
@@ -472,13 +472,13 @@ describe("BroadcastInputQueue", () => {
     const new1 = enqueue(queue, candidates, ["t1"], "new1", write, onProgress);
     const new2 = enqueue(queue, candidates, ["t1"], "new2", write, onProgress);
     const new3 = enqueue(queue, candidates, ["t1"], "new3", write, onProgress);
-    expect(progress.filter((result) => result.reason === "目标写入积压，本次输入已丢弃")).toHaveLength(1);
+    expect(progress.filter((result) => result.reason === "The target has a write backlog, so this input was discarded")).toHaveLength(1);
 
     pending[0]?.resolve();
     await flushTasks();
     expect(pending.map((item) => item.data)).toEqual(["old1", "new1"]);
     const new4 = enqueue(queue, candidates, ["t1"], "new4", write, onProgress);
-    expect(progress.filter((result) => result.reason === "目标写入积压，本次输入已丢弃")).toHaveLength(2);
+    expect(progress.filter((result) => result.reason === "The target has a write backlog, so this input was discarded")).toHaveLength(2);
 
     pending[1]?.resolve();
     await flushTasks();
@@ -488,8 +488,8 @@ describe("BroadcastInputQueue", () => {
     expect(settled.slice(0, 2)).toEqual([null, null]);
     expect(settled.slice(2, 4).map((outcome) => outcome?.sent)).toEqual([1, 1]);
     expect(settled.slice(4).map((outcome) => outcome?.skipped[0]?.reason)).toEqual([
-      "目标写入积压，本次输入已丢弃",
-      "目标写入积压，本次输入已丢弃",
+      "The target has a write backlog, so this input was discarded",
+      "The target has a write backlog, so this input was discarded",
     ]);
   });
 
@@ -569,9 +569,9 @@ describe("describeBroadcastSkips", () => {
       { title: "d", reason: "r" },
       { title: "e", reason: "r" },
     ]);
-    expect(text).toContain("「a」r");
-    expect(text).toContain("另有 2 个");
-    expect(text).not.toContain("「d」");
+    expect(text).toContain('"a": r');
+    expect(text).toContain("Another 2");
+    expect(text).not.toContain('"d"');
   });
 });
 
@@ -712,7 +712,7 @@ describe("broadcast store cleanup", () => {
     expect(gated.calls).toEqual(["k-t4:a"]);
     expect(secondOutcome?.results.find((result) => result.targetId === "t4")).toMatchObject({
       status: "skipped",
-      reason: "标签页已关闭",
+      reason: "The tab was closed",
     });
   });
 

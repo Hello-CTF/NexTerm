@@ -47,11 +47,11 @@ async function render() {
 }
 
 async function addRule(pattern: string, options: { regex?: boolean } = {}) {
-  clickButton(mounted!.container, "新建规则");
-  const form = mounted!.container.querySelector<HTMLFormElement>('form[aria-label="新建高亮规则"]')!;
+  clickButton(mounted!.container, "New rule");
+  const form = mounted!.container.querySelector<HTMLFormElement>('form[aria-label="New highlight rule"]')!;
   setInputValue(form.querySelector<HTMLInputElement>("input.nx-input")!, pattern);
-  if (options.regex) click(checkbox("正则表达式"));
-  clickButton(form, "保存");
+  if (options.regex) click(checkbox("Regular expression"));
+  clickButton(form, "Save");
   await flush();
 }
 
@@ -70,9 +70,9 @@ afterEach(() => {
 describe("KeywordHighlightCard", () => {
   it("starts with every preset off and enables one on request", async () => {
     await render();
-    expect(checkbox("错误").checked).toBe(false);
+    expect(checkbox("Error").checked).toBe(false);
     expect(marks()).toEqual([]);
-    click(checkbox("错误"));
+    click(checkbox("Error"));
     await flush();
     expect(stored()?.presets).toEqual(["errors"]);
     expect(marks()).toEqual(["ERROR", "failed", "denied"]);
@@ -80,27 +80,27 @@ describe("KeywordHighlightCard", () => {
 
   it("adds, reorders and deletes rules and previews them before saving", async () => {
     await render();
-    clickButton(mounted!.container, "新建规则");
-    const form = mounted!.container.querySelector<HTMLFormElement>('form[aria-label="新建高亮规则"]')!;
+    clickButton(mounted!.container, "New rule");
+    const form = mounted!.container.querySelector<HTMLFormElement>('form[aria-label="New highlight rule"]')!;
     setInputValue(form.querySelector<HTMLInputElement>("input.nx-input")!, "disk");
     expect(marks()).toEqual(["disk"]);
     expect(stored()).toBeNull();
-    clickButton(form, "保存");
+    clickButton(form, "Save");
     await flush();
     await addRule("WARN");
     expect(patterns()).toEqual(["disk", "WARN"]);
     expect(stored()?.rules.map((rule) => rule.pattern)).toEqual(["disk", "WARN"]);
 
-    click(mounted!.container.querySelector('button[aria-label="上移 WARN"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Move WARN up"]')!);
     await flush();
     expect(patterns()).toEqual(["WARN", "disk"]);
 
-    click(mounted!.container.querySelector('input[aria-label="启用 WARN"]')!);
+    click(mounted!.container.querySelector('input[aria-label="Enable WARN"]')!);
     await flush();
     expect(stored()?.rules[0].enabled).toBe(false);
     expect(marks()).toEqual(["disk"]);
 
-    click(mounted!.container.querySelector('button[aria-label="删除 disk"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Delete disk"]')!);
     await flush();
     expect(patterns()).toEqual(["WARN"]);
   });
@@ -109,7 +109,7 @@ describe("KeywordHighlightCard", () => {
     await render();
     await addRule("foo(?=bar)", { regex: true });
     const alert = mounted!.container.querySelector('form [role="alert"]');
-    expect(alert?.textContent).toContain("正则表达式无效");
+    expect(alert?.textContent).toContain("Invalid regular expression");
     expect(stored()).toBeNull();
   });
 
@@ -120,6 +120,6 @@ describe("KeywordHighlightCard", () => {
     );
     await render();
     expect(patterns()).toEqual(["(?=x)y"]);
-    expect(mounted!.container.querySelector("[data-rule-id]")?.textContent).toContain("未生效");
+    expect(mounted!.container.querySelector("[data-rule-id]")?.textContent).toContain("Not applied");
   });
 });

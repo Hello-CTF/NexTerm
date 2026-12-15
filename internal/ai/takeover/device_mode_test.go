@@ -53,7 +53,7 @@ func TestTakeoverAppliesDeviceModeBoundToRealAsset(t *testing.T) {
 				}
 			} else {
 				event := waitEvent(t, stream, "toolResult")
-				if event.OK || !strings.Contains(event.Text, "权限策略已拒绝") {
+				if event.OK || !strings.Contains(event.Text, "Denied by permission policy") {
 					t.Fatalf("denied write surfaced as %+v", event)
 				}
 			}

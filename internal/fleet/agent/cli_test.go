@@ -42,14 +42,14 @@ func TestCLIEnrollStatusAndRunGuards(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("status on unenrolled device = %d, stderr %s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "未注册") {
+	if !strings.Contains(stdout.String(), "Device: not enrolled") {
 		t.Fatalf("status output = %q", stdout.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
 	code = RunCLI([]string{"run"}, getenv, &stdout, &stderr)
-	if code != ExitError || !strings.Contains(stderr.String(), "未注册") {
+	if code != ExitError || !strings.Contains(stderr.String(), "the device is not enrolled") {
 		t.Fatalf("run unenrolled = %d, stderr %q", code, stderr.String())
 	}
 
@@ -203,7 +203,7 @@ func TestCLIRunLockBusyExitsCleanly(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("run with busy lock = %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "已有另一个设备代理实例正在运行") {
+	if !strings.Contains(stdout.String(), "Another device agent instance is already running") {
 		t.Fatalf("run output = %q", stdout.String())
 	}
 }
@@ -240,7 +240,7 @@ func TestCLIRunRevokedExitCode(t *testing.T) {
 	if code != ExitRevoked {
 		t.Fatalf("run revoked = %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "撤销") {
+	if !strings.Contains(stderr.String(), "the device has been revoked") {
 		t.Fatalf("run stderr = %q", stderr.String())
 	}
 	if strings.Contains(stderr.String(), "synthetic-secret") || !strings.Contains(stderr.String(), "token=***") {
@@ -256,7 +256,7 @@ func TestCLIEnrollSurfacesServerRejection(t *testing.T) {
 	if code != ExitError {
 		t.Fatalf("enroll against dead server = %d", code)
 	}
-	if !strings.Contains(stderr.String(), "注册失败") {
+	if !strings.Contains(stderr.String(), "Enrollment failed") {
 		t.Fatalf("enroll stderr = %q", stderr.String())
 	}
 }
@@ -311,7 +311,7 @@ func TestCLIRunSelfUpgradeStagedExitsOK(t *testing.T) {
 	if code := RunCLI([]string{"run"}, getenv, &stdout, &stderr); code != ExitOK {
 		t.Fatalf("run with staged self-upgrade = %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "自动完成替换") {
+	if !strings.Contains(stdout.String(), "it will replace the current one and start the service shortly") {
 		t.Fatalf("run stdout = %q", stdout.String())
 	}
 	if len(replaced) != 1 {
@@ -347,7 +347,7 @@ func TestCLIRunProtocolMismatchExitCode(t *testing.T) {
 	if !strings.Contains(stderr.String(), "install-device.sh") {
 		t.Fatalf("run stderr = %q, want manual reinstall guidance", stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "原因") || !strings.Contains(stderr.String(), "self-upgrade to 9.9.9 failed") {
+	if !strings.Contains(stderr.String(), "agent: reason: ") || !strings.Contains(stderr.String(), "self-upgrade to 9.9.9 failed") {
 		t.Fatalf("run stderr = %q, want the upgrade failure reason", stderr.String())
 	}
 	if strings.Contains(stderr.String(), "control channel protocol version mismatch") {
@@ -369,7 +369,7 @@ func TestCLIStatusShellWindowsDefault(t *testing.T) {
 		var out bytes.Buffer
 		printStatusShell(&out, dir, noEnv, 50*time.Millisecond, "windows", lookPath)
 		text := out.String()
-		if !strings.Contains(text, "新终端 shell: "+pwsh+" (来源: default)") {
+		if !strings.Contains(text, "New terminal shell: "+pwsh+" (source: default)") {
 			t.Fatalf("status shell output:\n%s", text)
 		}
 		if strings.Contains(text, "/bin/sh") || strings.Contains(text, "fallback") {
@@ -380,7 +380,7 @@ func TestCLIStatusShellWindowsDefault(t *testing.T) {
 		lookPath := func(string) (string, error) { return "", errors.New("not found") }
 		var out bytes.Buffer
 		printStatusShell(&out, dir, noEnv, 50*time.Millisecond, "windows", lookPath)
-		if !strings.Contains(out.String(), "新终端 shell: powershell.exe (来源: default)") {
+		if !strings.Contains(out.String(), "New terminal shell: powershell.exe (source: default)") {
 			t.Fatalf("status shell output:\n%s", out.String())
 		}
 	})
@@ -392,7 +392,7 @@ func TestCLIStatusShellWindowsDefault(t *testing.T) {
 		}
 		var out bytes.Buffer
 		printStatusShell(&out, dir, envGetter(map[string]string{"NEXTERM_SHELL": custom}), 50*time.Millisecond, "windows", lookPath)
-		if !strings.Contains(out.String(), "新终端 shell: "+custom+" (来源: explicit)") {
+		if !strings.Contains(out.String(), "New terminal shell: "+custom+" (source: explicit)") {
 			t.Fatalf("status shell output with NEXTERM_SHELL:\n%s", out.String())
 		}
 
@@ -402,7 +402,7 @@ func TestCLIStatusShellWindowsDefault(t *testing.T) {
 		}
 		out.Reset()
 		printStatusShell(&out, fileDir, noEnv, 50*time.Millisecond, "windows", lookPath)
-		if !strings.Contains(out.String(), "新终端 shell: "+custom+" (来源: explicit)") {
+		if !strings.Contains(out.String(), "New terminal shell: "+custom+" (source: explicit)") {
 			t.Fatalf("status shell output with shell file:\n%s", out.String())
 		}
 	})

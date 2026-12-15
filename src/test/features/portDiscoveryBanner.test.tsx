@@ -28,7 +28,7 @@ function render() {
 }
 
 const banner = () => document.querySelector('[data-testid="port-discovery-banner"]');
-const portButtons = () => [...document.querySelectorAll<HTMLButtonElement>("button[title^='建立临时转发']")];
+const portButtons = () => [...document.querySelectorAll<HTMLButtonElement>("button[title^='Create a temporary forward']")];
 
 beforeEach(() => {
   mocks.snapshot = { fresh: [], all: [] };
@@ -58,7 +58,7 @@ describe("PortDiscoveryBanner", () => {
     render();
     const buttons = portButtons();
     expect(buttons).toHaveLength(1);
-    expect(buttons[0].textContent).toBe("3000，转发并打开");
+    expect(buttons[0].textContent).toBe("3000, forward and open");
     act(() => buttons[0].click());
     expect(mocks.forwardAndOpen).toHaveBeenCalledWith({ sessionId: "s1", host: "127.0.0.1", port: 3000 });
   });
@@ -76,8 +76,8 @@ describe("PortDiscoveryBanner", () => {
       all: [],
     };
     render();
-    expect(portButtons().map((b) => b.textContent)).toEqual(["3001，转发并打开", "3002，转发并打开", "3003，转发并打开"]);
-    expect(banner()?.textContent).toContain("另有 2 个");
+    expect(portButtons().map((b) => b.textContent)).toEqual(["3001, forward and open", "3002, forward and open", "3003, forward and open"]);
+    expect(banner()?.textContent).toContain("Another 2");
   });
 
   it("dismisses every listed port, including the hidden ones", () => {
@@ -86,7 +86,7 @@ describe("PortDiscoveryBanner", () => {
       all: [],
     };
     render();
-    act(() => document.querySelector<HTMLButtonElement>('[aria-label="收起端口提示"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Collapse port notice"]')!.click());
     expect(mocks.dismiss).toHaveBeenCalledWith("s1", [3001, 3002, 3003, 3004]);
   });
 });

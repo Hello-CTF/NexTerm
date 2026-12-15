@@ -27,19 +27,19 @@ export interface HitlFoldResult {
   changed: boolean;
 }
 
-const RESUMED_LABEL = t("已在服务端处理");
-const SWEPT_LABEL = t("已在服务端结束");
+const RESUMED_LABEL = t("Handled on the server");
+const SWEPT_LABEL = t("Ended on the server");
 
 export function hitlTerminalLabel(reason: string): string {
   switch (reason) {
     case "canceled":
-      return t("本次回答已停止，无需再处理");
+      return t("This answer was stopped. No further action is needed.");
     case "failed":
-      return t("本次回答已出错，无需再处理");
+      return t("This answer ended with an error. No further action is needed.");
     case "expired":
-      return t("等待已过期，无需再处理");
+      return t("The wait has expired and needs no further action");
     default:
-      return t("本次回答已结束，无需再处理");
+      return t("This answer has finished. No further action is needed.");
   }
 }
 

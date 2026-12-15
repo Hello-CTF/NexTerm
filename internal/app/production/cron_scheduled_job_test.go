@@ -135,7 +135,7 @@ func TestScheduledJobServiceValidatesRecurringSchedules(t *testing.T) {
 		{schedule: "* * * * *"},
 		{schedule: "@every 1m"},
 		{schedule: "@daily"},
-		{schedule: "@every 30s", wantText: "1 分钟"},
+		{schedule: "@every 30s", wantText: "1 minute"},
 		{schedule: "@at 2026-01-02T09:00:00Z", want: cron.ErrInvalidSchedule},
 		{schedule: "61 * * * *", want: cron.ErrInvalidSchedule},
 		{schedule: "0 9 * * *", timezone: "Mars/Olympus", want: cron.ErrInvalidSchedule},

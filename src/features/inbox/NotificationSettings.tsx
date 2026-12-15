@@ -7,18 +7,18 @@ import { systemNotifier, type SystemNotificationStatus } from "./systemNotificat
 import { t } from "../../i18n";
 
 const CATEGORIES: readonly { key: Exclude<keyof NotificationPrefs, "system">; label: string; hint: string }[] = [
-  { key: "needsMe", label: t("需要处理"), hint: t("终端响铃、程序发出通知或报告进度出错") },
-  { key: "finished", label: t("长命令结束"), hint: t("运行 10 秒以上的命令结束（需要 shell 集成）") },
-  { key: "ai", label: t("AI 通知"), hint: t("AI 助手的通知，仅在窗口不在前台时显示") },
-  { key: "deviceAlerts", label: t("设备告警"), hint: t("受管设备的磁盘、内存、CPU 或离线告警及恢复") },
+  { key: "needsMe", label: t("Needs attention"), hint: t("Terminal bell, a program notification, or a progress error") },
+  { key: "finished", label: t("Long command finished"), hint: t("A command that ran for over 10 seconds finishes (requires shell integration)") },
+  { key: "ai", label: t("AI notifications"), hint: t("Notifications from the AI assistant, shown only when the window is not in the foreground") },
+  { key: "deviceAlerts", label: t("Device alerts"), hint: t("Disk, memory, CPU or offline alerts and recoveries of managed devices") },
 ];
 
 function statusText(status: SystemNotificationStatus | null): string {
-  if (!status) return t("正在检查系统通知…");
-  if (!status.available) return status.reason ?? t("当前客户端不支持系统通知");
-  if (status.permission === "denied") return status.reason ?? t("系统不允许 NexTerm 发送通知");
-  if (status.permission === "prompt") return t("尚未允许系统通知");
-  return t("系统通知可用");
+  if (!status) return t("Checking system notifications…");
+  if (!status.available) return status.reason ?? t("This client does not support system notifications");
+  if (status.permission === "denied") return status.reason ?? t("The system does not allow NexTerm to send notifications");
+  if (status.permission === "prompt") return t("System notifications are not allowed yet");
+  return t("System notifications available");
 }
 
 // NotificationSettings decides, for this device only, which attention states pop an operating system notification.
@@ -54,7 +54,7 @@ export function NotificationSettings() {
         refreshNotificationStatus();
         setStatus(next);
       })
-      .catch((e: unknown) => setError(t("未能开启系统通知：{value}。请在系统设置中允许 NexTerm 发送通知。", { value: describeError(e) })))
+      .catch((e: unknown) => setError(t("Failed to enable system notifications: {value}. Allow NexTerm to send notifications in system settings.", { value: describeError(e) })))
       .finally(() => setRequesting(false));
   }, [requesting]);
 
@@ -63,8 +63,8 @@ export function NotificationSettings() {
     <div data-setting="system-notifications">
       <label className="flex cursor-pointer items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[12.5px] text-neutral-200">{t("在本机显示系统通知")}</div>
-          <p className="nx-hint mt-0.5">{t("其他会话需要处理时弹出系统通知，单击可跳转。")}</p>
+          <div className="text-[12.5px] text-neutral-200">{t("Show system notifications on this computer")}</div>
+          <p className="nx-hint mt-0.5">{t("Show a system notification when other sessions need attention; click to jump to it.")}</p>
           <p className="nx-hint mt-0.5" role="status">
             {statusText(status)}
           </p>
@@ -79,7 +79,7 @@ export function NotificationSettings() {
       </label>
       {usable && status?.permission !== "granted" && (
         <button type="button" className="nx-btn nx-btn-outline nx-btn-xs mt-1.5" disabled={requesting} aria-busy={requesting} onClick={request}>
-          {requesting ? t("正在请求权限…") : t("允许系统通知")}
+          {requesting ? t("Requesting permission…") : t("Allow system notifications")}
         </button>
       )}
       <button
@@ -90,7 +90,7 @@ export function NotificationSettings() {
         onClick={() => setCategoriesOpen((open) => !open)}
       >
         {categoriesOpen ? <IconChevronDown size={12} className="shrink-0" /> : <IconChevronRight size={12} className="shrink-0" />}
-        {t("通知类别")}
+        {t("Notification types")}
       </button>
       {categoriesOpen && (
         <div id={categoriesId} className="mt-2 flex flex-col gap-1.5 pl-1" aria-disabled={!prefs.system}>

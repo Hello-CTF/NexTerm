@@ -55,6 +55,8 @@ vi.mock("../ipc/remoteApi", async (importOriginal) => {
 import { SyncCard } from "../features/settings/SyncCard";
 import { useUi } from "../app/store";
 
+// English plural forms come from the en catalog, which the shared test setup does not load.
+
 let mounted: MountedView | undefined;
 
 function mountSyncCard(): MountedView {
@@ -68,7 +70,7 @@ function text(): string {
 
 const FIRST_ROWS = [
   { id: "a1", kind: "asset", name: "web-01", state: "same" },
-  { id: "g1", kind: "group", name: "生产环境", state: "local-only" },
+  { id: "g1", kind: "group", name: "Production environment", state: "local-only" },
 ];
 
 beforeEach(() => {
@@ -101,53 +103,53 @@ afterEach(() => {
 describe("desktop sync console row-by-row comparison", () => {
   it("puts the account (connection and logout) first and sync right after it", async () => {
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("差异 1 条"));
+    await flushUntil(() => text().includes("1 difference"));
     const titles = [...mounted.container.querySelectorAll(".nx-card-title")].map((el) => el.textContent ?? "");
-    expect(titles[0]).toBe("服务端账号");
-    expect(titles.indexOf("账号同步")).toBe(1);
-    expect(text()).toContain("终端录像默认不同步，可在「终端历史」中单独开启");
+    expect(titles[0]).toBe("Server account");
+    expect(titles.indexOf("Account sync")).toBe(1);
+    expect(text()).toContain('Terminal recordings are not synced by default; turn them on individually in "Terminal history"');
   });
 
   it("loads the comparison on mount and renders the summary, cloud object count, and row badges", async () => {
     mounted = mountSyncCard();
-    await flushUntil(() => mocks.compare.mock.calls.length > 0 && text().includes("差异 1 条"));
+    await flushUntil(() => mocks.compare.mock.calls.length > 0 && text().includes("1 difference"));
     expect(mocks.compare).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("服务端共 2 项数据");
-    expect(text()).toContain("资产 1 · 分组 1 — 差异 1 条");
+    expect(text()).toContain("2 items on the server");
+    expect(text()).toMatch(/Assets 1 · Groups 1 — 1 difference(?!s)/);
 
-    clickButton(mounted.container, "对比详情");
-    await flushUntil(() => text().includes("生产环境"));
+    clickButton(mounted.container, "Comparison details");
+    await flushUntil(() => text().includes("Production environment"));
     expect(text()).not.toContain("web-01");
-    expect(text()).not.toContain("已一致");
-    expect(text()).toContain("仅本机");
+    expect(text()).not.toContain("In sync");
+    expect(text()).toContain("This machine only");
   });
 
   it("refreshes the comparison and renders the latest rows", async () => {
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("差异 1 条"));
+    await flushUntil(() => text().includes("1 difference"));
     mocks.compare.mockResolvedValue({
       rows: [{ id: "s1", kind: "snippet", name: "部署片段", state: "remote-newer", updatedAtRemote: 300 }],
       remote: 3,
       warnings: [],
     });
-    clickButton(mounted.container, "刷新对比");
-    await flushUntil(() => mocks.compare.mock.calls.length >= 2 && text().includes("服务端共 3 项数据"));
-    clickButton(mounted.container, "对比详情");
+    clickButton(mounted.container, "Refresh comparison");
+    await flushUntil(() => mocks.compare.mock.calls.length >= 2 && text().includes("3 items on the server"));
+    clickButton(mounted.container, "Comparison details");
     await flushUntil(() => text().includes("部署片段"));
-    expect(text()).toContain("服务端较新");
+    expect(text()).toContain("Server is newer");
     expect(text()).not.toContain("web-01");
   });
 
   it("shows comparison failures as-is and recovers after retry", async () => {
-    mocks.compare.mockRejectedValueOnce({ code: "disconnected", message: "无法连接远端同步服务" });
+    mocks.compare.mockRejectedValueOnce({ code: "disconnected", message: "Unable to connect to the remote sync service: connection refused" });
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("对比读取失败"));
-    expect(text()).toContain("无法连接远端同步服务");
+    await flushUntil(() => text().includes("Failed to read for comparison"));
+    expect(text()).toContain("Unable to connect to the remote sync service: connection refused");
 
     mocks.compare.mockResolvedValue({ rows: FIRST_ROWS, remote: 2, warnings: [] });
-    clickButton(mounted.container, "重试");
-    await flushUntil(() => text().includes("差异 1 条"));
-    expect(text()).not.toContain("对比读取失败");
+    clickButton(mounted.container, "Retry");
+    await flushUntil(() => text().includes("1 difference"));
+    expect(text()).not.toContain("Failed to read for comparison");
     expect(mocks.compare.mock.calls.length).toBe(2);
   });
 
@@ -168,8 +170,8 @@ describe("desktop sync console row-by-row comparison", () => {
       warnings: [],
     });
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("差异 1 条"));
-    clickButton(mounted.container, "对比详情");
-    await flushUntil(() => text().includes("无法解密"));
+    await flushUntil(() => text().includes("1 difference"));
+    clickButton(mounted.container, "Comparison details");
+    await flushUntil(() => text().includes("Cannot decrypt"));
   });
 });

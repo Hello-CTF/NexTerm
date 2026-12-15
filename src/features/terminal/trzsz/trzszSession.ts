@@ -106,7 +106,7 @@ export function createTrzszSession(options: TrzszSessionOptions): TrzszSession {
     if (declines >= maxDeclines) {
       turnedOff = true;
       options.writeLocal(
-        t("\r\n\u001b[33m[trzsz] 已多次拒绝文件传输请求，此终端不再响应；如主机仍在等待，请按 Ctrl+C\u001b[0m\r\n"),
+        t("\r\n\u001b[33m[trzsz] Transfer requests were declined several times; this terminal no longer responds. If the host is still waiting, press Ctrl+C\u001b[0m\r\n"),
       );
       return;
     }
@@ -219,11 +219,11 @@ export function createTrzszSession(options: TrzszSessionOptions): TrzszSession {
       if (turnedOff) return false;
       if (now() < refuseUntil) {
         tail = EMPTY;
-        options.writeLocal(t("\r\n\u001b[33m[trzsz] 刚拒绝过文件传输，已自动拒绝此请求；如主机仍在等待，请按 Ctrl+C\u001b[0m\r\n"));
+        options.writeLocal(t("\r\n\u001b[33m[trzsz] Declined a transfer just now; this request was refused automatically. If the host is still waiting, press Ctrl+C\u001b[0m\r\n"));
         return false;
       }
       if (!options.inputOwner()) {
-        options.writeLocal(t("\r\n\u001b[33m[trzsz] 文件传输由最近在此终端输入的设备处理\u001b[0m\r\n"));
+        options.writeLocal(t("\r\n\u001b[33m[trzsz] The file transfer is handled by the device that last typed in this terminal\u001b[0m\r\n"));
         return false;
       }
       tail = EMPTY;

@@ -118,7 +118,7 @@ function rowByText(container: HTMLElement, text: string): HTMLElement {
 function openRowMenu(container: HTMLElement, name: string): void {
   click(
     [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === `更多操作 ${name}`,
+      (b) => b.getAttribute("aria-label") === `More actions for ${name}`,
     ) ??
       (() => {
         throw new Error(`More button not found: ${name}`);
@@ -183,16 +183,16 @@ describe("copy SSH command", () => {
 
   it("copies ssh user@host for the default port and shows a toast", async () => {
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "复制 SSH 命令");
+    clickMenuItem(mounted!.container, "Copy SSH command");
     await waitFor(() =>
       expect(mocks.writeText).toHaveBeenCalledWith("ssh root@10.0.0.8"),
     );
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已复制 SSH 命令：ssh root@10.0.0.8");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Copied SSH command: ssh root@10.0.0.8");
   });
 
   it("includes -p for a non-default port", async () => {
     openRowMenu(mounted!.container, "edge-1");
-    clickMenuItem(mounted!.container, "复制 SSH 命令");
+    clickMenuItem(mounted!.container, "Copy SSH command");
     await waitFor(() =>
       expect(mocks.writeText).toHaveBeenCalledWith("ssh deploy@edge.example.com -p 2222"),
     );
@@ -202,17 +202,17 @@ describe("copy SSH command", () => {
     openRowMenu(mounted!.container, "win-1");
     await flush();
     const labels = menuLabels(mounted!.container);
-    expect(labels.some((l) => l.includes("克隆"))).toBe(true);
-    expect(labels.some((l) => l.includes("复制 SSH 命令"))).toBe(false);
-    expect(labels.some((l) => l.includes("使用其他用户名连接"))).toBe(false);
+    expect(labels.some((l) => l.includes("Clone"))).toBe(true);
+    expect(labels.some((l) => l.includes("Copy SSH command"))).toBe(false);
+    expect(labels.some((l) => l.includes("Connect with a different username"))).toBe(false);
   });
 
   it("shows a copy failure toast when clipboard writing fails", async () => {
     mocks.writeText.mockRejectedValueOnce(new Error("denied"));
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "复制 SSH 命令");
+    clickMenuItem(mounted!.container, "Copy SSH command");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("无法复制")),
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Cannot copy")),
     );
   });
 });
@@ -226,7 +226,7 @@ describe("connect as another user", () => {
   it("uses quick connect with agent authentication after entering a username and leaving the password blank", async () => {
     mocks.promptText.mockResolvedValueOnce("ops").mockResolvedValueOnce("");
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "使用其他用户名连接");
+    clickMenuItem(mounted!.container, "Connect with a different username");
     await waitFor(() =>
       expect(mocks.connectQuick).toHaveBeenCalledWith({
         host: "10.0.0.8",
@@ -235,13 +235,13 @@ describe("connect as another user", () => {
         authKind: "agent",
       }),
     );
-    expect(mocks.promptText).toHaveBeenNthCalledWith(1, "使用其他用户名连接「web-1」", "root");
+    expect(mocks.promptText).toHaveBeenNthCalledWith(1, 'Connect to "web-1" with a different username', "root");
   });
 
   it("uses password authentication when a password is entered", async () => {
     mocks.promptText.mockResolvedValueOnce("ops").mockResolvedValueOnce("secret");
     openRowMenu(mounted!.container, "edge-1");
-    clickMenuItem(mounted!.container, "使用其他用户名连接");
+    clickMenuItem(mounted!.container, "Connect with a different username");
     await waitFor(() =>
       expect(mocks.connectQuick).toHaveBeenCalledWith({
         host: "edge.example.com",
@@ -256,7 +256,7 @@ describe("connect as another user", () => {
   it("does not connect when username input is cancelled", async () => {
     mocks.promptText.mockResolvedValueOnce(null);
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "使用其他用户名连接");
+    clickMenuItem(mounted!.container, "Connect with a different username");
     await flush();
     expect(mocks.connectQuick).not.toHaveBeenCalled();
     expect(mocks.promptText).toHaveBeenCalledTimes(1);
@@ -265,7 +265,7 @@ describe("connect as another user", () => {
   it("does not connect for a blank username", async () => {
     mocks.promptText.mockResolvedValueOnce("   ");
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "使用其他用户名连接");
+    clickMenuItem(mounted!.container, "Connect with a different username");
     await flush();
     expect(mocks.connectQuick).not.toHaveBeenCalled();
   });

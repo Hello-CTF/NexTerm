@@ -44,7 +44,7 @@ func TestShellHistoryParsesZshNewestFirst(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "[本机 zsh shell 历史，最新 3 条]") {
+	if !strings.Contains(result.Text, "[Local zsh shell history, latest 3 entries]") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	newest := strings.Index(result.Text, "make test")
@@ -63,7 +63,7 @@ func TestShellHistoryParsesPlainZshLines(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "[本机 zsh shell 历史，最新 3 条]") {
+	if !strings.Contains(result.Text, "[Local zsh shell history, latest 3 entries]") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	newest := strings.Index(result.Text, "make test")
@@ -72,7 +72,7 @@ func TestShellHistoryParsesPlainZshLines(t *testing.T) {
 		t.Fatalf("plain zsh entries wrong: %q", result.Text)
 	}
 	limited := registry.Execute(context.Background(), "job", Scope{}, shellHistoryCall(2), nil)
-	if !strings.Contains(limited.Text, "最新 2 条") || strings.Contains(limited.Text, "ls -la") {
+	if !strings.Contains(limited.Text, "latest 2 entries") || strings.Contains(limited.Text, "ls -la") {
 		t.Fatalf("plain zsh limit wrong: %q", limited.Text)
 	}
 }
@@ -101,7 +101,7 @@ func TestShellHistoryParsesBashSkippingTimestamps(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "[本机 bash shell 历史，最新 3 条]") {
+	if !strings.Contains(result.Text, "[Local bash shell history, latest 3 entries]") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	if strings.Contains(result.Text, "#1700000000") {
@@ -117,7 +117,7 @@ func TestShellHistoryParsesFishCmdLines(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "[本机 fish shell 历史，最新 2 条]") {
+	if !strings.Contains(result.Text, "[Local fish shell history, latest 2 entries]") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	if strings.Contains(result.Text, "when:") {
@@ -141,11 +141,11 @@ func TestShellHistoryLimitClampsToNewest(t *testing.T) {
 	writeHistoryFile(t, home, ".bash_history", "one\ntwo\nthree\nfour\n")
 	registry := NewRegistry(Dependencies{LocalHistory: true})
 	result := registry.Execute(context.Background(), "job", Scope{}, shellHistoryCall(2), nil)
-	if !result.OK || !strings.Contains(result.Text, "最新 2 条") || strings.Contains(result.Text, "one") {
+	if !result.OK || !strings.Contains(result.Text, "latest 2 entries") || strings.Contains(result.Text, "one") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	result = registry.Execute(context.Background(), "job", Scope{}, shellHistoryCall(9999), nil)
-	if !result.OK || !strings.Contains(result.Text, "最新 4 条") {
+	if !result.OK || !strings.Contains(result.Text, "latest 4 entries") {
 		t.Fatalf("hard cap text=%q", result.Text)
 	}
 	result = registry.Execute(context.Background(), "job", Scope{}, shellHistoryCall(-1), nil)
@@ -176,7 +176,7 @@ func TestShellHistoryMissingFilesListsAttemptedPaths(t *testing.T) {
 	shellHistoryTestHome(t)
 	registry := NewRegistry(Dependencies{LocalHistory: true})
 	result := registry.Execute(context.Background(), "job", Scope{}, shellHistoryCall(0), nil)
-	if result.OK || !strings.Contains(result.Text, "未找到本机 shell 历史文件") ||
+	if result.OK || !strings.Contains(result.Text, "Local shell history file not found") ||
 		!strings.Contains(result.Text, ".zsh_history") || !strings.Contains(result.Text, ".bash_history") || !strings.Contains(result.Text, "fish_history") {
 		t.Fatalf("result=%+v", result)
 	}
@@ -227,7 +227,7 @@ func TestShellHistoryServerModeRejectsDirectExecution(t *testing.T) {
 	home := shellHistoryTestHome(t)
 	writeHistoryFile(t, home, ".bash_history", "server-history-must-not-be-read\n")
 	result := NewRegistry(Dependencies{}).Execute(context.Background(), "job", Scope{}, shellHistoryCall(0), nil)
-	if result.OK || !strings.Contains(result.Text, "桌面模式") {
+	if result.OK || !strings.Contains(result.Text, "desktop mode") {
 		t.Fatalf("server mode history = %+v", result)
 	}
 }
@@ -257,7 +257,7 @@ func TestShellHistoryRequiresConfirmation(t *testing.T) {
 		Memory:     guard.NewMemory(),
 	}
 	denied, err := readOnly.initial(context.Background(), shellHistoryCall(0))
-	if err != nil || denied.OK || !strings.Contains(denied.Text, "权限策略已拒绝") {
+	if err != nil || denied.OK || !strings.Contains(denied.Text, "Denied by permission policy") {
 		t.Fatalf("read-only should deny: result=%+v err=%v", denied, err)
 	}
 }

@@ -126,7 +126,7 @@ func shellRegistry(t *testing.T, home string, withRG bool) (*Registry, *shellTra
 func resultPaths(output Output) []string {
 	var paths []string
 	for _, line := range strings.Split(output.Text, "\n") {
-		if line == "" || line == "无匹配" || strings.HasPrefix(line, "[") {
+		if line == "" || line == "No match" || strings.HasPrefix(line, "[") {
 			continue
 		}
 		paths = append(paths, line)
@@ -450,7 +450,7 @@ func TestSearchArgumentDefaultsAndValidation(t *testing.T) {
 		} else {
 			_, failure = normalizeGrepArgs(*test.grep)
 		}
-		if failure == nil || !strings.Contains(failure.ModelText, test.want) || !strings.HasPrefix(failure.Text, "工具参数无效: ") {
+		if failure == nil || !strings.Contains(failure.ModelText, test.want) || !strings.HasPrefix(failure.Text, "The tool arguments are invalid: ") {
 			t.Errorf("%s: failure = %+v, want %q", test.name, failure, test.want)
 		}
 	}
@@ -562,7 +562,7 @@ func TestSearchFinishPagingAndTruncation(t *testing.T) {
 		{path: "node_modules/z.go", line: 1, match: true, text: "x"},
 	}
 	result := request.finish(searchResult{backend: "grep -E", root: "/r", records: records, incomplete: []string{"[输出达到上限]"}, incompleteModel: []string{"[hit limit]"}}, false)
-	want := "a.go:2:ctx\n--\na.go:9:x9\n--\nb.go:1:x\n[已显示第 2-4 行，共 4 行]\n[输出达到上限]\n[目录：/r；路径相对于该目录；后端：grep -E]"
+	want := "a.go:2:ctx\n--\na.go:9:x9\n--\nb.go:1:x\n[Showing 2-4 lines of 4 lines]\n[输出达到上限]\n[Directory: /r; paths are relative to it; backend: grep -E]"
 	if result.Text != want || !result.Truncated {
 		t.Fatalf("text = %q, truncated %v", result.Text, result.Truncated)
 	}

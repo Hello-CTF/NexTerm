@@ -103,7 +103,7 @@ afterEach(() => {
 });
 
 describe("closing a running terminal from a key chord", () => {
-  it("asks once before a kill preference ends the process, with 取消 as the safe answer", async () => {
+  it("asks once before a kill preference ends the process, with Cancel as the safe answer", async () => {
     setTerminalCloseAction("kill");
     useUi.setState({ workspaces: [workspace("w1", [terminal("t1")])], activeWorkspaceId: "w1" });
     mocks.ask.mockResolvedValueOnce(false);
@@ -111,7 +111,7 @@ describe("closing a running terminal from a key chord", () => {
     await requestCloseTab("t1", { viaShortcut: true });
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mocks.ask.mock.calls[0][1]).toMatchObject({ kind: "warning", confirmLabel: "结束进程" });
+    expect(mocks.ask.mock.calls[0][1]).toMatchObject({ kind: "warning", confirmLabel: "End process" });
     expect(mocks.closeTab).not.toHaveBeenCalled();
 
     mocks.ask.mockResolvedValueOnce(true);
@@ -130,7 +130,7 @@ describe("closing a running terminal from a key chord", () => {
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "kill", "s");
   });
 
-  it("focuses 取消 in the background-or-end choice it opens", async () => {
+  it("focuses Cancel in the background-or-end choice it opens", async () => {
     useUi.setState({ workspaces: [workspace("w1", [terminal("t1")])], activeWorkspaceId: "w1" });
     mocks.askChoiceRemember.mockResolvedValueOnce(null);
 
@@ -167,9 +167,9 @@ describe("closing a workspace", () => {
 
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
-    expect(message).toContain("容器 exec");
-    expect(options.rememberLabel).toBe("以后都按此选择");
-    // Either choice ends the exec terminal too, so the dialog warns and focuses 取消.
+    expect(message).toContain("Container exec");
+    expect(options.rememberLabel).toBe("Always use this choice");
+    // Either choice ends the exec terminal too, so the dialog warns and focuses Cancel.
     expect(options).toMatchObject({ level: "warning", focusCancel: true });
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s");
@@ -234,8 +234,8 @@ describe("closing all workspaces", () => {
     await closeWorkspaces(["w2", "w1"]);
 
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
-    expect(mocks.askChoiceRemember.mock.calls[0][0]).toContain("2 个终端");
-    expect(mocks.askChoiceRemember.mock.calls[0][1]).toMatchObject({ title: "关闭 2 个工作区" });
+    expect(mocks.askChoiceRemember.mock.calls[0][0]).toContain("2 terminals");
+    expect(mocks.askChoiceRemember.mock.calls[0][1]).toMatchObject({ title: "Close 2 workspaces" });
     // Only terminals that can go to the background: no other loss, so the background choice stays the default.
     expect(mocks.askChoiceRemember.mock.calls[0][1].focusCancel).toBeUndefined();
     expect(mocks.closeTab).not.toHaveBeenCalled();
@@ -310,7 +310,7 @@ describe("notices about processes left running", () => {
       succeededTabIds: new Set(),
       succeededDbConnIds: new Set(),
     }, true);
-    const notice = useUi.getState().toasts.find((toast) => toast.text.includes("远端进程未能结束"));
+    const notice = useUi.getState().toasts.find((toast) => toast.text.includes("could not be ended"));
     expect(notice?.persistent).toBe(true);
     for (let i = 0; i < 6; i++) useUi.getState().pushToast("info", `notice ${i}`);
     vi.advanceTimersByTime(60_000);
@@ -330,10 +330,10 @@ describe("notices about processes left running", () => {
       succeededDbConnIds: new Set<string>(),
     };
     for (const title of ["w1", "w2", "w3", "w4", "w5"]) pushWorkspaceCloseToast(title, outcome, true);
-    const notices = useUi.getState().toasts.filter((toast) => toast.text.includes("远端进程未能结束"));
+    const notices = useUi.getState().toasts.filter((toast) => toast.text.includes("could not be ended"));
     expect(notices).toHaveLength(1);
-    expect(notices[0].text).toContain("已关闭「w5」");
-    expect(notices[0].text).toContain("同类通知共 5 条");
+    expect(notices[0].text).toContain('Closed "w5"');
+    expect(notices[0].text).toContain("(5 similar notifications)");
 
     // Other persistent notices fill the stack: a new timed toast still shows.
     for (let i = 0; i < 4; i++) useUi.getState().pushToast("error", `left running ${i}`, undefined, { persistent: true });

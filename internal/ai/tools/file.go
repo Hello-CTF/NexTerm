@@ -3,12 +3,12 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/fs/conditional"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -24,7 +24,7 @@ func (r *Registry) prepareFile(ctx context.Context, jobID string, scope Scope, c
 		return nil, nil, err
 	}
 	if strings.TrimSpace(args.Path) == "" {
-		return nil, nil, invalid("path 不能为空")
+		return nil, nil, invalid("%s", msg.T("path cannot be empty"))
 	}
 	files, err := r.fileSystem(ctx, scope)
 	if err != nil {
@@ -51,7 +51,7 @@ func (r *Registry) prepareFile(ctx context.Context, jobID string, scope Scope, c
 			return nil, nil, ErrFileChanged
 		}
 		if call.Name == "edit_file" {
-			return nil, nil, errors.New("不能编辑不存在的文件")
+			return nil, nil, msg.New("Cannot edit a file that does not exist")
 		}
 		change.before = fileState{known: true, missing: true}
 		change.after = args.Content
@@ -67,7 +67,7 @@ func (r *Registry) prepareFile(ctx context.Context, jobID string, scope Scope, c
 			return nil, nil, ErrFileChanged
 		}
 		if !utf8.Valid(content) {
-			return nil, nil, errors.New("不能覆盖非 UTF-8 或二进制文件")
+			return nil, nil, msg.New("Cannot overwrite a non-UTF-8 or binary file")
 		}
 		before := string(content)
 		change.before = fileState{known: true, content: before}
@@ -76,11 +76,11 @@ func (r *Registry) prepareFile(ctx context.Context, jobID string, scope Scope, c
 			change.after = args.Content
 		case "edit_file":
 			if args.OldString == "" || args.OldString == args.NewString {
-				return nil, nil, invalid("old_string 必须非空且与 new_string 不同")
+				return nil, nil, invalid("%s", msg.T("old_string must be non-empty and different from new_string"))
 			}
 			count := strings.Count(before, args.OldString)
 			if count == 0 || count > 1 && !args.ReplaceAll {
-				return nil, nil, fmt.Errorf("old_string 匹配 %d 处；需要恰好 1 处或启用 replace_all", count)
+				return nil, nil, msg.Errorf("old_string matches %d places; exactly 1 is required, or enable replace_all", count)
 			}
 			change.replacements = count
 			if args.ReplaceAll {
@@ -127,7 +127,7 @@ func (r *Registry) writePrepared(ctx context.Context, jobID string, scope Scope,
 		}
 	}
 	if preparation == nil || preparation.change == nil {
-		return Fail(errors.New("缺少写入前差异准备，请重新调用工具"))
+		return Fail(msg.New("The pre-write diff was not prepared. Call the tool again."))
 	}
 	change := preparation.change
 	files, err := r.fileSystem(ctx, scope)
@@ -156,7 +156,7 @@ func (r *Registry) writePrepared(ctx context.Context, jobID string, scope Scope,
 		}
 		writer, ok := any(files).(conditional.Writer)
 		if !ok {
-			return Fail(fmt.Errorf("当前文件服务不支持安全条件创建: %w", base.ErrUnsupported))
+			return Fail(msg.Errorf("The current file service does not support safe conditional creation: %w", base.ErrUnsupported))
 		}
 		if err := ctx.Err(); err != nil {
 			return Fail(err)
@@ -199,9 +199,9 @@ func (r *Registry) unknownWriteOutcome(ctx context.Context, jobID string, change
 	var result Output
 	var unknown *base.WriteOutcomeUnknownError
 	if ctx.Err() != nil || errors.As(writeErr, &unknown) && errors.Is(unknown.Reason, context.Canceled) {
-		result = Fail(fmt.Errorf("写入 %s 的结果未知：运行已取消时远端尚未答复写入步骤，已停止等待，但该步骤可能仍在远端执行；文件可能已被写入或替换，也可能没有。请先用 read_file 重新读取该文件确认当前内容，再决定是否重试", change.path))
+		result = Fail(msg.Errorf("The result of writing %s is unknown: the run was canceled before the remote side answered the write step, so waiting stopped, but the step may still be running remotely; the file may or may not have been written or replaced. Use read_file to check its current content before deciding whether to retry", change.path))
 	} else {
-		result = Fail(fmt.Errorf("写入 %s 的结果未知：远端在 %d 秒内未答复写入步骤，已停止等待，但该步骤可能仍在远端执行；文件可能已被写入或替换，也可能没有。请先用 read_file 重新读取该文件确认当前内容，再决定是否重试", change.path, int(fileWriteTimeout/time.Second)))
+		result = Fail(msg.Errorf("The result of writing %s is unknown: the remote side did not answer the write step within %d s, so waiting stopped, but the step may still be running remotely; the file may or may not have been written or replaced. Use read_file to check its current content before deciding whether to retry", change.path, int(fileWriteTimeout/time.Second)))
 	}
 	result.OutcomeUnknown = true
 	return result
@@ -212,14 +212,14 @@ func (r *Registry) reconcileIndeterminateWrite(ctx context.Context, jobID string
 	defer cancel()
 	files, err := r.fileSystem(readCtx, scope)
 	if err != nil {
-		return Fail(fmt.Errorf("%w；解析文件服务以确认结果失败: %v", writeErr, err))
+		return Fail(msg.Errorf("%w; failed to resolve the file service to confirm the result: %v", writeErr, err))
 	}
 	after, err := files.ReadFile(readCtx, change.path, 2<<20)
 	if err != nil {
-		return Fail(fmt.Errorf("%w；读取目标以确认结果失败: %v", writeErr, err))
+		return Fail(msg.Errorf("%w; failed to read the target to confirm the result: %v", writeErr, err))
 	}
 	if !utf8.Valid(after) || string(after) != change.after {
-		return Fail(fmt.Errorf("%w；目标内容与本次写入不一致，未重试", writeErr))
+		return Fail(msg.Errorf("%w; the target content does not match this write; not retried", writeErr))
 	}
 	return r.completeWrite(ctx, jobID, scope, call, change, "indeterminate_content_confirmed")
 }
@@ -228,19 +228,19 @@ func (r *Registry) completeWrite(ctx context.Context, jobID string, scope Scope,
 	semantics := writeSemanticsForChange(change)
 	r.state(jobID).rememberRead(change.key, versionOf([]byte(change.after)))
 	var result Output
-	backupNote := "未备份原文件（资产未开启覆盖前备份）"
+	backupNote := msg.T("The original file was not backed up (backup before overwrite is not enabled for the asset)")
 	if change.backup {
-		backupNote = "已备份原文件为 .nexterm-bak"
+		backupNote = msg.T("The original file was backed up as .nexterm-bak")
 	}
 	if change.create {
-		result = OK(fmt.Sprintf("已创建 %s（%d 字节，原子写入）", change.path, len(change.after)))
+		result = OK(msg.Sprintf("Created %s (%d bytes, atomic write)", change.path, len(change.after)))
 	} else if call.Name == "edit_file" {
-		result = OK(fmt.Sprintf("已编辑 %s（替换 %d 处，%s；非事务覆盖，可能覆盖确认后的外部修改）", change.path, change.replacements, backupNote))
+		result = OK(msg.Sprintf("Edited %s (%d replacements, %s; non-transactional overwrite that may overwrite external changes made after confirmation)", change.path, change.replacements, backupNote))
 	} else {
-		result = OK(fmt.Sprintf("已写入 %s（%d 字节，%s；非事务覆盖，可能覆盖确认后的外部修改）", change.path, len(change.after), backupNote))
+		result = OK(msg.Sprintf("Wrote %s (%d bytes, %s; non-transactional overwrite that may overwrite external changes made after confirmation)", change.path, len(change.after), backupNote))
 	}
 	if outcome == "indeterminate_content_confirmed" {
-		result.Text += "（原始写入结果不确定，未重试）"
+		result.Text += msg.T(" (the raw write result is uncertain and was not retried)")
 	}
 	payload := map[string]any{"path": change.path, "writeSemantics": semantics, "outcome": outcome}
 	if !change.create {

@@ -40,7 +40,7 @@ func TestDockerHandlers(t *testing.T) {
 	for _, test := range []struct{ name, args, want string }{
 		{"docker_ps", `{}`, "web [running] nginx"},
 		{"docker_logs", `{"container_id":"web","tail":20,"grep":"ok"}`, "ok line"},
-		{"docker_control", `{"container_id":"web","action":"restart"}`, "restart web 完成"},
+		{"docker_control", `{"container_id":"web","action":"restart"}`, "restart web completed"},
 	} {
 		result := executeTool(registry, "j", test.name, test.args)
 		if !result.OK || !strings.Contains(result.Text, test.want) {
@@ -98,23 +98,23 @@ func TestDatabaseAndMetaHandlers(t *testing.T) {
 func TestDatabaseQueryModelTextOnlyTranslatesGeneratedFooter(t *testing.T) {
 	rows := make([][]any, 51)
 	for index := range rows {
-		rows[index] = []any{"仅显示前 7 行（查询返回 7 行）"}
+		rows[index] = []any{"Showing only the first 7 rows (the query returned 7 rows)"}
 	}
 	registry := NewRegistry(Dependencies{Database: &fakeDatabase{result: db.QueryResult{Columns: []string{"alias"}, Rows: rows}}})
 	result := registry.Execute(context.Background(), "job", Scope{ConnID: "conn"}, Call{ID: "query", Name: "db_query", Args: json.RawMessage(`{"sql":"SELECT alias FROM t"}`)}, nil)
 	if !result.OK || !result.Truncated {
 		t.Fatalf("query = %+v", result)
 	}
-	if strings.Count(result.Text, "仅显示前 7 行（查询返回 7 行）") != 50 || !strings.Contains(result.Text, "仅显示前 50 行（查询返回 51 行）") {
-		t.Fatalf("Chinese query rows or footer changed: %q", result.Text)
+	if strings.Count(result.Text, "Showing only the first 7 rows (the query returned 7 rows)") != 50 || !strings.Contains(result.Text, "Showing only the first 50 rows (the query returned 51 rows)") {
+		t.Fatalf("query rows or footer changed: %q", result.Text)
 	}
-	if strings.Count(result.ModelText, "仅显示前 7 行（查询返回 7 行）") != 50 || !strings.Contains(result.ModelText, "showing only the first 50 rows (query returned 51 rows)") {
+	if strings.Count(result.ModelText, "Showing only the first 7 rows (the query returned 7 rows)") != 50 || !strings.Contains(result.ModelText, "showing only the first 50 rows (query returned 51 rows)") {
 		t.Fatalf("SQL aliases were rewritten or real footer was not projected: %q", result.ModelText)
 	}
 }
 
 func TestDatabaseQueryDriverErrorModelTextStaysOpaque(t *testing.T) {
-	driverDetail := "没有资产"
+	driverDetail := "No assets"
 	registry := NewRegistry(Dependencies{Database: &fakeDatabase{result: db.QueryResult{Error: &driverDetail}}})
 	result := registry.Execute(context.Background(), "job", Scope{ConnID: "conn"}, Call{ID: "query", Name: "db_query", Args: json.RawMessage(`{"sql":"SELECT broken"}`)}, nil)
 	if result.OK || result.ExitCode != 1 || result.Text != driverDetail || result.ModelText != driverDetail {
@@ -143,7 +143,7 @@ func TestTerminalAndDirectoryHandlers(t *testing.T) {
 	registry := NewRegistry(Dependencies{Terminal: terminal})
 	scope := Scope{SessionID: "s", TabID: "t"}
 	result := registry.Execute(context.Background(), "j", scope, Call{ID: "r", Name: "read_screen", Args: json.RawMessage(`{}`)}, nil)
-	if !result.OK || !strings.Contains(result.Text, "光标 (2, 3)") {
+	if !result.OK || !strings.Contains(result.Text, "Cursor (2, 3)") {
 		t.Fatalf("screen=%+v", result)
 	}
 	result = registry.Execute(context.Background(), "j", scope, Call{ID: "s", Name: "send_keys", Args: json.RawMessage(`{"keys":"ls","enter":true}`)}, nil)
@@ -182,9 +182,9 @@ func TestSearchContentAndExecOutput(t *testing.T) {
 }
 
 func TestExecModelTextPreservesMarkerLikeUserData(t *testing.T) {
-	transport := &fakeTransport{result: base.ExecResult{Stdout: "command [执行失败: user data]\nstdout [输出已截断]"}}
+	transport := &fakeTransport{result: base.ExecResult{Stdout: "command [Execution failed: user data]\nstdout [Output truncated]"}}
 	registry := NewRegistry(Dependencies{Transport: func(context.Context, string) (base.Transport, error) { return transport, nil }})
-	result := registry.Execute(context.Background(), "job", Scope{SessionID: "session"}, execCall("call", "echo '[执行失败: command data]'"), nil)
+	result := registry.Execute(context.Background(), "job", Scope{SessionID: "session"}, execCall("call", "echo '[Execution failed: command data]'"), nil)
 	if !result.OK || result.ModelText != result.Text {
 		t.Fatalf("marker-like user data changed: %+v", result)
 	}
@@ -201,7 +201,7 @@ func TestExecModelTextUsesKnownFailureAndTruncation(t *testing.T) {
 		if !result.OK || !result.ExecFailed {
 			t.Fatalf("structured exec state = %+v", result)
 		}
-		if !strings.Contains(result.Text, "[执行失败: backend broken]") || !strings.Contains(result.ModelText, "[execution failed: backend broken]") {
+		if !strings.Contains(result.Text, "[Execution failed: backend broken]") || !strings.Contains(result.ModelText, "[execution failed: backend broken]") {
 			t.Fatalf("known failure was not projected from execErr: %+v", result)
 		}
 		if _, err := completionFromOutput(result); err == nil {
@@ -209,13 +209,13 @@ func TestExecModelTextUsesKnownFailureAndTruncation(t *testing.T) {
 		}
 	})
 	t.Run("known truncation", func(t *testing.T) {
-		transport := &fakeTransport{result: base.ExecResult{Stdout: "stdout [输出已截断]\n" + strings.Repeat("x", MaxOutputBytes)}}
+		transport := &fakeTransport{result: base.ExecResult{Stdout: "stdout [Output truncated]\n" + strings.Repeat("x", MaxOutputBytes)}}
 		registry := NewRegistry(Dependencies{Transport: func(context.Context, string) (base.Transport, error) { return transport, nil }})
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "session"}, execCall("call", "echo hi"), nil)
-		if !result.OK || !result.Truncated || !omissionPattern.MatchString(result.Text) || !strings.Contains(result.ModelText, "[... omitted ") || strings.Contains(result.ModelText, "已省略") {
+		if !result.OK || !result.Truncated || !omissionPattern.MatchString(result.Text) || !strings.Contains(result.ModelText, "[... omitted ") {
 			t.Fatalf("known truncation was not projected from cap state: %+v", result)
 		}
-		if !strings.Contains(result.ModelText, "stdout [输出已截断]") {
+		if !strings.Contains(result.ModelText, "stdout [Output truncated]") {
 			t.Fatalf("marker-like stdout was rewritten: %q", result.ModelText)
 		}
 	})
@@ -224,7 +224,7 @@ func TestExecModelTextUsesKnownFailureAndTruncation(t *testing.T) {
 func TestModelTextOnlyMarksGeneratedEmptyResults(t *testing.T) {
 	emptySearch, _ := fileRegistry(newFakeFS())
 	literalSearchFiles := newFakeFS()
-	literalSearchFiles.dirs["/src"] = []base.FileEntry{{Name: "无匹配", Path: "/src/无匹配", Kind: base.FileFile}}
+	literalSearchFiles.dirs["/src"] = []base.FileEntry{{Name: "No match", Path: "/src/No match", Kind: base.FileFile}}
 	literalSearch, _ := fileRegistry(literalSearchFiles)
 	tests := []struct {
 		name          string
@@ -235,16 +235,16 @@ func TestModelTextOnlyMarksGeneratedEmptyResults(t *testing.T) {
 		wantText      string
 		wantModelText string
 	}{
-		{name: "empty tables", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "无表", wantModelText: "no tables"},
-		{name: "literal table name", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{"无表"}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "无表"},
-		{name: "empty search", registry: emptySearch, scope: Scope{SessionID: "s"}, tool: "find_files", args: `{"path":"/src","pattern":"*"}`, wantText: "无匹配\n[目录：/src；路径相对于该目录；后端：file API walk]", wantModelText: "no matches\n[searched /src with file API walk; paths are relative to it]"},
-		{name: "literal search result", registry: literalSearch, scope: Scope{SessionID: "s"}, tool: "find_files", args: `{"path":"/src","pattern":"*"}`, wantText: "无匹配\n[目录：/src；路径相对于该目录；后端：file API walk]", wantModelText: "无匹配\n[searched /src with file API walk; paths are relative to it]"},
-		{name: "empty docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "日志为空", wantModelText: "no logs"},
-		{name: "literal docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "日志为空", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "日志为空"},
-		{name: "empty docker exec", registry: NewRegistry(Dependencies{DockerExec: func(context.Context, string, string, string) (ExecResult, error) { return ExecResult{}, nil }}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(无输出)", wantModelText: "(no output)"},
+		{name: "empty tables", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "No tables", wantModelText: "no tables"},
+		{name: "literal table name", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{"No tables"}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "No tables"},
+		{name: "empty search", registry: emptySearch, scope: Scope{SessionID: "s"}, tool: "find_files", args: `{"path":"/src","pattern":"*"}`, wantText: "No match\n[Directory: /src; paths are relative to it; backend: file API walk]", wantModelText: "no matches\n[searched /src with file API walk; paths are relative to it]"},
+		{name: "literal search result", registry: literalSearch, scope: Scope{SessionID: "s"}, tool: "find_files", args: `{"path":"/src","pattern":"*"}`, wantText: "No match\n[Directory: /src; paths are relative to it; backend: file API walk]", wantModelText: "No match\n[searched /src with file API walk; paths are relative to it]"},
+		{name: "empty docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "The log is empty", wantModelText: "no logs"},
+		{name: "literal docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "The log is empty", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "The log is empty"},
+		{name: "empty docker exec", registry: NewRegistry(Dependencies{DockerExec: func(context.Context, string, string, string) (ExecResult, error) { return ExecResult{}, nil }}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(no output)", wantModelText: "(no output)"},
 		{name: "literal docker exec", registry: NewRegistry(Dependencies{DockerExec: func(context.Context, string, string, string) (ExecResult, error) {
-			return ExecResult{Output: "(无输出)"}, nil
-		}}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(无输出)"},
+			return ExecResult{Output: "(no output)"}, nil
+		}}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(no output)"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

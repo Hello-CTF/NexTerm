@@ -2,7 +2,7 @@ package tools
 
 import (
 	"context"
-	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,7 +29,7 @@ func NotifyOwnerID(ctx context.Context) string {
 
 func (r *Registry) notify(ctx context.Context, raw []byte) Output {
 	if r.deps.Notify == nil {
-		return Fail(errors.New("通知服务未配置"))
+		return Fail(msg.New("The notification service is not configured"))
 	}
 	var args NotifyArgs
 	if err := decode(raw, &args); err != nil {
@@ -37,13 +37,13 @@ func (r *Registry) notify(ctx context.Context, raw []byte) Output {
 	}
 	message := strings.TrimSpace(args.Message)
 	if message == "" {
-		return Fail(invalid("message 不能为空"))
+		return Fail(invalid("%s", msg.T("message cannot be empty")))
 	}
 	if !utf8.ValidString(message) || len([]rune(message)) > notifyMessageMax {
-		return Fail(invalid("通知内容过长或不是有效 UTF-8（上限 %d 字符）", notifyMessageMax))
+		return Fail(invalid(msg.T("The notification content is too long or is not valid UTF-8 (limit: %d characters)"), notifyMessageMax))
 	}
 	if err := r.deps.Notify(ctx, message); err != nil {
 		return Fail(err)
 	}
-	return OK("应用内通知已送达；通知内容需同时写进当轮回复，弹窗可能被错过")
+	return OK(msg.T("The in-app notification was delivered; also include the notification content in this turn's reply, because the popup may be missed"))
 }

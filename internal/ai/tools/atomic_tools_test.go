@@ -58,11 +58,11 @@ func TestWaitForQuietContinuousOutputTimeoutCancelAndZeroOutput(t *testing.T) {
 		fixture := newAtomicSessionFixture(t, true)
 		fixture.clock.Add(100)
 		result := fixture.registry().Execute(trustedContext(), "job", fixture.scope(), Call{ID: "quiet", Name: "wait_for", Args: json.RawMessage(`{"quiet_ms":50,"timeout_ms":100}`)}, nil)
-		if !result.OK || !strings.Contains(result.Text, "安静 100ms") {
+		if !result.OK || !strings.Contains(result.Text, "quiet for 100ms") {
 			t.Fatalf("zero-output quiet result = %+v", result)
 		}
 		result = fixture.registry().Execute(trustedContext(), "job", fixture.scope(), Call{ID: "never", Name: "wait_for", Args: json.RawMessage(`{"pattern":"never","quiet_ms":1,"timeout_ms":10}`)}, nil)
-		if result.OK || !strings.Contains(result.Text, "等待超时") {
+		if result.OK || !strings.Contains(result.Text, "Wait timed out") {
 			t.Fatalf("zero-output nonmatch result = %+v", result)
 		}
 	})
@@ -97,7 +97,7 @@ func TestWaitForQuietContinuousOutputTimeoutCancelAndZeroOutput(t *testing.T) {
 		if result.OK || !strings.Contains(result.Text, context.Canceled.Error()) {
 			t.Fatalf("continuous output result = %+v", result)
 		}
-		if strings.Contains(result.Text, "模式已出现") {
+		if strings.Contains(result.Text, "Pattern appeared") {
 			t.Fatalf("quiet satisfied despite continuous output: %+v", result)
 		}
 		if advanced := fixture.clock.Load() - startClock; advanced < 60 {

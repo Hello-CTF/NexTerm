@@ -46,7 +46,7 @@ const SSH_SESSION: SessionInfo = {
   id: "s1", assetId: "asset-1", name: "web-01", kind: "ssh", status: "connected", tabs: [], createdAt: 0,
 };
 const LOCAL_SESSION: SessionInfo = {
-  id: "local-1", assetId: "local", name: "当前设备", kind: "local", status: "connected", tabs: [], createdAt: 0,
+  id: "local-1", assetId: "local", name: "This device", kind: "local", status: "connected", tabs: [], createdAt: 0,
 };
 
 function allTabs(): AppTab[] {
@@ -109,7 +109,7 @@ describe("clicking a host asset opens its workspace", () => {
   it("switches to the open workspace when the asset is clicked again", async () => {
     await connectAsset(SSH_ASSET);
     const first = useUi.getState().activeWorkspaceId;
-    useUi.getState().addTab({ id: "settings", kind: "settings", title: "设置", closable: true });
+    useUi.getState().addTab({ id: "settings", kind: "settings", title: "Settings", closable: true });
     expect(useUi.getState().activeWorkspaceId).not.toBe(first);
 
     expect(await connectAsset(SSH_ASSET)).toEqual({ ok: true });
@@ -120,7 +120,7 @@ describe("clicking a host asset opens its workspace", () => {
 
   it("opens the local device as a workspace without a terminal and only reads the local helper readiness", async () => {
     mocks.sessionConnect.mockResolvedValue(LOCAL_SESSION);
-    expect(await connectAsset({ id: "local", name: "当前设备", kind: "local" })).toEqual({ ok: true });
+    expect(await connectAsset({ id: "local", name: "This device", kind: "local" })).toEqual({ ok: true });
     await flush();
 
     expect(useUi.getState().workspaces.some((item) => item.sessionId === "local-1")).toBe(true);
@@ -178,21 +178,21 @@ describe("explicitly opening a terminal", () => {
     mocks.prepareDurable.mockResolvedValue({ state: "preparing" });
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件准备中");
+    expect(terminalTabs()[0]?.regularReason).toBe("Preparing persistent terminal component");
   });
 
   it("opens a regular terminal with the failure reason when the helper is unavailable", async () => {
-    mocks.prepareDurable.mockResolvedValue({ state: "unavailable", reason: "目标主机不支持持久终端组件" });
+    mocks.prepareDurable.mockResolvedValue({ state: "unavailable", reason: "The target host does not support the persistent terminal component" });
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件不可用：目标主机不支持持久终端组件");
+    expect(terminalTabs()[0]?.regularReason).toBe("Persistent terminal component unavailable: The target host does not support the persistent terminal component");
   });
 
   it("reports a failed readiness query as unavailable instead of degrading silently", async () => {
     mocks.prepareDurable.mockRejectedValue(new Error("network down"));
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toMatch(/^持久终端组件不可用：.*network down/);
+    expect(terminalTabs()[0]?.regularReason).toMatch(/^Persistent terminal component unavailable: .*network down/);
   });
 
   it("opens regular terminals without asking the helper when the default mode is regular", async () => {
@@ -215,7 +215,7 @@ describe("explicitly opening a terminal", () => {
     mocks.prepareDurable.mockResolvedValue({ state: "unavailable", reason: "本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行" });
     await openTerminalTab(LOCAL_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件不可用：本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行");
+    expect(terminalTabs()[0]?.regularReason).toBe("Persistent terminal component unavailable: 本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行");
   });
 
   it("opens local terminals regular without a reason when this device keeps them regular", async () => {
@@ -231,7 +231,7 @@ describe("explicitly opening a terminal", () => {
     await openTerminalTab(SSH_SESSION);
 
     const [tab] = terminalTabs();
-    expect(tab && tabTooltip(tab, false)).toBe("终端 1（临时终端：持久终端组件准备中）");
+    expect(tab && tabTooltip(tab, false)).toBe("Terminal 1 (Temporary terminal: Preparing persistent terminal component)");
   });
 
   it("does not wait longer than the readiness timeout and opens a regular terminal meanwhile", async () => {
@@ -243,7 +243,7 @@ describe("explicitly opening a terminal", () => {
       await opening;
 
       expect(terminalTabs()).toHaveLength(1);
-      expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件准备中");
+      expect(terminalTabs()[0]?.regularReason).toBe("Preparing persistent terminal component");
     } finally {
       vi.useRealTimers();
     }
@@ -257,18 +257,18 @@ describe("explicitly opening a terminal", () => {
     answer({ state: "ready" });
     await Promise.all([first, second]);
 
-    expect(terminalTabs().map((tab) => tab.title).sort()).toEqual(["终端 1", "终端 2"]);
+    expect(terminalTabs().map((tab) => tab.title).sort()).toEqual(["Terminal 1", "Terminal 2"]);
   });
 
   it("uses a settled answer from opening the workspace without waiting again", async () => {
-    mocks.prepareDurable.mockResolvedValueOnce({ state: "unavailable", reason: "目标主机不支持持久终端组件" });
+    mocks.prepareDurable.mockResolvedValueOnce({ state: "unavailable", reason: "The target host does not support the persistent terminal component" });
     await connectAsset(SSH_ASSET);
     await flush();
     mocks.prepareDurable.mockReturnValue(new Promise(() => {}));
 
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件不可用：目标主机不支持持久终端组件");
+    expect(terminalTabs()[0]?.regularReason).toBe("Persistent terminal component unavailable: The target host does not support the persistent terminal component");
   });
 
   it("opens durable terminals once a helper progress event reports the helper ready", async () => {
@@ -349,7 +349,7 @@ describe("connecting a non-SSH host whose workspace lost its session", () => {
     mocks.assetGet.mockResolvedValue({ ...DOCKER_ASSET, credId: null });
     const shell: AppTab = { id: "tab-shell", kind: "terminal", title: "sh", sessionId: "s-old", tabId: "t-exec", containerId: "c1", dead: true, closable: true };
     const host: AppTab = { id: "tab-host", kind: "terminal", title: "host", sessionId: "s-old", tabId: "t-host", dead: true, closable: true };
-    const list: AppTab = { id: "tab-list", kind: "docker", title: "容器", sessionId: "s-old", closable: true };
+    const list: AppTab = { id: "tab-list", kind: "docker", title: "Containers", sessionId: "s-old", closable: true };
     useUi.setState({
       workspaces: [deadWorkspace({
         assetId: "docker-1",

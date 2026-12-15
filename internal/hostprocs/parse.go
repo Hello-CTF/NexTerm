@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"math"
 	"path"
 	"slices"
@@ -31,7 +31,7 @@ func ParseOutput(stdout string) (ProcessListResult, error) {
 	)
 	switch format {
 	case "none":
-		return ProcessListResult{}, errors.New("主机上的 ps 不可用")
+		return ProcessListResult{}, msg.New("ps is unavailable on the host")
 	case psFormatFull:
 		table, comm, _ := strings.Cut(rest, "\n"+sentinelComm+"\n")
 		res, err = parsePS(table, psFullSpec)
@@ -45,10 +45,10 @@ func ParseOutput(stdout string) (ProcessListResult, error) {
 	case "windows-cim":
 		res, err = parseWindows(rest)
 	default:
-		return ProcessListResult{}, fmt.Errorf("未知的输出格式 %q", format)
+		return ProcessListResult{}, msg.Errorf("Unknown output format %q", format)
 	}
 	if err != nil {
-		return ProcessListResult{}, fmt.Errorf("解析 %s 输出失败: %w", format, err)
+		return ProcessListResult{}, msg.Errorf("Failed to parse the %s output: %w", format, err)
 	}
 	res.Format = format
 	sortProcesses(res.Processes)
@@ -98,15 +98,15 @@ func parsePS(text string, spec psSpec) (ProcessListResult, error) {
 		lines = lines[1:]
 	}
 	if len(lines) == 0 {
-		return ProcessListResult{}, errors.New("缺少表头")
+		return ProcessListResult{}, msg.New("Missing table header")
 	}
 	header := strings.Fields(lines[0])
 	if len(header) < len(columns) {
-		return ProcessListResult{}, fmt.Errorf("表头列数不足: %q", lines[0])
+		return ProcessListResult{}, msg.Errorf("Not enough header columns: %q", lines[0])
 	}
 	for i, want := range columns {
 		if columnName(header[i]) != want {
-			return ProcessListResult{}, fmt.Errorf("表头列顺序不符: %q", lines[0])
+			return ProcessListResult{}, msg.Errorf("The header column order does not match: %q", lines[0])
 		}
 	}
 	res := ProcessListResult{Platform: platformPOSIX, Processes: []HostProcess{}, Partial: append([]string(nil), spec.partial...)}
@@ -326,13 +326,13 @@ func decodeObjects[T any](raw json.RawMessage) ([]T, error) {
 		}
 		return []T{one}, nil
 	}
-	return nil, errors.New("意外的 JSON 数据")
+	return nil, msg.New("Unexpected JSON data")
 }
 
 func parseWindows(text string) (ProcessListResult, error) {
 	start := strings.Index(text, "{")
 	if start < 0 {
-		return ProcessListResult{}, errors.New("缺少 JSON 数据")
+		return ProcessListResult{}, msg.New("Missing JSON data")
 	}
 	var doc struct {
 		CPUOK       bool            `json:"cpuOk"`

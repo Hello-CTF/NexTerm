@@ -1,5 +1,6 @@
 import type { InventoryTargetExecRequest } from "../../ipc/generated/types";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 // LiveOperation is the in-flight lifecycle of one inventory target exec,
 // bound to the launching owner and target. The store owns the registry and
@@ -76,7 +77,7 @@ class LiveOperationStore {
     }
     for (const existing of ownerOps.values()) {
       if (!existing.settled && existing.identity === op.identity) {
-        return new Error(t("该目标已有进行中的操作，请等待其结束"));
+        return ownError(t("This target already has an operation in progress. Wait for it to finish."));
       }
     }
     let currentOutcome: LiveOperation | null = null;
@@ -88,7 +89,7 @@ class LiveOperationStore {
     }
     const effectiveSize = ownerOps.size - (currentOutcome === null ? 0 : 1);
     if (effectiveSize >= LIVE_REGISTRY_LIMIT && !ownerOps.has(op.snapshot.operationId)) {
-      return new Error(t("该账号的操作记录已达上限，请清除已完成的结果"));
+      return ownError(t("This account has reached its operation record limit. Clear completed results."));
     }
     if (currentOutcome !== null) {
       ownerOps.delete(currentOutcome.snapshot.operationId);

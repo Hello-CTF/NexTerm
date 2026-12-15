@@ -80,7 +80,7 @@ describe("audit and command logs on a narrow pane", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => (mounted!.container.querySelector('[data-testid="command-cards"]')?.textContent ?? "").includes("ls -la"));
     expect(mounted.container.querySelector("table")).toBeNull();
     const cmd = mounted.container.querySelector('[data-testid="command-cards"] [title="ls -la /var/log"]');

@@ -112,38 +112,38 @@ afterEach(() => {
 describe("file editor search panel", () => {
   it("opens from the toolbar with NexTerm controls, counts matches and steps through them", async () => {
     await mountEditor("/tmp/file.txt");
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="查找 / 替换"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Find / replace"]')!);
     await waitFor(() => expect(document.activeElement).toBe(field("search")));
     expect(mounted!.container.querySelector(".cm-search")).toBeNull();
 
     setInputValue(field("search"), "alpha");
-    await waitFor(() => expect(status()).toBe("3 个匹配"));
+    await waitFor(() => expect(status()).toBe("3 matches"));
 
-    click(button("下一个匹配"));
+    click(button("Next match"));
     await waitFor(() => expect(status()).toBe("1/3"));
     expect(editor().state.sliceDoc(editor().state.selection.main.from, editor().state.selection.main.to)).toBe("alpha");
 
-    click(button("区分大小写"));
+    click(button("Case-sensitive"));
     await waitFor(() => expect(status()).toBe("1/2"));
-    expect(button("区分大小写").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Case-sensitive").getAttribute("aria-pressed")).toBe("true");
 
-    click(button("正则表达式"));
+    click(button("Regular expression"));
     setInputValue(field("search"), "(");
-    await waitFor(() => expect(status()).toBe("正则表达式无效"));
+    await waitFor(() => expect(status()).toBe("Invalid regular expression"));
   });
 
   it("replaces all matches from the replace row and closes back to the editor", async () => {
     await mountEditor("/tmp/file.txt");
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="查找 / 替换"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Find / replace"]')!);
     await waitFor(() => expect(field("search")).toBeDefined());
     setInputValue(field("search"), "alpha");
-    click(button("切换替换"));
+    click(button("Toggle replace"));
     await waitFor(() => expect(field("replace")).toBeDefined());
     setInputValue(field("replace"), "omega");
-    click(button("全部替换"));
+    click(button("Replace all"));
     await waitFor(() => expect(editor().state.doc.toString()).toBe("omega beta omega gamma omega"));
 
-    click(button("关闭搜索"));
+    click(button("Close search"));
     await flush();
     expect(mounted!.container.querySelector(".nx-cm-search")).toBeNull();
   });

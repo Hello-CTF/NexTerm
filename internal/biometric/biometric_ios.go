@@ -12,6 +12,7 @@ import "C"
 
 import (
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"unsafe"
 )
 
@@ -72,7 +73,7 @@ func Unlock() (string, error) {
 // (WhenUnlockedThisDeviceOnly + BiometryCurrentSet); the old material becomes invalid after faces are added or removed.
 func Enable(password string) error {
 	if password == "" {
-		return errors.New("解锁材料为空")
+		return msg.New("The unlock material is empty")
 	}
 	account, freeAccount := cString(materialAccount)
 	defer freeAccount()
@@ -80,10 +81,10 @@ func Enable(password string) error {
 	defer freeValue()
 	var errMsg *C.char
 	if !bool(C.nx_keychain_set(account, value, &errMsg)) {
-		if msg := cStr(errMsg); msg != "" {
-			return errors.New(msg)
+		if message := cStr(errMsg); message != "" {
+			return errors.New(message)
 		}
-		return errors.New("钥匙串写入失败")
+		return msg.New("Failed to write to the Keychain")
 	}
 	return nil
 }
@@ -94,10 +95,10 @@ func Disable() error {
 	defer free()
 	var errMsg *C.char
 	if !bool(C.nx_keychain_delete(account, &errMsg)) {
-		if msg := cStr(errMsg); msg != "" {
-			return errors.New(msg)
+		if message := cStr(errMsg); message != "" {
+			return errors.New(message)
 		}
-		return errors.New("钥匙串删除失败")
+		return msg.New("Failed to delete from the Keychain")
 	}
 	return nil
 }
@@ -107,8 +108,8 @@ func keychainItemState() (keychainState, error) {
 	defer free()
 	var errMsg *C.char
 	state := C.nx_keychain_state(account, &errMsg)
-	if msg := cStr(errMsg); msg != "" {
-		return keychainEmpty, errors.New(msg)
+	if message := cStr(errMsg); message != "" {
+		return keychainEmpty, errors.New(message)
 	}
 	return keychainState(state), nil
 }
@@ -125,8 +126,8 @@ func keychainRead(prompt string) (string, bool, error) {
 	var value *C.char
 	var errMsg *C.char
 	found := bool(C.nx_keychain_get(account, cPrompt, &value, &errMsg))
-	if msg := cStr(errMsg); msg != "" {
-		return "", false, errors.New(msg)
+	if message := cStr(errMsg); message != "" {
+		return "", false, errors.New(message)
 	}
 	if !found {
 		return "", false, nil

@@ -14,9 +14,9 @@ const base: HostLabelSources = {
 describe("resolveHostLabel", () => {
   it("names assets, deleted assets and the built-in local host", () => {
     expect(resolveHostLabel("A1", base)).toBe("web-1");
-    expect(resolveHostLabel("A2", base)).toBe("old-db（已删除）");
-    expect(resolveHostLabel("A3", base)).toBe("已删除的主机");
-    expect(resolveHostLabel(BUILTIN_LOCAL_HOST_ID, base)).toBe("本机");
+    expect(resolveHostLabel("A2", base)).toBe("old-db (deleted)");
+    expect(resolveHostLabel("A3", base)).toBe("Deleted hosts");
+    expect(resolveHostLabel(BUILTIN_LOCAL_HOST_ID, base)).toBe("This computer");
   });
 
   it("names managed devices by their device name", () => {
@@ -30,8 +30,8 @@ describe("resolveHostLabel", () => {
   it("keeps unresolved ids distinguishable", () => {
     const a = resolveHostLabel("device/d-aaa1", base);
     const b = resolveHostLabel("01J0ZZZZ9999b2c3", base);
-    expect(a).toBe("未命名主机 …aaa1");
-    expect(b).toBe("未命名主机 …b2c3");
+    expect(a).toBe("Unnamed host …aaa1");
+    expect(b).toBe("Unnamed host …b2c3");
     expect(a).not.toBe(b);
   });
 });

@@ -136,7 +136,7 @@ func TestVolcengineLegacyCredentialHeaders(t *testing.T) {
 	}))
 	defer server.Close()
 	_, err := Open(context.Background(), Credentials{Provider: ProviderVolcengine, AppID: "app-1", APIKey: "token-1", ResourceID: "volc.bigasr.sauc.duration", Endpoint: wsURL(server)}, StreamOptions{})
-	if err == nil || !strings.Contains(err.Error(), "拒绝了密钥") {
+	if err == nil || !strings.Contains(err.Error(), "rejected the key") {
 		t.Fatalf("err = %v", err)
 	}
 	header := <-headers

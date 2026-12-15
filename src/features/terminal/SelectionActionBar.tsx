@@ -33,7 +33,7 @@ export function SelectionActionBar({ x, y, onCopy, onPaste, onSelectAll }: Selec
   return (
     <div
       role="toolbar"
-      aria-label={t("选区操作")}
+      aria-label={t("Selection actions")}
       className="nx-selection-bar"
       style={{
         left,
@@ -44,15 +44,15 @@ export function SelectionActionBar({ x, y, onCopy, onPaste, onSelectAll }: Selec
     >
       <button type="button" onClick={onCopy}>
         <IconCopy size={13} />
-        {t("复制")}
+        {t("Copy")}
       </button>
       <button type="button" onClick={onPaste}>
         <IconInsert size={13} />
-        {t("粘贴")}
+        {t("Paste")}
       </button>
       <button type="button" onClick={onSelectAll}>
         <IconCheck size={13} />
-        {t("全选")}
+        {t("Select all")}
       </button>
     </div>
   );

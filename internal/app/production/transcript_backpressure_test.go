@@ -206,7 +206,7 @@ func TestTranscriptWriterSlowStoreInteractiveOutputP99(t *testing.T) {
 			t.Fatalf("chunk %d has seq %d", index, chunk.Seq)
 		}
 	}
-	if !bytes.Contains(chunks[len(chunks)-1].Data, []byte("省略了 192 段输出")) {
+	if !bytes.Contains(chunks[len(chunks)-1].Data, []byte("192 output segment(s)")) {
 		t.Fatalf("last chunk must describe the degraded tail: %+v", chunks[len(chunks)-1])
 	}
 }
@@ -665,7 +665,7 @@ func TestTranscriptWriterDropMarkersKeepCausalOrder(t *testing.T) {
 	}
 	chunks := database.chunksForTranscript(started[0].ID)
 	if len(chunks) != 5 || chunks[0].Kind != store.TranscriptChunkKindResize || string(chunks[1].Data) != "a" || string(chunks[3].Data) != "b" ||
-		!bytes.Contains(chunks[2].Data, []byte("省略了 1 段输出")) || !bytes.Contains(chunks[4].Data, []byte("省略了 1 段输出")) {
+		!bytes.Contains(chunks[2].Data, []byte("1 output segment(s)")) || !bytes.Contains(chunks[4].Data, []byte("1 output segment(s)")) {
 		t.Fatalf("accepted output and drop markers lost causal order: %+v", chunks)
 	}
 	if truncated, ended := database.endedTruncated(started[0].ID); !ended || !truncated {
@@ -723,7 +723,7 @@ func TestTranscriptWriterDropMarkersStayWithTheirTab(t *testing.T) {
 			t.Fatalf("unexpected recording %+v", row)
 		}
 		chunks := database.chunksForTranscript(row.ID)
-		if len(chunks) == 0 || !bytes.Contains(chunks[len(chunks)-1].Data, []byte("省略了 1 段输出")) {
+		if len(chunks) == 0 || !bytes.Contains(chunks[len(chunks)-1].Data, []byte("1 output segment(s)")) {
 			t.Fatalf("%s is missing its own drop marker: %+v", row.TabID, chunks)
 		}
 		for _, chunk := range chunks {

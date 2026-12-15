@@ -270,9 +270,9 @@ describe("PaneForTab", () => {
       useUi.setState({ workspaces: [workspace({ restorePending: true })] });
       render(tab({ kind: "terminal", sessionId: "s1" }));
       expect(view!.container.querySelector('[data-panel="terminal"]')).toBeNull();
-      expect(view!.container.textContent).toContain("「prod」尚未连接");
-      expect(view!.container.textContent).toContain("后台会话");
-      click(button("连接"));
+      expect(view!.container.textContent).toContain('"prod" is not connected yet.');
+      expect(view!.container.textContent).toContain("Background sessions");
+      click(button("Connect"));
       await flushUntil(() => mocks.reconnectWorkspace.mock.calls.length === 1);
       await flush();
       expect(mocks.reconnectWorkspace).toHaveBeenCalledWith("ws");
@@ -282,8 +282,8 @@ describe("PaneForTab", () => {
       mocks.reconnectWorkspace.mockResolvedValue({ ok: false, error: "refused" });
       useUi.setState({ workspaces: [workspace({ restorePending: true, assetKind: "local" })] });
       render(tab({ kind: "terminal" }));
-      expect(view!.container.textContent).not.toContain("后台会话");
-      click(button("连接"));
+      expect(view!.container.textContent).not.toContain("Background sessions");
+      click(button("Connect"));
       await flushUntil(() => useUi.getState().toasts.some((t) => t.text === "refused"));
       await flush();
     });
@@ -291,15 +291,15 @@ describe("PaneForTab", () => {
     it("explains that a workspace whose asset was deleted cannot reconnect", () => {
       useUi.setState({ workspaces: [workspace({ restorePending: true, deletedTarget: true })] });
       render(tab({ kind: "terminal" }));
-      expect(view!.container.textContent).toContain("资产已删除");
+      expect(view!.container.textContent).toContain('The asset for "prod" has been deleted');
       expect(view!.container.querySelector("button")).toBeNull();
     });
 
     it("offers to reopen a restored terminal tab and surfaces failures", async () => {
       mocks.reconnectTab.mockResolvedValue({ ok: false, error: "no route" });
       render(tab({ kind: "terminal", id: "t9", restorePending: true }));
-      expect(view!.container.textContent).toContain("持久终端");
-      click(button("新开终端"));
+      expect(view!.container.textContent).toContain("if it was a persistent terminal");
+      click(button("Open new terminal"));
       await flushUntil(() => useUi.getState().toasts.some((t) => t.text === "no route"));
       expect(mocks.reconnectTab).toHaveBeenCalledWith("t9");
     });
@@ -307,17 +307,17 @@ describe("PaneForTab", () => {
     it("uses the plain message for restored non-durable terminals and file tabs", () => {
       useUi.setState({ workspaces: [workspace({ assetKind: "local" })] });
       render(tab({ kind: "terminal", restorePending: true }));
-      expect(view!.container.textContent).toContain("原终端已结束");
+      expect(view!.container.textContent).toContain("The original terminal has ended.");
       remount(tab({ kind: "files", sessionId: "s1", restorePending: true }));
-      expect(view!.container.textContent).toContain("连接主机后才能打开此标签页");
-      expect(button("连接并打开")).toBeDefined();
+      expect(view!.container.textContent).toContain("Connect to the host to open this tab.");
+      expect(button("Connect and open")).toBeDefined();
     });
 
     it("opens the background sessions tab after reconnecting a durable host", async () => {
       useUi.setState({ workspaces: [workspace({ sessionId: "live" })] });
       render(tab({ kind: "terminal", restorePending: true }));
       await act(async () => {
-        click(button("查看后台会话"));
+        click(button("View background sessions"));
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
       expect(mocks.reconnectWorkspace).toHaveBeenCalledTimes(1);
@@ -329,8 +329,8 @@ describe("PaneForTab", () => {
     it("tells container terminals to be reopened from the container list and closes the tab", () => {
       const onClose = vi.fn().mockResolvedValue(undefined);
       render(tab({ kind: "terminal", id: "ct", containerId: "c1", restorePending: true }), { onClose });
-      expect(view!.container.textContent).toContain("容器终端不会自动重新打开");
-      click(button("关闭标签页"));
+      expect(view!.container.textContent).toContain("Container terminals are not reopened automatically.");
+      click(button("Close tab"));
       expect(onClose).toHaveBeenCalledWith("ct");
     });
   });
@@ -449,11 +449,11 @@ describe("SplitView", () => {
     const root = separator("root");
     expect(root.getAttribute("aria-orientation")).toBe("vertical");
     expect(root.getAttribute("aria-valuenow")).toBe("30");
-    expect(root.getAttribute("aria-valuetext")).toBe("左栏 30%");
+    expect(root.getAttribute("aria-valuetext")).toBe("Left column 30%");
     expect(root.className).toContain("is-row");
     const right = separator("right");
     expect(right.getAttribute("aria-orientation")).toBe("horizontal");
-    expect(right.getAttribute("aria-valuetext")).toBe("上栏 60%");
+    expect(right.getAttribute("aria-valuetext")).toBe("Top 60%");
     expect(right.className).toContain("is-col");
   });
 

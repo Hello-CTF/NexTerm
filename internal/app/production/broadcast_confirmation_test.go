@@ -636,7 +636,7 @@ func TestBroadcastReconnectFailureDialsOnceWithoutBackgroundRetry(t *testing.T) 
 	if response.OK || response.Error == nil {
 		t.Fatalf("retryable failure resolve = %+v, want the dial error", response)
 	}
-	if !strings.Contains(response.Error.Message, "网络连接失败") || strings.Contains(response.Error.Message, "内部错误") {
+	if !strings.Contains(response.Error.Message, "The network connection failed") || strings.Contains(response.Error.Message, "Internal error") {
 		t.Fatalf("resolve error = %+v, want the actual dial error propagated", response.Error)
 	}
 	if got := fixture.connector.dials.Load(); got != initialCalls+1 {

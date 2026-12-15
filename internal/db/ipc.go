@@ -2,11 +2,11 @@ package db
 
 import (
 	"context"
-	"errors"
 	"math"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type connectRequest struct {
@@ -92,7 +92,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		var timeout time.Duration
 		if input.TimeoutMS != nil && *input.TimeoutMS != 0 {
 			if *input.TimeoutMS > uint64(math.MaxInt64/int64(time.Millisecond)) {
-				return QueryResult{}, badParam(errors.New("查询超时时间（毫秒）超出范围"))
+				return QueryResult{}, badParam(msg.New("The query timeout (milliseconds) is out of range"))
 			}
 			timeout = time.Duration(*input.TimeoutMS) * time.Millisecond
 		}

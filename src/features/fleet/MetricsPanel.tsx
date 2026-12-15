@@ -86,16 +86,16 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
   }, [latest, gapThreshold]);
   const loadingView = loading || (result !== null && result.deviceId !== deviceId);
   const refreshButton = (
-    <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" aria-label={t("刷新指标")} onClick={load} disabled={loading}>
+    <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" aria-label={t("Refresh metrics")} onClick={load} disabled={loading}>
       <IconRefresh size={11} className={loading ? "animate-spin" : ""} />
-      {error || data?.seriesError ? t("重试") : t("刷新")}
+      {error || data?.seriesError ? t("Retry") : t("Refresh")}
     </button>
   );
 
   if (loadingView && !latest) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-        <span className="nx-hint py-1">{t("正在加载指标…")}</span>
+        <span className="nx-hint py-1">{t("Loading metrics…")}</span>
         {refreshButton}
       </div>
     );
@@ -103,7 +103,7 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
   if (error) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-        <span className="text-red-300">{t("未能加载指标：{error}", { error })}</span>
+        <span className="text-red-300">{t("Could not load metrics: {error}", { error })}</span>
         {refreshButton}
       </div>
     );
@@ -112,9 +112,9 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
     return (
       <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
         {data?.seriesError ? (
-          <span className="text-red-300">{t("未能加载趋势：{seriesError}", { seriesError: data.seriesError })}</span>
+          <span className="text-red-300">{t("Could not load trends: {seriesError}", { seriesError: data.seriesError })}</span>
         ) : (
-          <span className="nx-hint py-1">{online ? t("设备尚未上报指标（默认每 60 秒一次）。") : t("设备离线，暂无近期指标。")}</span>
+          <span className="nx-hint py-1">{online ? t("The device has not reported metrics yet (every 60 seconds by default).") : t("The device is offline and has no recent metrics.")}</span>
         )}
         {refreshButton}
       </div>
@@ -124,17 +124,19 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
   const referenceTime = Date.now();
   const age = referenceTime - latest.ts;
   const stale = age > gapThreshold;
-  const staleText = t("{value}数据已 {value2}未更新", { value: online ? "" : t("设备离线，"), value2: formatAge(age) });
+  const staleText = online
+    ? t("Data not updated for {age}", { age: formatAge(age) })
+    : t("Device offline, data not updated for {age}", { age: formatAge(age) });
   const hasTrend = !data?.seriesError && samples.length > 0;
   const metricBlocks: { kind: MetricKind; label: string; value: string }[] = [
     { kind: "cpu", label: "CPU", value: `${latest.cpu_pct.toFixed(1)}%` },
-    { kind: "mem", label: t("内存"), value: `${formatBytes(latest.mem_used)} / ${formatBytes(latest.mem_total)}` },
-    { kind: "disk", label: t("磁盘"), value: `${formatBytes(latest.disk_used)} / ${formatBytes(latest.disk_total)}` },
+    { kind: "mem", label: t("RAM"), value: `${formatBytes(latest.mem_used)} / ${formatBytes(latest.mem_total)}` },
+    { kind: "disk", label: t("Disk"), value: `${formatBytes(latest.disk_used)} / ${formatBytes(latest.disk_total)}` },
   ];
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("时间范围")}>
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("Time range")}>
         {METRIC_RANGES.map((r) => (
           <button
             key={r.id}
@@ -148,9 +150,9 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
         ))}
       </div>
       {data?.seriesError ? (
-        <div className="text-[11.5px] text-red-300">{t("未能加载趋势：{seriesError}", { seriesError: data.seriesError })}</div>
+        <div className="text-[11.5px] text-red-300">{t("Could not load trends: {seriesError}", { seriesError: data.seriesError })}</div>
       ) : !hasTrend ? (
-        <div className="nx-hint text-[11.5px]">{t("所选时间范围内暂无数据。")}</div>
+        <div className="nx-hint text-[11.5px]">{t("No data in the selected time range.")}</div>
       ) : null}
       {/* Columns follow the panel's own width, not the window: as many charts per row as fit at a legible width. */}
       <div
@@ -177,11 +179,11 @@ export function MetricsPanel({ deviceId, online }: { deviceId: string; online: b
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="text-[12px]">
-          <span className="nx-hint text-[11px]">{t("运行时长")} </span>
+          <span className="nx-hint text-[11px]">{t("Uptime")} </span>
           <span className="font-mono text-neutral-100">{formatUptime(latest.uptime_s)}</span>
         </div>
         <div className="nx-hint text-[11px]">
-          {t("最新 {value}", { value: formatTime(latest.ts) })}
+          {t("Latest {value}", { value: formatTime(latest.ts) })}
           {stale ? <span className="text-amber-300"> · {staleText}</span> : null}
         </div>
         <div className="nx-spacer" />

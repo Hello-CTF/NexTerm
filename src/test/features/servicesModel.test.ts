@@ -69,12 +69,12 @@ describe("Windows service model", () => {
   });
 
   it("labels states and startup types and leaves unknown values readable", () => {
-    expect(windowsStateLabel("Running")).toBe("运行中");
-    expect(windowsStateLabel("Stopped")).toBe("已停止");
-    expect(windowsStateLabel("Start Pending")).toBe("正在启动");
+    expect(windowsStateLabel("Running")).toBe("Running");
+    expect(windowsStateLabel("Stopped")).toBe("Stopped");
+    expect(windowsStateLabel("Start Pending")).toBe("Starting");
     expect(windowsStateLabel("Weird")).toBe("Weird");
-    expect(windowsStartModeLabel("Delayed")).toBe("自动（延迟）");
-    expect(windowsStartModeLabel("Disabled")).toBe("已禁用");
+    expect(windowsStartModeLabel("Delayed")).toBe("Automatic (delayed)");
+    expect(windowsStartModeLabel("Disabled")).toBe("Disabled");
     expect(windowsStartModeLabel(undefined)).toBe("");
   });
 
@@ -96,8 +96,8 @@ describe("Windows service model", () => {
       platform: "windows", systemd: "unknown", failureKind, units: [],
       result: { sessionId: "w", sessionName: "w", status: "exit_error", stdout: "", stderr: "raw", exitCode: 1, durationMs: 1, truncated: false },
     });
-    expect(serviceResultMessage(failed("permission"))).toContain("管理员");
-    expect(serviceResultMessage(failed("not_found"))).toContain("没有这个服务");
+    expect(serviceResultMessage(failed("permission"))).toContain("administrator");
+    expect(serviceResultMessage(failed("not_found"))).toContain("no such service");
     expect(serviceResultMessage(failed("exit"))).toBe("raw");
   });
 });

@@ -12,6 +12,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/coder/websocket"
@@ -205,24 +206,24 @@ func (s *Service) IssueP2PGrant(ctx context.Context, identity *account.Identity,
 
 func (s *Service) issueP2PGrant(ctx context.Context, identity *account.Identity, deviceID string, clientPub grant.Key, token string) (*p2pGrantView, *p2pGrantDenied) {
 	if !s.P2PEnabled() {
-		return nil, &p2pGrantDenied{"p2p_disabled", ipc.NewError(ipc.CodeForbidden, "服务器已关闭直连")}
+		return nil, &p2pGrantDenied{"p2p_disabled", ipc.NewError(ipc.CodeForbidden, msg.T("The server has turned off direct connections"))}
 	}
 	device, err := s.loadGrant(ctx, deviceID)
 	switch {
 	case err != nil:
 		return nil, &p2pGrantDenied{"not_found", err}
 	case device.revoked:
-		return nil, &p2pGrantDenied{"device_revoked", ipc.NewError(ipc.CodeForbidden, "设备已撤销")}
+		return nil, &p2pGrantDenied{"device_revoked", ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))}
 	case device.userID != identity.UserID:
 		// Only the owner's own sessions connect directly; host shares and other accounts always use the relay.
-		return nil, &p2pGrantDenied{"not_owner", ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")}
+		return nil, &p2pGrantDenied{"not_owner", ipc.NewError(ipc.CodeForbidden, msg.T("The device does not belong to this user"))}
 	}
 	desired, err := s.AgentDesiredConfig(ctx, deviceID)
 	if err != nil {
 		return nil, &p2pGrantDenied{"not_found", err}
 	}
 	if !desired.TerminalEnabled {
-		return nil, &p2pGrantDenied{"terminal_disabled", ipc.NewError(ipc.CodeForbidden, "设备已关闭远程访问")}
+		return nil, &p2pGrantDenied{"terminal_disabled", ipc.NewError(ipc.CodeForbidden, msg.T("The device has disabled remote access"))}
 	}
 	s.p2p.mu.Lock()
 	forceRelay := s.p2p.forceRelay
@@ -233,7 +234,7 @@ func (s *Service) issueP2PGrant(ctx context.Context, identity *account.Identity,
 			return nil, &p2pGrantDenied{"db_error", err}
 		}
 		if relay {
-			return nil, &p2pGrantDenied{"force_relay", ipc.NewError(ipc.CodeForbidden, "该设备已设置为始终使用中转")}
+			return nil, &p2pGrantDenied{"force_relay", ipc.NewError(ipc.CodeForbidden, msg.T("This device is set to always use the relay"))}
 		}
 	}
 	if !s.registry.AgentOnline(deviceID) {
@@ -249,13 +250,13 @@ func (s *Service) issueP2PGrant(ctx context.Context, identity *account.Identity,
 	}
 	switch {
 	case key == nil || key.PublicKey == "":
-		return nil, &p2pGrantDenied{"device_key_missing", ipc.NewError(ipc.CodeForbidden, "设备尚未登记直连密钥")}
+		return nil, &p2pGrantDenied{"device_key_missing", ipc.NewError(ipc.CodeForbidden, msg.T("The device has not registered a direct-connection key yet"))}
 	case key.PendingKey != "":
-		return nil, &p2pGrantDenied{"device_key_pending", ipc.NewError(ipc.CodeForbidden, "设备的直连密钥已变化，需要设备所有者确认后才能直连")}
+		return nil, &p2pGrantDenied{"device_key_pending", ipc.NewError(ipc.CodeForbidden, msg.T("The device's direct-connection key changed; the device owner must confirm it before direct connections resume"))}
 	}
 	agentPub, err := grant.ParseKey(key.PublicKey)
 	if err != nil {
-		return nil, &p2pGrantDenied{"device_key_invalid", ipc.NewError(ipc.CodeForbidden, "设备的直连密钥无效")}
+		return nil, &p2pGrantDenied{"device_key_invalid", ipc.NewError(ipc.CodeForbidden, msg.T("The device's direct-connection key is invalid"))}
 	}
 	scope := make([]string, 0, len(p2pScopePurposes))
 	for _, purpose := range p2pScopePurposes {
@@ -280,7 +281,7 @@ func (s *Service) issueP2PGrant(ctx context.Context, identity *account.Identity,
 		IssuedAt: now, ExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return nil, &p2pGrantDenied{"sign_failed", ipc.WrapError(ipc.CodeCrypto, "加密错误: 直连授权签名失败", err)}
+		return nil, &p2pGrantDenied{"sign_failed", ipc.WrapError(ipc.CodeCrypto, msg.T("Crypto error: failed to sign the direct-connection grant"), err)}
 	}
 	if created {
 		if err := s.auditP2P(ctx, auditKindDeviceTerminal, deviceID, p2pOpenAudit{
@@ -312,7 +313,7 @@ type p2pOpenAudit struct {
 func (s *Service) auditP2P(ctx context.Context, kind, deviceID string, payload any) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceFleet, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx), AssetID: &deviceID}
 	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {

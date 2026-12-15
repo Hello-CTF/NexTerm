@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"sort"
 	"sync"
 )
@@ -87,7 +88,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, request Request, environment 
 	response = Failure(NewError(CodeInternal, "command dispatch did not run"))
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			response = Failure(WrapError(CodeInternal, "处理请求时发生内部异常，请重试", fmt.Errorf("command %s panicked: %v", request.Command, recovered)))
+			response = Failure(WrapError(CodeInternal, msg.T("An internal error occurred while handling the request; try again"), fmt.Errorf("command %s panicked: %v", request.Command, recovered)))
 		}
 	}()
 
@@ -95,7 +96,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, request Request, environment 
 	handler, ok := d.handlers[request.Command]
 	d.mu.RUnlock()
 	if !ok {
-		return Failure(WrapError(CodeNotFound, "当前版本不支持该操作，请刷新或更新应用后重试", fmt.Errorf("unknown command %q", request.Command)))
+		return Failure(WrapError(CodeNotFound, msg.T("This version does not support this operation; refresh or update the app and try again"), fmt.Errorf("unknown command %q", request.Command)))
 	}
 
 	args := request.Args

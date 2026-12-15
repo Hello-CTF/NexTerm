@@ -186,9 +186,9 @@ export function writeRemoteDesktopOptions(
 }
 
 export function validateResolution(width: number, height: number): string | null {
-  if (!Number.isInteger(width) || !Number.isInteger(height)) return t("分辨率必须是整数");
-  if (width < 640 || height < 480) return t("分辨率不能小于 640 x 480");
-  if (width > 8192 || height > 8192) return t("分辨率不能大于 8192 x 8192");
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return t("The resolution must be an integer");
+  if (width < 640 || height < 480) return t("The resolution cannot be smaller than 640 x 480");
+  if (width > 8192 || height > 8192) return t("The resolution cannot be larger than 8192 x 8192");
   return null;
 }
 

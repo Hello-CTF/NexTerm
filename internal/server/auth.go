@@ -9,11 +9,12 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 )
 
 // mfaEnrollLockedMessage is the uniform rejection text for mfa_required locked sessions.
-const mfaEnrollLockedMessage = "超级管理员已要求启用两步验证：完成 TOTP 绑定前，该账号只能使用绑定相关功能"
+var mfaEnrollLockedMessage = msg.T("The super administrator requires two-factor authentication. Until TOTP is set up, this account can only use the features related to setting it up.")
 
 // mfaEnrollmentLockedFor decides whether the given session identity is locked by the mfa_required policy (unbound).
 // reset_required sessions are constrained separately by the password-change flow; the two do not stack (change password first, then bind).
@@ -57,7 +58,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 				identity, err := s.accounts.ValidateSession(r.Context(), cookieToken)
 				if err == nil {
 					if identity.State == account.StateResetRequired {
-						writeRPCError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "必须先完成密码重置"))
+						writeRPCError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Complete the password reset first")))
 						return
 					}
 					locked, err := s.mfaEnrollmentLockedFor(r, identity)

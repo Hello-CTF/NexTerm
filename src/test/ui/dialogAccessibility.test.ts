@@ -94,13 +94,13 @@ describe("shared dialog accessibility", () => {
 
     const modal = mounted.container.querySelector<HTMLElement>('[role="alertdialog"]');
     if (!modal) throw new Error("Warning dialog not found");
-    const cancel = findButton(mounted.container, "取消");
-    const confirm = findButton(mounted.container, "确定");
+    const cancel = findButton(mounted.container, "Cancel");
+    const confirm = findButton(mounted.container, "OK");
     const title = document.getElementById(modal.getAttribute("aria-labelledby") ?? "");
     const description = document.getElementById(modal.getAttribute("aria-describedby") ?? "");
 
     expect(modal.getAttribute("aria-modal")).toBe("true");
-    expect(title?.textContent).toBe("确认");
+    expect(title?.textContent).toBe("Confirm");
     expect(description?.textContent).toBe("删除这个文件？");
     expect(document.activeElement).toBe(cancel);
     expect(trigger.inert).toBe(true);
@@ -140,7 +140,7 @@ describe("shared dialog accessibility", () => {
           level: "warning",
           options: [
             { key: "detach", label: "后台继续运行", primary: true },
-            { key: "kill", label: "结束进程", danger: true },
+            { key: "kill", label: "End process", danger: true },
           ],
           resolve: choiceResolve,
         },
@@ -157,7 +157,7 @@ describe("shared dialog accessibility", () => {
     expect(useUi.getState().appChoice).toBeNull();
     expect(useUi.getState().appDialog?.message).toBe("底层确认");
     expect(mounted.container.textContent).toContain("底层确认");
-    expect(document.activeElement).toBe(findButton(mounted.container, "确定"));
+    expect(document.activeElement).toBe(findButton(mounted.container, "OK"));
 
     keyDown(window, "Escape");
     expect(dialogResolve).toHaveBeenCalledExactlyOnceWith(false);
@@ -174,33 +174,33 @@ describe("shared dialog accessibility", () => {
           level: "info",
           focusCancel: true,
           options: [
-            { key: "detach", label: "转入后台", primary: true },
-            { key: "kill", label: "直接关闭", danger: true },
+            { key: "detach", label: "Move to background", primary: true },
+            { key: "kill", label: "Close directly", danger: true },
           ],
           resolve: vi.fn(),
         },
       });
     });
-    expect(document.activeElement).toBe(findButton(mounted.container, "取消"));
+    expect(document.activeElement).toBe(findButton(mounted.container, "Cancel"));
   });
 
   it("names the confirm action and keeps a non-destructive warning out of red", () => {
     mounted = mount(createElement(DialogHost));
     act(() => {
       useUi.setState({
-        appDialog: { kind: "ask", message: "结束这个进程？", level: "warning", confirmLabel: "结束进程", resolve: vi.fn() },
+        appDialog: { kind: "ask", message: "结束这个进程？", level: "warning", confirmLabel: "End process", resolve: vi.fn() },
       });
     });
-    const kill = findButton(mounted.container, "结束进程");
+    const kill = findButton(mounted.container, "End process");
     expect(kill.className).toContain("nx-btn-danger-solid");
-    expect(document.activeElement).toBe(findButton(mounted.container, "取消"));
+    expect(document.activeElement).toBe(findButton(mounted.container, "Cancel"));
 
     act(() => {
       useUi.setState({
-        appDialog: { kind: "ask", message: "转入后台？", level: "warning", confirmLabel: "转入后台", danger: false, resolve: vi.fn() },
+        appDialog: { kind: "ask", message: "转入后台？", level: "warning", confirmLabel: "Move to background", danger: false, resolve: vi.fn() },
       });
     });
-    const detach = findButton(mounted.container, "转入后台");
+    const detach = findButton(mounted.container, "Move to background");
     expect(detach.className).not.toContain("nx-btn-danger-solid");
     expect(detach.className).toContain("nx-btn-primary");
   });
@@ -226,12 +226,12 @@ describe("shared dialog accessibility", () => {
       });
     });
 
-    clickButton(mounted.container, "取消");
+    clickButton(mounted.container, "Cancel");
 
     expect(firstResolve).toHaveBeenCalledExactlyOnceWith(false);
     expect(useUi.getState().appDialog?.message).toBe("第二阶段消息");
     expect(mounted.container.textContent).toContain("第二阶段消息");
-    clickButton(mounted.container, "确定");
+    clickButton(mounted.container, "OK");
     expect(replacementResolve).toHaveBeenCalledExactlyOnceWith(true);
     expect(useUi.getState().appDialog).toBeNull();
     await flush();
@@ -291,7 +291,7 @@ describe("shared dialog accessibility", () => {
         textPrompt: { message: "Enter a name", value: "seed", resolve },
       });
     });
-    const cancel = findButton(mounted.container, "取消");
+    const cancel = findButton(mounted.container, "Cancel");
     cancel.focus();
     keyDown(cancel, "Escape");
     expect(resolve).toHaveBeenCalledExactlyOnceWith(null);
@@ -324,14 +324,14 @@ describe("shared dialog accessibility", () => {
       useUi.setState({
         toasts: [
           { id: 1, kind: "success", text: "保存完成" },
-          { id: 2, kind: "error", text: "连接失败" },
+          { id: 2, kind: "error", text: "Connection failed" },
         ],
         appDialog: { kind: "message", message: "Result", level: "info", resolve: vi.fn() },
       });
     });
 
     const announcer = mounted.container.querySelector<HTMLElement>("[data-a11y-announcer]");
-    expect(announcer?.querySelector('[role="alert"]')?.textContent).toBe("连接失败");
+    expect(announcer?.querySelector('[role="alert"]')?.textContent).toBe("Connection failed");
     expect(announcer?.querySelector('[role="status"]')?.textContent).toBe("保存完成");
     expect(announcer?.hasAttribute("inert")).toBe(false);
     expect(announcer?.getAttribute("aria-hidden")).toBeNull();

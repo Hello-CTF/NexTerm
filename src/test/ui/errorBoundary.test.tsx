@@ -42,11 +42,11 @@ describe("ErrorBoundary", () => {
 
     const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]');
     expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain("面板发生错误");
+    expect(alert?.textContent).toContain("A panel error occurred");
     expect(alert?.textContent).toContain("boom");
 
     const buttons = [...mounted.container.querySelectorAll<HTMLButtonElement>('[role="alert"] button')];
-    expect(buttons.map((b) => b.textContent)).toEqual(["重试", "关闭标签页"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Retry", "Close tab"]);
 
     click(buttons[1]);
     expect(onClose).toHaveBeenCalledOnce();
@@ -59,7 +59,7 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     );
     const buttons = [...mounted.container.querySelectorAll<HTMLButtonElement>('[role="alert"] button')];
-    expect(buttons.map((b) => b.textContent)).toEqual(["重试"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Retry"]);
   });
 
   it("remounts the children on retry", () => {

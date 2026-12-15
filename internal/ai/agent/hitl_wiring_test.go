@@ -140,7 +140,7 @@ func TestHITLWiringExpiredRequestTerminatesRun(t *testing.T) {
 		t.Fatalf("terminal counts done=%d error=%d events=%+v", done, failed, events)
 	}
 	for _, event := range events {
-		if event.Type == "error" && !strings.Contains(event.Message, "过期") {
+		if event.Type == "error" && !strings.Contains(event.Message, "expired") {
 			t.Fatalf("terminal error does not report expiry: %+v", event)
 		}
 	}

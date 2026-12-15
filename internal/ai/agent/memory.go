@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/memory"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/components/tool/utils"
 )
@@ -112,11 +113,11 @@ func memorySaveOutput(ctx context.Context, store *memory.Store, scope memory.Sco
 	entry, err := store.Create(ctx, scope, memory.CreateInput{Topic: input.Topic, Content: input.Content, Secrets: memory.SecretReject})
 	if err != nil {
 		if errors.Is(err, memory.ErrSensitiveContent) {
-			return tools.Fail(errors.New("内容疑似包含密钥（如 password、token、api_key 的赋值），已拒绝保存；请移除密钥后重试"))
+			return tools.Fail(msg.New("The content appears to contain secrets (such as assignments of password, token or api_key) and was refused; remove the secrets and try again"))
 		}
 		return tools.Fail(err)
 	}
-	text := fmt.Sprintf("已保存记忆 %s（主题 %s，版本 %d）", entry.ID, entry.Topic, entry.Version)
+	text := msg.Sprintf("Saved memory %s (topic %s, version %d)", entry.ID, entry.Topic, entry.Version)
 	return tools.OK(text)
 }
 
@@ -137,7 +138,7 @@ func memoryListOutput(ctx context.Context, store *memory.Store, scope memory.Sco
 		for _, entry := range topic.Entries {
 			marker := ""
 			if entry.Redacted {
-				marker = " [已脱敏]"
+				marker = msg.T(" [masked]")
 			}
 			line := fmt.Sprintf("%s\t%s\tv%d%s\n", topic.Topic, entry.ID, entry.Version, marker)
 			if count >= memoryListMaxEntries || bytes+len(line) > memoryListMaxBytes {
@@ -151,20 +152,20 @@ func memoryListOutput(ctx context.Context, store *memory.Store, scope memory.Sco
 	}
 	if count == 0 && omitted == 0 {
 		if input.Topic != "" {
-			return tools.OK("（该主题下没有记忆）")
+			return tools.OK(msg.T(" (no memories under this topic)"))
 		}
-		return tools.OK("（记忆库为空）")
+		return tools.OK(msg.T(" (the memory store is empty)"))
 	}
 	text := builder.String()
 	if omitted > 0 {
-		text += fmt.Sprintf("[已省略 %d 条]\n", omitted)
+		text += msg.Sprintf("[%d items omitted]\n", omitted)
 	}
 	return tools.OK(text)
 }
 
 func memoryRecallOutput(ctx context.Context, store *memory.Store, scope memory.Scope, input memoryRecallArgs) tools.Output {
 	if len(input.IDs) == 0 {
-		return tools.Fail(errors.New("ids 不能为空"))
+		return tools.Fail(msg.New("ids cannot be empty"))
 	}
 	var builder, modelBuilder strings.Builder
 	redactions := 0
@@ -172,7 +173,7 @@ func memoryRecallOutput(ctx context.Context, store *memory.Store, scope memory.S
 		entry, err := store.Get(ctx, scope, id)
 		if err != nil {
 			if errors.Is(err, memory.ErrNotFound) {
-				return tools.Fail(fmt.Errorf("记忆 %s 不存在", id))
+				return tools.Fail(msg.Errorf("Memory %s does not exist", id))
 			}
 			return tools.Fail(err)
 		}
@@ -181,23 +182,23 @@ func memoryRecallOutput(ctx context.Context, store *memory.Store, scope memory.S
 		marker := ""
 		modelMarker := ""
 		if entry.Redacted || redacted {
-			marker = " [已脱敏]"
+			marker = msg.T(" [masked]")
 			modelMarker = " [redacted]"
 		}
 		if redacted {
 			redactions++
 		}
-		fmt.Fprintf(&builder, "— %s（主题 %s，版本 %d%s）\n%s\n", entry.ID, entry.Topic, entry.Version, marker, content)
+		fmt.Fprintf(&builder, msg.T("— %s (topic %s, version %d%s)\n%s\n"), entry.ID, entry.Topic, entry.Version, marker, content)
 		fmt.Fprintf(&modelBuilder, "- %s (topic %s, version %d%s)\n%s\n", entry.ID, entry.Topic, entry.Version, modelMarker, content)
 	}
 	text, cut := prefixBytes(builder.String(), memoryRecallMaxBytes)
 	modelText, modelCut := prefixBytes(modelBuilder.String(), memoryRecallMaxBytes)
 	if redactions > 0 {
-		text += fmt.Sprintf("\n[%d 条内容包含疑似密钥，已脱敏]", redactions)
+		text += msg.Sprintf("\n[%d items contained suspected secrets and were masked]", redactions)
 		modelText += fmt.Sprintf("\n[%d entries contained suspected secrets and were redacted]", redactions)
 	}
 	if cut {
-		text += "\n[输出已截断]"
+		text += msg.T("\n[Output truncated]")
 	}
 	if cut || modelCut {
 		modelText += "\n[output truncated]"
@@ -209,12 +210,12 @@ func memoryForgetOutput(ctx context.Context, store *memory.Store, scope memory.S
 	if err := store.Delete(ctx, scope, input.ID, input.ExpectedVersion); err != nil {
 		var conflict *memory.VersionConflictError
 		if errors.As(err, &conflict) {
-			return tools.Fail(fmt.Errorf("记忆 %s 版本冲突（期望 %d，实际 %d），请刷新后重试", conflict.ID, conflict.Expected, conflict.Actual))
+			return tools.Fail(msg.Errorf("Version conflict for memory %s (expected %d, actual %d). Refresh and try again.", conflict.ID, conflict.Expected, conflict.Actual))
 		}
 		if errors.Is(err, memory.ErrNotFound) {
-			return tools.Fail(fmt.Errorf("记忆 %s 不存在", input.ID))
+			return tools.Fail(msg.Errorf("Memory %s does not exist", input.ID))
 		}
 		return tools.Fail(err)
 	}
-	return tools.OK(fmt.Sprintf("已删除记忆 %s", input.ID))
+	return tools.OK(msg.Sprintf("Deleted memory %s", input.ID))
 }

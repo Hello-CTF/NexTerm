@@ -33,7 +33,7 @@ function mountSection(value = MIXED, onChange = vi.fn()) {
 }
 
 function openDialog() {
-  const manage = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "管理同步项")!;
+  const manage = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Manage sync items")!;
   click(manage);
 }
 
@@ -50,7 +50,7 @@ describe("Shared SyncOptInSection toggles", () => {
     await flush();
     expect(mounted!.container.querySelectorAll('input[type="checkbox"]').length).toBe(0);
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("已开启 1 / 8 项，未开启：AI 模型档案、AI 权限（部分）、外观快捷键、状态规则、AI 技能、AI 记忆、定时任务");
+    expect(mounted!.container.textContent).toContain("1 / 8 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
   });
 
   it("renders the canonical title and description copy for every toggle, grouped, inside the dialog", async () => {
@@ -66,15 +66,15 @@ describe("Shared SyncOptInSection toggles", () => {
       expect(rendered).toContain(item.label + item.hint);
     }
     // Safety notes must survive the move into the dialog
-    expect(dialog()!.textContent).toContain("含 API 密钥的档案仅在凭据库解锁时同步");
-    expect(dialog()!.textContent).toContain("离开本机前和写入前都会再次脱敏疑似密钥");
-    expect([...dialog()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["基础", "AI", "自动化"]);
+    expect(dialog()!.textContent).toContain("Profiles containing API keys sync only while the credential vault is unlocked");
+    expect(dialog()!.textContent).toContain("suspected keys are masked again before leaving this machine and before being written");
+    expect([...dialog()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Basic", "AI", "Automation"]);
   });
 
   it("builds the summary from the on/off state", () => {
-    expect(syncOptInSummary(ALL_ON)).toBe("已开启 8 / 8 项");
-    expect(syncOptInSummary(ALL_OFF)).toBe("已开启 0 / 8 项，未开启：已知主机、AI 模型档案、AI 权限、外观快捷键、状态规则、AI 技能、AI 记忆、定时任务");
-    expect(syncOptInSummary(MIXED)).toContain("已开启 1 / 8 项");
+    expect(syncOptInSummary(ALL_ON)).toBe("8 / 8 on");
+    expect(syncOptInSummary(ALL_OFF)).toBe("0 / 8 on; not enabled: Known hosts, AI model profiles, AI permissions, Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
+    expect(syncOptInSummary(MIXED)).toContain("1 / 8 on");
   });
 
   it("derives checked state from value and reports the corresponding key patch through onChange", async () => {
@@ -96,7 +96,7 @@ describe("Shared SyncOptInSection toggles", () => {
     openDialog();
     await flush();
     const box = boxFor("aiPermission");
-    expect(box.closest("label")?.textContent).toContain("AI 权限、授权与拦截规则");
+    expect(box.closest("label")?.textContent).toContain("AI permissions, authorizations, and block rules");
     expect(box.checked).toBe(false);
     expect(box.indeterminate).toBe(false);
     click(box);
@@ -106,7 +106,7 @@ describe("Shared SyncOptInSection toggles", () => {
   it("shows the merged item as partly on when the two stored keys differ, and turns both on from there", async () => {
     const onChange = mountSection({ ...ALL_OFF, aiPermission: true, aiGrant: false });
     await flush();
-    expect(mounted!.container.textContent).toContain("AI 权限（部分）");
+    expect(mounted!.container.textContent).toContain("AI permissions (partial)");
     openDialog();
     await flush();
     const box = boxFor("aiPermission");
@@ -123,11 +123,11 @@ describe("Shared SyncOptInSection toggles", () => {
     await flush();
     click(boxFor("memory"));
     await flush();
-    const done = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "完成")!;
+    const done = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Done")!;
     click(done);
     await flush();
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("已开启 2 / 8 项");
+    expect(mounted!.container.textContent).toContain("2 / 8 on");
     openDialog();
     await flush();
     act(() => {
@@ -145,9 +145,9 @@ function Harness() {
 
 describe("Both consoles share unified copy constants", () => {
   it("exposes unified title, status, and guide constants", () => {
-    expect(SYNC_CONSOLE_TITLE).toBe("账号同步");
-    expect(SYNC_AUTO_BADGE).toBe("自动同步");
-    expect(SYNC_INTERVAL_LABEL).toBe("每 60 秒");
-    expect(SYNC_MERGE_GUIDE).toBe("数据将在本机与服务端之间自动同步。");
+    expect(SYNC_CONSOLE_TITLE).toBe("Account sync");
+    expect(SYNC_AUTO_BADGE).toBe("Auto sync");
+    expect(SYNC_INTERVAL_LABEL).toBe("Every 60 seconds");
+    expect(SYNC_MERGE_GUIDE).toBe("Data syncs automatically between this device and the server.");
   });
 });

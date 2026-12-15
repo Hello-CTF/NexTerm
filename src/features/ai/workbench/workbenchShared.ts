@@ -13,15 +13,15 @@ export const WORKBENCH_STATUSES: AiConversationStatus[] = ["running", "interrupt
 export function conversationStatusLabel(status: AiConversationStatus): string {
   switch (status) {
     case "running":
-      return t("运行中");
+      return t("Running");
     case "interrupted":
-      return t("已中断");
+      return t("Interrupted");
     case "completed":
-      return t("已完成");
+      return t("Completed");
     case "failed":
-      return t("失败");
+      return t("Failed");
     default:
-      return t("未运行");
+      return t("Not running");
   }
 }
 
@@ -41,18 +41,18 @@ export function conversationStatusBadge(status: AiConversationStatus): string {
 }
 
 export function conversationTitle(title: string): string {
-  return title.trim() || t("（未命名对话）");
+  return title.trim() || t("(unnamed conversation)");
 }
 
 // Quick time ranges shared by the workbench filter and the export dialog; "custom" uses the day inputs.
 export type RangePreset = "1" | "7" | "30" | "90" | "all" | "custom";
 
 export const RANGE_PRESETS: { value: Exclude<RangePreset, "custom">; label: () => string }[] = [
-  { value: "1", label: () => t("最近 1 天") },
-  { value: "7", label: () => t("最近 7 天") },
-  { value: "30", label: () => t("最近 30 天") },
-  { value: "90", label: () => t("最近 90 天") },
-  { value: "all", label: () => t("全部") },
+  { value: "1", label: () => t("Last 1 day") },
+  { value: "7", label: () => t("Last 7 days") },
+  { value: "30", label: () => t("Last 30 days") },
+  { value: "90", label: () => t("Last 90 days") },
+  { value: "all", label: () => t("All") },
 ];
 
 // presetDates returns the inclusive local day range of a quick pick: the last N days end today.
@@ -77,42 +77,42 @@ export function rangeBounds(from: string, to: string): { updatedFrom: number; up
 // for any key missing here.
 export function conversationExportLabels(): Record<string, string> {
   return {
-    host: t("主机"),
-    unlinked: t("未关联主机"),
-    status: t("状态"),
-    created: t("创建时间"),
-    updated: t("最后活动"),
-    runs: t("运行次数"),
-    user: t("用户"),
+    host: t("Host"),
+    unlinked: t("No host"),
+    status: t("Status"),
+    created: t("Created"),
+    updated: t("Last activity"),
+    runs: t("Runs"),
+    user: t("User"),
     assistant: t("AI"),
-    interrupted: t("（回答已中断）"),
-    images: t("附带 {count} 张图片", { count: "{count}" }),
-    tool: t("工具调用"),
-    result: t("结果"),
-    failed: t("失败"),
-    exitCode: t("退出码"),
-    fileChange: t("文件变更"),
-    plan: t("提交的方案"),
-    summary: t("上下文摘要"),
-    approvals: t("确认记录"),
-    pending: t("未处理"),
-    question: t("提问"),
-    "status.running": t("运行中"),
-    "status.interrupted": t("已中断"),
-    "status.completed": t("已完成"),
-    "status.failed": t("失败"),
-    "status.idle": t("未运行"),
-    "decision.allow": t("已允许一次"),
-    "decision.allow_session": t("本对话已允许此类"),
-    "decision.allow_persistent": t("已永久允许"),
-    "decision.deny": t("已拒绝"),
-    "decision.answered": t("已回答"),
-    "decision.expired": t("已过期"),
+    interrupted: t("(Response interrupted)"),
+    images: t("Images attached: {count}", { count: "{count}" }),
+    tool: t("Tool call"),
+    result: t("Result"),
+    failed: t("Failed"),
+    exitCode: t("Exit code"),
+    fileChange: t("File changes"),
+    plan: t("Submitted plan"),
+    summary: t("Context summary"),
+    approvals: t("Approvals"),
+    pending: t("Unhandled"),
+    question: t("Question"),
+    "status.running": t("Running"),
+    "status.interrupted": t("Interrupted"),
+    "status.completed": t("Completed"),
+    "status.failed": t("Failed"),
+    "status.idle": t("Not running"),
+    "decision.allow": t("Allowed once"),
+    "decision.allow_session": t("This type is allowed for this conversation"),
+    "decision.allow_persistent": t("Always allowed"),
+    "decision.deny": t("Denied"),
+    "decision.answered": t("Answered"),
+    "decision.expired": t("Expired"),
   };
 }
 
 export function approvalDecisionLabel(decision: string): string {
-  if (!decision) return t("未处理");
+  if (!decision) return t("Unhandled");
   return conversationExportLabels()[`decision.${decision}`] ?? decision;
 }
 
@@ -150,24 +150,24 @@ export async function deleteConversationGuarded(
       pushToast(
         "info",
         inFlight === "running"
-          ? t("AI 正在此对话中工作，请先停止或等待结束再删除")
-          : t("此对话有被中断的 AI 任务，请先打开处理再删除"),
+          ? t("The AI is working in this conversation. Stop it or wait until it finishes, then delete.")
+          : t("This conversation has an interrupted AI task. Open it and resolve that first, then delete."),
       );
       return false;
     }
   } catch (e) {
     // Deleting removes the run records too, so an unchecked conversation is kept.
-    pushToast("error", t("无法确认此对话是否有 AI 任务在运行，未删除：{value}", { value: describeError(e) }));
+    pushToast("error", t("Could not check whether an AI task is running in this conversation; not deleted: {value}", { value: describeError(e) }));
     return false;
   }
-  const ok = await ask(t("确定要删除对话「{value}」吗？消息记录、运行记录和定时任务将一并清除，不可恢复。", { value: conversation.title || t("（未命名对话）") }), {
+  const ok = await ask(t("Delete the chat \"{value}\"? Its messages, run records and scheduled tasks will be removed too, and this cannot be undone.", { value: conversation.title || t("(unnamed conversation)") }), {
     kind: "warning",
   });
   if (!ok || !canProceed()) return false;
   try {
     await aiApi.conversationDelete(conversation.id);
   } catch (e) {
-    pushToast("error", t("未能删除对话：{value}", { value: describeError(e) }));
+    pushToast("error", t("Failed to delete conversation: {value}", { value: describeError(e) }));
     return false;
   }
   return true;
@@ -179,7 +179,7 @@ export function releaseDeletedConversation(conversationId: string): void {
   for (const [key, board] of Object.entries(state.aiBoards)) {
     for (const tab of board.tabs) {
       if (tab.conversationId === conversationId) {
-        state.updateAiTab(key, tab.id, { conversationId: undefined, title: t("新对话") }, state.aiAccountEpoch);
+        state.updateAiTab(key, tab.id, { conversationId: undefined, title: t("New conversation") }, state.aiAccountEpoch);
       }
     }
   }
@@ -204,9 +204,9 @@ export async function exportConversationMarkdown(
       ...viewerTimeZone(),
     });
     const where = await finishSave(path, name);
-    if (!where) pushToast("info", t("已取消保存"));
-    else pushToast("success", t("已导出对话到 {where}", { where }));
+    if (!where) pushToast("info", t("Save canceled"));
+    else pushToast("success", t("Exported the conversation to {where}", { where }));
   } catch (error) {
-    pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
+    pushToast("error", t("Export failed: {value}", { value: describeError(error) }));
   }
 }

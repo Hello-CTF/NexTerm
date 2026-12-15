@@ -92,8 +92,8 @@ afterEach(() => {
 });
 
 async function openHistory(): Promise<void> {
-  clickButton(mounted!.container, "执行历史");
-  await flushUntil(() => text().includes("共 21 批"));
+  clickButton(mounted!.container, "Run history");
+  await flushUntil(() => text().includes("21 batches in total"));
 }
 
 describe("ExecBatchHistory", () => {
@@ -102,19 +102,19 @@ describe("ExecBatchHistory", () => {
     expect(mocks.historyGet).not.toHaveBeenCalled();
     await openHistory();
     expect(mocks.historyList).toHaveBeenCalledWith({ limit: 20, offset: 0 });
-    expect(text()).toContain("生产");
+    expect(text()).toContain("Production");
 
-    clickButton(mounted!.container, "查看矩阵");
-    await flushUntil(() => text().includes("历史结果汇总"));
+    clickButton(mounted!.container, "View matrix");
+    await flushUntil(() => text().includes("Historical results summary"));
     expect(mocks.historyGet).toHaveBeenCalledWith("history-batch", "self");
     expect(text()).toContain("生产主机");
-    expect(text()).toContain("远端非零退出");
+    expect(text()).toContain("Remote non-zero exit");
     expect(text()).toContain("17");
 
-    clickButton(mounted!.container, "下一页");
-    await flushUntil(() => text().includes("暂无批量执行历史"));
+    clickButton(mounted!.container, "Next page");
+    await flushUntil(() => text().includes("No batch run history"));
     expect(mocks.historyList).toHaveBeenLastCalledWith({ limit: 20, offset: 20 });
-    expect(text()).not.toContain("历史结果汇总");
+    expect(text()).not.toContain("Historical results summary");
   });
 
   it("selects self and ownerless rows independently when batch IDs match", async () => {
@@ -130,10 +130,10 @@ describe("ExecBatchHistory", () => {
     mocks.historyGet.mockImplementation((_id: string, scope: string) =>
       Promise.resolve(scope === "ownerless" ? detailWithTarget("ownerless-target") : detailWithTarget("self-target")),
     );
-    clickButton(mounted!.container, "执行历史");
-    await flushUntil(() => text().includes("共 2 批"));
+    clickButton(mounted!.container, "Run history");
+    await flushUntil(() => text().includes("2 batches in total"));
     const buttons = [...mounted!.container.querySelectorAll("button")].filter(
-      (button) => button.textContent?.trim() === "查看矩阵",
+      (button) => button.textContent?.trim() === "View matrix",
     );
     expect(buttons).toHaveLength(2);
 
@@ -151,7 +151,7 @@ describe("ExecBatchHistory", () => {
   it("does not show or retain account A data while account B is pending", async () => {
     mocks.historyGet.mockResolvedValue(detailWithTarget("account-a-target"));
     await openHistory();
-    clickButton(mounted!.container, "查看矩阵");
+    clickButton(mounted!.container, "View matrix");
     await flushUntil(() => text().includes("account-a-target"));
     const listKey = ["exec-batch-history", "account-a", 0] as const;
     const detailKey = ["exec-batch-history-detail", "account-a", "history-batch", "self"] as const;
@@ -166,7 +166,7 @@ describe("ExecBatchHistory", () => {
       client.getQueryData(listKey) === undefined &&
       client.getQueryData(detailKey) === undefined,
     );
-    expect(text()).not.toContain("历史结果汇总");
+    expect(text()).not.toContain("Historical results summary");
     expect(mocks.historyGet).toHaveBeenCalledTimes(1);
     expect(mocks.historyList).toHaveBeenCalledTimes(2);
     await act(async () => {
@@ -178,16 +178,16 @@ describe("ExecBatchHistory", () => {
   it("does not show or retain account A data when account B fails", async () => {
     mocks.historyGet.mockResolvedValue(detailWithTarget("account-a-target"));
     await openHistory();
-    clickButton(mounted!.container, "查看矩阵");
+    clickButton(mounted!.container, "View matrix");
     await flushUntil(() => text().includes("account-a-target"));
     const listKey = ["exec-batch-history", "account-a", 0] as const;
     const detailKey = ["exec-batch-history-detail", "account-a", "history-batch", "self"] as const;
 
     mocks.historyList.mockRejectedValue(new Error("account-b-unavailable"));
     act(() => useAuth.setState({ user: accountB }));
-    await flushUntil(() => text().includes("未能加载历史"));
+    await flushUntil(() => text().includes("Could not load history"));
     expect(text()).not.toContain("account-a-target");
-    expect(text()).not.toContain("历史结果汇总");
+    expect(text()).not.toContain("Historical results summary");
     expect(client.getQueryData(listKey)).toBeUndefined();
     expect(client.getQueryData(detailKey)).toBeUndefined();
     expect(client.getQueryData(["exec-batch-history", "account-b", 0])).toBeUndefined();
@@ -220,31 +220,31 @@ describe("ExecBatchHistory", () => {
     });
 
     await openHistory();
-    clickButton(mounted!.container, "查看矩阵");
-    await flushUntil(() => text().includes("历史结果汇总"));
+    clickButton(mounted!.container, "View matrix");
+    await flushUntil(() => text().includes("Historical results summary"));
 
     const rows = [...mounted!.container.querySelectorAll('[data-testid="exec-batch-history-matrix"] tbody tr')];
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain("web-01");
-    expect(rows[0]!.textContent).toContain("成功");
+    expect(rows[0]!.textContent).toContain("Success");
     expect(rows[0]!.textContent).toContain("120 ms");
     expect(rows[1]!.textContent).toContain("db-01");
-    expect(rows[1]!.textContent).toContain("传输错误");
+    expect(rows[1]!.textContent).toContain("Transfer error");
     expect(rows[1]!.textContent).toContain("30000 ms");
   });
 
   it("hides stale list and matrix data when a refresh fails", async () => {
     mocks.historyGet.mockResolvedValue(detailWithTarget("account-a-target"));
     await openHistory();
-    clickButton(mounted!.container, "查看矩阵");
+    clickButton(mounted!.container, "View matrix");
     await flushUntil(() => text().includes("account-a-target"));
     mocks.historyList.mockRejectedValue(new Error("list-refresh-failed"));
     mocks.historyGet.mockRejectedValue(new Error("detail-refresh-failed"));
 
-    clickButton(mounted!.container, "刷新");
-    await flushUntil(() => text().includes("未能加载历史") && text().includes("未能加载结果汇总"));
-    expect(text()).not.toContain("共 21 批");
+    clickButton(mounted!.container, "Refresh");
+    await flushUntil(() => text().includes("Could not load history") && text().includes("Could not load the result summary"));
+    expect(text()).not.toContain("21 batches in total");
     expect(text()).not.toContain("account-a-target");
-    expect(text()).not.toContain("历史结果汇总");
+    expect(text()).not.toContain("Historical results summary");
   });
 });

@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 export function ServerRestrictionNote({
   text,
   onClear,
-  clearLabel = t("清除"),
+  clearLabel = t("Clear"),
 }: {
   text: string;
   onClear?: () => void;

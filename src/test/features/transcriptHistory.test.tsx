@@ -99,7 +99,7 @@ import {
 
 // hostCount is the number of hosts the picker offers; its placeholder is not an option.
 const hostCount = (): number => {
-  return document.querySelector('button[aria-label="选择主机"]') ? optionLabels(document.body, "选择主机").length : -1;
+  return document.querySelector('button[aria-label="Choose hosts"]') ? optionLabels(document.body, "Choose hosts").length : -1;
 };
 
 const ASSET = {
@@ -183,11 +183,11 @@ describe("TranscriptHistoryPanel", () => {
     mocks.uiState.workspaces = [{ id: "ws-1", assetId: ASSET.id }];
     mocks.uiState.activeWorkspaceId = "ws-1";
     mounted = mount(createElement(TranscriptHistoryPanel, { workspaceId: "ws-1" }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("请选择主机查看终端历史"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Choose a host to view terminal history"));
     expect(mocks.transcriptList).not.toHaveBeenCalled();
-    expect(selectedLabel(mounted.container, "选择主机")).toBe("请选择主机");
-    chooseSelectOption(mounted.container, "选择主机", "other-host");
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"));
+    expect(selectedLabel(mounted.container, "Choose hosts")).toBe("Choose a host");
+    chooseSelectOption(mounted.container, "Choose hosts", "other-host");
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("No terminal history for this host"));
     expect(mocks.transcriptList).toHaveBeenCalledWith(other.id);
     expect(mocks.transcriptList).not.toHaveBeenCalledWith(ASSET.id);
   });
@@ -196,8 +196,8 @@ describe("TranscriptHistoryPanel", () => {
     mounted = mount(
       createElement(TranscriptHistoryPanel, { workspaceId: "ws-1", assetId: ASSET.id, fixedHost: true }),
     );
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"));
-    expect(mounted.container.querySelector('button[aria-label="选择主机"]')).toBeNull();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("No terminal history for this host"));
+    expect(mounted.container.querySelector('button[aria-label="Choose hosts"]')).toBeNull();
     expect(mocks.transcriptList).toHaveBeenCalledWith(ASSET.id);
     expect(mocks.assetList).not.toHaveBeenCalled();
   });
@@ -213,7 +213,7 @@ describe("TranscriptHistoryPanel", () => {
     await flushUntil(
       () =>
         hostCount() === 2 &&
-        (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"),
+        (mounted!.container.textContent ?? "").includes("No terminal history for this host"),
     );
     expect(mocks.transcriptList).toHaveBeenCalledWith(ASSET.id);
     expect(mocks.transcriptList).not.toHaveBeenCalledWith(other.id);
@@ -231,7 +231,7 @@ describe("TranscriptHistoryPanel", () => {
     await flushUntil(
       () =>
         hostCount() === 3 &&
-        (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"),
+        (mounted!.container.textContent ?? "").includes("No terminal history for this host"),
     );
     expect(mocks.transcriptList).toHaveBeenLastCalledWith(hostA.id);
 
@@ -242,11 +242,11 @@ describe("TranscriptHistoryPanel", () => {
         );
       });
 
-    chooseSelectOption(mounted.container, "选择主机", "host-b");
+    chooseSelectOption(mounted.container, "Choose hosts", "host-b");
     await flushUntil(
       () =>
         mocks.transcriptList.mock.calls.some((call) => call[0] === hostB.id) &&
-        (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"),
+        (mounted!.container.textContent ?? "").includes("No terminal history for this host"),
     );
     expect(mocks.updateTab).toHaveBeenCalledWith("history", { assetId: hostB.id });
     const hostACalls = mocks.transcriptList.mock.calls.filter((call) => call[0] === hostA.id).length;
@@ -255,17 +255,17 @@ describe("TranscriptHistoryPanel", () => {
     rerender(false, hostB.id);
     rerender(true, hostB.id);
     await flush();
-    expect(chosenOptionLabels(mounted.container, "选择主机")).toEqual(["host-b"]);
+    expect(chosenOptionLabels(mounted.container, "Choose hosts")).toEqual(["host-b"]);
     expect(mocks.transcriptList.mock.calls.filter((call) => call[0] === hostA.id)).toHaveLength(hostACalls);
 
     rerender(true, ASSET.id);
     await flushUntil(
       () =>
-        chosenOptionLabels(mounted!.container, "选择主机").join() === ASSET.name &&
+        chosenOptionLabels(mounted!.container, "Choose hosts").join() === ASSET.name &&
         mocks.transcriptList.mock.calls.some((call) => call[0] === ASSET.id) &&
-        (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"),
+        (mounted!.container.textContent ?? "").includes("No terminal history for this host"),
     );
-    expect(chosenOptionLabels(mounted.container, "选择主机")).toEqual([ASSET.name]);
+    expect(chosenOptionLabels(mounted.container, "Choose hosts")).toEqual([ASSET.name]);
   });
 
   it("shows empty state when the host has no transcripts", async () => {
@@ -273,22 +273,22 @@ describe("TranscriptHistoryPanel", () => {
     await flushUntil(
       () =>
         hostCount() === 1 &&
-        (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"),
+        (mounted!.container.textContent ?? "").includes("No terminal history for this host"),
     );
-    expect(mounted.container.textContent).toContain("该主机暂无终端历史");
+    expect(mounted.container.textContent).toContain("No terminal history for this host");
     expect(mocks.transcriptList).toHaveBeenCalledWith(ASSET.id);
   });
 
   it("shows host error state when asset list fails", async () => {
     mocks.assetList.mockRejectedValue(new Error("boom"));
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("未能读取主机列表"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Could not read the host list"));
   });
 
   it("shows session error state when transcript list fails", async () => {
     mocks.transcriptList.mockRejectedValue(new Error("db down"));
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("未能读取终端历史"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Could not read terminal history"));
   });
 
   it("lists sessions chronologically with honest badges", async () => {
@@ -300,16 +300,16 @@ describe("TranscriptHistoryPanel", () => {
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length >= 3);
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("进行中");
-    expect(text).toContain("异常结束");
-    expect(text).toContain("已结束");
-    expect(text).toContain("已截断");
+    expect(text).toContain("In progress");
+    expect(text).toContain("Ended abnormally");
+    expect(text).toContain("Ended");
+    expect(text).toContain("Truncated");
   });
 
   it("marks deleted hosts on session rows", async () => {
     mocks.transcriptList.mockResolvedValue([summary({ assetDeleted: true })]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("主机已删除"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes(" · Host deleted"));
   });
 
   it("reads output and strips ansi escapes for display", async () => {
@@ -321,7 +321,7 @@ describe("TranscriptHistoryPanel", () => {
       ]),
     );
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     const row = mounted.container.querySelector("tbody tr");
     expect(row).not.toBeNull();
     click(row!);
@@ -343,10 +343,10 @@ describe("TranscriptHistoryPanel", () => {
         ]),
       );
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => (mounted!.container.querySelector("pre")?.textContent ?? "").includes("one"));
-    const more = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("加载更多"));
+    const more = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Load more"));
     expect(more).not.toBeUndefined();
     click(more!);
     await flushUntil(() => {
@@ -364,15 +364,15 @@ describe("TranscriptHistoryPanel", () => {
     await flushUntil(
       () =>
         hostCount() === 1 &&
-        (mounted!.container.textContent ?? "").includes("已结束"),
+        (mounted!.container.textContent ?? "").includes("Ended"),
     );
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => mounted!.container.querySelector("pre") !== null);
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search terminal records"]');
     expect(input).not.toBeNull();
     setInputValue(input!, "needle");
-    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "搜索");
+    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search");
     click(searchButton!);
     await flushUntil(() => mounted!.container.querySelector('button[title="needle here"]') !== null);
     expect(mocks.transcriptSearch).toHaveBeenCalledWith(summary().id, "needle");
@@ -383,32 +383,32 @@ describe("TranscriptHistoryPanel", () => {
     mocks.transcriptRead.mockResolvedValue(readResult([{ seq: 0, dataBase64: b64("data\r\n") }]));
     mocks.transcriptSearch.mockResolvedValue(result);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => mounted!.container.querySelector("pre") !== null);
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search terminal records"]');
     setInputValue(input!, "x");
-    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "搜索");
+    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search");
     click(searchButton!);
     await flushUntil(() => (mounted!.container.textContent ?? "").includes(expectedText));
   }
 
   it("says the search limit was reached instead of reporting no matches", async () => {
-    await searchSelected({ matches: [], truncated: true, truncatedReason: "scan_limit" }, "已达搜索上限");
-    expect(mounted!.container.textContent).not.toContain("没有匹配的内容");
+    await searchSelected({ matches: [], truncated: true, truncatedReason: "scan_limit" }, "search limit reached");
+    expect(mounted!.container.textContent).not.toContain("No matching content");
   });
 
   it("warns that results are partial when the match cap was reached", async () => {
     await searchSelected(
       { matches: [{ seq: 0, ts: 1700000000000, preview: "needle here" }], truncated: true, truncatedReason: "matches" },
-      "已达搜索上限",
+      "Search limit reached",
     );
     expect(mounted!.container.querySelector('button[title="needle here"]')).not.toBeNull();
   });
 
   it("keeps the plain no-match message when the search was complete", async () => {
-    await searchSelected({ matches: [], truncated: false }, "没有匹配的内容");
-    expect(mounted!.container.textContent).not.toContain("已达搜索上限");
+    await searchSelected({ matches: [], truncated: false }, "No matching content");
+    expect(mounted!.container.textContent).not.toMatch(/search limit reached/i);
   });
 
   it("shows search error state", async () => {
@@ -416,35 +416,35 @@ describe("TranscriptHistoryPanel", () => {
     mocks.transcriptRead.mockResolvedValue(readResult([{ seq: 0, dataBase64: b64("data\r\n") }]));
     mocks.transcriptSearch.mockRejectedValue(new Error("search exploded"));
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => mounted!.container.querySelector("pre") !== null);
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search terminal records"]');
     setInputValue(input!, "x");
-    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "搜索");
+    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search");
     click(searchButton!);
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("搜索失败"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Search failed"));
   });
 
   it("deletes a transcript after confirmation and reloads", async () => {
     mocks.transcriptList.mockResolvedValue([summary()]);
     mocks.transcriptRemove.mockResolvedValue(undefined);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
-    const deleteButton = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="删除该记录"]');
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
+    const deleteButton = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Delete this record"]');
     expect(deleteButton).not.toBeNull();
     click(deleteButton!);
     await waitFor(() => expect(mocks.transcriptRemove).toHaveBeenCalledWith(summary().id));
     await waitFor(() => expect(mocks.transcriptList.mock.calls.length).toBeGreaterThanOrEqual(2));
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已删除终端记录");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Terminal record deleted");
   });
 
   it("keeps the transcript when deletion is not confirmed", async () => {
     mocks.ask.mockResolvedValue(false);
     mocks.transcriptList.mockResolvedValue([summary()]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
-    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="删除该记录"]')!);
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
+    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Delete this record"]')!);
     await flush();
     expect(mocks.transcriptRemove).not.toHaveBeenCalled();
   });
@@ -454,14 +454,14 @@ describe("TranscriptHistoryPanel", () => {
     mocks.transcriptList.mockResolvedValue([synced]);
     mocks.ask.mockResolvedValue(false);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已开启同步"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Sync turned on"));
     const listCalls = mocks.transcriptList.mock.calls.length;
     const syncButton = mounted.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="关闭该记录的同步"]',
+      'button[aria-label="Turn off sync for this record"]',
     );
     expect(syncButton).not.toBeNull();
     expect(syncButton?.title).toBe(
-      "此记录已开启账号同步。关闭后，其他设备上的同步副本将被删除，本机记录保留",
+      "Account sync is on for this record. If you turn it off, synced copies on other devices will be deleted and the record on this device is kept.",
     );
 
     click(syncButton!);
@@ -469,13 +469,13 @@ describe("TranscriptHistoryPanel", () => {
     await flush();
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      "关闭该记录的账号同步？\n\n其他设备上的同步副本将被删除，本机记录保留。",
-      { title: "关闭账号同步", kind: "warning" },
+      "Turn off account sync for this record?\n\nSynced copies on other devices will be deleted and the local record is kept.",
+      { title: "Turn off account sync", kind: "warning" },
     );
     expect(mocks.transcriptSyncOptIn).not.toHaveBeenCalled();
     expect(mocks.transcriptList.mock.calls.length).toBe(listCalls);
     expect(synced).toMatchObject({ syncOptIn: true });
-    expect(syncButton?.textContent?.trim()).toBe("已开启同步");
+    expect(syncButton?.textContent?.trim()).toBe("Sync turned on");
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
@@ -486,15 +486,15 @@ describe("TranscriptHistoryPanel", () => {
       .mockResolvedValue([summary({ syncOptIn: true })]);
     mocks.transcriptSyncOptIn.mockResolvedValue({});
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => mounted!.container.querySelector('button[aria-label="开启该记录的同步"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('button[aria-label="Turn on sync for this record"]') !== null);
 
-    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="开启该记录的同步"]')!);
+    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Turn on sync for this record"]')!);
 
     await waitFor(() => expect(mocks.transcriptSyncOptIn).toHaveBeenCalledWith(unsynced.id, true));
-    await flushUntil(() => mounted!.container.querySelector('button[aria-label="关闭该记录的同步"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('button[aria-label="Turn off sync for this record"]') !== null);
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.transcriptList.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已开启该记录的同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Sync turned on for this record");
   });
 
   it("stars a recording and reloads the list", async () => {
@@ -502,13 +502,13 @@ describe("TranscriptHistoryPanel", () => {
     mocks.transcriptList.mockResolvedValueOnce([plain]).mockResolvedValue([summary({ starred: true })]);
     mocks.transcriptStar.mockResolvedValue(undefined);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => mounted!.container.querySelector('button[aria-label="为该记录加星标"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('button[aria-label="Star this recording"]') !== null);
 
-    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="为该记录加星标"]')!);
+    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Star this recording"]')!);
 
     await waitFor(() => expect(mocks.transcriptStar).toHaveBeenCalledWith(plain.id, true));
-    await flushUntil(() => mounted!.container.querySelector('button[aria-label="取消该记录的星标"]') !== null);
-    expect(mounted.container.querySelector('button[aria-label="取消该记录的星标"]')?.getAttribute("aria-pressed")).toBe("true");
+    await flushUntil(() => mounted!.container.querySelector('button[aria-label="Unstar this recording"]') !== null);
+    expect(mounted.container.querySelector('button[aria-label="Unstar this recording"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("lists only starred recordings when the filter is on", async () => {
@@ -516,13 +516,13 @@ describe("TranscriptHistoryPanel", () => {
       starredOnly ? [] : [summary()],
     );
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => mounted!.container.querySelector('button[aria-label="为该记录加星标"]') !== null);
-    const filter = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("只看星标"))!;
+    await flushUntil(() => mounted!.container.querySelector('button[aria-label="Star this recording"]') !== null);
+    const filter = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Starred only"))!;
 
     click(filter);
 
     await waitFor(() => expect(mocks.transcriptList).toHaveBeenLastCalledWith(ASSET.id, true));
-    await flushUntil(() => mounted!.container.textContent?.includes("该主机没有加星标的记录") === true);
+    await flushUntil(() => mounted!.container.textContent?.includes("This host has no starred recordings") === true);
     expect(filter.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -535,9 +535,9 @@ describe("TranscriptHistoryPanel", () => {
     mocks.transcriptSyncOptIn.mockResolvedValue(undefined);
     mocks.ask.mockReturnValue(confirmation.promise);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已开启同步"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Sync turned on"));
     const syncButton = mounted.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="关闭该记录的同步"]',
+      'button[aria-label="Turn off sync for this record"]',
     );
     expect(syncButton).not.toBeNull();
 
@@ -548,11 +548,11 @@ describe("TranscriptHistoryPanel", () => {
     confirmation.resolve(true);
     await waitFor(() => expect(mocks.transcriptSyncOptIn).toHaveBeenCalledWith(synced.id, false));
     await flushUntil(
-      () => mounted!.container.querySelector('button[aria-label="开启该记录的同步"]') !== null,
+      () => mounted!.container.querySelector('button[aria-label="Turn on sync for this record"]') !== null,
     );
 
     expect(mocks.transcriptList.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已关闭该记录的同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Sync turned off for this record");
   });
 
   it("lists soft-deleted hosts from transcript snapshots", async () => {
@@ -569,10 +569,10 @@ describe("TranscriptHistoryPanel", () => {
     ]);
     mocks.transcriptList.mockResolvedValue([summary({ assetDeleted: true })]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("主机已删除"));
-    expect(chosenOptionLabels(mounted.container, "选择主机")).toEqual([`${ASSET.name}（已删除）`]);
-    const options = optionLabels(mounted.container, "选择主机");
-    expect(options.some((text) => text?.includes("当前设备") && text?.includes("已删除"))).toBe(true);
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes(" · Host deleted"));
+    expect(chosenOptionLabels(mounted.container, "Choose hosts")).toEqual([`${ASSET.name} (deleted)`]);
+    const options = optionLabels(mounted.container, "Choose hosts");
+    expect(options.some((text) => text?.includes("当前设备") && text?.includes("(deleted)"))).toBe(true);
     expect(mocks.transcriptList).toHaveBeenCalledWith(ASSET.id);
   });
 
@@ -596,7 +596,7 @@ describe("TranscriptHistoryPanel", () => {
       ),
     );
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => {
       const text = mounted!.container.querySelector("pre")?.textContent ?? "";
@@ -623,7 +623,7 @@ describe("TranscriptHistoryPanel", () => {
       totalBytes: 42,
     });
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => (mounted!.container.querySelector("pre")?.textContent ?? "").includes("1mafter"));
     const text = mounted.container.querySelector("pre")?.textContent ?? "";
@@ -649,12 +649,12 @@ describe("TranscriptHistoryPanel", () => {
     });
     mocks.transcriptSearch.mockResolvedValue({ matches: [{ seq: 1, ts: 1700000000001, preview: "needle here" }], truncated: false });
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => mounted!.container.querySelector("pre") !== null);
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search terminal records"]');
     setInputValue(input!, "needle");
-    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "搜索");
+    const searchButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search");
     click(searchButton!);
     await flushUntil(() =>
       [...mounted!.container.querySelectorAll("button")].some((b) => b.textContent?.includes("#2")),
@@ -679,7 +679,7 @@ describe("TranscriptHistoryPanel", () => {
         hostCount() === 1,
     );
     const refresh = [...mounted.container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "刷新",
+      (button) => button.textContent?.trim() === "Refresh",
     );
     click(refresh!);
     await flushUntil(() => mocks.transcriptList.mock.calls.length === 2);
@@ -734,14 +734,14 @@ describe("TranscriptHistoryPanel", () => {
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => mounted!.container.querySelector("pre") !== null);
     const input = mounted.container.querySelector<HTMLInputElement>(
-      'input[aria-label="搜索终端记录"]',
+      'input[aria-label="Search terminal records"]',
     )!;
     const search = [...mounted.container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "搜索",
+      (button) => button.textContent?.trim() === "Search",
     )!;
     setInputValue(input, "old");
     click(search);
@@ -767,12 +767,12 @@ describe("TranscriptHistoryPanel", () => {
       .mockResolvedValueOnce(readResult([{ seq: 0, dataBase64: b64("old output") }]))
       .mockResolvedValueOnce(readResult([{ seq: 0, dataBase64: b64("new output") }]));
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flushUntil(() => (mounted!.container.querySelector("pre")?.textContent ?? "").includes("old output"));
 
     const refresh = [...mounted.container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "刷新",
+      (button) => button.textContent?.trim() === "Refresh",
     );
     click(refresh!);
     await flushUntil(() => (mounted!.container.querySelector("pre")?.textContent ?? "").includes("new output"));
@@ -786,40 +786,40 @@ describe("TranscriptHistoryPanel", () => {
       summary({ contentOmitted: true, syncOptIn: true }),
     ]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已开启同步"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Sync turned on"));
     click(mounted.container.querySelector("tbody tr")!);
     await flush();
 
     expect(mocks.transcriptRead).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("仅保留记录信息，没有输出内容");
-    expect(mounted.container.textContent).not.toContain("该记录没有任何输出");
+    expect(mounted.container.textContent).toContain("Only record information is kept; there is no output content");
+    expect(mounted.container.textContent).not.toContain("(this record has no output)");
     expect(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]')?.disabled,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search terminal records"]')?.disabled,
     ).toBe(true);
     const sync = mounted.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="关闭该记录的同步"]',
+      'button[aria-label="Turn off sync for this record"]',
     );
-    expect(sync?.textContent?.trim()).toBe("已开启同步");
+    expect(sync?.textContent?.trim()).toBe("Sync turned on");
 
     const replay = [...mounted.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
-      (button) => button.textContent === "回放",
+      (button) => button.textContent === "Replay",
     );
     click(replay!);
     await flush();
     expect(mocks.transcriptRead).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("仅保留记录信息，没有输出内容");
-    expect(mounted.container.textContent).not.toContain("没有任何可回放的内容");
+    expect(mounted.container.textContent).toContain("Only record information is kept; there is no output content");
+    expect(mounted.container.textContent).not.toContain("This record has nothing to replay");
   });
 });
 
 describe("TranscriptHistoryPanel asciicast export", () => {
   const exportButton = () =>
-    mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="导出 asciicast"]');
+    mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Export asciicast"]');
 
   async function openRecord(overrides: Record<string, unknown> = {}) {
     mocks.transcriptList.mockResolvedValue([summary(overrides)]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flush();
   }
@@ -829,7 +829,7 @@ describe("TranscriptHistoryPanel asciicast export", () => {
     mocks.transcriptExportCast.mockResolvedValue({ path: "/tmp/out.cast", bytes: 10, events: 2, timingEstimated: false });
     mocks.finishSave.mockResolvedValue("/tmp/out.cast");
     await openRecord();
-    expect(exportButton()!.title).toContain("不含键盘输入");
+    expect(exportButton()!.title).toContain("without keyboard input");
     click(exportButton()!);
     await waitFor(() => expect(mocks.finishSave).toHaveBeenCalled());
     const name = mocks.pickSavePath.mock.calls[0][0] as string;
@@ -844,7 +844,7 @@ describe("TranscriptHistoryPanel asciicast export", () => {
     expect(mocks.transcriptExportCast).toHaveBeenCalledWith(summary().id, "/tmp/out.cast");
     expect(mocks.finishSave).toHaveBeenCalledWith("/tmp/out.cast", name);
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("/tmp/out.cast"));
-    expect(mocks.toast).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("估算"));
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("estimated"));
   });
 
   it("does not export when the save dialog is cancelled", async () => {
@@ -863,7 +863,7 @@ describe("TranscriptHistoryPanel asciicast export", () => {
     mocks.finishSave.mockResolvedValue("/tmp/out.cast");
     await openRecord();
     click(exportButton()!);
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("固定间隔估算")));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("estimated at a fixed interval")));
   });
 
   it("reports an export failure", async () => {
@@ -878,7 +878,7 @@ describe("TranscriptHistoryPanel asciicast export", () => {
   it("disables the button for a record without content", async () => {
     await openRecord({ contentOmitted: true });
     expect(exportButton()!.disabled).toBe(true);
-    expect(exportButton()!.title).toContain("没有输出内容");
+    expect(exportButton()!.title).toContain("has no output");
     click(exportButton()!);
     await flush();
     expect(mocks.pickSavePath).not.toHaveBeenCalled();
@@ -887,7 +887,7 @@ describe("TranscriptHistoryPanel asciicast export", () => {
 
 describe("TranscriptHistoryPanel text export", () => {
   const exportButton = () =>
-    mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="导出文本"]');
+    mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Export text"]');
   const menuItem = (label: string) =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')).find(
       (item) => item.textContent === label,
@@ -896,7 +896,7 @@ describe("TranscriptHistoryPanel text export", () => {
   async function openRecord(overrides: Record<string, unknown> = {}) {
     mocks.transcriptList.mockResolvedValue([summary(overrides)]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await flush();
   }
@@ -908,7 +908,7 @@ describe("TranscriptHistoryPanel text export", () => {
     await openRecord();
     click(exportButton()!);
     await flush();
-    click(menuItem("纯文本")!);
+    click(menuItem("Plain text")!);
     await waitFor(() => expect(mocks.finishSave).toHaveBeenCalled());
     const name = mocks.pickSavePath.mock.calls[0][0] as string;
     expect(name).toMatch(/-000001\.txt$/);
@@ -920,7 +920,7 @@ describe("TranscriptHistoryPanel text export", () => {
     });
     expect(mocks.finishSave).toHaveBeenCalledWith("/tmp/out.txt", name);
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("/tmp/out.txt"));
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("2 段全屏程序"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("2 full-screen program sessions"));
   });
 
   it("asks for per-line timestamps from the menu", async () => {
@@ -930,7 +930,7 @@ describe("TranscriptHistoryPanel text export", () => {
     await openRecord();
     click(exportButton()!);
     await flush();
-    click(menuItem("纯文本，每行带时间戳")!);
+    click(menuItem("Plain text with a timestamp on each line")!);
     await waitFor(() => expect(mocks.finishSave).toHaveBeenCalled());
     expect(mocks.transcriptExportText).toHaveBeenCalledWith(summary().id, "/tmp/out.txt", expect.objectContaining({ timestamps: true }));
   });
@@ -943,10 +943,10 @@ describe("TranscriptHistoryPanel text export", () => {
     await openRecord();
     click(exportButton()!);
     await flush();
-    click(menuItem("纯文本，每行带时间戳")!);
+    click(menuItem("Plain text with a timestamp on each line")!);
     await waitFor(() => expect(mocks.finishSave).toHaveBeenCalled());
     expect(mocks.transcriptExportText).toHaveBeenCalledWith(summary().id, "/tmp/out.txt", { timestamps: true });
-    expect(mocks.toast).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("全屏程序"));
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("full-screen program"));
   });
 
   it("does not export when the save dialog is cancelled and reports failures", async () => {
@@ -954,7 +954,7 @@ describe("TranscriptHistoryPanel text export", () => {
     await openRecord();
     click(exportButton()!);
     await flush();
-    click(menuItem("纯文本")!);
+    click(menuItem("Plain text")!);
     await flush();
     expect(mocks.transcriptExportText).not.toHaveBeenCalled();
 
@@ -962,7 +962,7 @@ describe("TranscriptHistoryPanel text export", () => {
     mocks.transcriptExportText.mockRejectedValue(new Error("disk full"));
     click(exportButton()!);
     await flush();
-    click(menuItem("纯文本")!);
+    click(menuItem("Plain text")!);
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("disk full")));
     expect(mocks.finishSave).not.toHaveBeenCalled();
   });
@@ -970,7 +970,7 @@ describe("TranscriptHistoryPanel text export", () => {
   it("disables the button for a record without content", async () => {
     await openRecord({ contentOmitted: true });
     expect(exportButton()!.disabled).toBe(true);
-    expect(exportButton()!.title).toContain("没有输出内容");
+    expect(exportButton()!.title).toContain("has no output");
   });
 });
 
@@ -981,7 +981,7 @@ describe("TranscriptHistoryPanel on narrow screens", () => {
       readResult([{ seq: 0, dataBase64: b64("line one\r\n") }, { seq: 1, dataBase64: b64("line two\r\n") }]),
     );
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     click(mounted.container.querySelector("tbody tr")!);
     await waitFor(() => expect(mocks.transcriptRead).toHaveBeenCalled());
     await waitFor(() => expect(mounted!.container.querySelector("pre")?.textContent).toContain("line two"));
@@ -990,7 +990,7 @@ describe("TranscriptHistoryPanel on narrow screens", () => {
   it("shows the record list first and hides the detail pane below the md breakpoint", async () => {
     mocks.transcriptList.mockResolvedValue([summary()]);
     mounted = mount(createElement(TranscriptHistoryPanel, { assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
     const detail = mounted.container.querySelector('[data-testid="transcript-detail"]')!;
     expect(detail.classList.contains("max-md:hidden")).toBe(true);
     const list = mounted.container.querySelector("table")!.parentElement!.parentElement!;
@@ -1003,7 +1003,7 @@ describe("TranscriptHistoryPanel on narrow screens", () => {
     const list = mounted!.container.querySelector("table")!.parentElement!.parentElement!;
     expect(detail.classList.contains("max-md:hidden")).toBe(false);
     expect(list.classList.contains("max-md:hidden")).toBe(true);
-    const back = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="返回记录列表"]')!;
+    const back = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Back to record list"]')!;
     expect(back.parentElement!.classList.contains("md:hidden")).toBe(true);
     click(back);
     await flush();
@@ -1013,21 +1013,21 @@ describe("TranscriptHistoryPanel on narrow screens", () => {
 
   it("copies the loaded output", async () => {
     await openFirstRecord();
-    click(mounted!.container.querySelector('button[aria-label="复制已加载的输出"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Copy loaded output"]')!);
     await waitFor(() => expect(mocks.copyText).toHaveBeenCalledWith("line one\nline two\n"));
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已复制输出");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Output copied");
   });
 
   it("reports a failed copy", async () => {
     mocks.copyText.mockRejectedValue(new Error("denied"));
     await openFirstRecord();
-    click(mounted!.container.querySelector('button[aria-label="复制已加载的输出"]')!);
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("复制失败")));
+    click(mounted!.container.querySelector('button[aria-label="Copy loaded output"]')!);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Copy failed")));
   });
 
   it("configures the search box for a soft keyboard", async () => {
     await openFirstRecord();
-    const input = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="搜索终端记录"]')!;
+    const input = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Search terminal records"]')!;
     expect(input.getAttribute("enterkeyhint")).toBe("search");
     expect(input.getAttribute("autocapitalize")).toBe("off");
   });
@@ -1193,9 +1193,9 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
   async function openDialog(props: Record<string, unknown>) {
     mocks.transcriptList.mockResolvedValue([summary()]);
     mounted = mount(createElement(TranscriptHistoryPanel, { workspaceId: "ws-1", assetId: ASSET.id, ...props }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("已结束"));
-    click(button(mounted.container, "批量导出")!);
-    await flushUntil(() => (dialog()?.textContent ?? "").includes("匹配 4 条记录"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Ended"));
+    click(button(mounted.container, "Batch export")!);
+    await flushUntil(() => (dialog()?.textContent ?? "").includes("4 records match"));
   }
 
   beforeEach(() => {
@@ -1213,48 +1213,48 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
 
   it("opens the global history with this host from a host workspace tab", async () => {
     mounted = mount(createElement(TranscriptHistoryPanel, { workspaceId: "ws-1", assetId: ASSET.id, fixedHost: true }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"));
-    const jump = button(mounted.container, "全部历史")!;
-    expect(jump.title).toContain("工具工作区");
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("No terminal history for this host"));
+    const jump = button(mounted.container, "All history")!;
+    expect(jump.title).toContain("tools workspace");
     click(jump);
     expect(mocks.addTab).toHaveBeenCalledWith(expect.objectContaining({ id: "history", kind: "history", assetId: ASSET.id, closable: true }));
   });
 
   it("does not offer the global history button in the global tab", async () => {
     mounted = mount(createElement(TranscriptHistoryPanel, { workspaceId: "ws-tools", assetId: ASSET.id }));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("该主机暂无终端历史"));
-    expect(button(mounted.container, "全部历史")).toBeUndefined();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("No terminal history for this host"));
+    expect(button(mounted.container, "All history")).toBeUndefined();
   });
 
   it("offers all hosts only in the global tab and counts the selected host by default", async () => {
     await openDialog({});
-    expect(dialog()!.querySelector('button[aria-label="导出范围"]')).not.toBeNull();
+    expect(dialog()!.querySelector('button[aria-label="Export scope"]')).not.toBeNull();
     expect(lastDryRun()).toMatchObject({ assetId: ASSET.id, format: "zip", content: "cast", dryRun: true });
-    chooseSelectOption(document.body, "导出范围", "全部主机");
+    chooseSelectOption(document.body, "Export scope", "All hosts");
     await waitFor(() => expect(lastDryRun()).not.toHaveProperty("assetId"));
     mounted!.unmount();
     mounted = undefined;
     document.body.replaceChildren();
     await openDialog({ fixedHost: true });
-    expect(dialog()!.querySelector('button[aria-label="导出范围"]')).toBeNull();
+    expect(dialog()!.querySelector('button[aria-label="Export scope"]')).toBeNull();
     expect(lastDryRun()).toMatchObject({ assetId: ASSET.id });
   });
 
   it("sets the range from the quick picks and shows what will be skipped", async () => {
     await openDialog({ fixedHost: true });
-    expect(dialog()!.textContent).toContain("将跳过 1 条：1 条只同步了元数据");
-    expect(dialog()!.textContent).toContain("1 条仍在录制，将导出到开始导出时为止");
-    click(button(dialog()!, "最近 30 天")!);
+    expect(dialog()!.textContent).toContain("1 record will be skipped: 1 with only synced metadata");
+    expect(dialog()!.textContent).toContain("1 still recording; exported up to when the export started");
+    click(button(dialog()!, "Last 30 days")!);
     const now = new Date();
     const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
     const pad = (value: number) => String(value).padStart(2, "0");
-    const fromInput = dialog()!.querySelector<HTMLInputElement>('input[aria-label="开始日期"]')!;
+    const fromInput = dialog()!.querySelector<HTMLInputElement>('input[aria-label="Start date"]')!;
     expect(fromInput.value).toBe(`${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`);
     await waitFor(() => expect(lastDryRun()).toMatchObject({
       startedFrom: from.getTime(),
       startedBefore: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime(),
     }));
-    click(button(dialog()!, "全部")!);
+    click(button(dialog()!, "All")!);
     await waitFor(() => {
       expect(lastDryRun()).not.toHaveProperty("startedFrom");
       expect(lastDryRun()).not.toHaveProperty("startedBefore");
@@ -1266,9 +1266,9 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
     mocks.pickSavePath.mockResolvedValue("/tmp/history.zip");
     mocks.finishSave.mockResolvedValue("/tmp/history.zip");
     await openDialog({ fixedHost: true });
-    chooseSelectOption(document.body, "压缩格式", "tar.gz");
+    chooseSelectOption(document.body, "Archive format", "tar.gz");
     await waitFor(() => expect(lastDryRun()).toMatchObject({ format: "tar.gz" }));
-    click(button(dialog()!, "导出")!);
+    click(button(dialog()!, "Export")!);
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
     const name = mocks.pickSavePath.mock.calls[0][0] as string;
     expect(name).toMatch(/^nexterm-history-当前设备-\d{8}-\d{8}\.tar\.gz$/);
@@ -1278,10 +1278,10 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
     expect(mocks.finishSave).toHaveBeenCalledWith("/tmp/history.zip", name);
     const [kind, message] = mocks.toast.mock.calls[0] as [string, string];
     expect(kind).toBe("success");
-    expect(message).toContain("已导出 2 条记录");
-    expect(message).toContain("已跳过 1 条");
-    expect(message).toContain("1 条只同步了元数据");
-    expect(message).toContain("1 条仍在录制，只导出到开始导出时");
+    expect(message).toContain("Exported 2 records");
+    expect(message).toContain("Skipped 1 record");
+    expect(message).toContain("1 with only synced metadata");
+    expect(message).toContain("1 still recording, exported only up to when the export started");
     await waitFor(() => expect(dialog()).toBeNull());
   });
 
@@ -1297,17 +1297,17 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
       current: "当前设备/当前设备-2023-11-14-221320-000001",
     }));
     await openDialog({ fixedHost: true });
-    click(button(dialog()!, "导出")!);
-    const bar = () => dialog()?.querySelector<HTMLElement>('[role="progressbar"][aria-label="导出进度"]');
+    click(button(dialog()!, "Export")!);
+    const bar = () => dialog()?.querySelector<HTMLElement>('[role="progressbar"][aria-label="Export progress"]');
     await waitForRendered(() => expect(bar()?.getAttribute("aria-valuenow")).toBe("50"));
     const progress = dialog()!.querySelector('[data-testid="transcript-archive-progress"]')!.textContent ?? "";
-    expect(progress).toContain("1 / 2 条记录");
-    expect(progress).toContain("正在导出：当前设备/当前设备-2023-11-14-221320-000001");
+    expect(progress).toContain("1 / 2 records");
+    expect(progress).toContain("Exporting: 当前设备/当前设备-2023-11-14-221320-000001");
     expect(mocks.transcriptExportArchiveProgress).toHaveBeenCalledWith(exportRequest()?.taskId);
-    expect(button(dialog()!, "取消导出")).toBeDefined();
+    expect(button(dialog()!, "Cancel export")).toBeDefined();
     expect(mocks.toast).not.toHaveBeenCalled();
     running.resolve(archiveResult({ path: "/tmp/history.zip", bytes: 900 }));
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已导出 2 条记录")));
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Exported 2 records")));
     await waitForRendered(() => expect(dialog()).toBeNull());
   });
 
@@ -1318,20 +1318,20 @@ describe("TranscriptHistoryPanel batch export and global history", () => {
       request.dryRun ? Promise.resolve(archiveResult()) : running.promise,
     );
     mocks.transcriptCancelArchive.mockImplementation(async () => {
-      running.reject(Object.assign(new Error("已取消导出"), { code: "cancelled" }));
+      running.reject(Object.assign(new Error("Export cancelled"), { code: "cancelled" }));
       return true;
     });
     await openDialog({ fixedHost: true });
-    click(button(dialog()!, "导出")!);
-    await waitForRendered(() => expect(button(dialog()!, "取消导出")).toBeDefined());
+    click(button(dialog()!, "Export")!);
+    await waitForRendered(() => expect(button(dialog()!, "Cancel export")).toBeDefined());
     // Until the first poll answers, the bar starts from the dry run's totals.
-    expect(dialog()!.querySelector('[data-testid="transcript-archive-progress"]')!.textContent).toContain("0 / 2 条记录");
-    click(button(dialog()!, "取消导出")!);
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", "已取消导出，未保存文件"));
+    expect(dialog()!.querySelector('[data-testid="transcript-archive-progress"]')!.textContent).toContain("0 / 2 records");
+    click(button(dialog()!, "Cancel export")!);
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", "Export cancelled; no file was saved"));
     expect(mocks.transcriptCancelArchive).toHaveBeenCalledWith(exportRequest()?.taskId);
     expect(mocks.finishSave).not.toHaveBeenCalled();
     expect(dialog()).not.toBeNull();
-    await waitForRendered(() => expect(button(dialog()!, "导出")?.disabled).toBe(false));
+    await waitForRendered(() => expect(button(dialog()!, "Export")?.disabled).toBe(false));
     expect(dialog()!.querySelector('[data-testid="transcript-archive-progress"]')).toBeNull();
   });
 });

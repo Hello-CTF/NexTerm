@@ -11,11 +11,11 @@ export function DesktopAccountSummary() {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-neutral-200">
       <span className={`nx-badge ${user.role === "superadmin" ? "nx-badge-blue" : ""}`}>
-        {user.role === "superadmin" ? t("超级管理员") : t("普通用户")}
+        {user.role === "superadmin" ? t("Super administrator") : t("Regular user")}
       </span>
-      {user.state === "reset_required" && <span className="nx-badge nx-badge-amber">{t("待重置密码")}</span>}
-      {user.display_name && <span>{t("显示名 {display_name}", { display_name: user.display_name })}</span>}
-      {user.last_login_at > 0 && <span className="nx-hint">{t("最近登录 {value}", { value: formatTime(user.last_login_at) })}</span>}
+      {user.state === "reset_required" && <span className="nx-badge nx-badge-amber">{t("Password reset pending")}</span>}
+      {user.display_name && <span>{t("Display name {display_name}", { display_name: user.display_name })}</span>}
+      {user.last_login_at > 0 && <span className="nx-hint">{t("Last sign-in {value}", { value: formatTime(user.last_login_at) })}</span>}
     </div>
   );
 }

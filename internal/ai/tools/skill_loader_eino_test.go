@@ -130,7 +130,7 @@ func TestLoadSkillEinoToolExecutesThroughTheRealGraph(t *testing.T) {
 		t.Fatalf("missing name was not rejected: %s", content)
 	}
 	// An unknown skill fails visibly with the not-found guidance.
-	if content := invokeLoadSkill(t, execution, ctx, `{"name":"missing-skill"}`); !strings.Contains(content, "不存在") || !strings.Contains(content, `"ok":false`) {
+	if content := invokeLoadSkill(t, execution, ctx, `{"name":"missing-skill"}`); !strings.Contains(content, "does not exist") || !strings.Contains(content, `"ok":false`) {
 		t.Fatalf("unknown skill result = %s", content)
 	}
 }
@@ -166,7 +166,7 @@ func TestLoadSkillEinoToolHonorsOverrideDisabledAndOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	contentA = invokeLoadSkill(t, execution, ctxA, `{"name":"ops-check"}`)
-	if !strings.Contains(contentA, `"ok":false`) || !strings.Contains(contentA, "禁用") {
+	if !strings.Contains(contentA, `"ok":false`) || !strings.Contains(contentA, "disabled") {
 		t.Fatalf("disabled load_skill result = %s", contentA)
 	}
 	if contentB = invokeLoadSkill(t, execution, ctxB, `{"name":"ops-check"}`); !strings.Contains(contentB, `"ok":true`) {

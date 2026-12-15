@@ -116,7 +116,7 @@ function keyDown(target: EventTarget, key: string, init: KeyboardEventInit = {})
 }
 
 function tablist(container: ParentNode): HTMLElement {
-  const list = container.querySelector<HTMLElement>('[role="tablist"][aria-label="标签页"]');
+  const list = container.querySelector<HTMLElement>('[role="tablist"][aria-label="Tabs"]');
   if (!list) throw new Error("tablist not found");
   return list;
 }
@@ -186,9 +186,9 @@ beforeEach(() => {
             id: "p1",
             activeTabId: "t1",
             tabs: [
-              { id: "t1", kind: "settings", title: "设置", closable: true },
-              { id: "t2", kind: "audit", title: "审计", closable: true },
-              { id: "t3", kind: "credentials", title: "凭据", closable: true },
+              { id: "t1", kind: "settings", title: "Settings", closable: true },
+              { id: "t2", kind: "audit", title: "Audit", closable: true },
+              { id: "t3", kind: "credentials", title: "Credentials", closable: true },
             ],
           },
         ],
@@ -217,7 +217,7 @@ describe("tab drag reorder", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const audit = tabByText(list, "审计");
+    const audit = tabByText(list, "Audit");
     expect(audit.getAttribute("draggable")).toBe("true");
 
     const dt = makeDataTransfer();
@@ -241,10 +241,10 @@ describe("tab drag reorder", () => {
     const list = tablist(mounted.container);
     const dt = makeDataTransfer();
     act(() => {
-      tabByText(list, "设置").dispatchEvent(dragEvent("dragstart", dt));
+      tabByText(list, "Settings").dispatchEvent(dragEvent("dragstart", dt));
     });
 
-    const cred = tabByText(list, "凭据");
+    const cred = tabByText(list, "Credentials");
     stubRect(cred, 100, 80);
     const overBefore = dragEvent("dragover", dt, { clientX: 110 });
     act(() => {
@@ -267,7 +267,7 @@ describe("tab drag reorder", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const audit = tabByText(list, "审计");
+    const audit = tabByText(list, "Audit");
     stubRect(audit, 0, 80);
     const dt = makeDataTransfer();
     act(() => {
@@ -290,10 +290,10 @@ describe("tab drag reorder", () => {
     const list = tablist(mounted.container);
     const dt = makeDataTransfer();
     act(() => {
-      tabByText(list, "设置").dispatchEvent(dragEvent("dragstart", dt));
+      tabByText(list, "Settings").dispatchEvent(dragEvent("dragstart", dt));
     });
 
-    const cred = tabByText(list, "凭据");
+    const cred = tabByText(list, "Credentials");
     stubRect(cred, 100, 80);
     const drop = dragEvent("drop", dt, { clientX: 110 });
     act(() => {
@@ -302,7 +302,7 @@ describe("tab drag reorder", () => {
     expect(drop.defaultPrevented).toBe(true);
     expect(tabOrder()).toEqual(["t2", "t1", "t3"]);
     expect(activeTabId()).toBe("t1");
-    expect(tabByText(list, "设置").getAttribute("aria-selected")).toBe("true");
+    expect(tabByText(list, "Settings").getAttribute("aria-selected")).toBe("true");
     expect(cred.className).not.toContain("nx-drop-before");
   });
 
@@ -313,10 +313,10 @@ describe("tab drag reorder", () => {
     const list = tablist(mounted.container);
     const dt = makeDataTransfer();
     act(() => {
-      tabByText(list, "凭据").dispatchEvent(dragEvent("dragstart", dt));
+      tabByText(list, "Credentials").dispatchEvent(dragEvent("dragstart", dt));
     });
 
-    const settings = tabByText(list, "设置");
+    const settings = tabByText(list, "Settings");
     stubRect(settings, 0, 80);
     act(() => {
       settings.dispatchEvent(dragEvent("drop", dt, { clientX: 70 }));
@@ -330,7 +330,7 @@ describe("tab drag reorder", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const audit = tabByText(list, "审计");
+    const audit = tabByText(list, "Audit");
     const dt = makeDataTransfer();
     act(() => {
       audit.dispatchEvent(dragEvent("dragstart", dt));
@@ -344,7 +344,7 @@ describe("tab drag reorder", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const audit = tabByText(list, "审计");
+    const audit = tabByText(list, "Audit");
     const dt = makeDataTransfer();
     act(() => {
       audit.dispatchEvent(dragEvent("dragstart", dt));
@@ -375,14 +375,14 @@ describe("cross-pane strip drops", () => {
               id: "p1",
               activeTabId: "t1",
               tabs: [
-                { id: "t1", kind: "settings", title: "设置", closable: true },
-                { id: "t2", kind: "audit", title: "审计", closable: true },
+                { id: "t1", kind: "settings", title: "Settings", closable: true },
+                { id: "t2", kind: "audit", title: "Audit", closable: true },
               ],
             },
             {
               id: "p2",
               activeTabId: "t3",
-              tabs: [{ id: "t3", kind: "credentials", title: "凭据", closable: true }],
+              tabs: [{ id: "t3", kind: "credentials", title: "Credentials", closable: true }],
             },
           ],
           activePaneId: "p1",
@@ -397,8 +397,8 @@ describe("cross-pane strip drops", () => {
     mounted = mountApp();
     await flush();
 
-    const settings = tabByTextIn(mounted.container, "设置");
-    const cred = tabByTextIn(mounted.container, "凭据");
+    const settings = tabByTextIn(mounted.container, "Settings");
+    const cred = tabByTextIn(mounted.container, "Credentials");
     stubRect(cred, 100, 80);
     const dt = makeDataTransfer();
     act(() => {
@@ -429,8 +429,8 @@ describe("cross-pane strip drops", () => {
     mounted = mountApp();
     await flush();
 
-    const audit = tabByTextIn(mounted.container, "审计");
-    const strip = tabByTextIn(mounted.container, "凭据").closest<HTMLElement>(".nx-tabstrip-scroll")!;
+    const audit = tabByTextIn(mounted.container, "Audit");
+    const strip = tabByTextIn(mounted.container, "Credentials").closest<HTMLElement>(".nx-tabstrip-scroll")!;
     const dt = makeDataTransfer();
     act(() => {
       audit.dispatchEvent(dragEvent("dragstart", dt));
@@ -447,8 +447,8 @@ describe("cross-pane strip drops", () => {
     expect(paneTabIds(1)).toEqual(["t3", "t2"]);
 
     // Dropping on the right half of a tab in another pane inserts after it.
-    const settings = tabByTextIn(mounted.container, "设置");
-    const cred = tabByTextIn(mounted.container, "凭据");
+    const settings = tabByTextIn(mounted.container, "Settings");
+    const cred = tabByTextIn(mounted.container, "Credentials");
     stubRect(cred, 100, 80);
     const second = makeDataTransfer();
     act(() => {
@@ -467,7 +467,7 @@ describe("cross-pane strip drops", () => {
     mounted = mountApp();
     await flush();
 
-    const cred = tabByTextIn(mounted.container, "凭据");
+    const cred = tabByTextIn(mounted.container, "Credentials");
     stubRect(cred, 100, 80);
     const dt = makeDataTransfer();
     dt.setData(TAB_MIME, "t1");
@@ -490,8 +490,8 @@ describe("cross-pane strip drops", () => {
     mounted = mountApp();
     await flush();
 
-    const settings = tabByTextIn(mounted.container, "设置");
-    const audit = tabByTextIn(mounted.container, "审计");
+    const settings = tabByTextIn(mounted.container, "Settings");
+    const audit = tabByTextIn(mounted.container, "Audit");
     stubRect(audit, 0, 80);
     const dt = makeDataTransfer();
     act(() => {
@@ -519,15 +519,15 @@ describe("tab context menu move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    openMenu(tabByText(list, "设置"));
-    expect(menuButton("左移标签页").disabled).toBe(true);
-    expect(menuButton("右移标签页").disabled).toBe(false);
+    openMenu(tabByText(list, "Settings"));
+    expect(menuButton("Move tab left").disabled).toBe(true);
+    expect(menuButton("Move tab right").disabled).toBe(false);
     keyDown(document.activeElement as HTMLElement, "Escape");
     await waitForRendered(() => expect(document.querySelector('[role="menu"]')).toBeNull());
 
-    openMenu(tabByText(list, "凭据"));
-    expect(menuButton("左移标签页").disabled).toBe(false);
-    expect(menuButton("右移标签页").disabled).toBe(true);
+    openMenu(tabByText(list, "Credentials"));
+    expect(menuButton("Move tab left").disabled).toBe(false);
+    expect(menuButton("Move tab right").disabled).toBe(true);
   });
 
   it("preserves activeTabId after moving a tab right", async () => {
@@ -535,11 +535,11 @@ describe("tab context menu move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    openMenu(tabByText(list, "设置"));
-    click(menuButton("右移标签页"));
+    openMenu(tabByText(list, "Settings"));
+    click(menuButton("Move tab right"));
     await waitForRendered(() => expect(tabOrder()).toEqual(["t2", "t1", "t3"]));
     expect(activeTabId()).toBe("t1");
-    expect(tabByText(list, "设置").getAttribute("aria-selected")).toBe("true");
+    expect(tabByText(list, "Settings").getAttribute("aria-selected")).toBe("true");
   });
 
   it("moves a middle tab left", async () => {
@@ -547,8 +547,8 @@ describe("tab context menu move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    openMenu(tabByText(list, "凭据"));
-    click(menuButton("左移标签页"));
+    openMenu(tabByText(list, "Credentials"));
+    click(menuButton("Move tab left"));
     await waitForRendered(() => expect(tabOrder()).toEqual(["t1", "t3", "t2"]));
     expect(activeTabId()).toBe("t1");
   });
@@ -560,14 +560,14 @@ describe("tab keyboard move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const settings = tabByText(list, "设置");
+    const settings = tabByText(list, "Settings");
     act(() => settings.focus());
 
     const event = keyDown(settings, "ArrowRight", { ctrlKey: true, shiftKey: true });
     expect(event.defaultPrevented).toBe(true);
     expect(tabOrder()).toEqual(["t2", "t1", "t3"]);
     expect(activeTabId()).toBe("t1");
-    expect(document.activeElement).toBe(tabByText(list, "设置"));
+    expect(document.activeElement).toBe(tabByText(list, "Settings"));
   });
 
   it("moves the last tab left with Ctrl+Shift+ArrowLeft", async () => {
@@ -575,12 +575,12 @@ describe("tab keyboard move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const cred = tabByText(list, "凭据");
+    const cred = tabByText(list, "Credentials");
     act(() => cred.focus());
 
     keyDown(cred, "ArrowLeft", { ctrlKey: true, shiftKey: true });
     expect(tabOrder()).toEqual(["t1", "t3", "t2"]);
-    expect(document.activeElement).toBe(tabByText(list, "凭据"));
+    expect(document.activeElement).toBe(tabByText(list, "Credentials"));
   });
 
   it("does not consume Ctrl+Shift+ArrowLeft at the boundary or move the tab", async () => {
@@ -588,7 +588,7 @@ describe("tab keyboard move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const settings = tabByText(list, "设置");
+    const settings = tabByText(list, "Settings");
     act(() => settings.focus());
 
     const event = keyDown(settings, "ArrowLeft", { ctrlKey: true, shiftKey: true });
@@ -602,7 +602,7 @@ describe("tab keyboard move", () => {
     await flush();
 
     const list = tablist(mounted.container);
-    const settings = tabByText(list, "设置");
+    const settings = tabByText(list, "Settings");
     act(() => settings.focus());
 
     keyDown(settings, "ArrowRight");

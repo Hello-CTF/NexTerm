@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"gorm.io/gorm"
 )
@@ -18,7 +19,7 @@ import (
 // (session_connect_device) call it once per connection and per reconnection attempt.
 func (s *Service) AuthorizeDeviceTerminal(ctx context.Context, userID, deviceID string) error {
 	if userID == "" {
-		return ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid or missing; sign in again"))
 	}
 	if _, err := s.authorize(ctx, &account.Identity{UserID: userID}, deviceID, "terminal_open", auditKindDeviceTerminal); err != nil {
 		return err
@@ -28,7 +29,7 @@ func (s *Service) AuthorizeDeviceTerminal(ctx context.Context, userID, deviceID 
 		return err
 	}
 	if !desired.TerminalEnabled {
-		return ipc.NewError(ipc.CodeForbidden, "设备已关闭终端访问")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device has disabled terminal access"))
 	}
 	return nil
 }
@@ -181,7 +182,7 @@ func (s *Service) DevicePlatform(ctx context.Context, deviceID string) (string, 
 	deviceAgent := s.q.DeviceAgent
 	row, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
+		return "", ipc.NewError(ipc.CodeNotFound, msg.T("The device agent does not exist"))
 	}
 	if err != nil {
 		return "", dbError(err)

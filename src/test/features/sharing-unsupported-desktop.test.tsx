@@ -34,12 +34,12 @@ describe("Share card - desktop logged out", () => {
     vi.stubGlobal("fetch", mocks.fetch);
     mocks.status.mockResolvedValue({ configured: false, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("登录服务端账号后可用") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Available after signing in to a server account") ?? false);
 
-    expect(document.body.textContent).toContain("账号与同步");
+    expect(document.body.textContent).toContain("Account and sync");
     expect(mocks.fetch).not.toHaveBeenCalled();
 
-    const guide = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("前往"));
+    const guide = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Go to"));
     expect(guide).toBeTruthy();
     // The settings view opens the section's group before scrolling.
     const requested = vi.fn();

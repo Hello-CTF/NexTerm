@@ -55,7 +55,7 @@ async function copyLinkShown(mobile: boolean): Promise<boolean> {
   mocks.assetList.mockResolvedValue([WEB_HOST]);
   mounted = mountWithClient(createElement(HostDetailView, { assetId: "a-web", visible: true }));
   await flushUntil(() => (mounted?.container.textContent ?? "").includes("web-01"));
-  return [...mounted.container.querySelectorAll("button")].some((button) => button.textContent === "复制链接");
+  return [...mounted.container.querySelectorAll("button")].some((button) => button.textContent === "Copy link");
 }
 
 describe("host detail copy-link action", () => {

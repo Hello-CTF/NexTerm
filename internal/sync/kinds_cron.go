@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -111,15 +112,15 @@ func (e *Engine) collectCronObjects(ctx context.Context, c *localCollection) err
 func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload cronObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("定时任务数据已损坏：%v", err)
+		report.warnf(msg.T("Scheduled task data is corrupted: %v"), err)
 		return false, false
 	}
 	jobs, list, err := e.syncableCronJobs(ctx)
 	if err != nil {
-		report.warnf("定时任务 %s 无法应用：%v", payload.ID, err)
+		report.warnf(msg.T("Scheduled task %s cannot be applied: %v"), payload.ID, err)
 		return false, false
 	}
-	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, "定时任务"); !ok || deleted {
+	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, msg.T("Scheduled tasks")); !ok || deleted {
 		return false, false
 	}
 	device := jobs.Device()
@@ -131,7 +132,7 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 		local := list[index]
 		localPayload, err := marshalObject(cronPayload(local, device.ID, device.Name))
 		if err != nil {
-			report.warnf("定时任务 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode local data for scheduled task %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -152,19 +153,19 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 	switch {
 	case err == nil:
 		if err := e.clearTombstone(ctx, payload.ID); err != nil {
-			report.warnf("定时任务 %s 的删除标记清除失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to clear the deletion marker for scheduled task %s: %v"), payload.ID, err)
 		}
 		if held {
-			report.warnf("定时任务 %q 来自其他设备并绑定到本机，已默认停用；请在定时任务面板确认后再启用", payload.Name)
+			report.warnf(msg.T("Scheduled task %q came from another device and is bound to this machine; it is disabled by default. Confirm it in the scheduled tasks panel before enabling it"), payload.Name)
 		}
 		return true, false
 	case errors.Is(err, cron.ErrJobRunning):
 		report.markUnresolvedRef(payload.ID)
-		report.warnf("定时任务 %s 正在运行，结束后再应用同步的修改", payload.ID)
+		report.warnf(msg.T("Scheduled task %s is running; the synced changes will be applied after it finishes"), payload.ID)
 	case errors.Is(err, cron.ErrSyncConflict):
 		report.markUnresolvedRef(payload.ID)
 	default:
-		report.warnf("定时任务 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply scheduled task %s: %v"), payload.ID, err)
 	}
 	return false, false
 }
@@ -172,7 +173,7 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 func (e *Engine) applyCronTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	jobs, err := e.cronJobs(ctx)
 	if err != nil {
-		report.warnf("应用定时任务 %s 的删除标记失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for scheduled task %s: %v"), objectID, err)
 		return false, false
 	}
 	removed, err := jobs.DeleteSynced(ctx, objectID, time.UnixMilli(deletedAt))
@@ -181,13 +182,13 @@ func (e *Engine) applyCronTombstone(ctx context.Context, objectID string, delete
 		report.markUnresolvedRef(objectID)
 		return false, false
 	case err != nil:
-		report.warnf("应用定时任务 %s 的删除标记失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for scheduled task %s: %v"), objectID, err)
 		return false, false
 	case !removed:
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindCron, deletedAt); err != nil {
-		report.warnf("定时任务 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for scheduled task %s: %v"), objectID, err)
 		return false, false
 	}
 	return true, false
@@ -244,7 +245,7 @@ func (s *Service) ForeignCronRemove(ctx context.Context, request ForeignCronRemo
 			continue
 		}
 		if !job.ForeignDevice {
-			return ipc.NewError(ipc.CodeBadParam, "该定时任务在本机运行，请在所属对话中删除")
+			return ipc.NewError(ipc.CodeBadParam, msg.T("This scheduled task runs on this device. Delete it from the conversation that owns it."))
 		}
 		if err := jobs.Delete(ctx, job.SessionID, job.ID, job.Revision); err != nil {
 			if errors.Is(err, cron.ErrConflict) || errors.Is(err, cron.ErrNotFound) {
@@ -255,7 +256,7 @@ func (s *Service) ForeignCronRemove(ctx context.Context, request ForeignCronRemo
 		s.wake()
 		return nil
 	}
-	return ipc.NewError(ipc.CodeNotFound, "定时任务不存在")
+	return ipc.NewError(ipc.CodeNotFound, msg.T("The scheduled task does not exist"))
 }
 
 // ForeignCronAdopt binds a job of another device to this device, for example
@@ -271,7 +272,7 @@ func (s *Service) ForeignCronAdopt(ctx context.Context, request ForeignCronAdopt
 			continue
 		}
 		if !job.ForeignDevice {
-			return ipc.NewError(ipc.CodeBadParam, "该定时任务已在本机运行")
+			return ipc.NewError(ipc.CodeBadParam, msg.T("This scheduled task is already running on this device"))
 		}
 		if _, err := jobs.Adopt(ctx, job.ID, time.Now()); err != nil {
 			switch {
@@ -285,5 +286,5 @@ func (s *Service) ForeignCronAdopt(ctx context.Context, request ForeignCronAdopt
 		s.wake()
 		return nil
 	}
-	return ipc.NewError(ipc.CodeNotFound, "定时任务不存在")
+	return ipc.NewError(ipc.CodeNotFound, msg.T("The scheduled task does not exist"))
 }

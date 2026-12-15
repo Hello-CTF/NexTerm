@@ -121,8 +121,8 @@ describe("QuickConnect web mode (server assembly)", () => {
     await flush();
     const rows = options(view.container);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.textContent).toContain("保存为资产并连接 deploy@example.com:2222");
-    expect(view.container.textContent).not.toContain("临时连接");
+    expect(rows[0]?.textContent).toContain("Save as asset and connect deploy@example.com:2222");
+    expect(view.container.textContent).not.toContain("Temporary connection");
   });
 
   it("does not prefill the server OS user when saving as an asset (session_quick_connect_user is disabled)", async () => {
@@ -160,8 +160,8 @@ describe("QuickConnect web mode (server assembly)", () => {
       createElement(QueryClientProvider, { client }, createElement(JumpPalette, { onClose: vi.fn(), scope: "hosts" })),
     );
     mountedViews.push(view);
-    await waitForRendered(() => expect(view.container.textContent).toContain("新建连接"));
-    expect(view.container.textContent).toContain("导入 SSH 配置");
+    await waitForRendered(() => expect(view.container.textContent).toContain("New connection"));
+    expect(view.container.textContent).toContain("Import SSH config");
   });
 
   it("describes default SSH import paths as server files and hides unsupported Termius import", async () => {
@@ -172,21 +172,21 @@ describe("QuickConnect web mode (server assembly)", () => {
     mountedViews.push(view);
 
     // A browser pastes or uploads the config by default; reading a file on the server is the other choice.
-    expect(view.container.textContent).toContain("OpenSSH 配置内容");
+    expect(view.container.textContent).toContain("OpenSSH config content");
     click(
       [...view.container.querySelectorAll("button")].find(
-        (button) => button.textContent?.trim() === "服务器上的文件",
+        (button) => button.textContent?.trim() === "File on the server",
       ) as HTMLButtonElement,
     );
     await flush();
-    expect(view.container.textContent).toContain("服务器 SSH 配置文件路径");
-    expect(view.container.textContent).toContain("不会读取浏览器所在电脑的文件");
+    expect(view.container.textContent).toContain("Server SSH config file path");
+    expect(view.container.textContent).toContain("Files on the computer running the browser are not read.");
     expect(view.container.textContent).not.toContain("Termius");
     click(
       [...view.container.querySelectorAll("button")].find(
-        (button) => button.textContent?.trim() === "~/.ssh 目录",
+        (button) => button.textContent?.trim() === "~/.ssh directory",
       ) as HTMLButtonElement,
     );
-    expect(view.container.textContent).toContain("将扫描服务器上的 ~/.ssh 目录");
+    expect(view.container.textContent).toContain("~/.ssh on the server will be scanned");
   });
 });

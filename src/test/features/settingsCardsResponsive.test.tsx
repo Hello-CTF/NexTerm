@@ -102,7 +102,7 @@ describe("MemoryCard narrow-screen layout", () => {
     const row = idSpan!.closest("button");
     expect(row?.className).toContain("flex-wrap");
     expect(row?.className).toContain("min-w-0");
-    expect(mounted.container.textContent).toContain("已脱敏");
+    expect(mounted.container.textContent).toContain("Masked");
     expect(mounted.container.textContent).toContain("v3 ·");
   });
 
@@ -122,15 +122,15 @@ describe("MemoryCard narrow-screen layout", () => {
   it("gives the memory choice the full width on narrow screens and keeps it usable after saving", async () => {
     mocks.memorySetSettings.mockResolvedValue({ injectionEnabled: true, toolsEnabled: false, version: 4 });
     mounted = mount(createElement(MemoryCard));
-    const select = () => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="AI 使用记忆"][aria-haspopup="listbox"]');
+    const select = () => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="AI uses memory"][aria-haspopup="listbox"]');
     await flushUntil(() => !!select() && !select()!.disabled);
     expect(select()!.closest(".nx-select-root")?.className).toContain("w-full");
-    chooseSelectOption(mounted.container, "AI 使用记忆", "仅引用记忆");
+    chooseSelectOption(mounted.container, "AI uses memory", "Reference memory only");
     await act(async () => {
       await flush();
     });
     expect(mocks.memorySetSettings).toHaveBeenCalledWith(3, { injectionEnabled: true, toolsEnabled: false });
-    expect(select()!.textContent).toContain("仅引用记忆");
+    expect(select()!.textContent).toContain("Reference memory only");
     expect(select()!.disabled).toBe(false);
   });
 });
@@ -152,7 +152,7 @@ describe("KnownHostsCard narrow-screen layout", () => {
     expect(fp?.className).toContain("truncate");
     expect(fp?.getAttribute("title")).toBe(KNOWN_HOST.fingerprint);
     const revoke = [...mounted.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("撤销信任"),
+      b.textContent?.includes("Revoke trust"),
     );
     expect(revoke).toBeTruthy();
     expect(revoke!.className).toContain("shrink-0");

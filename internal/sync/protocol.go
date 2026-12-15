@@ -2,12 +2,12 @@ package sync
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // ProtocolVersion 4: the 2.0.0 object protocol. 2.0.0 drops every compatibility path for older peers (the
@@ -29,12 +29,12 @@ var errProtocolIncompatible = errors.New("sync protocol incompatible")
 // protocolMismatchError is the server-side rejection of a request carrying another protocol version.
 func protocolMismatchError(got int) error {
 	if got < ProtocolVersion {
-		return ipc.WrapError(ipc.CodeUnsupported, fmt.Sprintf(
-			"同步协议不兼容：此设备使用同步协议 %d，服务端要求协议 %d。NexTerm 2.0.0 起不再与 2.0.0 之前的设备同步，服务端和此设备都必须运行 2.0.0 或更高版本，请将此设备升级后再同步",
+		return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
+			"Incompatible sync protocol: this device uses sync protocol %d and the server requires protocol %d. Since NexTerm 2.0.0, sync with devices older than 2.0.0 is no longer supported, and both the server and this device must run 2.0.0 or later. Upgrade this device and sync again.",
 			got, ProtocolVersion), errProtocolIncompatible)
 	}
-	return ipc.WrapError(ipc.CodeUnsupported, fmt.Sprintf(
-		"同步协议不兼容：此设备使用同步协议 %d，服务端仅支持协议 %d。请将服务端升级到与此设备相同或更高的 NexTerm 版本后再同步",
+	return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
+		"Sync protocol mismatch: this device uses sync protocol %d, and the server supports only protocol %d. Upgrade the server to the same or a newer NexTerm version than this device before syncing",
 		got, ProtocolVersion), errProtocolIncompatible)
 }
 
@@ -49,16 +49,16 @@ func remoteProtocolError(header http.Header) error {
 		return nil
 	}
 	if advertised == "" || err != nil || server < ProtocolVersion {
-		version := "1.3.0 之前的版本"
+		version := msg.T("versions before 1.3.0")
 		if advertised != "" && err == nil {
-			version = fmt.Sprintf("同步协议 %d", server)
+			version = msg.Sprintf("Sync protocol %d", server)
 		}
-		return ipc.WrapError(ipc.CodeUnsupported, fmt.Sprintf(
-			"同步协议不兼容：服务端为%s，此设备使用同步协议 %d。NexTerm 2.0.0 起不再与 2.0.0 之前的服务端或设备同步，服务端和此设备都必须运行 2.0.0 或更高版本，请将服务端升级后再同步",
+		return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
+			"Incompatible sync protocol: the server is %s and this device uses sync protocol %d. Since NexTerm 2.0.0, sync with servers or devices older than 2.0.0 is no longer supported, and both the server and this device must run 2.0.0 or later. Upgrade the server and sync again.",
 			version, ProtocolVersion), errProtocolIncompatible)
 	}
-	return ipc.WrapError(ipc.CodeUnsupported, fmt.Sprintf(
-		"同步协议不兼容：服务端使用同步协议 %d，此设备使用协议 %d。请将此设备升级到与服务端相同的 NexTerm 版本后再同步",
+	return ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf(
+		"Sync protocol mismatch: the server uses sync protocol %d, and this device uses protocol %d. Upgrade this device to the same NexTerm version as the server before syncing",
 		server, ProtocolVersion), errProtocolIncompatible)
 }
 

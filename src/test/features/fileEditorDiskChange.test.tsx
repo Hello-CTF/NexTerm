@@ -171,7 +171,7 @@ describe("FileEditor follows changes made on the host", () => {
     hostChanged(["config.yml"]);
     await waitFor(() => expect(view.state.doc.toString()).toBe("port: 8080\n"));
     expect(banner()).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("未保存");
+    expect(mounted!.container.textContent).not.toContain("Unsaved");
   });
 
   it("asks before replacing unsaved edits and can take the host version", async () => {
@@ -181,13 +181,13 @@ describe("FileEditor follows changes made on the host", () => {
     hostChanged(["config.yml"]);
     await waitForRendered(() => expect(banner()?.dataset.kind).toBe("changed"));
     expect(view.state.doc.toString()).toBe("port: 80\ndebug: true\n");
-    click(button("对比差异"));
+    click(button("Compare"));
     const diff = mounted!.container.querySelector(
       '[data-testid="file-disk-diff"]',
     )!.textContent!;
     expect(diff).toContain("- port: 9090");
     expect(diff).toContain("+ debug: true");
-    click(button("使用主机上的版本"));
+    click(button("Use the host version"));
     expect(view.state.doc.toString()).toBe("port: 9090\n");
     expect(banner()).toBeNull();
   });
@@ -204,7 +204,7 @@ describe("FileEditor follows changes made on the host", () => {
     await act(async () => {
       click(
         mounted!.container.querySelector<HTMLButtonElement>(
-          'button[title="保存"]',
+          'button[title="Save"]',
         )!,
       );
     });
@@ -216,7 +216,7 @@ describe("FileEditor follows changes made on the host", () => {
     );
     expect(banner()?.dataset.kind).toBe("conflict");
     await act(async () => {
-      click(button("用我的版本覆盖"));
+      click(button("Overwrite with my version"));
     });
     await settleUntil(() => banner() === null && mocks.write.mock.calls.length === 2);
     await settle(50);
@@ -225,7 +225,7 @@ describe("FileEditor follows changes made on the host", () => {
       await fileVersionOf(new TextEncoder().encode("port: 81\n")),
     );
     expect(banner()).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("未保存");
+    expect(mounted!.container.textContent).not.toContain("Unsaved");
   });
 
   it("tells the user when the file is gone", async () => {

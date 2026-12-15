@@ -373,7 +373,7 @@ func TestRelayMuxRefusesUnauthenticatedSessions(t *testing.T) {
 			owner := h.createUser(t, "relay-agent-auth")
 			deviceID, _ := enrollWSAgent(t, h.httpFixture, owner, "relay-agent-auth-box")
 			_, err = h.dial(t, carrier, relaymux.Hello{Role: relaymux.RoleAgent, DeviceID: deviceID, Secret: "wrong", Protocol: agent.ProtocolVersion})
-			if reply, ok := relaymux.Refused(err); !ok || reply.Status != http.StatusForbidden || reply.Code != "forbidden" || reply.Message != "设备凭据无效" {
+			if reply, ok := relaymux.Refused(err); !ok || reply.Status != http.StatusForbidden || reply.Code != "forbidden" || reply.Message != "The device credential is invalid" {
 				t.Fatalf("bad secret = %v", err)
 			}
 			_, err = h.dial(t, carrier, relaymux.Hello{Role: relaymux.RoleAgent, DeviceID: deviceID, Secret: "wrong", Protocol: agent.ProtocolVersion + 1})

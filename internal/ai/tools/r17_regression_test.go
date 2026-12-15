@@ -61,7 +61,7 @@ func TestTerminalCreateDurableReplayConsultsCurrentResolution(t *testing.T) {
 	if !second.OK {
 		t.Fatalf("reconfigured retry = %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("reconfigured retry replayed the stale record: %+v", second)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 2 {
@@ -69,7 +69,7 @@ func TestTerminalCreateDurableReplayConsultsCurrentResolution(t *testing.T) {
 	}
 	// A later retry replays the fresh attempt's recorded result.
 	third := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("post-reconfiguration retry did not replay: %+v", third)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 2 {
@@ -110,7 +110,7 @@ func TestTerminalCreateDurableClaimConcurrentRegistriesConnectOnce(t *testing.T)
 	if duplicate.OK {
 		t.Fatalf("concurrent duplicate reported success: %+v", duplicate)
 	}
-	if !strings.Contains(duplicate.Text, "未完成") && !strings.Contains(duplicate.Text, "冲突") {
+	if !strings.Contains(duplicate.Text, "unfinished execution record") && !strings.Contains(duplicate.Text, "conflicting execution records") {
 		t.Fatalf("concurrent duplicate not surfaced as pending/conflict: %+v", duplicate)
 	}
 	if duplicate.OperationID == "" {
@@ -129,7 +129,7 @@ func TestTerminalCreateDurableClaimConcurrentRegistriesConnectOnce(t *testing.T)
 	}
 	// A later legitimate retry replays under the contract.
 	retry := registryB.Execute(context.Background(), "job", scope, call, nil)
-	if !retry.OK || !strings.Contains(retry.Text, "调用已执行过") {
+	if !retry.OK || !strings.Contains(retry.Text, "The call has already been run") {
 		t.Fatalf("post-flight retry did not replay: %+v", retry)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -251,11 +251,11 @@ func TestTerminalCreateDurableCrashBoundaryPendingKeepsResidual(t *testing.T) {
 	if !first.OK {
 		t.Fatalf("first create = %+v", first)
 	}
-	if !strings.Contains(first.Text, "durable 执行记录写入失败") {
+	if !strings.Contains(first.Text, "failed to write the durable execution record") {
 		t.Fatalf("completion failure not surfaced: %+v", first)
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if second.OK || !strings.Contains(second.Text, "未完成") || !strings.Contains(second.Text, "session_id=s9") {
+	if second.OK || !strings.Contains(second.Text, "unfinished execution record") || !strings.Contains(second.Text, "session_id=s9") {
 		t.Fatalf("crash-boundary retry = %+v", second)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -300,11 +300,11 @@ func TestTerminalCreateBackgroundDurableReplayRestoresResult(t *testing.T) {
 	if first.Terminal != nil {
 		t.Fatalf("background create exposed the foreground Terminal field: %+v", first.Terminal)
 	}
-	if !strings.Contains(first.Text, "后台") || !strings.Contains(first.Text, "session_id=s9") {
+	if !strings.Contains(first.Text, "in the background") || !strings.Contains(first.Text, "session_id=s9") {
 		t.Fatalf("background create text = %+v", first)
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("background replay = %+v", second)
 	}
 	if second.Terminal == nil || second.Terminal.Handle != "t/tab-new/s9" || second.Terminal.TabID != "tab-new" {

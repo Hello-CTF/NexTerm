@@ -5,9 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
@@ -82,19 +84,24 @@ type voiceHarness struct {
 	runtime    *voiceRuntime
 	dispatcher *ipc.Dispatcher
 	opened     chan voice.Credentials
+	options    chan voice.StreamOptions
 	system     chan string
 }
 
 func newVoiceHarness(t *testing.T, shared bool, profileSet map[string]profiles.Profile) *voiceHarness {
 	t.Helper()
-	h := &voiceHarness{dispatcher: ipc.NewDispatcher(), opened: make(chan voice.Credentials, 4), system: make(chan string, 4)}
+	h := &voiceHarness{dispatcher: ipc.NewDispatcher(), opened: make(chan voice.Credentials, 4), options: make(chan voice.StreamOptions, 4), system: make(chan string, 4)}
 	h.runtime = &voiceRuntime{
 		service:  voice.NewService(),
 		settings: voice.NewSettingsStore(&voiceTestKV{values: map[string]string{}}, func() store.SecretProtector { return voiceTestProtector{} }),
 		profiles: voiceTestProfiles{profiles: profileSet},
 		shared:   shared,
-		open: func(_ context.Context, credentials voice.Credentials, _ voice.StreamOptions) (voice.Stream, error) {
+		open: func(_ context.Context, credentials voice.Credentials, options voice.StreamOptions) (voice.Stream, error) {
 			h.opened <- credentials
+			select {
+			case h.options <- options:
+			default:
+			}
 			return &voiceTestStream{}, nil
 		},
 		generate: func(_ context.Context, _ string) (voice.Generator, error) {
@@ -157,8 +164,20 @@ func TestVoiceSettingsMaskKey(t *testing.T) {
 	if got := <-h.opened; got.APIKey != "vk-secret" || got.Provider != voice.ProviderVolcengine {
 		t.Fatalf("credentials = %+v", got)
 	}
-	if !started.Streaming || started.Provider != "volcengine" {
+	if !started.Streaming || started.Provider != "volcengine" || started.MaxSeconds != 3600 {
 		t.Fatalf("started = %+v", started)
+	}
+	// The user's cap shortens the provider's limit.
+	loaded.MaxRecordingSeconds = 45
+	if err := h.call(t, ctx, "voice_settings_set", loaded, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	<-h.opened
+	if started.MaxSeconds != 45 {
+		t.Fatalf("capped limit = %d s", started.MaxSeconds)
 	}
 }
 
@@ -179,6 +198,9 @@ func TestVoiceSessionFlowIsPerAccount(t *testing.T) {
 	}
 	if started.Streaming {
 		t.Fatal("OpenAI-compatible transcription reported as streaming")
+	}
+	if started.MaxSeconds != 600 {
+		t.Fatalf("upload limit = %d s, want 600", started.MaxSeconds)
 	}
 	audio := base64.StdEncoding.EncodeToString(make([]byte, 3200))
 	if err := h.call(t, bob, "voice_append", voiceAppendRequest{SessionID: started.SessionID, Seq: 0, Audio: audio}, nil); err == nil || err.Code != ipc.CodeNotFound {
@@ -279,5 +301,280 @@ func TestVoiceCleanupStyles(t *testing.T) {
 	}
 	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "  ", Target: "chat"}, nil); err == nil {
 		t.Fatal("empty text accepted")
+	}
+}
+
+// Every DTO field survives the trip to voice.Settings and back, so a field added to one mapper but not the other
+// fails here instead of being dropped silently.
+func TestVoiceSettingsDTORoundTrip(t *testing.T) {
+	var dto voiceSettingsDTO
+	value := reflect.ValueOf(&dto).Elem()
+	for i := 0; i < value.NumField(); i++ {
+		field := value.Field(i)
+		switch field.Kind() {
+		case reflect.String:
+			field.SetString("v" + value.Type().Field(i).Name)
+		case reflect.Bool:
+			field.SetBool(true)
+		case reflect.Int, reflect.Int64:
+			field.SetInt(int64(i + 1))
+		case reflect.Slice:
+			slice := reflect.MakeSlice(field.Type(), 1, 1)
+			element := slice.Index(0)
+			if element.Kind() == reflect.String {
+				element.SetString("x")
+			} else {
+				for j := 0; j < element.NumField(); j++ {
+					element.Field(j).SetString("x")
+				}
+			}
+			field.Set(slice)
+		default:
+			t.Fatalf("unhandled field kind %s", field.Kind())
+		}
+	}
+	// The token is input only and the verified flag output only.
+	dto.VerifyToken = ""
+	if got := voiceSettingsToDTO(voiceSettingsFromDTO(dto), dto.Verified); !reflect.DeepEqual(got, dto) {
+		t.Fatalf("round trip lost data:\n got %+v\nwant %+v", got, dto)
+	}
+}
+
+func TestVoiceTestRunsUnsavedSettingsAndMarksThemVerified(t *testing.T) {
+	h := newVoiceHarness(t, false, nil)
+	alice := ipc.WithUserID(context.Background(), "alice")
+	bob := ipc.WithUserID(context.Background(), "bob")
+	if err := h.call(t, alice, "voice_settings_set", voiceSettingsDTO{Provider: "dashscope", APIKey: "sk-stored"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	draft := voiceSettingsDTO{Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-typed", Model: "whisper-large-v3-turbo"}
+	runTest := func(ctx context.Context, input voiceSettingsDTO) voiceStopDTO {
+		t.Helper()
+		var started voiceStartDTO
+		if err := h.call(t, ctx, "voice_start", voiceStartRequest{Test: &input}, &started); err != nil {
+			t.Fatal(err)
+		}
+		var stopped voiceStopDTO
+		if err := h.call(t, ctx, "voice_stop", voiceSessionRequest{SessionID: started.SessionID}, &stopped); err != nil {
+			t.Fatal(err)
+		}
+		return stopped
+	}
+	stopped := runTest(alice, draft)
+	if got := <-h.opened; got.Provider != voice.ProviderOpenAI || got.APIKey != "gsk-typed" || got.BaseURL != draft.BaseURL {
+		t.Fatalf("test credentials = %+v", got)
+	}
+	if stopped.Text == "" || stopped.VerifyToken == "" {
+		t.Fatalf("test stop = %+v", stopped)
+	}
+	// Testing saved nothing.
+	var loaded voiceSettingsDTO
+	if err := h.call(t, alice, "voice_settings_get", struct{}{}, &loaded); err != nil || loaded.Provider != "dashscope" || loaded.Verified {
+		t.Fatalf("settings after test = %+v, %v", loaded, err)
+	}
+	// Another account cannot use the token, and a changed model does not match it.
+	other := draft
+	other.VerifyToken = stopped.VerifyToken
+	var saved voiceSettingsDTO
+	if err := h.call(t, bob, "voice_settings_set", other, &saved); err != nil || saved.Verified {
+		t.Fatalf("bob redeemed alice's token: %+v, %v", saved, err)
+	}
+	changed := other
+	changed.Model = "whisper-1"
+	if err := h.call(t, alice, "voice_settings_set", changed, &saved); err != nil || saved.Verified {
+		t.Fatalf("changed model verified: %+v, %v", saved, err)
+	}
+	// The tested settings, saved with the token, are verified; the mark survives a reload and an unrelated edit.
+	if err := h.call(t, alice, "voice_settings_set", other, &saved); err != nil || !saved.Verified {
+		t.Fatalf("tested settings not verified: %+v, %v", saved, err)
+	}
+	saved.Language = "en"
+	if err := h.call(t, alice, "voice_settings_set", saved, &saved); err != nil || !saved.Verified {
+		t.Fatalf("unrelated edit dropped the mark: %+v, %v", saved, err)
+	}
+	// A token works once.
+	if err := h.call(t, alice, "voice_settings_set", changed, &saved); err != nil || saved.Verified {
+		t.Fatalf("reused token: %+v, %v", saved, err)
+	}
+
+	// A masked key in the test stands for the stored key of the same service.
+	stored := voiceSettingsDTO{Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: voice.MaskedKey}
+	runTest(alice, stored)
+	if got := <-h.opened; got.APIKey != "gsk-typed" {
+		t.Fatalf("masked key resolved to %q", got.APIKey)
+	}
+	switched := voiceSettingsDTO{Provider: "dashscope", APIKey: voice.MaskedKey}
+	if err := h.call(t, alice, "voice_start", voiceStartRequest{Test: &switched}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("masked key crossed services: %v", err)
+	}
+}
+
+func TestVoiceHotwordsAndCorrections(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	var loaded voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_get", struct{}{}, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Hotwords == nil || loaded.Corrections == nil {
+		t.Fatalf("empty lists must be [], not null: %+v", loaded)
+	}
+	input := voiceSettingsDTO{
+		Provider: "openai", BaseURL: "http://127.0.0.1:9/v1", Cleanup: "auto",
+		Hotwords:    []string{" NexTerm ", "nexterm", "", "kubectl"},
+		Corrections: []voiceCorrectionDTO{{From: "最终", To: "final "}, {From: "", To: "x"}},
+	}
+	var saved voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_set", input, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(saved.Hotwords, "|") != "NexTerm|kubectl" || len(saved.Corrections) != 1 {
+		t.Fatalf("saved = %+v", saved)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	<-h.opened
+	if options := <-h.options; strings.Join(options.Hotwords, "|") != "NexTerm|kubectl" {
+		t.Fatalf("stream hotwords = %q", options.Hotwords)
+	}
+	var stopped voiceStopDTO
+	if err := h.call(t, ctx, "voice_stop", voiceSessionRequest{SessionID: started.SessionID}, &stopped); err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Text != "final文字" {
+		t.Fatalf("corrected text = %q", stopped.Text)
+	}
+	var finalized voiceFinalizeDTO
+	if err := h.call(t, ctx, "voice_finalize", voiceFinalizeRequest{Text: "最终答案"}, &finalized); err != nil || finalized.Text != "final答案" {
+		t.Fatalf("finalize = %+v, %v", finalized, err)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "open nexterm", Target: "chat"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; !strings.Contains(system, "<vocabulary>\nNexTerm\nkubectl\n</vocabulary>") || !strings.Contains(system, "最终 => final") {
+		t.Fatalf("cleanup prompt lacks the vocabulary: %s", system)
+	}
+}
+
+func TestVoiceContextOnlyWhenTurnedOn(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	h.runtime.protect = func(_ context.Context, text string) (string, error) {
+		return strings.ReplaceAll(text, "alice@example.com", "[EMAIL_1]"), nil
+	}
+	terminal := "\x1b[1m$ export API_KEY=sk-live-123\x1b[0m\n$ mail alice@example.com\n│ deploy done │\n"
+	start := func() voice.StreamOptions {
+		t.Helper()
+		var started voiceStartDTO
+		if err := h.call(t, ctx, "voice_start", voiceStartRequest{Context: terminal}, &started); err != nil {
+			t.Fatal(err)
+		}
+		<-h.opened
+		options := <-h.options
+		if err := h.call(t, ctx, "voice_cancel", voiceSessionRequest{SessionID: started.SessionID}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return options
+	}
+	settings := voiceSettingsDTO{Provider: "volcengine", APIKey: "vk", Cleanup: "auto"}
+	if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	if options := start(); len(options.Context) != 0 {
+		t.Fatalf("context sent while off: %q", options.Context)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "hi", Target: "terminal", Context: terminal}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; strings.Contains(system, "<context>") {
+		t.Fatal("cleanup received context while off")
+	}
+
+	settings.APIKey = voice.MaskedKey
+	settings.UseContext = true
+	if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	options := start()
+	joined := strings.Join(options.Context, "\n")
+	if joined != "$ export API_KEY=<redacted>\n$ mail [EMAIL_1]\ndeploy done" {
+		t.Fatalf("provider context = %q", joined)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "hi", Target: "terminal", Context: terminal}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; !strings.Contains(system, "<context>\n$ export API_KEY=<redacted>\n") || strings.Contains(system, "sk-live-123") {
+		t.Fatalf("cleanup context = %s", system)
+	}
+	// A privacy engine that is required but cannot run keeps the context back from the provider.
+	h.runtime.protect = func(context.Context, string) (string, error) { return "", errors.New("model missing") }
+	if options := start(); len(options.Context) != 0 {
+		t.Fatalf("context sent without the privacy engine: %q", options.Context)
+	}
+}
+
+func TestVoiceCleanupFallsBackToRules(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	h.runtime.generate = func(context.Context, string) (voice.Generator, error) {
+		return nil, ipc.NewError(ipc.CodeUnsupported, "AI model is unavailable")
+	}
+	var result voiceCleanupDTO
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "嗯，三点开会，不对，三点半开会", Target: "chat"}, &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Applied || !result.Rules || result.Text != "三点半开会" {
+		t.Fatalf("result = %+v", result)
+	}
+	// With nothing for the rules to remove, the model failure is reported.
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "run the tests", Target: "chat"}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("no-op rules without a model = %v", err)
+	}
+	// A shell command is never produced by rules: the failure is reported.
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "um list files", Target: "terminal", Style: "command"}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("command cleanup without a model = %v", err)
+	}
+}
+
+func TestVoiceStreamingProvidersWithoutProfileReuseUseTheirOwnKey(t *testing.T) {
+	h := newVoiceHarness(t, true, map[string]profiles.Profile{"p1": {ID: "p1", APIKey: "profile-key", Kind: provider.KindOpenAI, BaseURL: "https://api.openai.com/v1"}})
+	ctx := context.Background()
+	// A stale profile choice from another provider is ignored: Deepgram has no AI profile to borrow from.
+	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "deepgram", APIKey: "dg-key", ProfileID: "p1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	credentials := <-h.opened
+	if credentials.Provider != voice.ProviderDeepgram || credentials.APIKey != "dg-key" {
+		t.Fatalf("credentials = %+v", credentials)
+	}
+	if !started.Streaming || started.MaxSeconds != 3600 {
+		t.Fatalf("start = %+v", started)
+	}
+}
+
+func TestVoiceAssemblyAIIsAStreamingProvider(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "assemblyai", APIKey: "aai-key", EndSilenceMs: 1500}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	if credentials := <-h.opened; credentials.Provider != voice.ProviderAssemblyAI || credentials.APIKey != "aai-key" {
+		t.Fatalf("credentials = %+v", credentials)
+	}
+	if options := <-h.options; options.EndSilence != 1500*time.Millisecond {
+		t.Fatalf("pause = %v", options.EndSilence)
+	}
+	if !started.Streaming || started.MaxSeconds != 3600 {
+		t.Fatalf("start = %+v", started)
 	}
 }

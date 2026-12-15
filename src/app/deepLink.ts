@@ -48,23 +48,23 @@ export async function openDeepLink(url: string): Promise<void> {
     return;
   }
   if (url.trim().startsWith(HOST_LINK_PREFIX)) {
-    pushToast("error", t("无效的主机链接"));
+    pushToast("error", t("Invalid host link"));
     return;
   }
   const assetId = parseDeepLinkAssetId(url);
   if (!assetId) {
-    pushToast("error", t("无法识别的 NexTerm 链接"));
+    pushToast("error", t("Unrecognized NexTerm link"));
     return;
   }
   let asset: Asset;
   try {
     asset = await assetApi.get(assetId);
   } catch {
-    pushToast("error", t("打开链接对应的资产失败，请确认资产仍存在后重试"));
+    pushToast("error", t("Failed to open the asset the link points to. Make sure the asset still exists and try again"));
     return;
   }
   if (!asset || asset.deletedAt) {
-    pushToast("error", t("打开链接对应的资产失败，请确认资产仍存在后重试"));
+    pushToast("error", t("Failed to open the asset the link points to. Make sure the asset still exists and try again"));
     return;
   }
   await connectAsset({ id: asset.id, name: asset.name, kind: asset.kind, credId: asset.credId });
@@ -79,5 +79,5 @@ export function copyHostDeepLink(assetId: string): void {
 }
 
 function copyLink(link: string): void {
-  void copyTextWithToast(link, t("链接已复制"));
+  void copyTextWithToast(link, t("Link copied"));
 }

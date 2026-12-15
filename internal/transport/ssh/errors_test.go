@@ -383,6 +383,19 @@ func TestConnectErrorJumpConfigFailureNamesTheFailingHop(t *testing.T) {
 	}
 }
 
+// The interface recognizes these messages by their exact text (src/test/features/errorTextLocales.test.ts): the proxy
+// command detail follows the guidance in parentheses, so the guidance stays one translatable argument.
+func TestConnectErrorUserMessageText(t *testing.T) {
+	refused := &ConnectError{Kind: ErrorKindRefused, Op: "dial", Host: "203.0.113.10", Port: 2222, Err: errors.New("connection refused")}
+	if got, want := refused.UserMessage(), "SSH connection to 203.0.113.10:2222 failed: The target host refused the connection. Make sure the host is online and the SSH port is open."; got != want {
+		t.Fatalf("refused = %q, want %q", got, want)
+	}
+	proxy := &ConnectError{Kind: ErrorKindProxy, Op: "proxy connect", Host: "203.0.113.10", Port: 22, Proxy: "nc", Err: &proxyCommandExitError{code: 3, stderr: "boom", err: errors.New("exit status 3")}}
+	if got, want := proxy.UserMessage(), "SSH connection to 203.0.113.10:22 (via proxy nc) failed: Proxy connection failed; check the proxy address, credentials, and whether the proxy allows connecting to the target (The proxy command exited with code 3. Error output: boom)"; got != want {
+		t.Fatalf("proxy = %q, want %q", got, want)
+	}
+}
+
 func TestConnectErrorUserMessage(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -393,28 +406,28 @@ func TestConnectErrorUserMessage(t *testing.T) {
 		{
 			name:  "refused",
 			err:   &ConnectError{Kind: ErrorKindRefused, Op: "dial", Host: "203.0.113.10", Port: 2222, Err: errors.New("dial tcp: connect: connection refused")},
-			wants: []string{"203.0.113.10:2222", "拒绝连接", "请确认主机在线"},
+			wants: []string{"203.0.113.10:2222", "refused the connection", "Make sure the host is online"},
 		},
 		{
 			name:  "auth through jump names the failing hop",
 			err:   &ConnectError{Kind: ErrorKindAuth, Op: "authentication", Host: "10.0.0.8", Port: 22, Jump: "jump.example:22", Err: errors.New("unable to authenticate")},
-			wants: []string{"10.0.0.8:22", "经由跳板机 jump.example:22", "认证失败"},
+			wants: []string{"10.0.0.8:22", "(via jump host jump.example:22)", "Authentication failed"},
 		},
 		{
 			name:  "proxy",
 			err:   &ConnectError{Kind: ErrorKindProxy, Op: "proxy connect", Host: "203.0.113.10", Port: 22, Proxy: "socks5://127.0.0.1:1080", Err: errors.New("proxy down")},
-			wants: []string{"经由代理 socks5://127.0.0.1:1080", "代理连接失败"},
+			wants: []string{"(via proxy socks5://127.0.0.1:1080)", "Proxy connection failed"},
 		},
 		{
 			name:     "canceled",
 			err:      &ConnectError{Kind: ErrorKindCanceled, Op: "dial", Host: "203.0.113.10", Port: 22, Err: context.Canceled},
-			wants:    []string{"203.0.113.10:22", "已取消"},
-			excludes: []string{"失败"},
+			wants:    []string{"203.0.113.10:22", "canceled"},
+			excludes: []string{"failed"},
 		},
 		{
 			name:  "missing endpoint",
 			err:   &ConnectError{Kind: ErrorKindNetwork, Op: "dial", Err: errors.New("boom")},
-			wants: []string{"目标主机", "网络连接失败"},
+			wants: []string{"SSH connection to the target host failed", "network connection failed"},
 		},
 	}
 	for _, test := range tests {

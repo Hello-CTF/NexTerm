@@ -41,10 +41,10 @@ export interface UpdateState {
   restartFailure: "apply" | "relaunch" | null;
   // readyApplied: the restart installed readyVersion but the app did not relaunch; only a relaunch is left.
   readyApplied: boolean;
-  // skippedVersion persists ("跳过此版本"); dismissedVersion only hides the banner until the next launch.
+  // skippedVersion persists ("Skip this version"); dismissedVersion only hides the banner until the next launch.
   skippedVersion: string | null;
   dismissedVersion: string | null;
-  // restartDeferred hides the restart banner until the next launch after "稍后"; settings still offer the restart.
+  // restartDeferred hides the restart banner until the next launch after "Later"; settings still offer the restart.
   restartDeferred: boolean;
   remindedVersion: string | null;
   // The channel chosen on this machine; null until a check or a change reports it (status.releaseChannel wins).
@@ -183,7 +183,7 @@ export const useUpdateStore = create<UpdateState & UpdateActions>()((set, get) =
           install: { ...idleInstall },
         });
       } else {
-        set({ install: { ...idleInstall, error: result.unavailableReason ? translateMessage(result.unavailableReason) : t("安装未完成") } });
+        set({ install: { ...idleInstall, error: result.unavailableReason ? translateMessage(result.unavailableReason) : t("Installation incomplete") } });
       }
     } catch (e) {
       set({ install: { ...idleInstall, error: describeError(e) } });
@@ -206,7 +206,7 @@ export const useUpdateStore = create<UpdateState & UpdateActions>()((set, get) =
       }
       set({
         restarting: false,
-        restartError: result.unavailableReason ? translateMessage(result.unavailableReason) : t("重启失败"),
+        restartError: result.unavailableReason ? translateMessage(result.unavailableReason) : t("Restart failed"),
         // Only an explicit relaunch failure means the update is installed; anything else installed nothing.
         restartFailure: result.failure === "relaunch" ? "relaunch" : "apply",
         readyApplied: get().readyApplied || result.installed,

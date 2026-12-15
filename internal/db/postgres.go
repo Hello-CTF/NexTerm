@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -41,7 +41,7 @@ func connectPostgres(ctx context.Context, config PostgresConfig) (*postgresConne
 
 	parsed, err := pgx.ParseConfig(dsn.String())
 	if err != nil {
-		return nil, badParam(fmt.Errorf("PostgreSQL 配置无效: %w", err))
+		return nil, badParam(msg.Errorf("PostgreSQL configuration is invalid: %w", err))
 	}
 	parsed.Password = config.Password
 	if config.Database == "" {
@@ -80,7 +80,7 @@ func connectPostgres(ctx context.Context, config PostgresConfig) (*postgresConne
 				return nil, ipcErr
 			}
 		}
-		return nil, internalError("PostgreSQL 连接失败", err)
+		return nil, internalError(msg.T("PostgreSQL connection failed"), err)
 	}
 	return &postgresConnection{db: database}, nil
 }
@@ -88,7 +88,7 @@ func connectPostgres(ctx context.Context, config PostgresConfig) (*postgresConne
 func postgresSchemas(ctx context.Context, connection *postgresConnection) ([]string, error) {
 	schemas, err := queryStrings(ctx, connection.db, "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name")
 	if err != nil {
-		return nil, internalError("读取 PostgreSQL schema 列表", err)
+		return nil, internalError(msg.T("Read PostgreSQL schema list"), err)
 	}
 	return schemas, nil
 }
@@ -100,7 +100,7 @@ func postgresTables(ctx context.Context, connection *postgresConnection, schema 
 	}
 	tables, err := queryStrings(ctx, connection.db, "SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY table_name", schema)
 	if err != nil {
-		return nil, internalError("读取 PostgreSQL 表列表", err)
+		return nil, internalError(msg.T("Read PostgreSQL table list"), err)
 	}
 	return tables, nil
 }
@@ -111,7 +111,7 @@ func postgresDescribe(ctx context.Context, connection *postgresConnection, schem
 		return TableDescribe{}, err
 	}
 	if table == "" {
-		return TableDescribe{}, badParam(errors.New("表名不能为空"))
+		return TableDescribe{}, badParam(msg.New("The table name cannot be empty"))
 	}
 
 	primaryKeys, err := queryStrings(ctx, connection.db, `SELECT a.attname
@@ -121,7 +121,7 @@ func postgresDescribe(ctx context.Context, connection *postgresConnection, schem
 		JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
 		WHERE c.contype = 'p' AND n.nspname = $1 AND t.relname = $2`, schema, table)
 	if err != nil {
-		return TableDescribe{}, internalError("读取 PostgreSQL 主键", err)
+		return TableDescribe{}, internalError(msg.T("Read PostgreSQL primary keys"), err)
 	}
 	primaryKeySet := make(map[string]struct{}, len(primaryKeys))
 	for _, name := range primaryKeys {
@@ -132,7 +132,7 @@ func postgresDescribe(ctx context.Context, connection *postgresConnection, schem
 	columns, err := connection.db.QueryContext(ctx, `SELECT column_name, data_type, is_nullable, column_default, is_identity
 		FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position`, schema, table)
 	if err != nil {
-		return TableDescribe{}, internalError("读取 PostgreSQL 字段列表", err)
+		return TableDescribe{}, internalError(msg.T("Read PostgreSQL column list"), err)
 	}
 	for columns.Next() {
 		var column TableColumn
@@ -141,7 +141,7 @@ func postgresDescribe(ctx context.Context, connection *postgresConnection, schem
 		var identity string
 		if err := columns.Scan(&column.Name, &column.Type, &nullable, &defaultValue, &identity); err != nil {
 			_ = columns.Close()
-			return TableDescribe{}, internalError("读取 PostgreSQL 字段列表", err)
+			return TableDescribe{}, internalError(msg.T("Read PostgreSQL column list"), err)
 		}
 		column.Nullable = nullable == "YES"
 		if defaultValue.Valid {
@@ -157,7 +157,7 @@ func postgresDescribe(ctx context.Context, connection *postgresConnection, schem
 		description.Columns = append(description.Columns, column)
 	}
 	if err := errors.Join(columns.Err(), columns.Close()); err != nil {
-		return TableDescribe{}, internalError("读取 PostgreSQL 字段列表", err)
+		return TableDescribe{}, internalError(msg.T("Read PostgreSQL column list"), err)
 	}
 
 	indexes, err := connection.db.QueryContext(ctx, `SELECT ic.relname, i.indisunique, k.ord, COALESCE(a.attname, '')
@@ -170,18 +170,18 @@ func postgresDescribe(ctx context.Context, connection *postgresConnection, schem
 		WHERE n.nspname = $1 AND t.relname = $2
 		ORDER BY ic.relname, k.ord`, schema, table)
 	if err != nil {
-		return TableDescribe{}, internalError("读取 PostgreSQL 索引列表", err)
+		return TableDescribe{}, internalError(msg.T("Read PostgreSQL index list"), err)
 	}
 	for indexes.Next() {
 		var index TableIndex
 		if err := indexes.Scan(&index.Name, &index.Unique, &index.Seq, &index.Column); err != nil {
 			_ = indexes.Close()
-			return TableDescribe{}, internalError("读取 PostgreSQL 索引列表", err)
+			return TableDescribe{}, internalError(msg.T("Read PostgreSQL index list"), err)
 		}
 		description.Indexes = append(description.Indexes, index)
 	}
 	if err := errors.Join(indexes.Err(), indexes.Close()); err != nil {
-		return TableDescribe{}, internalError("读取 PostgreSQL 索引列表", err)
+		return TableDescribe{}, internalError(msg.T("Read PostgreSQL index list"), err)
 	}
 	return description, nil
 }
@@ -196,10 +196,10 @@ func postgresSchema(ctx context.Context, connection *postgresConnection, schema 
 	}
 	var current sql.NullString
 	if err := connection.db.QueryRowContext(ctx, "SELECT current_schema()").Scan(&current); err != nil {
-		return "", internalError("读取当前 PostgreSQL schema", err)
+		return "", internalError(msg.T("Read the current PostgreSQL schema"), err)
 	}
 	if !current.Valid || current.String == "" {
-		return "", badParam(errors.New("请选择 schema"))
+		return "", badParam(msg.New("Select a schema"))
 	}
 	return current.String, nil
 }

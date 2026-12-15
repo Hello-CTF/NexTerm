@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"math"
 	"time"
@@ -108,11 +109,11 @@ func (s *Service) List(ctx context.Context, ownerID string) (*Overview, error) {
 // It returns how many rows changed.
 func (s *Service) Ack(ctx context.Context, ownerID string, ids []string) (int64, error) {
 	if len(ids) == 0 || len(ids) > MaxAckIDs {
-		return 0, ipc.BadParam(fmt.Errorf("确认的告警数量需在 1-%d 之间", MaxAckIDs))
+		return 0, ipc.BadParam(msg.Errorf("The number of alerts to acknowledge must be between 1 and %d", MaxAckIDs))
 	}
 	for _, id := range ids {
 		if id == "" {
-			return 0, ipc.BadParam(errors.New("告警 ID 不能为空"))
+			return 0, ipc.BadParam(msg.New("The alert ID cannot be empty"))
 		}
 	}
 	q := s.q
@@ -171,28 +172,28 @@ func (in SettingsInput) Validate() error {
 	if in.DiskEnabled == nil || in.DiskThreshold == nil || in.MemEnabled == nil || in.MemThreshold == nil ||
 		in.CPUEnabled == nil || in.CPUThreshold == nil || in.OfflineEnabled == nil || in.OfflineMinutes == nil ||
 		in.ExpectedOffline == nil || in.QuietEnabled == nil || in.QuietStart == nil || in.QuietEnd == nil {
-		return ipc.BadParam(errors.New("告警设置的所有字段都必须提供"))
+		return ipc.BadParam(msg.New("All fields of the alert settings must be provided"))
 	}
-	for name, v := range map[string]float64{"磁盘": *in.DiskThreshold, "内存": *in.MemThreshold, "CPU": *in.CPUThreshold} {
+	for name, v := range map[string]float64{msg.T("Disk"): *in.DiskThreshold, msg.T("Memory"): *in.MemThreshold, "CPU": *in.CPUThreshold} {
 		if math.IsNaN(v) || !ValidThreshold(v) {
-			return ipc.BadParam(fmt.Errorf("%s阈值需在 %g-%g 之间", name, MinThreshold, MaxThreshold))
+			return ipc.BadParam(msg.Errorf("%s threshold must be between %g and %g", name, MinThreshold, MaxThreshold))
 		}
 	}
 	if m := *in.OfflineMinutes; m < MinOfflineMinutes || m > MaxOfflineMinutes {
-		return ipc.BadParam(fmt.Errorf("离线分钟数需在 %d-%d 之间", MinOfflineMinutes, MaxOfflineMinutes))
+		return ipc.BadParam(msg.Errorf("The offline minutes must be between %d and %d", MinOfflineMinutes, MaxOfflineMinutes))
 	}
 	if *in.QuietEnabled {
 		if err := ValidateQuiet(*in.QuietStart, *in.QuietEnd, in.QuietTZ); err != nil {
-			return ipc.BadParam(fmt.Errorf("免打扰时段无效: %w", err))
+			return ipc.BadParam(msg.Errorf("The do-not-disturb period is invalid: %w", err))
 		}
 		return nil
 	}
 	if s, e := *in.QuietStart, *in.QuietEnd; s < 0 || s >= minutesPerDay || e < 0 || e >= minutesPerDay {
-		return ipc.BadParam(fmt.Errorf("免打扰时间需在 0-%d 分钟之间", minutesPerDay-1))
+		return ipc.BadParam(msg.Errorf("The do-not-disturb time must be between 0 and %d minutes", minutesPerDay-1))
 	}
 	if in.QuietTZ != "" {
 		if _, err := time.LoadLocation(in.QuietTZ); err != nil {
-			return ipc.BadParam(fmt.Errorf("未知时区 %q", in.QuietTZ))
+			return ipc.BadParam(msg.Errorf("Unknown time zone %q", in.QuietTZ))
 		}
 	}
 	return nil

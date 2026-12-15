@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 )
 
@@ -79,7 +80,7 @@ type remoteChangePasswordRequest struct {
 func registerRemoteCommands(dispatcher *ipc.Dispatcher, syncService *syncservice.Service) error {
 	remote := syncService.Remote()
 	badEmpty := func(field string) error {
-		return ipc.NewError(ipc.CodeBadParam, field+" 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s cannot be empty", field))
 	}
 	registrations := []func() error{
 		func() error {

@@ -3,12 +3,12 @@ import { t } from "../../i18n";
 // stays on this device. It replaces per-setting sentences saying the same thing.
 export function SyncScopeBadge({ scope }: { scope: "sync" | "local" }) {
   return scope === "sync" ? (
-    <span className="nx-badge" title={t("登录后同步到其他设备")} data-sync-scope="sync">
-      {t("同步")}
+    <span className="nx-badge" title={t("Syncs to other devices after sign-in")} data-sync-scope="sync">
+      {t("Sync")}
     </span>
   ) : (
-    <span className="nx-badge" title={t("仅保存在本机，不随账号同步")} data-sync-scope="local">
-      {t("本机")}
+    <span className="nx-badge" title={t("Saved on this machine only; not synced with the account")} data-sync-scope="local">
+      {t("This computer")}
     </span>
   );
 }

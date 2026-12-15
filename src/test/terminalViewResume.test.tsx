@@ -847,7 +847,7 @@ describe("XtermView attachment incarnation and resume", () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(resumeCalls).toBeGreaterThan(1);
-    expect(harness.pushToast).toHaveBeenCalledWith("error", expect.stringContaining("恢复失败"));
+    expect(harness.pushToast).toHaveBeenCalledWith("error", expect.stringContaining("recovery failed"));
     const callsAtToast = resumeCalls;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
@@ -1156,7 +1156,7 @@ describe("XtermView attachment incarnation and resume", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
-    expect(harness.pushToast).toHaveBeenCalledWith("error", expect.stringContaining("恢复失败"));
+    expect(harness.pushToast).toHaveBeenCalledWith("error", expect.stringContaining("recovery failed"));
     const callsAtExhaustion = resumeCalls;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);

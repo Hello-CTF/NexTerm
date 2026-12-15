@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 	"sort"
 	"strings"
@@ -85,30 +86,30 @@ func productionGrantTargetValidator(services *ProductionServices) guard.TargetVa
 		if !strings.HasPrefix(deviceID, "device/") {
 			var appErr *ipc.Error
 			if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
-				return ipc.NewError(ipc.CodeForbidden, "授权资产不存在或不属于当前用户")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The authorized asset does not exist or does not belong to the current user"))
 			}
 			return err
 		}
 		userID, ok := ipc.UserIDFromContext(ctx)
 		if !ok {
-			return ipc.NewError(ipc.CodeForbidden, "AI 请求缺少账号身份")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The AI request has no account identity"))
 		}
 		userDevice := query.Use(services.Store.GORM()).UserDevice
 		count, err := userDevice.WithContext(ctx).
 			Where(userDevice.ID.Eq(strings.TrimPrefix(deviceID, "device/")), userDevice.UserID.Eq(userID), userDevice.RevokedAt.IsNull()).
 			Count()
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		if count != 1 {
-			return ipc.NewError(ipc.CodeForbidden, "授权设备不存在或不属于当前用户")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The authorized device does not exist or does not belong to the current user"))
 		}
 		return nil
 	}
 }
 
 func productionScopeError(err error) error {
-	return ipc.WrapError(ipc.CodeForbidden, "AI 终端范围无效或无权访问", err)
+	return ipc.WrapError(ipc.CodeForbidden, msg.T("The AI terminal scope is invalid or you have no access to it"), err)
 }
 
 // resolveAssetSessionInterleaveHook, when set by in-package tests, runs at
@@ -351,7 +352,7 @@ func (r *productionScopeResolver) ResolveScope(ctx context.Context, conversation
 		if persistErr := r.persist(ctx, conversationID, tools.Scope{ConnID: scope.ConnID}); persistErr != nil {
 			return tools.Scope{}, persistErr
 		}
-		return tools.Scope{}, ipc.WrapError(ipc.CodeForbidden, err.Error()+"；此对话已解除对该设备的终端绑定，重新发送消息即可继续", err)
+		return tools.Scope{}, ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("%s; this conversation no longer has a terminal binding to the device. Send a message to continue.", err.Error()), err)
 	}
 	if err != nil || !changed || conversationID == "" {
 		return resolved, err
@@ -380,14 +381,14 @@ func (r *productionScopeResolver) resolve(ctx context.Context, scope tools.Scope
 	}
 	sessionID := scope.SessionID
 	if r.sessions == nil && (scope.TabID != "" || sessionID != "") {
-		return tools.Scope{}, false, ipc.NewError(ipc.CodeUnsupported, "终端会话服务未配置")
+		return tools.Scope{}, false, ipc.NewError(ipc.CodeUnsupported, msg.T("The terminal session service is not configured"))
 	}
 	if r.storage == nil && scope.AssetID != "" && sessionID == "" {
-		return tools.Scope{}, false, ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return tools.Scope{}, false, ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	var tabErr error
 	// tabMoved marks a persisted scope whose tab now lives under another
-	// session: a 持久终端 tab keeps its ID when it reattaches after a restart or
+	// session: a Persistent terminal tab keeps its ID when it reattaches after a restart or
 	// from another machine, while the session ID changes.
 	tabMoved := false
 	if scope.TabID != "" {
@@ -400,7 +401,7 @@ func (r *productionScopeResolver) resolve(ctx context.Context, scope tools.Scope
 		} else {
 			if sessionID != "" && tab.SessionID != sessionID {
 				if !allowMissingSession {
-					return tools.Scope{}, false, ipc.NewError(ipc.CodeForbidden, "AI 终端范围中的 session 与 tab 不匹配")
+					return tools.Scope{}, false, ipc.NewError(ipc.CodeForbidden, msg.T("The session in the AI terminal scope does not match the tab"))
 				}
 				tabMoved = true
 			}
@@ -418,7 +419,7 @@ func (r *productionScopeResolver) resolve(ctx context.Context, scope tools.Scope
 		}
 		assetMatches := sessionErr == nil && (scope.AssetID == "" || connected.Asset().ID == scope.AssetID)
 		if sessionErr == nil && !assetMatches && !tabMoved {
-			return tools.Scope{}, false, ipc.NewError(ipc.CodeForbidden, "AI 终端范围中的 asset 与实际 session 不匹配")
+			return tools.Scope{}, false, ipc.NewError(ipc.CodeForbidden, msg.T("The asset in the AI terminal scope does not match the actual session"))
 		}
 		if scope.AssetID != "" {
 			if err := r.validateScopeAsset(validationCtx, scope.AssetID); err != nil {
@@ -452,7 +453,7 @@ func (r *productionScopeResolver) resolve(ctx context.Context, scope tools.Scope
 
 func (r *productionScopeResolver) liveSessionForAsset(ctx context.Context, assetID string) (string, error) {
 	if r.storage == nil {
-		return "", ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	infos, err := r.sessions.ListSessionsFor(ctx)
 	if err != nil {
@@ -467,12 +468,12 @@ func (r *productionScopeResolver) liveSessionForAsset(ctx context.Context, asset
 			return info.ID, nil
 		}
 	}
-	return "", ipc.NewError(ipc.CodeDisconnected, "目标主机未连接，请先手动连接；不会自动连接或恢复旧标签")
+	return "", ipc.NewError(ipc.CodeDisconnected, msg.T("The target host is not connected. Connect manually first; old tabs will not be connected or restored automatically."))
 }
 
 func (r *productionScopeResolver) validateScopeAsset(ctx context.Context, assetID string) error {
 	if r.storage == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	if deviceID, ok := strings.CutPrefix(assetID, "device/"); ok {
 		return r.validateDeviceScope(ctx, deviceID)
@@ -494,23 +495,23 @@ var errStaleDeviceScope = errors.New("stale device scope")
 func (r *productionScopeResolver) validateDeviceScope(ctx context.Context, deviceID string) error {
 	if r.desktop {
 		if !ids.Valid(deviceID) {
-			return ipc.NewError(ipc.CodeForbidden, "AI 终端范围中的设备 ID 无效")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The device ID in the AI terminal scope is invalid"))
 		}
 		return nil
 	}
 	userDevice := query.Use(r.storage.GORM()).UserDevice
 	row, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	if ownerID := ipc.OwnerID(ctx); err == nil && ownerID != "" && row.UserID != ownerID {
-		return ipc.NewError(ipc.CodeForbidden, "AI 终端范围中的设备不属于当前用户")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device in the AI terminal scope does not belong to the current user"))
 	}
 	if err != nil {
-		return ipc.WrapError(ipc.CodeForbidden, "AI 终端范围中的设备不存在；请重新选择主机后再试", errStaleDeviceScope)
+		return ipc.WrapError(ipc.CodeForbidden, msg.T("The device in the AI terminal scope does not exist; select the host again and retry"), errStaleDeviceScope)
 	}
 	if row.RevokedAt != nil {
-		return ipc.WrapError(ipc.CodeForbidden, "设备「"+row.Name+"」已撤销，无法使用它的终端；请重新连接或选择其他主机", errStaleDeviceScope)
+		return ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("Device \"%s\" has been revoked and its terminals cannot be used; reconnect or choose another host", row.Name), errStaleDeviceScope)
 	}
 	return nil
 }
@@ -527,7 +528,7 @@ func productionAITargetContext(ctx context.Context, desktop bool) (context.Conte
 
 func resolveProductionAssetSession(ctx context.Context, services *ProductionServices, assetID string) (string, error) {
 	if services == nil || services.Store == nil || services.Sessions == nil {
-		return "", ipc.NewError(ipc.CodeUnsupported, "按资产创建终端未配置")
+		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Creating terminals by asset is not configured"))
 	}
 	validationCtx, err := productionAITargetContext(ctx, services.desktop)
 	if err != nil {
@@ -548,7 +549,7 @@ func resolveProductionAssetSession(ctx context.Context, services *ProductionServ
 	switch expectedKind {
 	case session.KindLocal, session.KindSSH, session.KindDocker, session.KindWinRM, session.KindDevice, session.KindTelnet:
 	default:
-		return "", ipc.NewError(ipc.CodeUnsupported, "该资产类型不支持创建终端")
+		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("This asset type does not support creating terminals"))
 	}
 	sessionID, err := productionScopeValidator(services).liveSessionForAsset(validationCtx, assetID)
 	if err != nil {
@@ -572,20 +573,20 @@ func resolveProductionAssetSession(ctx context.Context, services *ProductionServ
 		// not-connected verdict. Forbidden and transient errors never
 		// trigger a connect.
 		if errors.Is(err, session.ErrSessionNotFound) {
-			return "", ipc.WrapError(ipc.CodeDisconnected, "资产的在线会话已不存在", tools.ErrNoLiveSession)
+			return "", ipc.WrapError(ipc.CodeDisconnected, msg.T("The online session of the asset no longer exists"), tools.ErrNoLiveSession)
 		}
 		return "", productionScopeError(err)
 	}
 	info := connected.Info()
 	if connected.Asset().ID != assetID || connected.Asset().Kind != expectedKind || info.Kind != expectedKind {
-		return "", ipc.NewError(ipc.CodeForbidden, "资产与在线会话类型或身份不匹配")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The asset does not match the type or identity of the online session"))
 	}
 	// A resolved session that is no longer connected, or whose transport is
 	// dead, is the same definite not-connected verdict as having no live
 	// session at all: terminal_create connect=true may dial through the R-07
 	// gates instead of being told to reconnect manually.
 	if info.Status != session.StatusConnected {
-		return "", ipc.WrapError(ipc.CodeDisconnected, "资产没有健康的在线会话", tools.ErrNoLiveSession)
+		return "", ipc.WrapError(ipc.CodeDisconnected, msg.T("The asset has no healthy online session"), tools.ErrNoLiveSession)
 	}
 	if resolveAssetSessionInterleaveHook != nil {
 		resolveAssetSessionInterleaveHook(resolveAssetSessionInterleaveBeforeTransport)
@@ -597,19 +598,19 @@ func resolveProductionAssetSession(ctx context.Context, services *ProductionServ
 		// Forbidden, context cancellation, and transient errors never
 		// trigger a connect.
 		if errors.Is(err, session.ErrSessionNotFound) || errors.Is(err, session.ErrDisconnected) {
-			return "", ipc.WrapError(ipc.CodeDisconnected, "资产的在线会话已断开或不存在", tools.ErrNoLiveSession)
+			return "", ipc.WrapError(ipc.CodeDisconnected, msg.T("The online session of the asset is disconnected or does not exist"), tools.ErrNoLiveSession)
 		}
 		return "", productionScopeError(err)
 	}
 	if !transport.IsAlive() {
-		return "", ipc.WrapError(ipc.CodeDisconnected, "资产在线会话的传输已断开", tools.ErrNoLiveSession)
+		return "", ipc.WrapError(ipc.CodeDisconnected, msg.T("The transport of the asset's online session has been disconnected"), tools.ErrNoLiveSession)
 	}
 	return sessionID, nil
 }
 
 func resolveProductionExecTargets(ctx context.Context, services *ProductionServices, assetIDs, tags []string) (tools.ExecTargetSet, error) {
 	if services == nil || services.Store == nil || services.Sessions == nil {
-		return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeUnsupported, "多主机执行未配置")
+		return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Multi-host execution is not configured"))
 	}
 	validationCtx, err := productionAITargetContext(ctx, services.desktop)
 	if err != nil {
@@ -627,7 +628,7 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 			if strings.HasPrefix(assetID, "device/") {
 				// Devices have no tags, so they can only be named explicitly; ownership is checked before any session lookup.
 				if len(tags) > 0 {
-					return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, "受管设备没有标签，不能与 tags 过滤同时使用: "+assetID)
+					return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Managed devices have no tags and cannot be combined with the tags filter: %s", assetID))
 				}
 				if err := productionScopeValidator(services).validateScopeAsset(validationCtx, assetID); err != nil {
 					return tools.ExecTargetSet{}, err
@@ -640,10 +641,10 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 				return tools.ExecTargetSet{}, productionScopeError(err)
 			}
 			if asset.Kind != session.KindSSH {
-				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeUnsupported, "多主机 exec_commands 只支持 SSH 资产和受管设备（device/...）: "+assetID)
+				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("Multi-host exec_commands supports only SSH assets and managed devices (device/...): %s", assetID))
 			}
 			if !productionAssetMatchesTags(asset, tags) {
-				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, "显式资产不匹配 tags 过滤: "+assetID)
+				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Explicit asset does not match the tags filter: %s", assetID))
 			}
 			candidates = append(candidates, asset)
 		}
@@ -659,7 +660,7 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 		}
 	}
 	if len(candidates) == 0 && len(deviceAssetIDs) == 0 {
-		return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeDisconnected, "没有匹配的当前用户 SSH 资产；不会自动连接")
+		return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeDisconnected, msg.T("No current-user SSH asset matches; no automatic connection will be made"))
 	}
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID < candidates[j].ID })
 	sort.Strings(deviceAssetIDs)
@@ -668,14 +669,14 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 	for _, assetID := range deviceAssetIDs {
 		sessionID, err := resolver.liveSessionForAsset(validationCtx, assetID)
 		if err != nil {
-			return tools.ExecTargetSet{}, ipc.WrapError(ipc.CodeDisconnected, "设备 "+assetID+" 没有健康的在线会话；多主机执行不会自动连接设备，请先在设备页连接", err)
+			return tools.ExecTargetSet{}, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Device %s has no healthy online session; multi-host execution does not connect devices automatically, so connect it on the Devices page first", assetID), err)
 		}
 		connected, err := services.Sessions.SessionFor(validationCtx, sessionID)
 		if err != nil {
 			return tools.ExecTargetSet{}, productionScopeError(err)
 		}
 		if connected.Asset().ID != assetID || connected.Info().Kind != session.KindDevice {
-			return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeForbidden, "多主机目标与在线会话身份或类型不匹配")
+			return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeForbidden, msg.T("Multi-host targets do not match the identity or kind of the online session"))
 		}
 		targets.SessionIDs = append(targets.SessionIDs, sessionID)
 		// Kind was verified above; a device has no identity fingerprint, so only it is exempt from asset binding.
@@ -703,7 +704,7 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 			return tools.ExecTargetSet{}, productionScopeError(err)
 		}
 		if connected.Asset().ID != asset.ID || connected.Asset().Kind != session.KindSSH || connected.Info().Kind != session.KindSSH {
-			return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeForbidden, "多主机目标与在线会话身份或类型不匹配")
+			return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeForbidden, msg.T("Multi-host targets do not match the identity or kind of the online session"))
 		}
 		targets.SessionIDs = append(targets.SessionIDs, sessionID)
 		production, err := guard.IsProductionEnvironment(validationCtx, services.Store, store.AssetEnvironment(asset))
@@ -736,7 +737,7 @@ func (r *productionScopeResolver) validateDatabase(ctx context.Context, connID s
 		return nil
 	}
 	if r.database == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "数据库服务未配置")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The database service is not configured"))
 	}
 	_, err := r.database.Tables(ctx, connID, "")
 	return err
@@ -745,7 +746,7 @@ func (r *productionScopeResolver) validateDatabase(ctx context.Context, connID s
 func (r *productionScopeResolver) persist(ctx context.Context, conversationID string, scope tools.Scope) error {
 	encoded, err := json.Marshal(map[string]any{"scope": scope})
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "AI 终端范围编码失败", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Failed to encode the AI terminal scope"), err)
 	}
 	conversation := query.Use(r.storage.GORM()).ConversationRow
 	update := conversation.WithContext(ctx).Where(conversation.ID.Eq(conversationID))
@@ -754,10 +755,10 @@ func (r *productionScopeResolver) persist(ctx context.Context, conversationID st
 	}
 	result, err := update.UpdateColumns(map[string]any{"scope_json": string(encoded), "updated_at": time.Now().UnixMilli()})
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, "AI 终端范围持久化失败", err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Failed to persist the AI terminal scope"), err)
 	}
 	if result.RowsAffected != 1 {
-		return ipc.NewError(ipc.CodeNotFound, "AI 对话不存在或无权更新终端范围")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("AI conversation does not exist or you have no permission to update the terminal scope"))
 	}
 	return nil
 }
@@ -882,7 +883,7 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 		toolsDeps.Skills = services.Skills
 	}
 	// Console-only asset tools run under the conversation owner like every other
-	// tool; the durable adapter waits for a 持久终端 up to the per-user cap.
+	// tool; the durable adapter waits for a Persistent terminal up to the per-user cap.
 	toolsDeps.Assets = tools.NewStoreAssetAdmin(services.Store, aiAssetInventoryChanged(services))
 	if durable := newAIDurableTerminals(services); durable != nil {
 		toolsDeps.DurableTerminals = durable
@@ -992,7 +993,7 @@ func aiModelFactory(manager *profiles.Manager) agent.ModelFactory {
 		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
 			return nil, 0, err
 		} else if !ok {
-			return nil, 0, errors.New("尚未选择要使用的 AI 模型档案")
+			return nil, 0, msg.New("No AI model profile has been selected")
 		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {

@@ -3,6 +3,7 @@ package sshconfig
 import (
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"net/url"
 	"strconv"
 	"strings"
@@ -23,7 +24,7 @@ type PuTTYSession struct {
 // imports a regedit export instead.
 var ErrPuTTYRegistryUnsupported = errors.New("sshconfig: the PuTTY registry is only available on Windows")
 
-var puttyProxyMethods = map[string]string{"1": "SOCKS 4", "2": "SOCKS 5", "3": "HTTP", "4": "Telnet", "5": "本地命令"}
+var puttyProxyMethods = map[string]string{"1": "SOCKS 4", "2": "SOCKS 5", "3": "HTTP", "4": "Telnet", "5": msg.T("local command")}
 
 // PreviewPuTTY reads PuTTY sessions from a regedit export at path or, with an empty path, from the current user's
 // registry (Windows only).
@@ -144,7 +145,7 @@ func PuTTYResult(sessions []PuTTYSession, limits Limits) *Result {
 		values := session.Values
 		get := func(key string) string { return values[strings.ToLower(key)] }
 		if name == "Default Settings" {
-			c.diagnose("template-skipped", where, "%s 中的 %q 是新会话的默认模板，不作为主机导入", "PuTTY", name)
+			c.diagnose("template-skipped", where, msg.T("In %s, %q is the default template for new sessions and is not imported as a host"), "PuTTY", name)
 			continue
 		}
 		protocol := get("Protocol")
@@ -169,7 +170,7 @@ func PuTTYResult(sessions []PuTTYSession, limits Limits) *Result {
 			if port := get("ProxyPort"); proxy != "" && port != "" {
 				proxy += ":" + port
 			}
-			item.warnings = append(item.warnings, fmt.Sprintf("会话配置的 %s 代理 %s 不会导入；如需代理，请在资产中重新设置", kind, proxy))
+			item.warnings = append(item.warnings, msg.Sprintf("The session's %s proxy %s is not imported; set the proxy again on the asset if needed", kind, proxy))
 		}
 		c.add(item)
 	}

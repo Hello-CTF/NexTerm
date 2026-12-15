@@ -143,8 +143,8 @@ describe("AiSidebar restored run placement", () => {
     useUi.setState({
       activeWorkspaceId: boardA,
       aiBoards: {
-        [boardA]: { tabs: [{ id: "tab-a", title: "新对话" }], activeTabId: "tab-a" },
-        [boardB]: { tabs: [{ id: "tab-b", title: "新对话" }], activeTabId: "tab-b" },
+        [boardA]: { tabs: [{ id: "tab-a", title: "New conversation" }], activeTabId: "tab-a" },
+        [boardB]: { tabs: [{ id: "tab-b", title: "New conversation" }], activeTabId: "tab-b" },
       },
     });
   });
@@ -176,7 +176,7 @@ describe("AiSidebar restored run placement", () => {
 
   async function send(message: string) {
     setInputValue(view!.container.querySelector("textarea")!, message);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -215,19 +215,19 @@ describe("AiSidebar restored run placement", () => {
     mountSidebar();
     await flushUntil(() => text().includes("模型服务暂时不可用"));
 
-    expectInOrder(["部署服务", "执行部署", "工具执行成功", "模型服务暂时不可用"]);
-    expect(text()).not.toContain("工具执行中");
+    expectInOrder(["部署服务", "执行部署", "Tool succeeded", "模型服务暂时不可用"]);
+    expect(text()).not.toContain("Tool running");
 
     mocks.chat.mockResolvedValue({ jobId: "job-b", conversationId: "conv-a" });
-    clickButton(view!.container.querySelector('[role="alert"]')!, "重试");
+    clickButton(view!.container.querySelector('[role="alert"]')!, "Retry");
     await flush();
 
     expect(mocks.chat).toHaveBeenCalledTimes(2);
     expect(mocks.chat).toHaveBeenLastCalledWith(
       expect.objectContaining({ conversationId: "conv-a", message: "部署服务" }),
     );
-    expect(toastTexts()).not.toContain("未找到原消息内容，请手动重新发送");
-    expect(toastTexts()).toContain("无法恢复原消息的 1 张图片，请重新添加");
+    expect(toastTexts()).not.toContain("The original message was not found. Send it again manually.");
+    expect(toastTexts()).toContain("1 image(s) in the original message could not be restored; add them again");
   });
 
   it("keeps replayed runs next to their messages around a completed run", async () => {
@@ -284,8 +284,8 @@ describe("AiSidebar restored run placement", () => {
     mocks.runs.mockResolvedValue([runOf({ status: "running" })]);
     mountSidebar();
     await flushUntil(() => text().includes("等待就绪"));
-    expect(text()).toContain("工具执行中");
-    expect(view!.container.querySelector('button[aria-label="停止"]')).not.toBeNull();
+    expect(text()).toContain("Tool running");
+    expect(view!.container.querySelector('button[aria-label="Stop"]')).not.toBeNull();
 
     log["job-a"].push(
       { type: "toolResult", id: "call-w", ok: true, summary: "服务已就绪", seq: 2 },
@@ -296,11 +296,11 @@ describe("AiSidebar restored run placement", () => {
     });
     await flush();
     // The two calls fold into one summary; the running call stays visible and opening the summary shows the rest.
-    expect(text()).toContain("等待了 1 次输出");
+    expect(text()).toContain("waited for output 1 time");
     expect(text()).not.toContain("等待就绪");
-    expectInOrder(["等服务就绪", "检查端口", "工具执行中"]);
+    expectInOrder(["等服务就绪", "检查端口", "Tool running"]);
     click(view!.container.querySelector<HTMLButtonElement>("button[data-tool-group]")!);
-    expectInOrder(["等服务就绪", "等待就绪", "工具执行成功", "检查端口", "工具执行中"]);
+    expectInOrder(["等服务就绪", "等待就绪", "Tool succeeded", "检查端口", "Tool running"]);
 
     log["job-a"].push(
       { type: "toolResult", id: "call-x", ok: true, summary: "端口已开放", seq: 4 },
@@ -312,7 +312,7 @@ describe("AiSidebar restored run placement", () => {
     });
     await flush();
     expect(text()).toContain("服务已启动");
-    expect(text()).not.toContain("工具执行中");
+    expect(text()).not.toContain("Tool running");
     expect(useUi.getState().aiBusy).toBe(false);
     expectInOrder(["等服务就绪", "等待就绪", "检查端口", "服务已启动"]);
   });

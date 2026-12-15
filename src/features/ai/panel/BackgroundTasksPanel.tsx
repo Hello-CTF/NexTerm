@@ -23,12 +23,12 @@ export function BackgroundTasksPanel({ ctx }: { ctx: AiChatCtx }) {
   const showWatch = shownWatch || backgroundTasks.watch > 0;
   return (
     <section
-      aria-label={t("后台任务")}
+      aria-label={t("Background tasks")}
       className="max-h-[60%] shrink-0 divide-y divide-neutral-800/60 overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60"
     >
       {!showCron && !showWatch && (
         <div className="nx-hint px-3 py-3 text-center text-[11.5px]">
-          {t("暂无后台任务。AI 设置的定时任务和监视会显示在这里。")}
+          {t("No background tasks yet. Scheduled tasks and watches set up by the AI appear here.")}
         </div>
       )}
       {showCron && conversationId && (

@@ -41,7 +41,7 @@ export function RemoteKeysBar({
 }) {
   const [functionOpen, setFunctionOpen] = useState(false);
   return (
-    <div className="nx-terminal-keys" role="toolbar" aria-label={t("远程桌面辅助按键")} data-testid="remote-keys-bar">
+    <div className="nx-terminal-keys" role="toolbar" aria-label={t("Remote desktop helper keys")} data-testid="remote-keys-bar">
       {MODIFIER_KEYS.map((key) => (
         <button
           key={key}
@@ -77,13 +77,13 @@ export function RemoteKeysBar({
       <button
         type="button"
         className={`nx-terminal-key nx-terminal-keyboard ${keyboardActive ? "is-active" : ""}`}
-        aria-label={t("键盘")}
-        title={keyboardActive ? t("收起系统键盘") : t("打开系统键盘")}
+        aria-label={t("Keyboard")}
+        title={keyboardActive ? t("Hide the system keyboard") : t("Open system keyboard")}
         aria-pressed={keyboardActive}
         onMouseDown={keepFocus}
         onClick={onKeyboard}
       >
-        {t("键盘")}
+        {t("Keyboard")}
       </button>
     </div>
   );

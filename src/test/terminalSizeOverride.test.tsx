@@ -254,7 +254,7 @@ describe("terminal size contention", () => {
       expect(harness.xtermProps?.canResize).toBe(true);
     }
     deliverOwner("phone");
-    expect(notice()?.textContent).toContain("其他设备正在使用此终端的尺寸");
+    expect(notice()?.textContent).toContain("Another device is using this terminal's size");
     // The backend hands the size back on its own: the view keeps following and sends nothing.
     deliverOwner("me");
     expect(harness.xtermProps?.canResize).toBe(false);

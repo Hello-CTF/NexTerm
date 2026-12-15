@@ -36,25 +36,25 @@ export interface BaseURLValidation {
 // Returns the normalized URL or an error message; on success the URL has its trailing slash removed and scheme lowercased.
 export function validateBaseURL(raw: string, insecure: boolean): BaseURLValidation {
   const trimmed = raw.trim();
-  if (!trimmed) return { url: "", error: t("接入地址不能为空") };
+  if (!trimmed) return { url: "", error: t("The enrollment address cannot be empty") };
   if (trimmed.length > MAX_BASE_URL_LENGTH) {
-    return { url: "", error: t("接入地址不能超过 2048 个字符") };
+    return { url: "", error: t("The enrollment address cannot exceed 2048 characters") };
   }
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
-    return { url: "", error: t("接入地址格式无效") };
+    return { url: "", error: t("Invalid enrollment address format") };
   }
   const scheme = parsed.protocol.replace(/:$/, "").toLowerCase();
   if ((scheme !== "http" && scheme !== "https") || !parsed.hostname) {
-    return { url: "", error: t("接入地址必须以 http:// 或 https:// 开头，并包含主机名") };
+    return { url: "", error: t("The enrollment address must start with http:// or https:// and include a host name") };
   }
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
-    return { url: "", error: t("接入地址不能包含用户信息、查询参数或片段") };
+    return { url: "", error: t("The enrollment address cannot contain user info, query parameters or a fragment") };
   }
   if (scheme === "http" && !insecure && !isLocalOrPrivate(parsed.hostname)) {
-    return { url: "", error: t("公网地址必须使用 HTTPS；设备凭据不能通过明文 HTTP 传输") };
+    return { url: "", error: t("Public addresses must use HTTPS; device credentials cannot be sent over plaintext HTTP") };
   }
   // JS URL normalizes an empty path to "/"; here the trailing slash is manually stripped per Go semantics.
   const path = parsed.pathname.replace(/\/+$/, "");

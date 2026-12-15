@@ -52,12 +52,12 @@ function sheetState(): ContextMenuState {
   return {
     x: 8,
     y: 8,
-    title: "服务器",
+    title: "Server",
     items: [
       { kind: "item", label: "一级" },
       {
         kind: "item",
-        label: "更多",
+        label: "More",
         submenu: [
           { kind: "item", label: "子项一" },
           { kind: "item", label: "子项二" },
@@ -91,7 +91,7 @@ describe("ContextMenu bottom sheet on coarse pointers", () => {
     expect(sheet).not.toBeNull();
     expect(sheet?.closest(".nx-overlay")).not.toBeNull();
     expect(sheet?.getAttribute("role")).toBe("menu");
-    expect(mounted.container.querySelector(".nx-menu-sheet-title")?.textContent).toBe("服务器");
+    expect(mounted.container.querySelector(".nx-menu-sheet-title")?.textContent).toBe("Server");
     expect(document.activeElement).toBe(menuItem(mounted.container, "一级"));
   });
 
@@ -106,21 +106,21 @@ describe("ContextMenu bottom sheet on coarse pointers", () => {
   it("opens a submenu inline with a back control instead of a flyout", () => {
     mounted = mount(createElement(ContextMenu, { state: sheetState(), onClose: vi.fn() }));
 
-    click(menuItem(mounted.container, "更多"));
+    click(menuItem(mounted.container, "More"));
 
     expect(mounted.container.querySelector(".nx-submenu")).toBeNull();
     expect(menuLabels(mounted.container)).toEqual(["子项一", "子项二"]);
-    expect(mounted.container.querySelector(".nx-menu-sheet-back")?.textContent).toContain("更多");
+    expect(mounted.container.querySelector(".nx-menu-sheet-back")?.textContent).toContain("More");
     expect(document.activeElement).toBe(menuItem(mounted.container, "子项一"));
 
     click(mounted.container.querySelector(".nx-menu-sheet-back") as HTMLElement);
-    expect(menuLabels(mounted.container)).toEqual(["一级", "更多"]);
+    expect(menuLabels(mounted.container)).toEqual(["一级", "More"]);
   });
 
   it("opens the inline submenu with ArrowRight and goes back with ArrowLeft", () => {
     mounted = mount(createElement(ContextMenu, { state: sheetState(), onClose: vi.fn() }));
 
-    const more = menuItem(mounted.container, "更多");
+    const more = menuItem(mounted.container, "More");
     act(() => {
       more.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
     });
@@ -131,7 +131,7 @@ describe("ContextMenu bottom sheet on coarse pointers", () => {
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
       );
     });
-    expect(menuLabels(mounted.container)).toEqual(["一级", "更多"]);
+    expect(menuLabels(mounted.container)).toEqual(["一级", "More"]);
   });
 
   it("runs onSelect and closes when a leaf item is tapped", () => {

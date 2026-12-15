@@ -83,7 +83,7 @@ function textOf(view: MountedView): string {
 
 function stripTabs(view: MountedView): HTMLElement[] {
   return [
-    ...view.container.querySelectorAll<HTMLElement>('[aria-label="对话标签页"] [role="tab"]'),
+    ...view.container.querySelectorAll<HTMLElement>('[aria-label="Conversation tabs"] [role="tab"]'),
   ];
 }
 
@@ -91,7 +91,7 @@ async function send(view: MountedView, text: string) {
   const textarea = view.container.querySelector("textarea");
   if (!textarea) throw new Error("input textarea not found");
   setInputValue(textarea, text);
-  click(view.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -153,7 +153,7 @@ describe("AiSidebar multiple tabs", () => {
     // A tab holding a draft is not "empty", so the plus button adds a new one.
     setInputValue(view!.container.querySelector("textarea")!, "草稿");
     await flush();
-    click(view!.container.querySelector('button[title="新建对话"]')!);
+    click(view!.container.querySelector('button[title="New chat"]')!);
     await flush();
     expect(stripTabs(view!)).toHaveLength(2);
 
@@ -183,7 +183,7 @@ describe("AiSidebar multiple tabs", () => {
 
   it("focuses the existing empty tab instead of stacking another blank one", async () => {
     await flush();
-    const plus = () => view!.container.querySelector('button[title="新建对话"]')!;
+    const plus = () => view!.container.querySelector('button[title="New chat"]')!;
     click(plus());
     await flush();
     click(plus());
@@ -194,8 +194,8 @@ describe("AiSidebar multiple tabs", () => {
 
   it("shows how to get started when no model is configured", async () => {
     await flush();
-    expect(textOf(view!)).toContain("尚未配置模型");
-    expect(textOf(view!)).toContain("添加模型");
+    expect(textOf(view!)).toContain("No model is configured, so the AI cannot answer for now.");
+    expect(textOf(view!)).toContain("Add model");
   });
 
   it("allows two tabs to run in parallel without one busy tab blocking messages in the other", async () => {
@@ -203,7 +203,7 @@ describe("AiSidebar multiple tabs", () => {
     await send(view!, "Parallel one");
     expect(useUi.getState().aiBusy).toBe(true);
 
-    click(view!.container.querySelector('button[title="新建对话"]')!);
+    click(view!.container.querySelector('button[title="New chat"]')!);
     await flush();
     await send(view!, "Parallel two");
     expect(mocks.chat).toHaveBeenCalledTimes(2);
@@ -230,7 +230,7 @@ describe("AiSidebar multiple tabs", () => {
     click(stripTabs(view!)[0].querySelector("button")!);
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("将停止本次回答"),
+      expect.stringContaining("Closing the tab will stop this reply"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.cancel).not.toHaveBeenCalled();
@@ -244,9 +244,9 @@ describe("AiSidebar multiple tabs", () => {
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("正在停止");
+    expect(textOf(view!)).toContain("Stopping");
 
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
     const board = useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY];
     expect(board.tabs).toHaveLength(1);
@@ -265,16 +265,16 @@ describe("AiSidebar multiple tabs", () => {
 
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("停止未确认");
-    clickButton(view!.container, "查看任务");
+    expect(textOf(view!)).toContain("Stop not confirmed");
+    clickButton(view!.container, "View tasks");
     await flush();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
 
-    clickButton(view!.container, "重试");
+    clickButton(view!.container, "Retry");
     await flush();
     expect(mocks.cancel).toHaveBeenCalledTimes(2);
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
     expect(useUi.getState().aiBusy).toBe(false);
   });
@@ -290,14 +290,14 @@ describe("AiSidebar multiple tabs", () => {
     await flush();
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
-    expect(textOf(view!)).toContain("正在停止");
+    expect(textOf(view!)).toContain("Stopping");
 
     pending.resolve({ jobId: "job-pending", conversationId: "conv-pending" });
     await flushUntil(() => mocks.cancel.mock.calls.length > 0);
     expect(mocks.cancel).toHaveBeenCalledWith("job-pending");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
 
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).not.toBe(before);
     expect(useUi.getState().aiBusy).toBe(false);
@@ -316,7 +316,7 @@ describe("AiSidebar multiple tabs", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).toHaveBeenCalledTimes(1);
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs).toHaveLength(1);
     expect(textOf(view!)).not.toContain("Long-running task");

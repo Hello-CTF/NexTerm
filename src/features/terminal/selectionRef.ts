@@ -20,19 +20,19 @@ function toast(text: string) {
 // Like command output, the selection travels as a data reference, never as part of the user's message.
 export function askAiAboutSelection(selection: string, source: SelectionRefSource): boolean {
   if (!selection.trim()) {
-    toast(t("请先在终端中选中要询问的内容"));
+    toast(t("Select the text to ask about in the terminal first"));
     return false;
   }
   const { text, clipped } = clipRefText(selection, "tail");
   if (clipped) {
-    toast(t("选中内容较长，AI 只会看到最后 {limit} 个字符", { limit: SELECTION_REF_RUNES }));
+    toast(t("The selection is long; the AI only sees its last {limit} characters", { limit: SELECTION_REF_RUNES }));
   }
   const id = newRefId("selection");
   const ui = useUi.getState();
   ui.queueAiRef({
     kind: "text",
     id,
-    label: t("终端选区 · {preview}", { preview: refPreview(selection) }),
+    label: t("Terminal selection · {preview}", { preview: refPreview(selection) }),
     detail: singleLine(source.host && source.host !== source.title ? `${source.title} · ${source.host}` : source.title),
     refId: id,
     text,
@@ -48,7 +48,7 @@ export function revealSelectionSource(storeTabId: string): boolean {
   const ui = useUi.getState();
   const open = ui.workspaces.some((w) => w.panes.some((p) => p.tabs.some((tab) => tab.id === storeTabId)));
   if (!open) {
-    toast(t("来源终端已关闭"));
+    toast(t("The source terminal is closed"));
     return false;
   }
   ui.setActiveTab(storeTabId);

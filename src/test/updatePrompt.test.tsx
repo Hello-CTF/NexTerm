@@ -98,14 +98,14 @@ describe("update prompt dialog", () => {
     const [message, options] = lastChoiceCall();
     expect(message).toContain("v0.3.0");
     expect(message).toContain("v0.2.2");
-    expect(options.title).toBe("软件更新");
+    expect(options.title).toBe("Software update");
     expect(options.choices.map((c) => c.key)).toEqual(["update", "skip", "later"]);
-    expect(options.choices[0]?.label).toBe("更新");
+    expect(options.choices[0]?.label).toBe("Update");
     expect(options.choices[0]?.primary).toBe(true);
     expect(options.choices[0]?.hint).toContain("v0.3.0");
-    expect(options.choices[1]?.label).toBe("跳过当前版本");
-    expect(options.choices[1]?.hint).toContain("不再提醒");
-    expect(options.choices[2]?.label).toBe("稍后再说");
+    expect(options.choices[1]?.label).toBe("Skip this version");
+    expect(options.choices[1]?.hint).toContain("Do not remind me");
+    expect(options.choices[2]?.label).toBe("Remind me later");
   });
 
   it("choosing update uses the existing installation flow", async () => {
@@ -178,7 +178,7 @@ describe("update prompt dialog", () => {
   });
 
   it("leaves an update the app cannot install, or one already installing or installed, to the banner", async () => {
-    useUpdateStore.setState({ status: makeStatus({ canInstall: false, unavailableReason: "安装目录不可写" }) });
+    useUpdateStore.setState({ status: makeStatus({ canInstall: false, unavailableReason: "The install directory is not writable" }) });
     await promptUpdateIfNeeded();
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     await promptUpdateIfNeeded();

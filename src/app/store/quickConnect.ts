@@ -22,7 +22,7 @@ const inflightQuickConnects = new Map<string, Promise<ConnectOutcome>>();
 
 export async function promptQuickConnectPassword(display: string): Promise<string | null> {
   const { promptText } = await import("../../ui/dialogs");
-  return promptText(t("输入 {display} 的登录密码（留空则使用 ssh-agent）", { display }), "", {
+  return promptText(t("Enter the sign-in password for {display} (leave empty to use ssh-agent)", { display }), "", {
     secret: true,
   });
 }
@@ -69,7 +69,7 @@ async function runQuickConnectTarget(
     );
     if (!currentConnectionEpoch(epoch)) return info ? discardStaleSession(info) : { ok: false, canceled: true };
     if (!info) {
-      pushToast("info", t("已取消连接"));
+      pushToast("info", t("Connection canceled"));
       return { ok: false, canceled: true };
     }
     await openConnectedAssetSession(info, { id: "", name: info.name, kind: "ssh" }, options, {
@@ -158,7 +158,7 @@ async function runSaveQuickConnectAsset(
     if (!currentConnectionEpoch(epoch)) return finish({ ok: false, canceled: true });
     let credId: string | null = null;
     if (password) {
-      if (!(await ensureVaultUnlocked(t("保存凭据前需要解锁凭据库"), epoch)) || !currentConnectionEpoch(epoch)) {
+      if (!(await ensureVaultUnlocked(t("Unlock the credential vault before saving credentials"), epoch)) || !currentConnectionEpoch(epoch)) {
         return finish({ ok: false, canceled: true });
       }
       const res = await vaultApi.setCredential(display, "password", password);

@@ -691,18 +691,18 @@ func TestAccountHTTPSessionsListAndRevoke(t *testing.T) {
 			t.Fatalf("missing activity timestamp: %v", row)
 		}
 		switch row["name"] {
-		case "NexTerm 桌面端":
+		case "NexTerm desktop":
 			desktopID = row["id"].(string)
-			if row["current"] != true || row["origin"] == "未知来源" {
+			if row["current"] != true || row["origin"] == "Unknown source" {
 				t.Fatalf("desktop metadata = %v", row)
 			}
-		case "Chrome 浏览器":
+		case "Chrome browser":
 			browserID = row["id"].(string)
 			if row["current"] != false {
 				t.Fatalf("browser marked current: %v", row)
 			}
-		case "未识别会话":
-			unknownFound = row["origin"] == "未知来源"
+		case "Unrecognized session":
+			unknownFound = row["origin"] == "Unknown source"
 		}
 	}
 	if desktopID == "" || browserID == "" || !unknownFound {
@@ -911,7 +911,7 @@ func TestAccountHTTPDEKUploadOnce(t *testing.T) {
 	}
 	if call := fixture.call(t, http.MethodPost, "/auth/dek", upload, dave, dave.csrf, nil); call.status != http.StatusConflict {
 		t.Fatalf("dek re-upload status=%d", call.status)
-	} else if failure := call.body["error"].(map[string]any); failure["code"] != "bad_param" || !strings.Contains(failure["message"].(string), "数据密钥已存在") {
+	} else if failure := call.body["error"].(map[string]any); failure["code"] != "bad_param" || !strings.Contains(failure["message"].(string), "The data key already exists") {
 		t.Fatalf("dek re-upload failure=%v", failure)
 	}
 	if call := fixture.call(t, http.MethodGet, "/auth/dek", nil, dave, "", nil); call.status != http.StatusOK {

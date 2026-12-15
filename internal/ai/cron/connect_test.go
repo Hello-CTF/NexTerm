@@ -298,7 +298,7 @@ func TestAgentExecutorKeepsOrdinaryScopeFailuresOnTheOldPath(t *testing.T) {
 		},
 	}
 	err := executor.Execute(context.Background(), testTrigger())
-	if err == nil || !strings.Contains(err.Error(), "无法查询会话的终端范围") || !strings.Contains(err.Error(), "conversation store offline") {
+	if err == nil || !strings.Contains(err.Error(), "Unable to query the session's terminal scope") || !strings.Contains(err.Error(), "conversation store offline") {
 		t.Fatalf("execute error = %v, want the honest scope-query failure", err)
 	}
 	runner.mu.Lock()

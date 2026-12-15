@@ -15,6 +15,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -24,9 +25,9 @@ const (
 )
 
 var (
-	ErrNoActiveProfile       = errors.New("尚未启用 AI 模型档案，请先在设置中选择并启用模型")
-	ErrProfileNotFound       = errors.New("AI 模型档案不存在，可能已被删除，请检查设置")
-	ErrProfileKeyUnavailable = errors.New("AI 模型档案缺少可用的 API Key，请检查档案的密钥配置")
+	ErrNoActiveProfile       = msg.New("No AI model profile is enabled; select and enable a model in Settings first")
+	ErrProfileNotFound       = msg.New("The AI model profile does not exist; it may have been deleted. Check Settings")
+	ErrProfileKeyUnavailable = msg.New("The AI model profile has no usable API key; check the profile's key settings")
 )
 
 type Settings interface {
@@ -118,7 +119,7 @@ func (m *Manager) reloadOnUnlock() {
 		return
 	}
 	if err := m.Reload(owner.WithOpenAccess(context.Background())); err != nil {
-		slog.Warn("凭据库解锁后刷新 AI 模型档案失败", "error", err)
+		slog.Warn("Failed to refresh AI model profiles after the credential vault was unlocked", "error", err)
 	}
 }
 
@@ -276,7 +277,7 @@ func (m *Manager) resolveAPIKey(profile Profile) (string, error) {
 	case profile.APIKey == MaskedAPIKey:
 		return "", fmt.Errorf("%w: %s", ErrProfileKeyUnavailable, profile.Name)
 	case m.protector == nil:
-		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法读取 AI 模型档案密钥")
+		return "", ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is unavailable; the AI model profile key cannot be read"))
 	default:
 		plaintext, err := m.protector.DecryptSecret(context.Background(), profile.APIKey)
 		if err != nil {
@@ -551,7 +552,7 @@ func load(ctx context.Context, settings Settings, ownerID string) (loadResult, e
 	}
 	var persisted state
 	if err := json.Unmarshal([]byte(raw), &persisted); err != nil {
-		slog.Warn("AI 模型档案数据损坏，已隔离并替换为空状态", "error", err)
+		slog.Warn("AI model profile data was corrupted; it has been quarantined and replaced with an empty state", "error", err)
 		return loadResult{state: state{Version: StoreVersion, Profiles: []Profile{}}, needsSave: true}, nil
 	}
 	if persisted.Version <= 0 || persisted.Version > StoreVersion {

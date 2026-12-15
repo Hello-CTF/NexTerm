@@ -35,7 +35,7 @@ func TestFleetRevokeDeviceBumpsEpoch(t *testing.T) {
 	}
 
 	// The pending TOTP binding from the old generation now fails closed.
-	if _, err := f.accounts.ConfirmTOTPSetup(context.Background(), owner.ID, totpCodeForTest(t, secret, time.Now().Unix())); err == nil || !strings.Contains(err.Error(), "绑定已失效") {
+	if _, err := f.accounts.ConfirmTOTPSetup(context.Background(), owner.ID, totpCodeForTest(t, secret, time.Now().Unix())); err == nil || !strings.Contains(err.Error(), "the binding is no longer valid") {
 		t.Fatalf("stale-generation TOTP confirm = %v, want binding-expired", err)
 	}
 	if enabled, err := f.accounts.TOTPEnabled(context.Background(), owner.ID); err != nil || enabled {

@@ -114,12 +114,12 @@ describe("applyHitlReplay: event folding by per-run seq", () => {
     const first = applyHitlReplay(state, 1, plan, [resumed], null, 0);
     expect(first.changed).toBe(true);
     expect(first.lastSeq).toBe(2);
-    expect(resolutionsOf(first.state)).toEqual(["已在服务端处理"]);
+    expect(resolutionsOf(first.state)).toEqual(["Handled on the server"]);
 
     const replay = applyHitlReplay(first.state, 1, plan, [resumed], null, first.lastSeq);
     expect(replay.changed).toBe(false);
     expect(replay.lastSeq).toBe(2);
-    expect(resolutionsOf(replay.state)).toEqual(["已在服务端处理"]);
+    expect(resolutionsOf(replay.state)).toEqual(["Handled on the server"]);
   });
 
   it("processes out-of-order events by seq and ignores invalid identities", () => {
@@ -133,7 +133,7 @@ describe("applyHitlReplay: event folding by per-run seq", () => {
     ];
     const result = applyHitlReplay(state, 1, plan, outOfOrder, null, 0);
     expect(result.lastSeq).toBe(3);
-    expect(resolutionsOf(result.state)).toEqual(["已在服务端处理"]);
+    expect(resolutionsOf(result.state)).toEqual(["Handled on the server"]);
   });
 
   it("closes every open card on terminal, including cards created after the plan", () => {
@@ -151,18 +151,18 @@ describe("applyHitlReplay: event folding by per-run seq", () => {
     );
     expect(result.changed).toBe(true);
     expect(resolutionsOf(result.state)).toEqual([
-      "本次回答已出错，无需再处理",
-      "本次回答已出错，无需再处理",
-      "本次回答已出错，无需再处理",
+      "This answer ended with an error. No further action is needed.",
+      "This answer ended with an error. No further action is needed.",
+      "This answer ended with an error. No further action is needed.",
     ]);
   });
 
   it("maps terminal reasons to the same closing labels as the local paths", () => {
-    expect(hitlTerminalLabel("completed")).toBe("本次回答已结束，无需再处理");
-    expect(hitlTerminalLabel("canceled")).toBe("本次回答已停止，无需再处理");
-    expect(hitlTerminalLabel("failed")).toBe("本次回答已出错，无需再处理");
-    expect(hitlTerminalLabel("expired")).toBe("等待已过期，无需再处理");
-    expect(hitlTerminalLabel("interrupted")).toBe("本次回答已结束，无需再处理");
+    expect(hitlTerminalLabel("completed")).toBe("This answer has finished. No further action is needed.");
+    expect(hitlTerminalLabel("canceled")).toBe("This answer was stopped. No further action is needed.");
+    expect(hitlTerminalLabel("failed")).toBe("This answer ended with an error. No further action is needed.");
+    expect(hitlTerminalLabel("expired")).toBe("The wait has expired and needs no further action");
+    expect(hitlTerminalLabel("interrupted")).toBe("This answer has finished. No further action is needed.");
   });
 
   it("leaves cards of other generations untouched", () => {
@@ -181,7 +181,7 @@ describe("applyHitlReplay: event folding by per-run seq", () => {
     const confirmCards = result.state.items.filter((i) => i.role === "confirm");
     expect(confirmCards[0]).toMatchObject({ callId: "call-1" });
     expect((confirmCards[0] as ConfirmItem).resolution).toBeUndefined();
-    expect(confirmCards[1]).toMatchObject({ callId: "call-2", resolution: "本次回答已结束，无需再处理" });
+    expect(confirmCards[1]).toMatchObject({ callId: "call-2", resolution: "This answer has finished. No further action is needed." });
   });
 });
 
@@ -262,7 +262,7 @@ describe("applyHitlReplay: snapshot reconciliation", () => {
     const plan = planHitlReplay(state, 1, 0);
     const result = applyHitlReplay(state, 1, plan, [], snapshotOf("running", []), 0);
     expect(result.changed).toBe(true);
-    expect(resolutionsOf(result.state)).toEqual(["已在服务端结束"]);
+    expect(resolutionsOf(result.state)).toEqual(["Ended on the server"]);
   });
 
   it("sweeps a plan-time card without a requestId and re-appends the pending request", () => {
@@ -280,7 +280,7 @@ describe("applyHitlReplay: snapshot reconciliation", () => {
     expect(result.changed).toBe(true);
     const cards = result.state.items.filter((i) => i.role === "confirm");
     expect(cards).toHaveLength(2);
-    expect(cards[0]).toMatchObject({ resolution: "已在服务端结束" });
+    expect(cards[0]).toMatchObject({ resolution: "Ended on the server" });
     expect(cards[1]).toMatchObject({ requestId: "req-1" });
     expect(pendingInteraction(result.state, 1, "confirm")?.id).toBe(cards[1].id);
   });
@@ -309,7 +309,7 @@ describe("applyHitlReplay: snapshot reconciliation", () => {
       }),
       0,
     );
-    expect(resolutionsOf(result.state)).toEqual(["本次回答已结束，无需再处理"]);
+    expect(resolutionsOf(result.state)).toEqual(["This answer has finished. No further action is needed."]);
   });
 
   it("labels a swept card with the resumed fact when the events proved consumption", () => {
@@ -323,7 +323,7 @@ describe("applyHitlReplay: snapshot reconciliation", () => {
       snapshotOf("running", [], { seq: 2 }),
       0,
     );
-    expect(resolutionsOf(result.state)).toEqual(["已在服务端处理"]);
+    expect(resolutionsOf(result.state)).toEqual(["Handled on the server"]);
   });
 
   it("does not revive cards for an unknown or settled generation", () => {

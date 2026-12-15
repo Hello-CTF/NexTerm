@@ -22,23 +22,23 @@ export function useVaultUnlock(): (reason?: string) => Promise<boolean> {
         await vaultApi.unlock("");
         void qc.invalidateQueries({ queryKey: ["vault-status"] });
         void qc.invalidateQueries({ queryKey: ["credentials"] });
-        pushToast("success", t("已解锁"));
+        pushToast("success", t("Unlocked"));
         return true;
       } catch (e) {
-        pushToast("error", t("解锁失败：{value}", { value: describeError(e) }));
+        pushToast("error", t("Unlock failed: {value}", { value: describeError(e) }));
         return false;
       }
     }
-    const pwd = await promptText(reason ?? t("输入保护密码解锁凭据库"), "", { secret: true });
+    const pwd = await promptText(reason ?? t("Enter the protection password to unlock the credential vault"), "", { secret: true });
     if (pwd === null) return false;
     try {
       await vaultApi.unlock(pwd);
       void qc.invalidateQueries({ queryKey: ["vault-status"] });
       void qc.invalidateQueries({ queryKey: ["credentials"] });
-      pushToast("success", t("已解锁"));
+      pushToast("success", t("Unlocked"));
       return true;
     } catch (e) {
-      pushToast("error", t("解锁失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Unlock failed: {value}", { value: describeError(e) }));
       return false;
     }
   };

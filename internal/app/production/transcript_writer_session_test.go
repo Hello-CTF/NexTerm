@@ -329,7 +329,7 @@ func TestTranscriptWriterDropMarkerInheritsOwner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(chunks) == 0 || !bytes.Contains(chunks[len(chunks)-1].Data, []byte("段输出")) {
+		if len(chunks) == 0 || !bytes.Contains(chunks[len(chunks)-1].Data, []byte("output segment(s)")) {
 			t.Fatalf("the omission marker must be written under the owner: %+v", chunks)
 		}
 		return row

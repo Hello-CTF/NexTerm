@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/mod/semver"
 )
 
@@ -95,7 +96,7 @@ type HelperBuild struct {
 // unless EnsureHelperBuild kept it because the directory is shared.
 func (b HelperBuild) Notice() string {
 	if b.EnvKept {
-		return "持久终端组件由桌面端启动，沿用桌面端的启动环境（SHELL 或 PATH），与本代理不同；代理不会替换它，经代理新建的持久终端也沿用该环境。"
+		return msg.T("The persistent terminal component was started by the desktop app and inherits the desktop app's startup environment (SHELL or PATH), which differs from this agent's; the agent will not replace it, and persistent terminals created through the agent also inherit that environment.")
 	}
 	if !b.Stale || b.StaleReason == "env" || !b.SessionsKnown || b.Sessions == 0 {
 		return ""
@@ -105,7 +106,7 @@ func (b HelperBuild) Notice() string {
 
 func helperRelease(metadata *RuntimeMetadata) string {
 	if metadata == nil || metadata.Version == "" {
-		return "未知"
+		return msg.T("Unknown")
 	}
 	return metadata.Version
 }
@@ -113,7 +114,7 @@ func helperRelease(metadata *RuntimeMetadata) string {
 // StaleHelperNotice is the non-blocking notice for a host component of an older build that still runs
 // persistent terminals.
 func StaleHelperNotice(running, current string, sessions int) string {
-	return fmt.Sprintf("主机端组件版本较旧（%s，当前 %s），仍有 %d 个持久终端在运行；全部结束后将自动更新。", running, current, sessions)
+	return msg.Sprintf("The host-side component is outdated (%s, current %s) and %d persistent terminals are still running; it will update automatically once they all end.", running, current, sessions)
 }
 
 // InspectHelperBuild compares the helper serving stateDir with the running build without changing

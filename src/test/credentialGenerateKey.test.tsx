@@ -76,7 +76,7 @@ describe("Generate key pair dialog", () => {
   it("disables generation when the name is empty", () => {
     mounted = mountModal();
     const button = [...mounted.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "生成并入库",
+      (b) => b.textContent?.trim() === "Generate and add to vault",
     )!;
     expect(button.disabled).toBe(true);
   });
@@ -84,10 +84,10 @@ describe("Generate key pair dialog", () => {
   it("shows the fingerprint and authorized_keys public key after successful generation", async () => {
     mounted = mountModal();
     const nameInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="例如：github-deploy"]',
+      'input[placeholder="For example: github-deploy"]',
     )!;
     setInputValue(nameInput, "deploy-key");
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
       expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ecdsa", undefined, { bits: 384 }),
@@ -95,10 +95,10 @@ describe("Generate key pair dialog", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("SHA256:9f8e7d6c5b4a3210"));
     expect(mounted.container.textContent).toContain(GENERATED.publicKey);
 
-    clickButton(mounted.container, "复制");
+    clickButton(mounted.container, "Copy");
     await flush();
     expect(writeText).toHaveBeenCalledWith(GENERATED.fingerprint);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已复制指纹");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Fingerprint copied");
   });
 
   it("passes the RSA algorithm and passphrase to IPC", async () => {
@@ -106,11 +106,11 @@ describe("Generate key pair dialog", () => {
     mounted = mountModal();
     clickButton(mounted.container, "RSA");
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "legacy-key",
     );
     setInputValue(mounted.container.querySelector<HTMLInputElement>('input[type=password]')!, "hunter2");
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
       expect(mocks.generateKey).toHaveBeenCalledWith("legacy-key", "rsa", "hunter2", { bits: 4096 }),
@@ -125,15 +125,15 @@ describe("Generate key pair dialog", () => {
         ?.getAttribute("aria-pressed");
     expect(pressed("ECDSA")).toBe("true");
     expect(pressed("P-384")).toBe("true");
-    expect(mounted.container.textContent).toContain("P-256（兼容）");
-    expect(mounted.container.textContent).not.toMatch(/推荐[^。]*Ed25519/);
+    expect(mounted.container.textContent).toContain("P-256 (compatible)");
+    expect(mounted.container.textContent).not.toMatch(/Recommended[^.]*Ed25519/);
 
     clickButton(mounted.container, "Ed25519");
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "edge-key",
     );
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
     await waitForRendered(() =>
       expect(mocks.generateKey).toHaveBeenCalledWith("edge-key", "ed25519", undefined, {}),
     );
@@ -143,16 +143,16 @@ describe("Generate key pair dialog", () => {
     mounted = mountModal();
     clickButton(mounted.container, "RSA");
     clickButton(mounted.container, "ECDSA");
-    clickButton(mounted.container, "P-256（兼容）");
+    clickButton(mounted.container, "P-256 (compatible)");
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "ops-key",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：you@laptop"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: you@laptop"]')!,
       "  ops@laptop ",
     );
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
       expect(mocks.generateKey).toHaveBeenCalledWith("ops-key", "ecdsa", undefined, {
@@ -172,42 +172,42 @@ describe("Generate key pair dialog", () => {
       ),
     );
     expect(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!.value,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!.value,
     ).toBe("web-key");
   });
 
   it("fills the private key passphrase from the random generator", async () => {
     mounted = mountModal();
-    clickButton(mounted.container, "生成随机口令");
+    clickButton(mounted.container, "Generate random passphrase");
     const generated = mounted.container.querySelector('[data-testid="generated-password"]')!.textContent!;
     expect(generated).toHaveLength(20);
-    clickButton(mounted.container, "使用此口令");
+    clickButton(mounted.container, "Use this passphrase");
     expect(mounted.container.querySelector<HTMLInputElement>("input[type=password]")!.value).toBe(generated);
     expect(mounted.container.querySelector('[data-testid="generated-password"]')).toBeNull();
 
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "deploy-key",
     );
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
     await waitForRendered(() =>
       expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ecdsa", generated, { bits: 384 }),
     );
   });
 
   it("shows an error toast on generation failure and preserves the form", async () => {
-    mocks.generateKey.mockRejectedValue({ code: "bad_param", message: "已存在同名凭据" });
+    mocks.generateKey.mockRejectedValue({ code: "bad_param", message: 'A credential named "deploy-key" already exists' });
     mounted = mountModal();
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "deploy-key",
     );
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("已存在同名凭据")),
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining('A credential named "deploy-key" already exists')),
     );
-    expect(mounted.container.textContent).toContain("生成并入库");
+    expect(mounted.container.textContent).toContain("Generate and add to vault");
   });
 
   it("prompts for unlock before generating while locked and calls IPC only after a successful unlock", async () => {
@@ -215,13 +215,13 @@ describe("Generate key pair dialog", () => {
     mocks.promptText.mockResolvedValue("right-password");
     mounted = mountModal();
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "deploy-key",
     );
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
-      expect(mocks.promptText).toHaveBeenCalledWith("生成密钥前需要解锁凭据库", "", {
+      expect(mocks.promptText).toHaveBeenCalledWith("Unlock the credential vault before generating a key", "", {
         secret: true,
       }),
     );
@@ -231,20 +231,20 @@ describe("Generate key pair dialog", () => {
   it("reports unlock failure inline without generating and preserves the form", async () => {
     mocks.vaultStatus.mockResolvedValue({ initialized: true, mode: "master", unlocked: false });
     mocks.promptText.mockResolvedValue("wrong-password");
-    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "保护密码错误" });
+    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect protection password" });
     mounted = mountModal();
     const nameInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="例如：github-deploy"]',
+      'input[placeholder="For example: github-deploy"]',
     )!;
     setInputValue(nameInput, "deploy-key");
-    clickButton(mounted.container, "生成并入库");
+    clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码错误"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Unlock failed: Incorrect protection password"),
     );
     expect(mocks.generateKey).not.toHaveBeenCalled();
     await flush();
     expect(nameInput.value).toBe("deploy-key");
-    expect(mounted.container.textContent).toContain("生成并入库");
+    expect(mounted.container.textContent).toContain("Generate and add to vault");
   });
 });

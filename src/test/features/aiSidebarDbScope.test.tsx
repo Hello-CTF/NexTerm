@@ -93,7 +93,7 @@ function installWorkspaces(specs: WorkspaceSpec[]): string[] {
     aiBoards: Object.fromEntries(
       ids.map((id, index) => [
         id,
-        { tabs: [{ id: `ai-tab-${index}`, title: "新对话" }], activeTabId: `ai-tab-${index}` },
+        { tabs: [{ id: `ai-tab-${index}`, title: "New conversation" }], activeTabId: `ai-tab-${index}` },
       ]),
     ),
   });
@@ -113,7 +113,7 @@ async function send(text: string): Promise<void> {
   const input = view?.container.querySelector("textarea");
   if (!input) throw new Error("message input not found");
   setInputValue(input, text);
-  click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view!.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -200,8 +200,8 @@ describe("AiSidebar database workspace scope", () => {
     ]);
     await mountSidebar();
 
-    await flushUntil(() => headerText().includes(`数据库：Orders · ${kindLabel}`));
-    expect(headerText()).toContain(`数据库：Orders · ${kindLabel}`);
+    await flushUntil(() => headerText().includes(`Database: Orders · ${kindLabel}`));
+    expect(headerText()).toContain(`Database: Orders · ${kindLabel}`);
     expect(mocks.assetGet).toHaveBeenCalledWith(assetId);
   });
 
@@ -232,13 +232,13 @@ describe("AiSidebar database workspace scope", () => {
       { kind: "db", title: "Cache", connId: "conn-b", assetId: "asset-b", dbKind: "redis" },
     ]);
     await mountSidebar();
-    await flushUntil(() => headerText().includes("数据库：Orders · MySQL"));
+    await flushUntil(() => headerText().includes("Database: Orders · MySQL"));
 
     act(() => useUi.getState().setActiveWorkspace(boardB));
-    await flushUntil(() => headerText().includes("数据库：Cache · Redis"));
+    await flushUntil(() => headerText().includes("Database: Cache · Redis"));
     await send("读取缓存");
 
-    expect(headerText()).toContain("数据库：Cache · Redis");
+    expect(headerText()).toContain("Database: Cache · Redis");
     expect(lastChatScope()).toMatchObject({ connId: "conn-b", assetId: "asset-b" });
   });
 
@@ -266,9 +266,9 @@ describe("AiSidebar database workspace scope", () => {
     const lookupsForA = permissionLookupsFor((scope) => scope.connId === "conn-a");
 
     act(() => useUi.getState().setActiveWorkspace(boardB));
-    await flushUntil(() => headerText().includes("数据库：Cache · Redis"));
+    await flushUntil(() => headerText().includes("Database: Cache · Redis"));
     act(() => useUi.getState().setActiveWorkspace(boardA));
-    await flushUntil(() => headerText().includes("数据库：Orders · MySQL"));
+    await flushUntil(() => headerText().includes("Database: Orders · MySQL"));
 
     // Board A's chat stayed mounted with an unchanged scope, so the round trip never re-resolved its permissions.
     expect(permissionLookupsFor((scope) => scope.connId === "conn-a")).toBe(lookupsForA);
@@ -340,24 +340,24 @@ describe("AiSidebar database workspace scope", () => {
 
     await flushUntil(() => mocks.assetGet.mock.calls.length === 1);
     await flush();
-    expect(headerText()).toContain("数据库：conn-missing · PostgreSQL");
-    expect(headerText()).not.toContain("当前实例 / 全局");
+    expect(headerText()).toContain("Database: conn-missing · PostgreSQL");
+    expect(headerText()).not.toContain("Current instance / Global");
   });
 
   it("falls back to connId when a database workspace has no assetId", async () => {
     installWorkspaces([{ kind: "db", title: "Temporary database", connId: "conn-inline", dbKind: "redis" }]);
     await mountSidebar();
 
-    expect(headerText()).toContain("数据库：conn-inline · Redis");
+    expect(headerText()).toContain("Database: conn-inline · Redis");
     expect(mocks.assetGet).not.toHaveBeenCalled();
   });
 
   it("keeps terminal takeover payloads unchanged", async () => {
     installWorkspaces([{ kind: "session", title: "Host", sessionId: "session-1" }]);
     await mountSidebar({ sessionId: "session-1", tabId: "tab-1" });
-    click(view!.container.querySelector('button[aria-label="更多"]')!);
+    click(view!.container.querySelector('button[aria-label="More"]')!);
     const takeoverButton = [...view!.container.querySelectorAll("button")].find((button) =>
-      button.title.startsWith("终端接管（实验性）"),
+      button.title.startsWith("Terminal takeover (experimental)"),
     );
     if (!takeoverButton) throw new Error("takeover button not found");
     click(takeoverButton);
@@ -373,7 +373,7 @@ describe("AiSidebar database workspace scope", () => {
     });
     expect(args).not.toHaveProperty("scope");
 
-    act(() => mocks.channels[0].onEvent({ type: "done", answer: "完成" }));
+    act(() => mocks.channels[0].onEvent({ type: "done", answer: "Done" }));
     await flush();
   });
 });

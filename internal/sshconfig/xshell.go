@@ -1,7 +1,7 @@
 package sshconfig
 
 import (
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 )
 
@@ -28,7 +28,7 @@ func addXshellSession(c *clientCollector, text, where, group, name string) {
 		return ""
 	}
 	if sections["CONNECTION"] == nil {
-		c.diagnose("config-unparsed", where, "%s 不是 Xshell 会话文件，已跳过", where)
+		c.diagnose("config-unparsed", where, msg.T("%s is not an Xshell session file; skipped"), where)
 		return
 	}
 	protocol := get("CONNECTION", "Protocol")
@@ -46,10 +46,10 @@ func addXshellSession(c *clientCollector, text, where, group, name string) {
 	}
 	// Method 1 is public-key authentication; the key is a name in Xshell's own key store, not a file.
 	if key := get("CONNECTION:AUTHENTICATION", "UserKey"); key != "" && get("CONNECTION:AUTHENTICATION", "Method") == "1" {
-		item.keyWarning = fmt.Sprintf("会话使用 Xshell 用户密钥 %q，它保存在 Xshell 的密钥管理器中，无法直接导入；请在 Xshell 中将其导出为 OpenSSH 格式后导入密钥并绑定到该主机", key)
+		item.keyWarning = msg.Sprintf("The session uses the Xshell user key %q, which is stored in Xshell's key manager and cannot be imported directly; export it from Xshell in OpenSSH format, then import the key and bind it to this host", key)
 	}
 	if proxy := get("CONNECTION:PROXY", "Proxy"); proxy != "" {
-		item.warnings = append(item.warnings, fmt.Sprintf("会话配置的代理 %q 不会导入；如需代理，请在资产中重新设置", proxy))
+		item.warnings = append(item.warnings, msg.Sprintf("The session's proxy %q is not imported; set the proxy again on the asset if needed", proxy))
 	}
 	c.add(item)
 }

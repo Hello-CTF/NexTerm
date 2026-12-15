@@ -44,6 +44,7 @@ import { ContextMenu, type ContextMenuState } from "../../ui/ContextMenu";
 import { useTranscriptFocus } from "./transcriptFocus";
 import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
+import { withNote } from "../../ui/listText";
 
 const POLL_MS = 5000;
 const TRANSCRIPT_LIST_WIDTH = { min: 200, max: 520, default: 300 };
@@ -65,8 +66,7 @@ interface HostOption {
 }
 
 function hostLabel(host: HostOption): string {
-  const suffix = host.deleted ? t("（已删除）") : "";
-  return `${host.name}${suffix}`;
+  return host.deleted ? withNote(host.name, t("deleted")) : host.name;
 }
 
 function badgeClass(summary: TranscriptSummary): string {
@@ -76,9 +76,9 @@ function badgeClass(summary: TranscriptSummary): string {
 }
 
 function badgeText(summary: TranscriptSummary): string {
-  if (summary.active) return t("进行中");
-  if (summary.endedAt === null) return t("异常结束");
-  return t("已结束");
+  if (summary.active) return t("In progress");
+  if (summary.endedAt === null) return t("Ended abnormally");
+  return t("Ended");
 }
 
 function normalizeRead(result: {
@@ -406,9 +406,9 @@ export function TranscriptHistoryPanel({
   const copyLoaded = async () => {
     try {
       await copyText(chunks.map((chunk) => chunk.text).join(""));
-      pushToast("success", done ? t("已复制输出") : t("已复制已加载的输出（尚未加载全部）"));
+      pushToast("success", done ? t("Output copied") : t("Copied the loaded output (not everything is loaded yet)"));
     } catch (error) {
-      pushToast("error", t("复制失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Copy failed: {value}", { value: describeError(error) }));
     }
   };
 
@@ -419,17 +419,17 @@ export function TranscriptHistoryPanel({
 
   const removeTranscript = async (summary: TranscriptSummary) => {
     const ok = await ask(
-      t("删除「{assetName}」在 {value} 的终端记录？\n\n删除后无法恢复。", { assetName: summary.assetName, value: formatTranscriptTime(summary.startedAt) }),
-      { title: t("删除终端记录"), kind: "warning" },
+      t("Delete the terminal records of \"{assetName}\" on {value}?\n\nThis cannot be undone.", { assetName: summary.assetName, value: formatTranscriptTime(summary.startedAt) }),
+      { title: t("Delete terminal record"), kind: "warning" },
     );
     if (!ok) return;
     try {
       await transcriptApi.remove(summary.id);
-      pushToast("success", t("已删除终端记录"));
+      pushToast("success", t("Terminal record deleted"));
       if (selectedId === summary.id) setSelectedId(null);
       await loadSessions();
     } catch (error) {
-      pushToast("error", t("删除失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Delete failed: {value}", { value: describeError(error) }));
     }
   };
 
@@ -441,10 +441,10 @@ export function TranscriptHistoryPanel({
     try {
       const result = await transcriptApi.exportCast(summary.id, path);
       const where = await finishSave(path, name);
-      const estimated = result.timingEstimated ? t("。部分时间戳缺失，已按固定间隔估算") : "";
-      pushToast(where ? "success" : "info", where ? t("已导出到 {where}{estimated}", { where, estimated }) : t("已取消保存"));
+      const estimated = result.timingEstimated ? t(". Some timestamps are missing and were estimated at a fixed interval") : "";
+      pushToast(where ? "success" : "info", where ? t("Exported to {where}{estimated}", { where, estimated }) : t("Save canceled"));
     } catch (error) {
-      pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Export failed: {value}", { value: describeError(error) }));
     }
   };
 
@@ -457,15 +457,15 @@ export function TranscriptHistoryPanel({
       const result = await transcriptApi.exportText(summary.id, path, { timestamps, ...viewerTimeZone() });
       const where = await finishSave(path, name);
       if (!where) {
-        pushToast("info", t("已取消保存"));
+        pushToast("info", t("Save canceled"));
         return;
       }
       const omitted = result.fullScreenSegments > 0
-        ? t("。{count} 段全屏程序（如 vim、top）的画面不在文本中", { count: result.fullScreenSegments })
+        ? t(". {count} full-screen program sessions (such as vim or top) are not in the text", { count: result.fullScreenSegments })
         : "";
-      pushToast("success", t("已导出到 {where}{omitted}", { where, omitted }));
+      pushToast("success", t("Exported to {where}{omitted}", { where, omitted }));
     } catch (error) {
-      pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Export failed: {value}", { value: describeError(error) }));
     }
   };
 
@@ -475,8 +475,8 @@ export function TranscriptHistoryPanel({
       x: rect.left,
       y: rect.bottom,
       items: [
-        { kind: "item", label: t("纯文本"), onSelect: () => void exportText(summary, false) },
-        { kind: "item", label: t("纯文本，每行带时间戳"), onSelect: () => void exportText(summary, true) },
+        { kind: "item", label: t("Plain text"), onSelect: () => void exportText(summary, false) },
+        { kind: "item", label: t("Plain text with a timestamp on each line"), onSelect: () => void exportText(summary, true) },
       ],
     });
   };
@@ -484,8 +484,8 @@ export function TranscriptHistoryPanel({
   const toggleTranscriptSync = async (summary: TranscriptSummary) => {
     if (summary.syncOptIn) {
       const ok = await ask(
-        t("关闭该记录的账号同步？\n\n其他设备上的同步副本将被删除，本机记录保留。"),
-        { title: t("关闭账号同步"), kind: "warning" },
+        t("Turn off account sync for this record?\n\nSynced copies on other devices will be deleted and the local record is kept."),
+        { title: t("Turn off account sync"), kind: "warning" },
       );
       if (!ok) return;
     }
@@ -493,7 +493,7 @@ export function TranscriptHistoryPanel({
     try {
       await transcriptApi.syncOptIn(summary.id, optIn);
       setSyncToggleError(null);
-      pushToast("success", optIn ? t("已开启该记录的同步") : t("已关闭该记录的同步"));
+      pushToast("success", optIn ? t("Sync turned on for this record") : t("Sync turned off for this record"));
       await loadSessions();
     } catch (error) {
       setSyncToggleError(describeError(error));
@@ -506,7 +506,7 @@ export function TranscriptHistoryPanel({
       await transcriptApi.star(summary.id, starred);
       await loadSessions();
     } catch (error) {
-      pushToast("error", t("无法更新星标：{error}", { error: describeError(error) }));
+      pushToast("error", t("Could not update the star: {error}", { error: describeError(error) }));
     }
   };
 
@@ -554,7 +554,7 @@ export function TranscriptHistoryPanel({
         return;
       }
       setPendingFocus(null);
-      pushToast("info", t("未找到对应的终端记录，可能已被删除"));
+      pushToast("info", t("The terminal record was not found. It may have been deleted."));
       return;
     }
     setSelectedId(target.id);
@@ -593,20 +593,20 @@ export function TranscriptHistoryPanel({
   // Opens (or switches) the tools workspace history tab with this host preselected.
   const openGlobalHistory = () => {
     if (!assetId) return;
-    useUi.getState().addTab({ id: "history", kind: "history", title: t("终端历史"), assetId, closable: true });
+    useUi.getState().addTab({ id: "history", kind: "history", title: t("Terminal history"), assetId, closable: true });
   };
 
   return (
     <div className="nx-pane" data-testid="transcript-history">
       <div className="nx-toolbar nx-wrap-toolbar">
         <IconHistory size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{t("终端历史")}</span>
+        <span className="nx-toolbar-title">{t("Terminal history")}</span>
         {!fixedHost && <Select
           className="w-[280px] max-w-full max-[640px]:order-9 max-[640px]:w-auto max-[640px]:basis-full"
-          ariaLabel={t("选择主机")}
+          ariaLabel={t("Choose hosts")}
           value={assetId ?? ""}
           disabled={hostOptions.length === 0}
-          placeholder={hostOptions.length === 0 ? t("无可用主机") : t("请选择主机")}
+          placeholder={hostOptions.length === 0 ? t("No hosts available") : t("Choose a host")}
           options={hostOptions.map((host) => ({ value: host.assetId, label: hostLabel(host) }))}
           onChange={(value) => switchAsset(value || null)}
         />}
@@ -615,7 +615,7 @@ export function TranscriptHistoryPanel({
           className={`nx-btn nx-btn-ghost ${starredOnly ? "text-amber-300" : ""}`}
           aria-pressed={starredOnly}
           disabled={!assetId}
-          title={t("只显示加了星标的记录。星标记录不会被自动或手动清理")}
+          title={t("Show only starred recordings. Starred recordings are never removed by automatic or manual cleanup")}
           onClick={() => {
             sessionsGenerationRef.current += 1;
             setSessions(null);
@@ -623,7 +623,7 @@ export function TranscriptHistoryPanel({
           }}
         >
           <IconStar size={13} fill={starredOnly ? "currentColor" : "none"} />
-          {t("只看星标")}
+          {t("Starred only")}
         </button>
         <button
           className="nx-btn nx-btn-ghost"
@@ -631,26 +631,26 @@ export function TranscriptHistoryPanel({
           onClick={refresh}
         >
           <IconRefresh size={13} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
         <button
           className="nx-btn nx-btn-ghost"
           disabled={fixedHost && !assetId}
-          title={t("把一段时间内的记录打包成 zip 或 tar.gz 导出")}
+          title={t("Package the records from a time period into a zip or tar.gz export")}
           onClick={() => setArchiveOpen(true)}
         >
           <IconArchive size={13} />
-          {t("批量导出")}
+          {t("Batch export")}
         </button>
         {fixedHost && (
           <button
             className="nx-btn nx-btn-ghost"
             disabled={!assetId}
-            title={t("在工具工作区打开全局终端历史")}
+            title={t("Open the global terminal history in the tools workspace")}
             onClick={openGlobalHistory}
           >
             <IconGlobe size={13} />
-            {t("全部历史")}
+            {t("All history")}
           </button>
         )}
       </div>
@@ -658,9 +658,9 @@ export function TranscriptHistoryPanel({
       {hostsError && (
         <div className="flex items-center gap-2 border-b border-red-900/50 bg-red-950/40 px-3 py-2 text-[12px] text-red-300">
           <IconAlert size={13} />
-          {t("未能读取主机列表：{hostsError}", { hostsError })}
+          {t("Could not read the host list: {hostsError}", { hostsError })}
           <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void loadHosts()}>
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
@@ -668,9 +668,9 @@ export function TranscriptHistoryPanel({
       {syncToggleError && (
         <div className="flex items-center gap-2 border-b border-red-900/50 bg-red-950/40 px-3 py-2 text-[12px] text-red-300">
           <IconAlert size={13} />
-          {t("切换同步失败：{syncToggleError}", { syncToggleError })}
+          {t("Failed to change sync: {syncToggleError}", { syncToggleError })}
           <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => setSyncToggleError(null)}>
-            {t("关闭")}
+            {t("Close")}
           </button>
         </div>
       )}
@@ -686,7 +686,7 @@ export function TranscriptHistoryPanel({
             <table className="nx-table nx-table-cards">
               <thead>
                 <tr>
-                  <th>{t("终端记录")}</th>
+                  <th>{t("Terminal records")}</th>
                   <th style={{ width: 132 }} />
                 </tr>
               </thead>
@@ -710,9 +710,9 @@ export function TranscriptHistoryPanel({
                       <div className="mt-0.5 text-[11px] text-neutral-500">
                         {formatTranscriptDuration(summary.startedAt, summary.endedAt)} ·{" "}
                         {formatTranscriptBytes(summary.storedBytes || summary.bytes)}
-                        {summary.truncated && t(" · 已截断")}
-                        {summary.contentOmitted && t(" · 仅保留记录信息，没有输出内容")}
-                        {summary.assetDeleted && t(" · 主机已删除")}
+                        {summary.truncated && t(" · Truncated")}
+                        {summary.contentOmitted && t(" · Only record information is kept; there is no output content")}
+                        {summary.assetDeleted && t(" · Host deleted")}
                       </div>
                     </td>
                     <td className="nx-right">
@@ -720,8 +720,8 @@ export function TranscriptHistoryPanel({
                         <button
                           className={`nx-btn nx-btn-ghost nx-btn-xs ${summary.starred ? "text-amber-300" : ""}`}
                           aria-pressed={Boolean(summary.starred)}
-                          title={summary.starred ? t("取消星标") : t("加星标：不会被自动或手动清理")}
-                          aria-label={summary.starred ? t("取消该记录的星标") : t("为该记录加星标")}
+                          title={summary.starred ? t("Unstar") : t("Star: never removed by automatic or manual cleanup")}
+                          aria-label={summary.starred ? t("Unstar this recording") : t("Star this recording")}
                           onClick={(event) => {
                             event.stopPropagation();
                             void toggleStar(summary);
@@ -734,16 +734,16 @@ export function TranscriptHistoryPanel({
                             className={`nx-btn nx-btn-ghost nx-btn-xs ${summary.syncOptIn ? "text-green-400" : ""}`}
                             title={
                               summary.syncOptIn
-                                ? t("此记录已开启账号同步。关闭后，其他设备上的同步副本将被删除，本机记录保留")
-                                : t("通过账号将此记录同步到其他设备（客户端加密，服务端只保存密文）")
+                                ? t("Account sync is on for this record. If you turn it off, synced copies on other devices will be deleted and the record on this device is kept.")
+                                : t("Sync this record to other devices through your account (encrypted on the client; the server stores only ciphertext)")
                             }
-                            aria-label={summary.syncOptIn ? t("关闭该记录的同步") : t("开启该记录的同步")}
+                            aria-label={summary.syncOptIn ? t("Turn off sync for this record") : t("Turn on sync for this record")}
                             onClick={(event) => {
                               event.stopPropagation();
                               void toggleTranscriptSync(summary);
                             }}
                           >
-                            {summary.syncOptIn ? t("已开启同步") : t("同步")}
+                            {summary.syncOptIn ? t("Sync turned on") : t("Sync")}
                           </button>
                         ) : (
                           <button
@@ -751,12 +751,12 @@ export function TranscriptHistoryPanel({
                             disabled
                             title={
                               summary.active
-                                ? t("进行中的记录在结束后才能开启同步")
-                                : t("该记录没有结束时间，不能开启同步")
+                                ? t("A record in progress can have sync turned on only after it ends")
+                                : t("This record has no end time, so sync cannot be turned on")
                             }
-                            aria-label={t("同步不可用")}
+                            aria-label={t("Sync unavailable")}
                           >
-                            {t("同步")}
+                            {t("Sync")}
                           </button>
                         )}
                         <span className={badgeClass(summary)}>
@@ -765,8 +765,8 @@ export function TranscriptHistoryPanel({
                         </span>
                         <button
                           className="nx-btn nx-btn-ghost nx-btn-xs"
-                          title={t("删除该记录")}
-                          aria-label={t("删除该记录")}
+                          title={t("Delete this record")}
+                          aria-label={t("Delete this record")}
                           onClick={(event) => {
                             event.stopPropagation();
                             void removeTranscript(summary);
@@ -781,16 +781,16 @@ export function TranscriptHistoryPanel({
                 {sessionsError && (
                   <tr>
                     <td colSpan={2} className="nx-table-empty text-red-300">
-                      {t("未能读取终端历史：{sessionsError}", { sessionsError })}
+                      {t("Could not read terminal history: {sessionsError}", { sessionsError })}
                     </td>
                   </tr>
                 )}
                 {!sessionsError && sessions !== null && sessionList.length === 0 && (
                   <tr>
                     <td colSpan={2} className="nx-table-empty">
-                      {starredOnly ? t("该主机没有加星标的记录") : t("该主机暂无终端历史")}
+                      {starredOnly ? t("This host has no starred recordings") : t("No terminal history for this host")}
                       <div className="mt-1.5 text-[11px] text-neutral-500">
-                        {t("连接该主机并产生终端输出后，记录会自动保存在这里。")}
+                        {t("After you connect to this host and the terminal produces output, records are saved here automatically.")}
                       </div>
                     </td>
                   </tr>
@@ -798,18 +798,18 @@ export function TranscriptHistoryPanel({
                 {!sessionsError && sessions === null && assetId && (
                   <tr>
                     <td colSpan={2} className="nx-table-empty">
-                      {t("正在加载…")}
+                      {t("Loading…")}
                     </td>
                   </tr>
                 )}
                 {!sessionsError && !assetId && hosts !== null && (
                   <tr>
                     <td colSpan={2} className="nx-table-empty">
-                      {hostOptions.length === 0 ? t("暂无可查看的主机") : t("请选择主机查看终端历史")}
+                      {hostOptions.length === 0 ? t("No hosts to view") : t("Choose a host to view terminal history")}
                       <div className="mt-1.5 text-[11px] text-neutral-500">
                         {hostOptions.length === 0
-                          ? t("请先添加主机并连接终端。")
-                          : t("请从上方列表选择要查看的主机，以免查看到其他主机的记录。")}
+                          ? t("Add a host and connect a terminal first.")
+                          : t("Choose the host to view from the list above so you do not see another host's records.")}
                       </div>
                     </td>
                   </tr>
@@ -837,11 +837,11 @@ export function TranscriptHistoryPanel({
           <div className="flex items-center gap-2 border-b border-neutral-800/60 px-3 py-1.5 md:hidden">
             <button
               className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-11"
-              aria-label={t("返回记录列表")}
+              aria-label={t("Back to record list")}
               onClick={() => setSelectedId(null)}
             >
               <IconArrowLeft size={13} />
-              {t("记录列表")}
+              {t("Record list")}
             </button>
             {selected && (
               <span className="min-w-0 flex-1 truncate text-right text-[11px] text-neutral-500">
@@ -856,8 +856,8 @@ export function TranscriptHistoryPanel({
                   <IconSearch size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-neutral-500" />
                   <input
                     className="nx-input nx-input-sm w-full pl-7 pointer-coarse:min-h-11 pointer-coarse:text-[16px]"
-                    placeholder={t("在选中的记录里搜索…")}
-                    aria-label={t("搜索终端记录")}
+                    placeholder={t("Search in the selected records…")}
+                    aria-label={t("Search terminal records")}
                     enterKeyHint="search"
                     autoCapitalize="off"
                     autoCorrect="off"
@@ -880,43 +880,43 @@ export function TranscriptHistoryPanel({
                   onClick={() => void runSearch()}
                 >
                   {searching ? <IconRefresh size={12} className="animate-spin" /> : <IconSearch size={12} />}
-                  {t("搜索")}
+                  {t("Search")}
                 </button>
               </>
             ) : (
               <span className="flex-1 text-[11px] text-neutral-500">
-                {t("按录制时间轴回放终端输出，期间不可输入")}
+                {t("Replay terminal output along the recorded timeline; input is disabled during replay")}
               </span>
             )}
             <button
               className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-11"
-              aria-label={t("导出 asciicast")}
+              aria-label={t("Export asciicast")}
               disabled={!selected || selected.contentOmitted}
               title={
                 selected?.contentOmitted
-                  ? t("该记录只同步了元数据，没有输出内容，无法导出")
-                  : t("只导出终端输出，不含键盘输入；可用 asciinema 播放")
+                  ? t("Only metadata of this record was synced and it has no output, so it cannot be exported")
+                  : t("Exports terminal output only, without keyboard input; can be played with asciinema")
               }
               onClick={() => selected && void exportCast(selected)}
             >
-              {t("导出 asciicast")}
+              {t("Export asciicast")}
             </button>
             <button
               className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-11"
-              aria-label={t("导出文本")}
+              aria-label={t("Export text")}
               aria-haspopup="menu"
               disabled={!selected || selected.contentOmitted}
               title={
                 selected?.contentOmitted
-                  ? t("该记录只同步了元数据，没有输出内容，无法导出")
-                  : t("按终端里看到的样子导出纯文本：去掉颜色和控制序列，不含键盘输入和全屏程序画面")
+                  ? t("Only metadata of this record was synced and it has no output, so it cannot be exported")
+                  : t("Export plain text as it appeared in the terminal: colors and control sequences removed, without keyboard input or full-screen program screens")
               }
               onClick={(event) => selected && openExportTextMenu(event, selected)}
             >
-              {t("导出文本")}
+              {t("Export text")}
             </button>
             {selected && <TranscriptShareMenu summary={selected} />}
-            <div className="flex overflow-hidden rounded border border-neutral-700/60" role="tablist" aria-label={t("记录视图")}>
+            <div className="flex overflow-hidden rounded border border-neutral-700/60" role="tablist" aria-label={t("Record view")}>
               {(["text", "replay"] as const).map((mode) => (
                 <button
                   key={mode}
@@ -932,7 +932,7 @@ export function TranscriptHistoryPanel({
                     setViewMode(mode);
                   }}
                 >
-                  {mode === "text" ? t("文本") : t("回放")}
+                  {mode === "text" ? t("Text") : t("Replay")}
                 </button>
               ))}
             </div>
@@ -950,18 +950,18 @@ export function TranscriptHistoryPanel({
           {(matches !== null || searchError) && (
             <div className="max-h-[140px] shrink-0 overflow-auto overscroll-contain border-b max-[560px]:max-h-[35%] border-neutral-800/60">
               {searchError && (
-                <div className="px-3 py-2 text-[12px] text-red-300">{t("搜索失败：{searchError}", { searchError })}</div>
+                <div className="px-3 py-2 text-[12px] text-red-300">{t("Search failed: {searchError}", { searchError })}</div>
               )}
               {!searchError && matches !== null && matches.length === 0 && (
                 <div className="px-3 py-2 text-[12px] text-neutral-500">
-                  {searchTruncated ? t("已搜索部分内容，未找到匹配；已达搜索上限") : t("没有匹配的内容")}
+                  {searchTruncated ? t("Searched part of the content and found no match; search limit reached") : t("No matching content")}
                 </div>
               )}
               {!searchError && matches !== null && matches.length > 0 && searchTruncated && (
                 <div role="status" className="px-3 py-1.5 text-[12px] text-amber-300">
                   {searchTruncated === "matches"
-                    ? t("已达搜索上限：仅显示前 {count} 条匹配，后续内容未搜索", { count: matches.length })
-                    : t("已达搜索上限：仅搜索了记录的前部分内容，后续内容未搜索")}
+                    ? t("Search limit reached: only the first {count} matches are shown, the rest was not searched", { count: matches.length })
+                    : t("Search limit reached: only the first part of the record was searched, the rest was not")}
                 </div>
               )}
               {!searchError &&
@@ -983,23 +983,23 @@ export function TranscriptHistoryPanel({
           <div ref={readerRef} className="min-h-0 flex-1 overflow-auto overscroll-contain px-3 py-2">
             {!selected && !readerLoading && (
               <div className="flex h-full items-center justify-center text-[12px] text-neutral-500">
-                {t("选择左侧的终端记录查看输出")}
+                {t("Choose a terminal record on the left to view its output")}
               </div>
             )}
             {readerLoading && (
               <div className="flex h-full items-center justify-center text-[12px] text-neutral-500">
-                {t("正在加载…")}
+                {t("Loading…")}
               </div>
             )}
             {readerError && (
               <div className="flex h-full items-center justify-center gap-2 text-[12px] text-red-300">
                 <IconAlert size={13} />
-                {t("未能读取终端记录：{readerError}", { readerError })}
+                {t("Could not read the terminal transcript: {readerError}", { readerError })}
               </div>
             )}
             {selected?.contentOmitted && !readerLoading && !readerError && (
               <div className="flex h-full items-center justify-center text-[12px] text-neutral-500">
-                {t("仅保留记录信息，没有输出内容")}
+                {t("Only record information is kept; there is no output content")}
               </div>
             )}
             {selected && !selected.contentOmitted && !readerLoading && !readerError && (
@@ -1009,7 +1009,7 @@ export function TranscriptHistoryPanel({
                     {chunk.text}
                   </span>
                 ))}
-                {chunks.length === 0 && done && t("（该记录没有任何输出）")}
+                {chunks.length === 0 && done && t("(this record has no output)")}
               </pre>
             )}
           </div>
@@ -1020,21 +1020,21 @@ export function TranscriptHistoryPanel({
             <IconClock size={11} />
             {selected ? (
               <>
-                {t("{value} 开始 ·{value2}{value3} · {chunks} 段输出", { value: formatTranscriptTime(selected.startedAt), value2: " ", value3: formatTranscriptBytes(selected.storedBytes || selected.bytes), chunks: selected.chunks })}
-                {selected.truncated && t(" · 已达到大小上限，后续输出未记录")}
+                {t("Started {value} ·{value2}{value3} · {chunks} output chunks", { value: formatTranscriptTime(selected.startedAt), value2: " ", value3: formatTranscriptBytes(selected.storedBytes || selected.bytes), chunks: selected.chunks })}
+                {selected.truncated && t(" · Size limit reached; later output was not recorded")}
               </>
             ) : (
-              t("终端会话会自动记录（含键盘输入），按会话留存")
+              t("Terminal sessions are recorded automatically (including keyboard input) and kept per session")
             )}
             <div className="nx-spacer" />
             {selected && !selected.contentOmitted && viewMode === "text" && chunks.length > 0 && (
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs pointer-coarse:min-h-11"
-                aria-label={t("复制已加载的输出")}
+                aria-label={t("Copy loaded output")}
                 onClick={() => void copyLoaded()}
               >
                 <IconCopy size={11} />
-                {t("复制")}
+                {t("Copy")}
               </button>
             )}
             {selected && !done && viewMode === "text" && (
@@ -1044,7 +1044,7 @@ export function TranscriptHistoryPanel({
                 onClick={() => void loadMore()}
               >
                 {loadingMore ? <IconRefresh size={11} className="animate-spin" /> : null}
-                {t("加载更多")}
+                {t("Load more")}
               </button>
             )}
           </div>

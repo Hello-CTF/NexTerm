@@ -27,12 +27,12 @@ describe("conversation search", () => {
       user("NGINX 502 investigation"),
       tool("exec_commands", "systemctl status nginx"),
       diff("/etc/NGINX/nginx.conf"),
-      outcome("本轮出错：超时"),
+      outcome("This round failed: timed out"),
     ];
     expect(findItemMatches(items, "nginx")).toEqual([0, 1, 2]);
-    expect(findItemMatches(items, "超时")).toEqual([3]);
+    expect(findItemMatches(items, "Timed out")).toEqual([3]);
     expect(findItemMatches(items, "  ")).toEqual([]);
-    expect(findItemMatches(items, "不存在的关键词")).toEqual([]);
+    expect(findItemMatches(items, "no-such-keyword")).toEqual([]);
   });
 
   it("searches tool subagent timelines, confirm cards and questions", () => {
@@ -48,7 +48,7 @@ describe("conversation search", () => {
         subagentId: "s1",
         depth: 1,
         status: "completed",
-        text: "子代理排查了磁盘占用",
+        text: "Subagent checked disk usage",
         tools: [],
       },
     };
@@ -69,12 +69,12 @@ describe("conversation search", () => {
       jobId: "j1",
       callId: "c1",
       nonce: "n1",
-      question: "继续吗",
-      options: ["继续", "停止"],
+      question: "Continue?",
+      options: ["Continue", "Stop"],
     };
-    expect(findItemMatches([withSubagent], "磁盘")).toEqual([0]);
+    expect(findItemMatches([withSubagent], "Disk")).toEqual([0]);
     expect(findItemMatches([confirm, question], "hosts")).toEqual([0]);
-    expect(findItemMatches([confirm, question], "停止")).toEqual([1]);
+    expect(findItemMatches([confirm, question], "Stop")).toEqual([1]);
   });
 
   it("steps the match cursor with wraparound in both directions", () => {

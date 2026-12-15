@@ -46,25 +46,25 @@ export function toolCategory(name: string): ToolCategory {
 function categoryText(category: ToolCategory, count: number): string {
   switch (category) {
     case "command":
-      return t("执行了 {count} 次命令", { count });
+      return t("ran {count} commands", { count });
     case "read":
-      return t("读取了 {count} 个文件", { count });
+      return t("read {count} files", { count });
     case "list":
-      return t("查看了 {count} 个目录", { count });
+      return t("listed {count} directories", { count });
     case "write":
-      return t("修改了 {count} 个文件", { count });
+      return t("changed {count} files", { count });
     case "search":
-      return t("搜索了 {count} 次", { count });
+      return t("searched {count} times", { count });
     case "screen":
-      return t("读取了 {count} 次屏幕", { count });
+      return t("read the screen {count} times", { count });
     case "keys":
-      return t("发送了 {count} 次按键", { count });
+      return t("sent keys {count} times", { count });
     case "wait":
-      return t("等待了 {count} 次输出", { count });
+      return t("waited for output {count} times", { count });
     case "query":
-      return t("查询了 {count} 次数据库", { count });
+      return t("ran {count} database queries", { count });
     default:
-      return t("调用了 {count} 个工具", { count });
+      return t("called {count} tools", { count });
   }
 }
 
@@ -137,11 +137,11 @@ export function groupToolRuns(items: readonly ChatItem[]): ToolGroup[] {
 export function toolGroupSummary(group: ToolGroup): string {
   const text = CATEGORY_ORDER.filter((category) => (group.counts[category] ?? 0) > 0)
     .map((category) => categoryText(category, group.counts[category] ?? 0))
-    .join(t("，"));
+    .join(t(", "));
   // Phrases are written to join into a list, so a language with letter case capitalizes only the first one.
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }
 
 export function toolGroupFailedText(group: ToolGroup): string {
-  return group.failed > 0 ? t("{count} 个失败", { count: group.failed }) : "";
+  return group.failed > 0 ? t("{count} failed", { count: group.failed }) : "";
 }

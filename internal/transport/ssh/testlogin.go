@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -242,52 +243,47 @@ func DescribeLoginFailure(err error, portOnly bool) (kind, message string) {
 	}
 	var connectErr *ConnectError
 	if !errors.As(err, &connectErr) {
-		return "internal", "测试未完成，请重试；如果问题持续出现，请查看应用日志"
+		return "internal", msg.T("The test did not finish. Try again; if the problem persists, check the application logs.")
 	}
-	target := "目标主机"
-	if connectErr.Host != "" {
-		target = endpointString(connectErr.Host, connectErr.Port)
-	}
+	target := connectErr.target()
 	if connectErr.Jump != "" {
-		target += "（经由跳板机 " + connectErr.Jump + "）"
+		target = msg.Sprintf("%s (via jump host %s)", target, connectErr.Jump)
 	}
 	var keyErr *HostKeyError
 	errors.As(connectErr, &keyErr)
 	switch connectErr.Kind {
 	case ErrorKindAuth:
 		if connectErr.Op == "authentication setup" {
-			return "credential", target + " 的登录凭据不可用：" + credentialProblem(connectErr.Err)
+			return "credential", msg.Sprintf("The login credential for %s is unavailable: %s", target, credentialProblem(connectErr.Err))
 		}
-		return "auth", target + " 已连通，但账号或凭据被拒绝。请检查用户名、密码或私钥是否正确，以及该账号是否允许登录"
+		return "auth", msg.Sprintf("Reached %s, but the account or credential was rejected. Check that the username, password or private key is correct and that the account is allowed to log in", target)
 	case ErrorKindHostKeyPending:
-		fingerprint := ""
 		if keyErr != nil {
-			fingerprint = "（指纹 " + keyErr.Presented.Fingerprint + "）"
+			return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s (%s) is not trusted yet. The connection test does not trust fingerprints automatically; open this host's terminal to check and confirm it first, then test again", target, keyErr.Presented.Fingerprint)
 		}
-		return string(connectErr.Kind), target + " 的主机指纹尚未受信任" + fingerprint + "。连接测试不会自动信任指纹，请先打开该主机的终端核对并确认，然后重新测试"
+		return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s is not trusted yet. The connection test does not trust fingerprints automatically; open this host's terminal to check and confirm it first, then test again", target)
 	case ErrorKindHostKeyChanged:
-		fingerprint := ""
 		if keyErr != nil {
-			fingerprint = "（新指纹 " + keyErr.Presented.Fingerprint + "）"
+			return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s (now %s) does not match the one recorded previously. The server may have been reinstalled or may be impersonated; check with the administrator first, and choose to replace it in the terminal once confirmed", target, keyErr.Presented.Fingerprint)
 		}
-		return string(connectErr.Kind), target + " 的主机指纹与上次记录的不一致" + fingerprint + "。服务器可能已重装，也可能被冒充；请先向管理员核对，确认无误后在终端中选择替换"
+		return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s does not match the one recorded previously. The server may have been reinstalled or may be impersonated; check with the administrator first, and choose to replace it in the terminal once confirmed", target)
 	case ErrorKindCanceled:
-		return string(connectErr.Kind), "已取消"
+		return string(connectErr.Kind), msg.T("Canceled")
 	}
 	if portOnly {
 		switch connectErr.Kind {
 		case ErrorKindConfig:
-			return string(connectErr.Kind), "配置无效，请检查主机地址和端口"
+			return string(connectErr.Kind), msg.T("The configuration is invalid. Check the host address and port.")
 		case ErrorKindDNS:
-			return string(connectErr.Kind), "无法解析 " + target + " 的主机名，请检查地址是否拼写正确"
+			return string(connectErr.Kind), msg.Sprintf("Unable to resolve the host name of %s; check that the address is spelled correctly", target)
 		case ErrorKindRefused:
-			return string(connectErr.Kind), target + " 拒绝了连接，请确认服务已启动且端口正确"
+			return string(connectErr.Kind), msg.Sprintf("The connection to %s was refused; make sure the service is running and the port is correct", target)
 		case ErrorKindTimeout:
-			return string(connectErr.Kind), "连接 " + target + " 超时，请检查网络和防火墙"
+			return string(connectErr.Kind), msg.Sprintf("The connection to %s timed out; check the network and firewall", target)
 		case ErrorKindProxy:
-			return string(connectErr.Kind), "通过代理连接 " + target + " 失败，请检查代理设置"
+			return string(connectErr.Kind), msg.Sprintf("Connecting to %s through the proxy failed; check the proxy settings", target)
 		}
-		return string(connectErr.Kind), "无法连接到 " + target + "，请检查网络和防火墙"
+		return string(connectErr.Kind), msg.Sprintf("Unable to connect to %s. Check the network and firewall", target)
 	}
 	return string(connectErr.Kind), connectErr.UserMessage()
 }
@@ -299,13 +295,13 @@ func credentialProblem(err error) string {
 	}
 	switch {
 	case strings.Contains(text, "read SSH private key"):
-		return "无法读取私钥文件，请检查路径和文件权限"
+		return msg.T("Unable to read the private key file. Check the path and file permissions.")
 	case strings.Contains(text, "parse encrypted SSH private key"):
-		return "私钥口令不正确，或私钥格式不受支持"
+		return msg.T("The private key passphrase is incorrect, or the private key format is not supported")
 	case strings.Contains(text, "parse SSH private key"):
-		return "无法识别私钥；如果私钥设有口令，请在凭据中补充口令"
+		return msg.T("Unable to recognize the private key. If the private key has a passphrase, add the passphrase to the credential.")
 	case strings.Contains(text, "agent"):
-		return "SSH Agent 不可用，请确认其已启动并已加载密钥"
+		return msg.T("The SSH agent is unavailable; make sure it is running and has keys loaded")
 	}
-	return "请检查资产的认证设置"
+	return msg.T("Check the authentication settings of the asset")
 }

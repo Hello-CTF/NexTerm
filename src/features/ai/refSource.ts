@@ -5,8 +5,8 @@ import { t } from "../../i18n";
 
 // refSourceHint is the tooltip of a chip that can jump back to where it came from, or null when it cannot.
 export function refSourceHint(chip: RefChip): string | null {
-  if (chip.sourceTabId) return t("{detail}，点击跳到来源终端", { detail: chip.detail });
-  if (chip.sourceFile) return t("{detail}，点击跳到来源文件", { detail: chip.detail });
+  if (chip.sourceTabId) return t("{detail}. Click to go to the source terminal", { detail: chip.detail });
+  if (chip.sourceFile) return t("{detail}; click to go to the source file", { detail: chip.detail });
   return null;
 }
 

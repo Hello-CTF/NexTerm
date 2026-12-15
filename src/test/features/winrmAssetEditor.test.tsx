@@ -108,8 +108,8 @@ function field(label: string): HTMLInputElement {
 }
 
 async function save(): Promise<Record<string, unknown>> {
-  const button = clickButton(mounted!.container, "保存");
-  await flushUntil(() => button.textContent?.trim() === "保存" && !button.disabled);
+  const button = clickButton(mounted!.container, "Save");
+  await flushUntil(() => button.textContent?.trim() === "Save" && !button.disabled);
   expect(mocks.update).toHaveBeenCalledOnce();
   return mocks.update.mock.calls[0]![0] as Record<string, unknown>;
 }
@@ -149,13 +149,13 @@ describe("AssetEditor WinRM authentication", () => {
     mountEditor(winrmAsset({ tls: true }));
     await flush();
     expect(mounted!.container.querySelector('input[aria-label="Kerberos 域"]')).toBeNull();
-    chooseSelectOption(mounted!.container, "WinRM 认证协议", "Kerberos");
+    chooseSelectOption(mounted!.container, "WinRM authentication protocol", "Kerberos");
     await flush();
-    setInputValue(field("Kerberos 域"), "corp.example.com");
-    clickButton(mounted!.container, "Kerberos 高级设置");
+    setInputValue(field("Kerberos realm"), "corp.example.com");
+    clickButton(mounted!.container, "Kerberos advanced settings");
     await flush();
-    setInputValue(field("KDC 地址"), "dc1.corp.example.com");
-    setInputValue(field("服务主体名称（SPN）"), "HTTP/win01.corp.example.com");
+    setInputValue(field("KDC address"), "dc1.corp.example.com");
+    setInputValue(field("Service principal name (SPN)"), "HTTP/win01.corp.example.com");
     const payload = await save();
     expect(payload.options).toEqual({
       tls: true,
@@ -169,10 +169,10 @@ describe("AssetEditor WinRM authentication", () => {
   it("switching back to NTLM removes the Kerberos settings", async () => {
     mountEditor(winrmAsset({ auth: "kerberos", kerberosRealm: "CORP.EXAMPLE.COM", kerberosSpn: "HTTP/win01" }));
     await flush();
-    expect(field("Kerberos 域").value).toBe("CORP.EXAMPLE.COM");
+    expect(field("Kerberos realm").value).toBe("CORP.EXAMPLE.COM");
     // A stored override opens the advanced settings so it stays visible.
-    expect(field("服务主体名称（SPN）").value).toBe("HTTP/win01");
-    chooseSelectOption(mounted!.container, "WinRM 认证协议", "NTLM");
+    expect(field("Service principal name (SPN)").value).toBe("HTTP/win01");
+    chooseSelectOption(mounted!.container, "WinRM authentication protocol", "NTLM");
     await flush();
     const payload = await save();
     expect(payload.options).toEqual({});

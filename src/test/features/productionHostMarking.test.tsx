@@ -62,9 +62,9 @@ afterEach(() => {
 describe("production host marking", () => {
   it("shows a header marker for a production terminal", () => {
     header(tab({}));
-    const marker = document.querySelector('[aria-label="生产环境：production"]');
+    const marker = document.querySelector('[aria-label="Production environment: production"]');
     expect(marker).not.toBeNull();
-    expect(marker?.getAttribute("title")).toBe("生产环境：production");
+    expect(marker?.getAttribute("title")).toBe("Production environment: production");
   });
 
   it("shows no marker for a non-production terminal", () => {
@@ -79,6 +79,6 @@ describe("production host marking", () => {
 
   it("gives the tab badge a class the tab strip can style", () => {
     view = mount(createElement(TabProductionBadge, { sessionId: "s-prod" }));
-    expect(document.querySelector(".nx-tab-production-badge")?.textContent).toBe("生产");
+    expect(document.querySelector(".nx-tab-production-badge")?.textContent).toBe("Production");
   });
 });

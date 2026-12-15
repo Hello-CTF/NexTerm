@@ -111,7 +111,7 @@ describe("RemoteToolbar visibility", () => {
   it("pins while a menu is open and unpins when the menu closes", () => {
     const onPinnedChange = vi.fn();
     render(props({ visible: false, onPinnedChange }));
-    click(button("缩放"));
+    click(button("Zoom"));
     expect(onPinnedChange).toHaveBeenLastCalledWith(true);
     expect(toolbar().dataset.visible).toBe("true");
     act(() => {
@@ -126,7 +126,7 @@ describe("RemoteToolbar visibility", () => {
     render(props());
     const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     act(() => {
-      button("缩放").dispatchEvent(event);
+      button("Zoom").dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(true);
   });
@@ -135,18 +135,18 @@ describe("RemoteToolbar visibility", () => {
 describe("RemoteToolbar left dock toggle", () => {
   it("offers no sidebar toggle unless one is given", () => {
     render(props());
-    expect(() => button("收起左侧栏")).toThrow();
-    expect(() => button("展开左侧栏")).toThrow();
+    expect(() => button("Collapse left sidebar")).toThrow();
+    expect(() => button("Expand left sidebar")).toThrow();
   });
 
   it("collapses an open left dock and expands a closed one", () => {
     const toggle = vi.fn();
     const ui = render(props({ leftDock: { open: true, toggle } }));
-    expect(button("收起左侧栏").getAttribute("aria-pressed")).toBe("true");
-    click(button("收起左侧栏"));
+    expect(button("Collapse left sidebar").getAttribute("aria-pressed")).toBe("true");
+    click(button("Collapse left sidebar"));
     expect(toggle).toHaveBeenCalledTimes(1);
     ui.rerender(props({ leftDock: { open: false, toggle } }));
-    click(button("展开左侧栏"));
+    click(button("Expand left sidebar"));
     expect(toggle).toHaveBeenCalledTimes(2);
   });
 });
@@ -155,9 +155,9 @@ describe("RemoteToolbar scale menu", () => {
   it("lists fit and the fixed zoom levels, marks the current one and selects", () => {
     const onScale = vi.fn();
     render(props({ onScale, scale: 1.25 }));
-    click(button("缩放"));
-    expect(menuItem("125%").textContent).toContain("当前");
-    expect(menuItem("适应窗口").textContent).not.toContain("当前");
+    click(button("Zoom"));
+    expect(menuItem("125%").textContent).toContain("Current");
+    expect(menuItem("Fit to window").textContent).not.toContain("Current");
     click(menuItem("150%"));
     expect(onScale).toHaveBeenCalledWith(1.5);
     expect(document.querySelector("[role='menu']")).toBeNull();
@@ -166,18 +166,18 @@ describe("RemoteToolbar scale menu", () => {
   it("selects fit", () => {
     const onScale = vi.fn();
     render(props({ onScale, scale: 2 }));
-    click(button("缩放"));
-    click(menuItem("适应窗口"));
+    click(button("Zoom"));
+    click(menuItem("Fit to window"));
     expect(onScale).toHaveBeenCalledWith("fit");
   });
 
   it("disables the zooms VNC cannot show but leaves fit and 100 percent", () => {
     const onScale = vi.fn();
     render(props({ protocol: "vnc", onScale }));
-    click(button("缩放"));
+    click(button("Zoom"));
     for (const label of ["50%", "75%", "125%", "150%", "200%"]) expect(isDisabled(menuItem(label))).toBe(true);
     expect(isDisabled(menuItem("100%"))).toBe(false);
-    expect(isDisabled(menuItem("适应窗口"))).toBe(false);
+    expect(isDisabled(menuItem("Fit to window"))).toBe(false);
     click(menuItem("50%"));
     expect(onScale).not.toHaveBeenCalled();
     click(menuItem("100%"));
@@ -203,7 +203,7 @@ describe("RemoteToolbar key combinations", () => {
   it("opens a grouped list, focuses the search and sends the picked combo, then closes", () => {
     const onCombo = vi.fn();
     render(props({ onCombo }));
-    click(button("按键"));
+    click(button("Keys"));
     expect(document.activeElement).toBe(search());
     expect(dialog().querySelectorAll("[role='group']").length).toBeGreaterThan(1);
     const target = KEY_COMBOS.find((combo) => combo.label === "Alt+Tab")!;
@@ -214,17 +214,17 @@ describe("RemoteToolbar key combinations", () => {
 
   it("narrows the list by the search text and says when nothing matches", () => {
     render(props());
-    click(button("按键"));
+    click(button("Keys"));
     typeInto(search(), "alt+tab");
     const labels = [...dialog().querySelectorAll("button .font-mono")].map((node) => node.textContent);
     expect(labels).toEqual(["Alt+Tab"]);
     typeInto(search(), "zzzz-no-such-combo");
-    expect(dialog().textContent).toContain("没有匹配的组合键");
+    expect(dialog().textContent).toContain("No matching key combinations");
   });
 
   it("closes on Escape and when the pointer goes down outside, but not inside", () => {
     render(props());
-    click(button("按键"));
+    click(button("Keys"));
     act(() => {
       search().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     });
@@ -233,7 +233,7 @@ describe("RemoteToolbar key combinations", () => {
       search().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(document.querySelector("[role='dialog']")).toBeNull();
-    click(button("按键"));
+    click(button("Keys"));
     act(() => {
       document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     });
@@ -242,12 +242,12 @@ describe("RemoteToolbar key combinations", () => {
 
   it("toggles closed on a second press and gives way to a menu", () => {
     render(props());
-    click(button("按键"));
-    expect(button("按键").getAttribute("aria-pressed")).toBe("true");
-    click(button("按键"));
+    click(button("Keys"));
+    expect(button("Keys").getAttribute("aria-pressed")).toBe("true");
+    click(button("Keys"));
     expect(document.querySelector("[role='dialog']")).toBeNull();
-    click(button("按键"));
-    click(button("缩放"));
+    click(button("Keys"));
+    click(button("Zoom"));
     expect(document.querySelector("[role='dialog']")).toBeNull();
     expect(document.querySelector("[role='menu']")).not.toBeNull();
   });
@@ -258,30 +258,30 @@ describe("RemoteToolbar clipboard", () => {
     const onSendClipboard = vi.fn();
     const onFetchClipboard = vi.fn();
     render(props({ onSendClipboard, onFetchClipboard }));
-    click(button("剪贴板"));
-    click(menuItem("发送本机剪贴板到远程"));
+    click(button("Clipboard"));
+    click(menuItem("Send local clipboard to remote"));
     expect(onSendClipboard).toHaveBeenCalledTimes(1);
-    click(button("剪贴板"));
-    click(menuItem("取回远程剪贴板到本机"));
+    click(button("Clipboard"));
+    click(menuItem("Fetch remote clipboard to local"));
     expect(onFetchClipboard).toHaveBeenCalledTimes(1);
   });
 
   it("does not send in read-only mode but still lets the remote text be fetched", () => {
     const onSendClipboard = vi.fn();
     render(props({ viewOnly: true, onSendClipboard }));
-    click(button("剪贴板"));
-    expect(isDisabled(menuItem("发送本机剪贴板到远程"))).toBe(true);
-    expect(isDisabled(menuItem("取回远程剪贴板到本机"))).toBe(false);
-    click(menuItem("发送本机剪贴板到远程"));
+    click(button("Clipboard"));
+    expect(isDisabled(menuItem("Send local clipboard to remote"))).toBe(true);
+    expect(isDisabled(menuItem("Fetch remote clipboard to local"))).toBe(false);
+    click(menuItem("Send local clipboard to remote"));
     expect(onSendClipboard).not.toHaveBeenCalled();
   });
 
   it("disables both directions and explains when the asset turned clipboard off", () => {
     render(props({ clipboardEnabled: false }));
-    click(button("剪贴板"));
-    expect(isDisabled(menuItem("发送本机剪贴板到远程"))).toBe(true);
-    expect(isDisabled(menuItem("取回远程剪贴板到本机"))).toBe(true);
-    expect(menuItem("此资产已关闭剪贴板")).toBeDefined();
+    click(button("Clipboard"));
+    expect(isDisabled(menuItem("Send local clipboard to remote"))).toBe(true);
+    expect(isDisabled(menuItem("Fetch remote clipboard to local"))).toBe(true);
+    expect(menuItem("The clipboard is turned off for this asset")).toBeDefined();
   });
 });
 
@@ -289,35 +289,35 @@ describe("RemoteToolbar more menu", () => {
   it("toggles read-only in both directions", () => {
     const onViewOnly = vi.fn();
     const ui = render(props({ onViewOnly }));
-    click(button("更多"));
-    click(menuItem("只读模式"));
+    click(button("More"));
+    click(menuItem("Read-only mode"));
     expect(onViewOnly).toHaveBeenLastCalledWith(true);
     ui.rerender(props({ onViewOnly, viewOnly: true }));
-    click(button("更多"));
-    click(menuItem("退出只读模式"));
+    click(button("More"));
+    click(menuItem("Exit read-only mode"));
     expect(onViewOnly).toHaveBeenLastCalledWith(false);
   });
 
   it("releases the keyboard only while it is captured", () => {
     const onReleaseKeyboard = vi.fn();
     const ui = render(props({ onReleaseKeyboard, captured: false }));
-    click(button("更多"));
-    expect(isDisabled(menuItem("释放键盘"))).toBe(true);
-    click(menuItem("释放键盘"));
+    click(button("More"));
+    expect(isDisabled(menuItem("Release keyboard"))).toBe(true);
+    click(menuItem("Release keyboard"));
     expect(onReleaseKeyboard).not.toHaveBeenCalled();
     ui.rerender(props({ onReleaseKeyboard, captured: true }));
-    click(button("更多"));
-    click(menuItem("释放键盘"));
+    click(button("More"));
+    click(menuItem("Release keyboard"));
     expect(onReleaseKeyboard).toHaveBeenCalledTimes(1);
   });
 
   it("disconnects from the menu and from the close button", () => {
     const onDisconnect = vi.fn();
     render(props({ onDisconnect }));
-    click(button("更多"));
-    click(menuItem("断开连接"));
+    click(button("More"));
+    click(menuItem("Disconnect"));
     expect(onDisconnect).toHaveBeenCalledTimes(1);
-    click(button("断开连接"));
+    click(button("Disconnect"));
     expect(onDisconnect).toHaveBeenCalledTimes(2);
   });
 
@@ -325,26 +325,26 @@ describe("RemoteToolbar more menu", () => {
     const onResolution = vi.fn();
     const onCustomResolution = vi.fn();
     render(props({ onResolution, onCustomResolution, resolution: { width: 1600, height: 900 } }));
-    click(button("分辨率"));
-    expect(menuItem("1600 x 900").textContent).toContain("当前");
-    expect(menuItem("跟随窗口大小").textContent).not.toContain("当前");
+    click(button("Resolution"));
+    expect(menuItem("1600 x 900").textContent).toContain("Current");
+    expect(menuItem("Follow window size").textContent).not.toContain("Current");
     expect(menuItem("3840 x 2160")).toBeTruthy();
     expect(menuItem("1366 x 768")).toBeTruthy();
     click(menuItem("1920 x 1080"));
     expect(onResolution).toHaveBeenCalledWith({ width: 1920, height: 1080 });
-    click(button("分辨率"));
-    click(menuItem("跟随窗口大小"));
+    click(button("Resolution"));
+    click(menuItem("Follow window size"));
     expect(onResolution).toHaveBeenLastCalledWith("follow");
-    click(button("分辨率"));
-    click(menuItem("自定义…"));
+    click(button("Resolution"));
+    click(menuItem("Custom…"));
     expect(onCustomResolution).toHaveBeenCalledTimes(1);
   });
 
   it("says plainly that VNC resolution is the server's, with no choice to pick", () => {
     const onResolution = vi.fn();
     render(props({ protocol: "vnc", onResolution, desktopSize: { width: 1024, height: 768 } }));
-    click(button("分辨率"));
-    const note = menuItem("VNC 的分辨率由服务器决定");
+    click(button("Resolution"));
+    const note = menuItem("VNC resolution is decided by the server");
     expect(note.textContent).toContain("1024 x 768");
     click(note);
     expect(onResolution).not.toHaveBeenCalled();
@@ -354,16 +354,16 @@ describe("RemoteToolbar more menu", () => {
   it("offers the touch mode only on touch devices", () => {
     const onTouchMode = vi.fn();
     const ui = render(props({ touch: false, onTouchMode }));
-    click(button("更多"));
-    expect(document.body.textContent).not.toContain("虚拟触控板");
+    click(button("More"));
+    expect(document.body.textContent).not.toContain("Virtual trackpad");
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     ui.rerender(props({ touch: true, touchMode: "trackpad", onTouchMode }));
-    click(button("更多"));
-    expect(menuItem("虚拟触控板").textContent).toContain("当前");
-    click(menuItem("直接点按"));
+    click(button("More"));
+    expect(menuItem("Virtual trackpad").textContent).toContain("Current");
+    click(menuItem("Tap directly"));
     expect(onTouchMode).toHaveBeenCalledWith("direct");
   });
 });
@@ -374,8 +374,8 @@ describe("RemoteToolbar fullscreen", () => {
     const ui = render(props({ canFullscreen: false, onFullscreen }));
     expect(toolbar().querySelector("[aria-label='全屏']")).toBeNull();
     ui.rerender(props({ canFullscreen: true, fullscreen: true, onFullscreen }));
-    expect(button("全屏").getAttribute("aria-pressed")).toBe("true");
-    click(button("全屏"));
+    expect(button("Full screen").getAttribute("aria-pressed")).toBe("true");
+    click(button("Full screen"));
     expect(onFullscreen).toHaveBeenCalledTimes(1);
   });
 });

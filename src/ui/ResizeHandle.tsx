@@ -154,12 +154,12 @@ export function ResizeHandle({
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-label={label ?? (side === "left" ? t("调整左侧栏宽度") : t("调整 AI 侧栏宽度"))}
+      aria-label={label ?? (side === "left" ? t("Resize left sidebar") : t("Resize AI sidebar"))}
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={Math.round(width)}
-      aria-valuetext={t("{round} 像素", { round: Math.round(width) })}
-      title={t("拖动调整宽度（双击或回车复位，方向键微调）")}
+      aria-valuetext={t("{round} px", { round: Math.round(width) })}
+      title={t("Drag to resize the width (double-click or Enter to reset, arrow keys to fine-tune)")}
       className={`nx-resize-handle ${active ? "is-dragging" : ""}`}
       onPointerDown={(event) => {
         if (event.button !== 0) return;

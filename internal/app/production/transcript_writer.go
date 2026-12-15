@@ -13,6 +13,7 @@ import (
 	core "github.com/Hello-CTF/NexTerm/internal/app"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -38,7 +39,7 @@ const transcriptBatchLinger = time.Second
 // not emit one log line per batch; errors and session summaries still log unconditionally.
 const transcriptBatchLogEvery = 64
 
-var transcriptTruncationMarker = []byte("\r\n\x1b[33m[NexTerm] 录制已达大小上限，之后的输出不再录制\x1b[0m\r\n")
+var transcriptTruncationMarker = []byte(msg.T("\r\n\x1b[33m[NexTerm] Recording size limit reached; further output is not recorded\x1b[0m\r\n"))
 
 type transcriptStore interface {
 	TranscriptStart(context.Context, store.TranscriptRow) error
@@ -643,7 +644,7 @@ func (w *transcriptWriter) applyTranscriptDrop(period *transcriptPeriod, tabID s
 	period.truncated = true
 	period.droppedChunks += drop.chunks
 	period.droppedBytes += drop.bytes
-	marker := []byte(fmt.Sprintf("\r\n\x1b[33m[NexTerm] 录制队列已满，此处省略了 %d 段输出（%d 字节）\x1b[0m\r\n", drop.chunks, drop.bytes))
+	marker := []byte(msg.Sprintf("\r\n\x1b[33m[NexTerm] Recording queue full; %d output segment(s) (%d bytes) omitted here\x1b[0m\r\n", drop.chunks, drop.bytes))
 	w.appendChunk(period, store.TranscriptChunkRow{TabID: tabID, TS: drop.ts, Data: marker})
 }
 

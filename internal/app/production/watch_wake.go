@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ai/watches"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // eventWakePrompt is the fixed user-row text of a run a terminal event
@@ -136,7 +137,7 @@ func (w *eventWaker) Wake(ctx context.Context, conversationID string, event watc
 				} else if err != nil {
 					w.logger.Warn("terminal event run stopped", "conversation", conversationID, "watch", event.WatchID, "error", err)
 					if w.notify != nil {
-						w.notify(runCtx, "AI 处理终端事件时停止："+err.Error())
+						w.notify(runCtx, msg.Sprintf("The AI stopped while handling a terminal event: %s", err.Error()))
 					}
 				}
 				return

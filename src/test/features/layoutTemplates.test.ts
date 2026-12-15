@@ -153,7 +153,7 @@ describe("layout template model", () => {
       id: "ws", kind: "session", title: "web-01", sessionId: "s1", assetId: "asset-1", closable: true,
       panes: ["pa", "pb", "pc"].map((id) => ({
         id, activeTabId: `t-${id}`,
-        tabs: [{ id: `t-${id}`, kind: "terminal" as const, title: "终端", sessionId: "s1", tabId: `live-${id}`, closable: true }],
+        tabs: [{ id: `t-${id}`, kind: "terminal" as const, title: "Terminal", sessionId: "s1", tabId: `live-${id}`, closable: true }],
       })),
       activePaneId: "pa",
       layoutTree: tree,
@@ -288,8 +288,8 @@ describe("opening a template", () => {
     expect(new TextDecoder().decode(mocks.terminalWrite.mock.calls[0][1])).toBe("tail -f /var/log/app.log\r");
     // The third pane's snippet was deleted: its terminal opened without it, and the user is told.
     expect(terminalTabs(hostWorkspace())[2]).toHaveLength(1);
-    expect(result.ok && result.notices.join(" ")).toContain("窗格 3");
-    expect(toastTexts().some((text) => text.includes("窗格 3") && text.includes("已不存在"))).toBe(true);
+    expect(result.ok && result.notices.join(" ")).toContain("pane 3");
+    expect(toastTexts().some((text) => text.includes("pane 3") && text.includes("no longer exists"))).toBe(true);
   });
 
   it("does not run snippets the user declines", async () => {
@@ -306,7 +306,7 @@ describe("opening a template", () => {
     await openLayoutTemplate(template());
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0];
-    expect(message).toContain("生产环境");
+    expect(message).toContain("is a production host");
     expect(options).toMatchObject({ kind: "warning" });
   });
 
@@ -316,7 +316,7 @@ describe("opening a template", () => {
     expect(result).toMatchObject({ ok: false, reason: "missing-asset" });
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
     expect(useUi.getState().workspaces).toEqual([]);
-    expect(toastTexts().some((text) => text.includes("已不存在"))).toBe(true);
+    expect(toastTexts().some((text) => text.includes("no longer exists"))).toBe(true);
   });
 
   it("leaves a host workspace that already has tabs alone", async () => {
@@ -324,7 +324,7 @@ describe("opening a template", () => {
       sessions: [SESSION],
       workspaces: [{
         id: "ws-open", kind: "session", title: "web-01", sessionId: "s1", assetId: "asset-1", closable: true,
-        panes: [{ id: "p", tabs: [{ id: "t", kind: "terminal", title: "终端 1", sessionId: "s1", closable: true }], activeTabId: "t" }],
+        panes: [{ id: "p", tabs: [{ id: "t", kind: "terminal", title: "Terminal 1", sessionId: "s1", closable: true }], activeTabId: "t" }],
         activePaneId: "p",
       }],
     });
@@ -341,14 +341,14 @@ describe("opening a template", () => {
     it("skips a snippet that takes parameters and says so", async () => {
       mocks.snippetList.mockResolvedValue([{ ...SNIPPET, body: "tail -n {{lines}} /var/log/app.log" }]);
       const result = await openLayoutTemplate(ONE_PANE("snip-1"));
-      expect(result.ok && result.notices.join(" ")).toContain("带参数");
+      expect(result.ok && result.notices.join(" ")).toContain("has parameters");
       expect(mocks.ask).not.toHaveBeenCalled();
       expect(mocks.terminalWrite).not.toHaveBeenCalled();
     });
 
     it("reports a missing snippet and opens an empty terminal", async () => {
       const result = await openLayoutTemplate(ONE_PANE("snip-gone"));
-      expect(result.ok && result.notices.join(" ")).toContain("已不存在");
+      expect(result.ok && result.notices.join(" ")).toContain("no longer exists");
       expect(terminalTabs(hostWorkspace()).flat()).toHaveLength(1);
       expect(mocks.terminalWrite).not.toHaveBeenCalled();
     });
@@ -371,7 +371,7 @@ describe("opening a template", () => {
         await vi.waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
         await vi.advanceTimersByTimeAsync(LAYOUT_TERMINAL_READY_TIMEOUT_MS + 1);
         const result = await opening;
-        expect(result.ok && result.notices.join(" ")).toContain("未就绪");
+        expect(result.ok && result.notices.join(" ")).toContain("was not ready");
         expect(mocks.terminalWrite).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
@@ -389,7 +389,7 @@ describe("opening a template", () => {
           ...candidate,
           panes: candidate.panes.map((pane) => ({
             ...pane,
-            tabs: [{ id: "other", kind: "terminal" as const, title: "其他", sessionId: "s1", closable: true, tabId: "term-other" }, ...pane.tabs],
+            tabs: [{ id: "other", kind: "terminal" as const, title: "Other", sessionId: "s1", closable: true, tabId: "term-other" }, ...pane.tabs],
           })),
         }),
       }));
@@ -408,12 +408,12 @@ describe("opening a template", () => {
           ...candidate,
           panes: candidate.panes.map((pane) => ({
             ...pane,
-            tabs: [{ id: "other", kind: "terminal" as const, title: "其他", sessionId: "s1", closable: true, tabId: "term-other" }],
+            tabs: [{ id: "other", kind: "terminal" as const, title: "Other", sessionId: "s1", closable: true, tabId: "term-other" }],
           })),
         }),
       }));
       const result = await opening;
-      expect(result.ok && result.notices.join(" ")).toContain("未就绪");
+      expect(result.ok && result.notices.join(" ")).toContain("was not ready");
       expect(mocks.terminalWrite).not.toHaveBeenCalled();
     });
   });

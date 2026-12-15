@@ -118,9 +118,9 @@ describe("SyncCard desktop states", () => {
   it("reports sync configuration read failures inline and supports retry", async () => {
     mocks.linkGet.mockRejectedValueOnce(new Error("corrupt configuration"));
     mounted = withClient(createElement(SyncCard));
-    await flushUntil(() => text().includes("未能读取同步配置：corrupt configuration"));
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => !text().includes("同步配置读取失败"));
+    await flushUntil(() => text().includes("Could not read the sync settings: corrupt configuration"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => !text().includes("Could not read the sync settings"));
     expect(mocks.linkGet).toHaveBeenCalledTimes(2);
   });
 
@@ -137,7 +137,7 @@ describe("SyncCard desktop states", () => {
     expect(passInput.value).toBe("");
     // Advanced options are collapsed when skip-cert-verify is off
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
-    clickButton(mounted.container, "高级选项");
+    clickButton(mounted.container, "Advanced options");
     await flush();
     const insecureCheckbox = mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(insecureCheckbox.checked).toBe(false);
@@ -161,11 +161,11 @@ describe("SyncCard desktop states", () => {
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#sync-pass")!, "correct horse battery staple");
     await flushUntil(() => {
       const btn = [...mounted!.container.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === "登录",
+        (b) => b.textContent?.trim() === "Sign in",
       ) as HTMLButtonElement | undefined;
       return !!btn && !btn.disabled;
     });
-    clickButton(mounted!.container, "登录");
+    clickButton(mounted!.container, "Sign in");
     await flushUntil(() => mocks.linkSet.mock.calls.length > 0);
     expect(mocks.linkSet).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -174,8 +174,8 @@ describe("SyncCard desktop states", () => {
         password: "correct horse battery staple",
       }),
     );
-    expect(text()).toContain("登录后数据自动在本机与服务端同步");
-    expect(text()).not.toContain("立即同步");
+    expect(text()).toContain("After sign-in, data syncs automatically between this machine and the server");
+    expect(text()).not.toContain("Sync now");
   });
 
   it("requires password input before enabling login when no password has been saved", async () => {
@@ -185,7 +185,7 @@ describe("SyncCard desktop states", () => {
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#sync-user")!, "alice");
     await flush();
     const btn = [...mounted!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "登录",
+      (b) => b.textContent?.trim() === "Sign in",
     ) as HTMLButtonElement | undefined;
     expect(btn?.disabled).toBe(true);
   });
@@ -194,10 +194,10 @@ describe("SyncCard desktop states", () => {
     mounted = withClient(createElement(SyncCard));
     await flushUntil(() => mounted!.container.querySelector("#sync-url") !== null);
     const loginButtons = [...mounted!.container.querySelectorAll("button")].filter(
-      (b) => b.textContent?.trim() === "登录",
+      (b) => b.textContent?.trim() === "Sign in",
     );
     expect(loginButtons.length).toBe(1);
-    expect(text()).not.toContain("未登录。登录后数据自动在本机与服务端同步");
+    expect(text()).not.toContain("Not signed in. After sign-in, data syncs automatically between this machine and the server");
   });
 });
 
@@ -205,10 +205,10 @@ describe("ModelManager states", () => {
   it("shows an error and retry instead of the empty-profile state when the profile list fails to load", async () => {
     mocks.overview.mockRejectedValueOnce(new Error("configuration unreadable"));
     mounted = mount(createElement(ModelManager));
-    await flushUntil(() => text().includes("未能读取档案列表：configuration unreadable"));
-    expect(text()).not.toContain("暂无模型档案");
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => text().includes("暂无模型档案"));
+    await flushUntil(() => text().includes("Could not read the profile list: configuration unreadable"));
+    expect(text()).not.toContain("No model profiles");
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => text().includes("No model profiles"));
     expect(mocks.overview).toHaveBeenCalledTimes(2);
   });
 
@@ -235,14 +235,14 @@ describe("ModelManager states", () => {
     );
 
     mocks.overview.mockRejectedValueOnce(new Error("disk unreadable"));
-    clickButton(mounted!.container, "保存");
-    await flushUntil(() => text().includes("未能刷新档案列表：disk unreadable"));
+    clickButton(mounted!.container, "Save");
+    await flushUntil(() => text().includes("Could not refresh the profile list: disk unreadable"));
     expect(text()).toContain("DeepSeek");
-    expect(text()).not.toContain("暂无模型档案");
+    expect(text()).not.toContain("No model profiles");
 
     mocks.overview.mockResolvedValueOnce({ profiles: [saved], activeId: "p1" });
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => !text().includes("未能刷新档案列表"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => !text().includes("Could not refresh the profile list"));
     expect(text()).toContain("DeepSeek");
     expect(mocks.overview).toHaveBeenCalledTimes(3);
   });
@@ -250,29 +250,29 @@ describe("ModelManager states", () => {
   it("shows the newly saved profile instead of the empty state when the initial list is empty, saving succeeds, and reload fails", async () => {
     mocks.overview.mockResolvedValueOnce({ profiles: [], activeId: null });
     mounted = mount(createElement(ModelManager));
-    await flushUntil(() => text().includes("暂无模型档案"));
+    await flushUntil(() => text().includes("No model profiles"));
 
     mocks.overview.mockRejectedValueOnce(new Error("disk unreadable"));
     mocks.save.mockImplementation(async (p: { id: string; name: string }) => ({
       ...p,
       id: "new-id",
     }));
-    click(mounted!.container.querySelector('button[title="新增档案"]')!);
+    click(mounted!.container.querySelector('button[title="Add profile"]')!);
     await flush();
     const nameLabel = [...mounted!.container.querySelectorAll("label")].find(
-      (l) => l.textContent?.trim() === "显示名称",
+      (l) => l.textContent?.trim() === "Display name",
     );
     const nameInput = mounted!.container.querySelector<HTMLInputElement>(
       `input[id="${nameLabel!.htmlFor}"]`,
     );
     setInputValue(nameInput!, "new profile");
-    clickButton(mounted!.container, "保存");
-    await flushUntil(() => text().includes("未能刷新档案列表：disk unreadable"));
+    clickButton(mounted!.container, "Save");
+    await flushUntil(() => text().includes("Could not refresh the profile list: disk unreadable"));
     const listHasNew = [...mounted!.container.querySelectorAll(".nx-menu-item")].some((b) =>
       b.textContent?.includes("new profile"),
     );
     expect(listHasNew, "After saving, the list must contain the new profile, not the empty state").toBe(true);
-    expect(text()).not.toContain("暂无模型档案");
+    expect(text()).not.toContain("No model profiles");
 
     mocks.overview.mockResolvedValueOnce({
       profiles: [
@@ -291,8 +291,8 @@ describe("ModelManager states", () => {
       ],
       activeId: null,
     });
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => !text().includes("未能刷新档案列表"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => !text().includes("Could not refresh the profile list"));
     expect(text()).toContain("new profile");
   });
 });
@@ -307,7 +307,7 @@ describe("ModelPanel modal keyboard behavior", () => {
   it("closes on Escape when there are no unsaved changes", async () => {
     const onClose = vi.fn();
     mounted = mount(createElement(ModelPanel, { onClose }));
-    await flushUntil(() => text().includes("模型配置"));
+    await flushUntil(() => text().includes("Model settings"));
     act(() => {
       modalEl().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
@@ -321,13 +321,13 @@ describe("ModelPanel modal keyboard behavior", () => {
     const onClose = vi.fn();
     mocks.ask.mockResolvedValueOnce(false);
     mounted = mount(createElement(ModelPanel, { onClose }));
-    await flushUntil(() => text().includes("模型配置"));
-    const newBtn = mounted!.container.querySelector<HTMLButtonElement>('button[title="新增档案"]');
+    await flushUntil(() => text().includes("Model settings"));
+    const newBtn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Add profile"]');
     expect(newBtn).not.toBeNull();
     act(() => newBtn!.click());
     await flush();
     const nameInput = [...mounted!.container.querySelectorAll("label")].find((l) =>
-      l.textContent?.trim() === "显示名称",
+      l.textContent?.trim() === "Display name",
     );
     const input = mounted!.container.querySelector<HTMLInputElement>(
       `input[id="${nameInput!.htmlFor}"]`,
@@ -338,7 +338,7 @@ describe("ModelPanel modal keyboard behavior", () => {
       input!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await flush();
-    expect(text()).toContain("有未保存的修改");
+    expect(text()).toContain("· unsaved changes");
     act(() => {
       modalEl().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),

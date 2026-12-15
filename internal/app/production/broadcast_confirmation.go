@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -104,16 +105,16 @@ type broadcastConfirmationAuditPayload struct {
 
 func normalizeBroadcastTabIDs(tabIDs []string, currentTabID string) error {
 	if len(tabIDs) == 0 || len(tabIDs) > maxBroadcastTargets {
-		return ipc.BadParam(fmt.Errorf("广播目标数量必须是 1-%d", maxBroadcastTargets))
+		return ipc.BadParam(msg.Errorf("The number of broadcast targets must be 1-%d", maxBroadcastTargets))
 	}
 	seen := make(map[string]struct{}, len(tabIDs))
 	currentIncluded := currentTabID == ""
 	for _, tabID := range tabIDs {
 		if strings.TrimSpace(tabID) == "" {
-			return ipc.BadParam(errors.New("广播目标 tabId 不能为空"))
+			return ipc.BadParam(msg.New("The broadcast target tabId cannot be empty"))
 		}
 		if _, exists := seen[tabID]; exists {
-			return ipc.BadParam(fmt.Errorf("广播目标 tabId 重复：%s", tabID))
+			return ipc.BadParam(msg.Errorf("Duplicate broadcast target tabId: %s", tabID))
 		}
 		seen[tabID] = struct{}{}
 		if tabID == currentTabID {
@@ -121,7 +122,7 @@ func normalizeBroadcastTabIDs(tabIDs []string, currentTabID string) error {
 		}
 	}
 	if !currentIncluded {
-		return ipc.BadParam(errors.New("当前写入终端不在广播目标集合中"))
+		return ipc.BadParam(msg.New("The terminal being written to is not in the broadcast target set"))
 	}
 	return nil
 }
@@ -348,10 +349,10 @@ func broadcastConfirmationIPCError(err error) error {
 	}
 	var confirmation *broadcastConfirmationRequiredError
 	if errors.As(err, &confirmation) {
-		return ipc.WrapError(ipc.CodeNeedsConfirm, "生产环境广播需要输入实际环境名确认", err).WithDetail(confirmation.ipcDetail())
+		return ipc.WrapError(ipc.CodeNeedsConfirm, msg.T("Broadcasting in a production environment requires typing the actual environment name to confirm"), err).WithDetail(confirmation.ipcDetail())
 	}
 	if errors.Is(err, errBroadcastStaleProductionConfirmation) {
-		return ipc.WrapError(ipc.Code("conflict"), "生产确认已 stale，请重新 preflight：目标或环境已变化，请移除旧确认后重试", err)
+		return ipc.WrapError(ipc.Code("conflict"), msg.T("The production confirmation is stale. Run the preflight again: the targets or environment have changed, so remove the old confirmation and retry."), err)
 	}
 	// R-07 connect-gate denials are actionable authorization outcomes, not
 	// internal faults: surface each with a distinct code and visible reason.

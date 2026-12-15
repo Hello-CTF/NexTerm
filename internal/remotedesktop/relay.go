@@ -2,6 +2,7 @@ package remotedesktop
 
 import (
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"net"
 	"sync"
@@ -106,7 +107,7 @@ func vncFacadeHandshake(client io.ReadWriter) error {
 		return err
 	}
 	if string(version[:4]) != "RFB " {
-		return userErr("客户端不是 VNC (RFB) 客户端")
+		return userErr(msg.T("The client is not a VNC (RFB) client"))
 	}
 	if _, err := client.Write([]byte{1, rfbSecNone}); err != nil {
 		return err
@@ -116,7 +117,7 @@ func vncFacadeHandshake(client io.ReadWriter) error {
 		return err
 	}
 	if choice[0] != rfbSecNone {
-		return userErr("客户端选择了不受支持的 VNC 安全类型")
+		return userErr(msg.T("The client selected an unsupported VNC security type"))
 	}
 	_, err := client.Write([]byte{0, 0, 0, 0})
 	return err
@@ -130,10 +131,10 @@ func vncRejectClient(client io.ReadWriter, reason string) {
 	if _, err := io.ReadFull(client, make([]byte, 12)); err != nil {
 		return
 	}
-	msg := []byte{0, 0, 0, 0, 0}
-	msg[1] = byte(len(reason) >> 24)
-	msg[2] = byte(len(reason) >> 16)
-	msg[3] = byte(len(reason) >> 8)
-	msg[4] = byte(len(reason))
-	_, _ = client.Write(append(msg, reason...))
+	message := []byte{0, 0, 0, 0, 0}
+	message[1] = byte(len(reason) >> 24)
+	message[2] = byte(len(reason) >> 16)
+	message[3] = byte(len(reason) >> 8)
+	message[4] = byte(len(reason))
+	_, _ = client.Write(append(message, reason...))
 }

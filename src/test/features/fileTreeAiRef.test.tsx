@@ -97,7 +97,7 @@ describe("FileTree references a file for the AI", () => {
   it("adds a closed file as a path reference from its context menu", async () => {
     await mountTree();
     await openMenu("app.conf");
-    click(menuItem("引用到 AI")!);
+    click(menuItem("Reference in AI")!);
     expect(useUi.getState().aiPendingRefs).toEqual([
       {
         kind: "file",
@@ -117,6 +117,6 @@ describe("FileTree references a file for the AI", () => {
   it("offers no file reference for a directory", async () => {
     await mountTree();
     await openMenu("logs");
-    expect(menuItem("引用到 AI")).toBeUndefined();
+    expect(menuItem("Reference in AI")).toBeUndefined();
   });
 });

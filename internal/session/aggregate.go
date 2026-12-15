@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -440,7 +441,7 @@ func (a *Aggregator) statusLocked(entry *aggregateEntry, now time.Time) Aggregat
 	switch {
 	case entry.err != nil && !entry.errAt.Before(entry.fetchedAt) && errors.Is(entry.err, ErrHelperNotReady):
 		status.Status = AggregateHostOffline
-		status.ErrorCode, status.Error = "helper_not_ready", "主机上的持久终端组件尚未就绪，状态未知"
+		status.ErrorCode, status.Error = "helper_not_ready", msg.T("The persistent terminal component on the host is not ready yet; status unknown")
 		status.AnsweredAt = entry.errAt.UnixMilli()
 	case entry.err != nil && !entry.errAt.Before(entry.fetchedAt):
 		status.Status = AggregateHostFailed
@@ -459,7 +460,7 @@ func (a *Aggregator) statusLocked(entry *aggregateEntry, now time.Time) Aggregat
 
 func (a *Aggregator) describe(err error) (string, string) {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "timeout", "主机在限定时间内没有回应"
+		return "timeout", msg.T("The host did not respond within the time limit")
 	}
 	return a.config.Describe(err)
 }
@@ -641,7 +642,7 @@ func (m *Manager) AggregateTargetsFor(ctx context.Context) ([]AggregateTarget, e
 		// a multi-account server runs none, and an identified requester
 		// never reaches it.
 		add(AggregateTarget{
-			Host: AggregateHost{Key: AggregateKeyLocal, Kind: KindLocal, Name: "本机"},
+			Host: AggregateHost{Key: AggregateKeyLocal, Kind: KindLocal, Name: msg.T("This computer")},
 			List: m.listLocalDurable,
 		}, true)
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gen"
 	"gorm.io/gorm"
@@ -217,13 +218,13 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 		cursor := *groupID
 		for cursor != "" && !includedGroups[cursor] {
 			if visiting[cursor] {
-				bundle.Warnings = append(bundle.Warnings, "分组祖先链存在循环，已停止继续向上收集")
+				bundle.Warnings = append(bundle.Warnings, msg.T("The group ancestor chain contains a cycle; collection upward stopped"))
 				break
 			}
 			visiting[cursor] = true
 			group, found := groupByID[cursor]
 			if !found {
-				bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("分组 %s 不存在，祖先链在此处停止", cursor))
+				bundle.Warnings = append(bundle.Warnings, msg.Sprintf("Group %s does not exist; the ancestor chain stops here", cursor))
 				break
 			}
 			chain = append(chain, group)
@@ -291,14 +292,14 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 	for index := range bundle.Groups {
 		group := &bundle.Groups[index]
 		if group.DefaultJumpAssetID != nil && !bundledAssets[*group.DefaultJumpAssetID] {
-			bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("分组「%s」的默认跳板机不在导出范围内，已省略该默认值", group.Name))
+			bundle.Warnings = append(bundle.Warnings, msg.Sprintf("The default jump host of group \"%s\" is not in the export scope; the default was omitted", group.Name))
 			group.DefaultJumpAssetID = nil
 		}
 		if group.DefaultCredID == nil {
 			continue
 		}
 		if !request.WithCreds {
-			bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("分组「%s」的默认凭据未随导出携带，已省略该默认值", group.Name))
+			bundle.Warnings = append(bundle.Warnings, msg.Sprintf("The default credential of group \"%s\" was not included in the export; the default was omitted", group.Name))
 			group.DefaultCredID = nil
 			continue
 		}
@@ -314,7 +315,7 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 		for _, credID := range credIDs {
 			credRow, err := s.store.CredentialGetRow(ctx, credID)
 			if isNotFound(err) {
-				bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("资产 %s 引用的凭据 %s 不存在", credAssetRefs[credID], credID))
+				bundle.Warnings = append(bundle.Warnings, msg.Sprintf("Asset %s references credential %s, which does not exist", credAssetRefs[credID], credID))
 				continue
 			}
 			if err != nil {
@@ -322,7 +323,7 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 			}
 			secret, err := s.vault.DecryptCredentialString(ctx, credRow)
 			if err != nil {
-				bundle.Warnings = append(bundle.Warnings, fmt.Sprintf("凭据 %s 解密失败，导出时已跳过：%v", credID, err))
+				bundle.Warnings = append(bundle.Warnings, msg.Sprintf("Failed to decrypt credential %s; skipped during export: %v", credID, err))
 				continue
 			}
 			bundle.Creds = append(bundle.Creds, SyncBundleCredential{
@@ -372,7 +373,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 	bundle := request.Bundle
 	if bundle.Protocol != BundleProtocolVersion {
 		return ImportReport{}, ipc.NewError(ipc.CodeUnsupported,
-			fmt.Sprintf("不支持的同步协议版本 %d（当前支持 %d）", bundle.Protocol, BundleProtocolVersion))
+			msg.Sprintf("Unsupported sync protocol version %d (currently supported: %d)", bundle.Protocol, BundleProtocolVersion))
 	}
 	report := ImportReport{Warnings: append([]string{}, bundle.Warnings...)}
 	warnf := func(format string, args ...any) {
@@ -423,21 +424,21 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		switch {
 		case payload.ID == store.BuiltinLocalAssetID || found && existing.Builtin:
 			decision.acceptance = bundleAssetRefused
-			decision.warning = "内置\"当前设备\"不接受同步覆盖"
+			decision.warning = msg.T("The built-in \"This device\" does not accept sync overwrites")
 		case strings.TrimSpace(payload.ID) == "" || !ids.Valid(payload.ID) || strings.TrimSpace(payload.Name) == "":
 			decision.acceptance = bundleAssetRefused
 			id := strings.TrimSpace(payload.ID)
 			if id == "" {
-				id = "（空）"
+				id = msg.T(" (empty)")
 			}
-			decision.warning = fmt.Sprintf("资产 %s 的 ID 或名称不合法，已拒绝导入", id)
+			decision.warning = msg.Sprintf("The ID or name of asset %s is invalid, so the import was rejected", id)
 		case found:
 			decision.localRevision = objectRevision(existing.UpdatedAt, existing.DeletedAt)
 			decision.remoteRevision = objectRevision(payload.UpdatedAt, payload.DeletedAt)
 			decision.equalRevision = decision.localRevision == decision.remoteRevision
 			if !request.Force && decision.localRevision > decision.remoteRevision {
 				decision.acceptance = bundleAssetSkipped
-				decision.warning = fmt.Sprintf("资产 %s 的本机版本较新，已跳过；如需覆盖请使用强制同步", payload.ID)
+				decision.warning = msg.Sprintf("The local version of asset %s is newer, so it was skipped. Use force sync to overwrite it.", payload.ID)
 			}
 		default:
 			decision.remoteRevision = objectRevision(payload.UpdatedAt, payload.DeletedAt)
@@ -501,16 +502,16 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		id := strings.TrimSpace(payload.ID)
 		if id == "" {
 			report.Refused++
-			warnf("拒绝了 ID 为空的凭据")
+			warnf("%s", msg.T("Rejected a credential with an empty ID"))
 			continue
 		}
 		if !ids.Valid(id) {
 			report.Refused++
-			warnf("凭据 %s 的 ID 格式不合法，已拒绝导入", id)
+			warnf(msg.T("The ID format of credential %s is invalid; import refused"), id)
 			continue
 		}
 		if blockedCredIDs[id] {
-			warnf("凭据 %s 关联的资产版本较新或导入被拒，本机凭据保持不变", id)
+			warnf(msg.T("The asset linked to credential %s has a newer version or the import was rejected; the local credential is unchanged"), id)
 			continue
 		}
 		if seenCredIDs[id] {
@@ -518,7 +519,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		}
 		name := strings.TrimSpace(payload.Name)
 		if name == "" {
-			name = "凭据"
+			name = msg.T("Credential")
 		}
 		kind := strings.TrimSpace(payload.Kind)
 		if kind == "" {
@@ -535,7 +536,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				LocalRevision: tombstone.DeletedAt, RemoteRevision: updatedAt,
 				EqualRevision: tombstone.DeletedAt == updatedAt,
 			})
-			warnf("凭据 %s 的本机删除标记较新，已跳过导入；如需恢复请使用强制同步", id)
+			warnf(msg.T("The local deletion marker for credential %s is newer; the import was skipped. Use force sync to restore it"), id)
 			continue
 		} else if err != nil && !isNotFound(err) {
 			return ImportReport{}, err
@@ -571,7 +572,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 	preparedAssets := make([]preparedAsset, 0, len(bundle.Assets))
 	for index, payload := range bundle.Assets {
 		if id := strings.TrimSpace(payload.ID); id != "" && lastAssetIndex[id] != index {
-			warnf("资产 %s 在包内重复，仅导入最后一个", id)
+			warnf(msg.T("Asset %s is duplicated in the bundle; only the last one was imported"), id)
 			continue
 		}
 		decision := decisions[index]
@@ -599,7 +600,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		optionsJSON := payload.OptionsJSON
 		if !validJSONObject(optionsJSON) {
 			if strings.TrimSpace(optionsJSON) != "" {
-				warnf("资产 %s 的 optionsJson 不是合法 JSON，已按空处理", payload.ID)
+				warnf(msg.T("The optionsJson of asset %s is not valid JSON and was treated as empty"), payload.ID)
 			}
 			optionsJSON = "{}"
 		}
@@ -640,7 +641,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			} else if seenCredIDs[*row.CredID] {
 				// The credential is written by this import in the same transaction.
 			} else if _, err := s.store.CredentialGetRow(ctx, *row.CredID); isNotFound(err) {
-				warnf("资产 %s 引用的凭据 %s 不存在，已清除该引用", payload.ID, *row.CredID)
+				warnf(msg.T("Asset %s references credential %s, which does not exist, so the reference was cleared"), payload.ID, *row.CredID)
 				row.CredID = nil
 			} else if err != nil {
 				return ImportReport{}, err
@@ -652,7 +653,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			} else if groupPlanIDs[*row.GroupID] {
 				// The group is written by this import's group transaction.
 			} else if _, err := s.store.GroupGet(ctx, *row.GroupID); isNotFound(err) {
-				warnf("资产 %s 引用的分组 %s 不存在，已清除该引用", payload.ID, *row.GroupID)
+				warnf(msg.T("Asset %s references group %s, which does not exist, so the reference was cleared"), payload.ID, *row.GroupID)
 				row.GroupID = nil
 			} else if err != nil {
 				return ImportReport{}, err
@@ -679,16 +680,16 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		id := strings.TrimSpace(tombstone.ID)
 		if id == "" {
 			report.Refused++
-			warnf("拒绝了 ID 为空的凭据删除标记")
+			warnf("%s", msg.T("Rejected a credential deletion marker with an empty ID"))
 			continue
 		}
 		if !ids.Valid(id) {
 			report.Refused++
-			warnf("凭据删除标记 %s 的 ID 格式不合法，已拒绝导入", id)
+			warnf(msg.T("The ID format of credential deletion marker %s is invalid; import refused"), id)
 			continue
 		}
 		if boundCredIDs[id] {
-			warnf("凭据 %s 仍被本次导入的资产引用，已忽略其删除标记", id)
+			warnf(msg.T("Credential %s is still referenced by an asset in this import; its deletion marker was ignored"), id)
 			continue
 		}
 		local, err := s.store.CredentialGetRow(ctx, id)
@@ -704,7 +705,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				Kind: "credential", ID: id, Name: local.Name,
 				LocalRevision: local.UpdatedAt, RemoteRevision: tombstone.DeletedAt,
 			})
-			warnf("凭据 %s 的本机版本较新，已忽略远端删除标记；如需覆盖请使用强制同步", id)
+			warnf(msg.T("The local version of credential %s is newer; the remote deletion marker was ignored. Use force sync to overwrite it"), id)
 			continue
 		}
 		preparedTombstones = append(preparedTombstones, preparedCredTombstone{id: id, deletedAt: tombstone.DeletedAt})
@@ -723,9 +724,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			report.Refused++
 			name := id
 			if name == "" {
-				name = "（空）"
+				name = msg.T(" (empty)")
 			}
-			warnf("片段 %s 的 ID 或名称不合法，已拒绝导入", name)
+			warnf(msg.T("The ID or name of snippet %s is invalid, so the import was rejected"), name)
 			continue
 		}
 		updatedAt := payload.UpdatedAt
@@ -741,7 +742,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				LocalRevision: tombstone.DeletedAt, RemoteRevision: updatedAt,
 				EqualRevision: tombstone.DeletedAt == updatedAt,
 			})
-			warnf("片段 %s 的本机删除标记较新，已跳过导入；如需恢复请使用强制同步", id)
+			warnf(msg.T("The local deletion marker of snippet %s is newer, so the import was skipped. Use force sync to restore it."), id)
 			continue
 		}
 		existing, err := s.store.SnippetGet(ctx, id)
@@ -755,7 +756,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				Kind: "snippet", ID: id, Name: existing.Name,
 				LocalRevision: existing.UpdatedAt, RemoteRevision: updatedAt,
 			})
-			warnf("片段 %s 的本机版本较新，已跳过；如需覆盖请使用强制同步", id)
+			warnf(msg.T("The local version of snippet %s is newer, so it was skipped. Use force sync to overwrite it."), id)
 			continue
 		}
 		name := strings.TrimSpace(payload.Name)
@@ -766,7 +767,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		description, body, encodedSteps, contentErr := store.NormalizeSnippetContent(store.SnippetContent{Description: payload.Description, Body: payload.Body, Steps: bundleSteps})
 		if contentErr != nil {
 			report.Refused++
-			warnf("片段 %s 的步骤或说明不合法，已拒绝导入：%v", id, contentErr)
+			warnf(msg.T("The steps or description of snippet %s are invalid, so the import was rejected: %v"), id, contentErr)
 			continue
 		}
 		sort := payload.Sort
@@ -782,7 +783,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			if groupPlanIDs[*groupID] {
 				// The group is written by this import's group transaction.
 			} else if _, err := s.store.GroupGet(ctx, *groupID); isNotFound(err) {
-				warnf("片段 %s 引用的分组 %s 不存在，已清除该引用", id, *groupID)
+				warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), id, *groupID)
 				groupID = nil
 			} else if err != nil {
 				return ImportReport{}, err
@@ -855,7 +856,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 						LocalRevision:  localRevision,
 						RemoteRevision: objectRevision(entry.row.UpdatedAt, entry.row.DeletedAt),
 					})
-					warnf("资产 %s 在导入决策后已被本机更新，已跳过（可重新导入覆盖）", entry.row.ID)
+					warnf(msg.T("Asset %s was updated on this device after the import decision, so it was skipped (import again to overwrite)"), entry.row.ID)
 					continue
 				}
 				return err
@@ -892,7 +893,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 			if err := s.compensateCredentialTx(ctx, tx, credID, priorCredRows[credID], priorCredTombstones[credID], written); err != nil {
 				return err
 			}
-			warnf("凭据 %s 引用的资产在写入时冲突，已回滚该凭据的导入写入", credID)
+			warnf(msg.T("The asset referenced by credential %s conflicted on write; the import writes for this credential were rolled back"), credID)
 		}
 		return nil
 	}); err != nil {
@@ -925,7 +926,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				Where(credential.ID.Eq(tombstone.id)).
 				Where(ownerConditions(ctx, credential.TableName())...).
 				Delete(); err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 			if err := tx.Clauses(clause.OnConflict{
 				Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}},
@@ -934,7 +935,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				}),
 				Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 			}).Create(&store.CredentialTombstone{ID: tombstone.id, DeletedAt: tombstone.deletedAt, OwnerID: ipc.OwnerID(ctx)}).Error; err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 		}
 		return nil
@@ -981,12 +982,12 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 	for id := range orphanCandidates {
 		deleted, err := s.store.CredentialDeleteIfUnreferenced(ctx, id)
 		if err != nil {
-			warnf("清理旧凭据 %s 失败：%v", id, err)
+			warnf(msg.T("Failed to clean up old credential %s: %v"), id, err)
 			continue
 		}
 		if deleted {
 			report.CredsOrphaned++
-			warnf("凭据 %s 已不再被任何资产引用，已清理", id)
+			warnf(msg.T("Credential %s is no longer referenced by any asset and was cleaned up"), id)
 		}
 	}
 	// Group default references are checked last, once the bundle's credentials and assets exist: a reference that
@@ -997,7 +998,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		}
 		messages, err := s.store.GroupSanitizeDefaults(ctx, plan.id)
 		if err != nil {
-			warnf("检查分组 %s 的默认连接配置失败：%v", plan.id, err)
+			warnf(msg.T("Failed to check the default connection settings of group %s: %v"), plan.id, err)
 			continue
 		}
 		for _, message := range messages {
@@ -1012,14 +1013,14 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 func (s *Service) importAssetTx(ctx context.Context, tx *gorm.DB, index int, row store.AssetRow, base *store.AssetRow) (bool, error) {
 	savepoint := fmt.Sprintf("import_asset_%d", index)
 	if err := tx.SavePoint(savepoint).Error; err != nil {
-		return false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	created, err := s.store.AssetUpsertGuardedTx(ctx, tx, row, base)
 	if err == nil {
 		return created, nil
 	}
 	if rollbackErr := tx.RollbackTo(savepoint).Error; rollbackErr != nil {
-		return false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+rollbackErr.Error(), rollbackErr)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", rollbackErr.Error()), rollbackErr)
 	}
 	return false, err
 }
@@ -1034,7 +1035,7 @@ func (s *Service) importAssetTx(ctx context.Context, tx *gorm.DB, index int, row
 func (s *Service) importCredentialTx(ctx context.Context, tx *gorm.DB, cred preparedCred, snapshot *store.CredentialRow, report *ImportReport, warnf func(string, ...any)) (*store.CredentialRow, bool, error) {
 	savepoint := fmt.Sprintf("import_credential_%s", cred.id)
 	if err := tx.SavePoint(savepoint).Error; err != nil {
-		return nil, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return nil, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	landed, err := s.engine.credentialUpsertTxBound(ctx, tx, credentialObject{
 		ID: cred.id, Name: cred.name, Kind: cred.kind, UpdatedAt: cred.updatedAt,
@@ -1054,14 +1055,14 @@ func (s *Service) importCredentialTx(ctx context.Context, tx *gorm.DB, cred prep
 		}, false, nil
 	}
 	if rollbackErr := tx.RollbackTo(savepoint).Error; rollbackErr != nil {
-		return nil, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+rollbackErr.Error(), rollbackErr)
+		return nil, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", rollbackErr.Error()), rollbackErr)
 	}
 	if errors.Is(err, store.ErrWriteConflict) {
 		report.Conflicts++
 		report.ConflictDetails = append(report.ConflictDetails, SkippedNewerEntry{
 			Kind: "credential", ID: cred.id, Name: cred.name,
 		})
-		warnf("凭据 %s 在导入决策后已被本机更新，已跳过（可重新导入覆盖）", cred.id)
+		warnf(msg.T("Credential %s was updated locally after the import decision and was skipped (import again to overwrite)"), cred.id)
 		return nil, false, nil
 	}
 	return nil, false, err
@@ -1089,7 +1090,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 			Where(writtenConds...).
 			Delete()
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		compensated = info.RowsAffected == 1
 	} else {
@@ -1103,7 +1104,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 				"created_at": prior.CreatedAt, "updated_at": prior.UpdatedAt,
 			})
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		compensated = info.RowsAffected == 1
 		if !compensated {
@@ -1125,7 +1126,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 			DoUpdates: clause.AssignmentColumns([]string{"deleted_at"}),
 			Where:     clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 		}).Create(priorTombstone).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 	}
 	return nil
@@ -1143,7 +1144,7 @@ func (s *Service) credentialRowMatches(ctx context.Context, tx *gorm.DB, credID 
 		return false, nil
 	}
 	if err != nil {
-		return false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return row.Name == target.Name && row.Kind == target.Kind && row.Cipher == target.Cipher &&
 		bytes.Equal(row.Nonce, target.Nonce) && bytes.Equal(row.Blob, target.Blob) && row.KEKHint == target.KEKHint &&
@@ -1161,7 +1162,7 @@ func (s *Service) inImportTx(ctx context.Context, apply func(*gorm.DB) error) er
 		return applyErr
 	}
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -1209,17 +1210,17 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		}
 		if id == "" {
 			report.Refused++
-			warnf("拒绝了 ID 为空的分组")
+			warnf(msg.T("Rejected a group with an empty ID"))
 			continue
 		}
 		if !ids.Valid(id) {
 			report.Refused++
-			warnf("分组 %s 的 ID 格式不合法，已拒绝导入", id)
+			warnf(msg.T("The ID format of group %s is invalid; import refused"), id)
 			continue
 		}
 		name := strings.TrimSpace(payload.Name)
 		if name == "" {
-			name = "分组"
+			name = msg.T("Group")
 		}
 		createdAt, updatedAt := payload.CreatedAt, payload.UpdatedAt
 		if createdAt <= 0 {
@@ -1237,7 +1238,7 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 				LocalRevision: tombstone.DeletedAt, RemoteRevision: updatedAt,
 				EqualRevision: tombstone.DeletedAt == updatedAt,
 			})
-			warnf("分组 %s 的本机删除标记较新，已跳过导入；如需恢复请使用强制同步", id)
+			warnf(msg.T("The local deletion marker for group %s is newer; the import was skipped. Use force sync to restore it"), id)
 			continue
 		}
 		parentID := payload.ParentID
@@ -1281,7 +1282,7 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 			continue
 		}
 		if _, err := s.store.GroupGet(ctx, *plan.parentID); isNotFound(err) {
-			warnf("分组 %s 的父级 %s 不存在，已按顶级分组导入", plan.id, *plan.parentID)
+			warnf(msg.T("The parent %s of group %s does not exist; imported as a top-level group"), plan.id, *plan.parentID)
 			plan.parentID = nil
 		} else if err != nil {
 			return nil, err
@@ -1297,11 +1298,11 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		}
 		switch mergedGroupTopology(plan.id, plan.parentID, parents) {
 		case groupTopologyCycle:
-			warnf("分组 %s 的父级会在合并后形成循环，已按顶级分组导入", plan.id)
+			warnf(msg.T("The parent of group %s would form a cycle after merging; imported as a top-level group"), plan.id)
 			plan.parentID = nil
 			parents[plan.id] = nil
 		case groupTopologyTooDeep:
-			warnf("分组 %s 合并后的祖先链超过 64 层，已按顶级分组导入", plan.id)
+			warnf(msg.T("The merged ancestor chain of group %s exceeds 64 levels; imported as a top-level group"), plan.id)
 			plan.parentID = nil
 			parents[plan.id] = nil
 		}

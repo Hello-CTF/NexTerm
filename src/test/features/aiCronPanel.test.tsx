@@ -50,6 +50,8 @@ vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
 import { CronPanel } from "../../features/ai/CronPanel";
 import { useUi } from "../../app/store";
 
+// English plural forms come from the en catalog, which the shared test setup does not load.
+
 const CONV_ID = "c-1";
 
 type TestJob = {
@@ -163,14 +165,14 @@ describe("CronPanel", () => {
 
   it("reads and displays only the current conversation's scheduled jobs", async () => {
     mounted = mountPanel();
-    expect(mounted.container.textContent).toContain("正在读取…");
+    expect(mounted.container.textContent).toContain("Reading…");
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("定时任务");
+    expect(text).toContain("Scheduled tasks");
     expect(text).toContain("磁盘巡检");
-    expect(text).toContain("等待执行");
-    expect(text).toContain("1 个");
+    expect(text).toContain("Pending");
+    expect([...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent)).toContain("1 item");
     expect(mocks.list).toHaveBeenCalledTimes(1);
     expect(mocks.list).toHaveBeenCalledWith(CONV_ID);
   });
@@ -186,9 +188,9 @@ describe("CronPanel", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("所属主机：prod-host");
-    expect(text).toContain("不会新建终端");
-    expect(text).toContain("请让 AI 直接运行命令");
+    expect(text).toContain("Host: prod-host");
+    expect(text).toContain("no terminal is created");
+    expect(text).toContain("have the AI run commands directly");
   });
 
   it("reloads jobs for the new conversation after switching conversations", async () => {
@@ -215,36 +217,36 @@ describe("CronPanel", () => {
     mocks.list.mockResolvedValue([]);
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("此对话暂无定时任务");
+    expect(mounted.container.textContent).toContain("This chat has no scheduled tasks yet.");
   });
 
   it("shows loading errors and allows retry", async () => {
-    mocks.list.mockRejectedValueOnce(new Error("存储故障")).mockResolvedValueOnce([JOB_A]);
+    mocks.list.mockRejectedValueOnce(new Error("Storage failure")).mockResolvedValueOnce([JOB_A]);
     mounted = mountPanel();
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("未能读取定时任务");
-    expect(text).toContain("存储故障");
+    expect(text).toContain("Could not read scheduled jobs: ");
+    expect(text).toContain("Storage failure");
 
-    clickButton(mounted.container, "重试");
+    clickButton(mounted.container, "Retry");
     await flush();
     expect(mounted.container.textContent).toContain("磁盘巡检");
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the refresh error instead of the stale list and recovers after retry", async () => {
-    mocks.list.mockResolvedValueOnce([JOB_A]).mockRejectedValueOnce(new Error("存储故障"));
+    mocks.list.mockResolvedValueOnce([JOB_A]).mockRejectedValueOnce(new Error("Storage failure"));
     mounted = mountPanel();
     await flush();
     expect(mounted.container.textContent).toContain("磁盘巡检");
 
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("存储故障");
+    expect(text).toContain("Storage failure");
     expect(text).not.toContain("磁盘巡检");
 
-    clickButton(mounted.container, "重试");
+    clickButton(mounted.container, "Retry");
     await flush();
     expect(mounted.container.textContent).toContain("磁盘巡检");
   });
@@ -257,7 +259,7 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
     expect(mounted.container.textContent).toContain("磁盘巡检");
 
@@ -271,23 +273,23 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "停用");
+    clickRowButton(mounted.container, "磁盘巡检", "Disable");
     await flush();
     expect(mocks.setEnabled).toHaveBeenCalledWith(CONV_ID, "j-1", false);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "任务已停用");
-    expect(mounted.container.textContent).toContain("已停用");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Job disabled");
+    expect(mounted.container.textContent).toContain("Disabled");
     expect(mocks.list).toHaveBeenCalledTimes(1);
   });
 
   it("reports enable/disable failures and reloads the list", async () => {
-    mocks.setEnabled.mockRejectedValue(new Error("存储故障"));
+    mocks.setEnabled.mockRejectedValue(new Error("Storage failure"));
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "停用");
+    clickRowButton(mounted.container, "磁盘巡检", "Disable");
     await flush();
     expect(mocks.setEnabled).toHaveBeenCalledWith(CONV_ID, "j-1", false);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("未能停用任务"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to disable the task: "));
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(mounted.container.textContent).toContain("磁盘巡检");
   });
@@ -297,12 +299,12 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "删除");
+    clickRowButton(mounted.container, "磁盘巡检", "Delete");
     await flush();
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const question = String(mocks.ask.mock.calls[0]?.[0] ?? "");
     expect(question).toContain("磁盘巡检");
-    expect(question).not.toContain("所属会话");
+    expect(question).not.toMatch(/session|conversation/i);
     expect(mocks.unregister).not.toHaveBeenCalled();
     expect(mounted.container.textContent).toContain("磁盘巡检");
   });
@@ -318,12 +320,12 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "删除");
+    clickRowButton(mounted.container, "磁盘巡检", "Delete");
     await flush();
     expect(mocks.unregister).toHaveBeenCalledWith(CONV_ID, "j-1");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "定时任务已删除");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Scheduled task deleted");
     expect(mounted.container.textContent).not.toContain("磁盘巡检");
-    expect(mounted.container.textContent).toContain("此对话暂无定时任务");
+    expect(mounted.container.textContent).toContain("This chat has no scheduled tasks yet.");
   });
 
   it("keeps the job and reports deletion failures", async () => {
@@ -332,9 +334,9 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "删除");
+    clickRowButton(mounted.container, "磁盘巡检", "Delete");
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("未能删除任务"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to delete task: "));
     expect(mounted.container.textContent).toContain("磁盘巡检");
   });
 
@@ -342,28 +344,28 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickButton(mounted.container, "新建定时任务");
-    expect(mounted.container.querySelector('select[aria-label="所属 AI 会话"]')).toBeNull();
+    clickButton(mounted.container, "New scheduled task");
+    expect(mounted.container.querySelector('select[aria-label*="conversation" i]')).toBeNull();
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="任务名称"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Job name"]')!,
       "Clean logs",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!,
       "truncate old logs",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="cron 表达式"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Cron expression"]')!,
       "0 4 * * *",
     );
-    clickButton(mounted.container, "高级设置");
+    clickButton(mounted.container, "Advanced settings");
     setInputValue(
       mounted.container.querySelector<HTMLInputElement>(
-        'input[aria-label="单次执行超时（秒）"]',
+        'input[aria-label="Timeout per run (sec)"]',
       )!,
       "120",
     );
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await flush();
 
     expect(mocks.register).toHaveBeenCalledWith({
@@ -374,7 +376,7 @@ describe("CronPanel", () => {
       timezone: "UTC",
       timeoutMs: 120_000,
     });
-    expect(mocks.toast).toHaveBeenCalledWith("success", "定时任务已创建");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Scheduled task created");
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 
@@ -382,12 +384,12 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickButton(mounted.container, "新建定时任务");
-    expect(mounted.container.querySelector('input[aria-label="时区"]')).toBeNull();
-    expect(mounted.container.querySelector('input[aria-label="单次执行超时（秒）"]')).toBeNull();
-    clickButton(mounted.container, "高级设置");
-    expect(mounted.container.querySelector('input[aria-label="时区"]')).not.toBeNull();
-    clickButton(mounted.container, "取消");
+    clickButton(mounted.container, "New scheduled task");
+    expect(mounted.container.querySelector('input[aria-label="Time zone"]')).toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Timeout per run (sec)"]')).toBeNull();
+    clickButton(mounted.container, "Advanced settings");
+    expect(mounted.container.querySelector('input[aria-label="Time zone"]')).not.toBeNull();
+    clickButton(mounted.container, "Cancel");
 
     const custom = job({
       id: "j-3",
@@ -397,14 +399,14 @@ describe("CronPanel", () => {
       timeout: 0,
     });
     mocks.list.mockResolvedValue([custom]);
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
 
-    clickRowButton(mounted.container, "Custom timezone", "编辑");
-    expect(mounted.container.querySelector('input[aria-label="时区"]')).toBeNull();
+    clickRowButton(mounted.container, "Custom timezone", "Edit");
+    expect(mounted.container.querySelector('input[aria-label="Time zone"]')).toBeNull();
 
-    clickButton(mounted.container, "高级设置");
-    const tz = mounted.container.querySelector<HTMLInputElement>('input[aria-label="时区"]');
+    clickButton(mounted.container, "Advanced settings");
+    const tz = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Time zone"]');
     expect(tz?.value).toBe("Asia/Shanghai");
   });
 
@@ -420,9 +422,9 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "Empty timezone job", "编辑");
-    expect(mounted.container.querySelector('input[aria-label="时区"]')).toBeNull();
-    expect(mounted.container.querySelector('input[aria-label="单次执行超时（秒）"]')).toBeNull();
+    clickRowButton(mounted.container, "Empty timezone job", "Edit");
+    expect(mounted.container.querySelector('input[aria-label="Time zone"]')).toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Timeout per run (sec)"]')).toBeNull();
   });
 
   it("shows the backend rejection reason and preserves the form when creation fails", async () => {
@@ -433,21 +435,21 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickButton(mounted.container, "新建定时任务");
+    clickButton(mounted.container, "New scheduled task");
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!,
       "do something",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="cron 表达式"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Cron expression"]')!,
       "not a cron",
     );
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("输入内容不正确，请检查后重试");
-    expect(mounted.container.querySelector('textarea[aria-label="任务提示词"]')).not.toBeNull();
+    expect(text).toContain("The input is not valid. Check it and try again.");
+    expect(mounted.container.querySelector('textarea[aria-label="Job prompt"]')).not.toBeNull();
     expect(mocks.list).toHaveBeenCalledTimes(1);
   });
 
@@ -457,20 +459,20 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("暂无待执行时间");
-    expect(text).not.toContain("对账");
+    expect(text).toContain("No upcoming run time");
+    expect(text).not.toContain("reconcil");
   });
 
   it("points the model profile default at the active profile, lists every profile, and never exposes keys", async () => {
     mounted = mountPanel();
     await flush();
-    clickButton(mounted.container, "新建定时任务");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随会话（当前：生产档案）");
-    const labels = optionLabels(mounted.container, "模型档案");
-    expect(labels[0]).toContain("跟随会话（当前：生产档案）");
+    clickButton(mounted.container, "New scheduled task");
+    expect(selectedLabel(mounted.container, "Model profile")).toContain("Follow conversation (current: 生产档案)");
+    const labels = optionLabels(mounted.container, "Model profile");
+    expect(labels[0]).toContain("Follow conversation (current: 生产档案)");
     expect(labels.some((l) => l.includes("生产档案 · example-model"))).toBe(true);
     expect(labels.some((l) => l.includes("备用档案 · backup-model"))).toBe(true);
-    expect(labels.some((l) => l.includes("同步档案 · example-model（密钥已保存）"))).toBe(true);
+    expect(labels.some((l) => l.includes("同步档案 · example-model (key saved)"))).toBe(true);
     expect(labels.join("\n")).not.toContain("sk-real-key");
     expect(mocks.modelOverview).toHaveBeenCalled();
   });
@@ -480,17 +482,17 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickButton(mounted.container, "新建定时任务");
-    chooseSelectOption(mounted.container, "模型档案", "备用档案");
+    clickButton(mounted.container, "New scheduled task");
+    chooseSelectOption(mounted.container, "Model profile", "备用档案");
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!,
       "truncate old logs",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="cron 表达式"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Cron expression"]')!,
       "0 4 * * *",
     );
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await flush();
 
     expect(mocks.register).toHaveBeenCalledWith({
@@ -500,7 +502,7 @@ describe("CronPanel", () => {
       timezone: "UTC",
       modelProfileId: "p-other",
     });
-    expect(mocks.toast).toHaveBeenCalledWith("success", "定时任务已创建");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Scheduled task created");
   });
 
   it("prefills current values, discloses replacement semantics, creates a disabled replacement, deletes the old job, and restores the original enabled state", async () => {
@@ -520,14 +522,14 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("编辑定时任务");
-    expect(text).toContain("原执行记录不保留");
+    expect(text).toContain("Edit scheduled task");
+    expect(text).toContain("past run records are not kept");
 
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("备用档案 · backup-model");
-    chooseSelectOption(mounted.container, "模型档案", "生产档案 · example-model");
-    clickButton(mounted.container, "保存");
+    expect(selectedLabel(mounted.container, "Model profile")).toContain("备用档案 · backup-model");
+    chooseSelectOption(mounted.container, "Model profile", "生产档案 · example-model");
+    clickButton(mounted.container, "Save");
     await flush();
 
     expect(mocks.register).toHaveBeenCalledWith({
@@ -542,7 +544,7 @@ describe("CronPanel", () => {
     });
     expect(mocks.unregister).toHaveBeenCalledWith(CONV_ID, "j-1");
     expect(mocks.setEnabled).toHaveBeenCalledWith(CONV_ID, "j-10", true);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "定时任务已更新");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Scheduled task updated");
   });
 
   it("keeps a disabled job disabled while editing it", async () => {
@@ -552,8 +554,8 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "check disk", "编辑");
-    clickButton(mounted.container, "保存");
+    clickRowButton(mounted.container, "check disk", "Edit");
+    clickButton(mounted.container, "Save");
     await flush();
 
     expect(mocks.register).toHaveBeenCalledWith({
@@ -571,13 +573,13 @@ describe("CronPanel", () => {
   it("rolls back the new job when deleting the old job fails, such as when it starts running during save, without leaving duplicates", async () => {
     mocks.register.mockResolvedValue(job({ id: "j-10", sessionId: CONV_ID, enabled: false }));
     mocks.unregister
-      .mockRejectedValueOnce(new Error("任务正在执行，不能删除"))
+      .mockRejectedValueOnce(new Error("The task is running and cannot be deleted"))
       .mockResolvedValueOnce(undefined);
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    clickButton(mounted.container, "保存");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    clickButton(mounted.container, "Save");
     await flush();
 
     expect(mocks.register).toHaveBeenCalledTimes(1);
@@ -586,74 +588,74 @@ describe("CronPanel", () => {
     expect(mocks.unregister).toHaveBeenNthCalledWith(2, CONV_ID, "j-10");
     expect(mocks.setEnabled).not.toHaveBeenCalled();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("无法删除原任务");
-    expect(text).toContain("原任务保持不变");
-    expect(text).toContain("任务正在执行，不能删除");
-    expect(mounted.container.querySelector('textarea[aria-label="任务提示词"]')).not.toBeNull();
-    expect(mocks.toast).not.toHaveBeenCalledWith("success", "定时任务已更新");
+    expect(text).toContain("could not delete the original task");
+    expect(text).toContain("The original is unchanged.");
+    expect(text).toContain("The task is running and cannot be deleted");
+    expect(mounted.container.querySelector('textarea[aria-label="Job prompt"]')).not.toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalledWith("success", "Scheduled task updated");
   });
 
   it("keeps a persistent manual-resolution warning when rollback also fails, disables editing for affected jobs, and clears it after resolution", async () => {
     mocks.register.mockResolvedValue(job({ id: "j-10", sessionId: CONV_ID, enabled: false }));
-    mocks.unregister.mockRejectedValue(new Error("存储故障"));
+    mocks.unregister.mockRejectedValue(new Error("Storage failure"));
     const both = [JOB_A, job({ id: "j-10", sessionId: CONV_ID, enabled: false })];
     mocks.list.mockResolvedValue(both);
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    clickButton(mounted.container, "保存");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    clickButton(mounted.container, "Save");
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("请手动删除其一");
+    expect(text).toContain("delete one manually");
     expect(text).toContain(`${CONV_ID}/j-1`);
     expect(text).toContain(`${CONV_ID}/j-10`);
-    expect(text).toContain("存储故障");
+    expect(text).toContain("Storage failure");
     const editDisabledFor = (rowText: string) =>
       [...mounted!.container.querySelectorAll("button")].find(
         (b) =>
-          b.textContent?.trim() === "编辑" &&
+          b.textContent?.trim() === "Edit" &&
           b.parentElement?.parentElement?.textContent?.includes(rowText),
       )?.disabled;
     expect(editDisabledFor("磁盘巡检")).toBe(true);
     expect(editDisabledFor("check disk")).toBe(true);
 
     mocks.list.mockResolvedValue([JOB_A]);
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
-    expect(mounted.container.textContent).not.toContain("请手动删除其一");
+    expect(mounted.container.textContent).not.toContain("delete one manually");
   });
 
   it("does not treat a read failure as conflict resolution and keeps the warning", async () => {
     mocks.register.mockResolvedValue(job({ id: "j-10", sessionId: CONV_ID, enabled: false }));
-    mocks.unregister.mockRejectedValue(new Error("存储故障"));
+    mocks.unregister.mockRejectedValue(new Error("Storage failure"));
     const both = [JOB_A, job({ id: "j-10", sessionId: CONV_ID, enabled: false })];
     mocks.list.mockResolvedValue(both);
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    clickButton(mounted.container, "保存");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    clickButton(mounted.container, "Save");
     await flush();
-    expect(mounted.container.textContent).toContain("请手动删除其一");
+    expect(mounted.container.textContent).toContain("delete one manually");
 
-    mocks.list.mockRejectedValue(new Error("磁盘炸了"));
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    mocks.list.mockRejectedValue(new Error("Disk exploded"));
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("磁盘炸了");
-    expect(text).toContain("请手动删除其一");
+    expect(text).toContain("Disk exploded");
+    expect(text).toContain("delete one manually");
 
     mocks.list.mockResolvedValue(both);
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
-    expect(mounted.container.textContent).toContain("请手动删除其一");
+    expect(mounted.container.textContent).toContain("delete one manually");
 
     mocks.list.mockResolvedValue([JOB_A]);
-    click(mounted.container.querySelector('button[title="刷新"]')!);
+    click(mounted.container.querySelector('button[title="Refresh"]')!);
     await flush();
-    expect(mounted.container.textContent).not.toContain("请手动删除其一");
+    expect(mounted.container.textContent).not.toContain("delete one manually");
   });
 
   it("blocks saving while the row enable/disable action is pending and submits the latest state after it completes", async () => {
@@ -663,15 +665,15 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    clickRowButton(mounted.container, "磁盘巡检", "停用");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    clickRowButton(mounted.container, "磁盘巡检", "Disable");
     await flush();
 
     const save = [...mounted.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "保存",
+      (b) => b.textContent?.trim() === "Save",
     );
     expect(save?.disabled).toBe(true);
-    expect(save?.getAttribute("title")).toBe("正在启用或停用此任务，完成后再保存");
+    expect(save?.getAttribute("title")).toBe("This task is being enabled or disabled. Save after it finishes.");
     if (save) click(save);
     await flush();
     expect(mocks.register).not.toHaveBeenCalled();
@@ -679,34 +681,34 @@ describe("CronPanel", () => {
     slowToggle.resolve(job({ id: "j-1", sessionId: CONV_ID, name: "磁盘巡检", enabled: false }));
     await flush();
     const saveAfter = [...mounted.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "保存",
+      (b) => b.textContent?.trim() === "Save",
     );
     expect(saveAfter?.disabled).toBe(false);
-    clickButton(mounted.container, "保存");
+    clickButton(mounted.container, "Save");
     await flush();
 
     expect(mocks.register).toHaveBeenCalledWith(expect.objectContaining({ disabled: true }));
     expect(mocks.unregister).toHaveBeenCalledWith(CONV_ID, "j-1");
     expect(mocks.setEnabled).not.toHaveBeenCalledWith(CONV_ID, "j-10", true);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "定时任务已更新");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Scheduled task updated");
   });
 
   it("keeps the replacement disabled and reports the error when enabling it fails", async () => {
     mocks.register.mockResolvedValue(job({ id: "j-10", sessionId: CONV_ID, enabled: false }));
-    mocks.setEnabled.mockRejectedValue(new Error("存储故障"));
+    mocks.setEnabled.mockRejectedValue(new Error("Storage failure"));
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    clickButton(mounted.container, "保存");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    clickButton(mounted.container, "Save");
     await flush();
 
     expect(mocks.setEnabled).toHaveBeenCalledWith(CONV_ID, "j-10", true);
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("任务已保存，但未能启用：存储故障"),
+      expect.stringContaining("Task saved but could not be enabled: Storage failure"),
     );
-    expect(mounted.container.querySelector('textarea[aria-label="任务提示词"]')).toBeNull();
+    expect(mounted.container.querySelector('textarea[aria-label="Job prompt"]')).toBeNull();
   });
 
   it("locks enable/disable, delete, and edit actions for a row while saving", async () => {
@@ -715,8 +717,8 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    clickButton(mounted.container, "保存");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    clickButton(mounted.container, "Save");
     await flush();
 
     const rowButton = (label: string) =>
@@ -725,30 +727,30 @@ describe("CronPanel", () => {
           b.textContent?.trim() === label &&
           b.parentElement?.parentElement?.textContent?.includes("磁盘巡检"),
       );
-    expect(rowButton("停用")?.disabled).toBe(true);
-    expect(rowButton("删除")?.disabled).toBe(true);
-    expect(rowButton("编辑")?.disabled).toBe(true);
+    expect(rowButton("Disable")?.disabled).toBe(true);
+    expect(rowButton("Delete")?.disabled).toBe(true);
+    expect(rowButton("Edit")?.disabled).toBe(true);
 
     slow.resolve(job({ id: "j-10", sessionId: CONV_ID }));
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("success", "定时任务已更新");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Scheduled task updated");
   });
 
   it("blocks deletion and repeated editing while an edit is open but still allows enable/disable", async () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
     const rowButton = (label: string) =>
       [...mounted!.container.querySelectorAll("button")].find(
         (b) =>
           b.textContent?.trim() === label &&
           b.parentElement?.parentElement?.textContent?.includes("磁盘巡检"),
       );
-    expect(rowButton("删除")?.disabled).toBe(true);
-    expect(rowButton("删除")?.getAttribute("title")).toBe("正在编辑，请先保存或取消");
-    expect(rowButton("编辑")?.disabled).toBe(true);
-    expect(rowButton("停用")?.disabled).toBe(false);
+    expect(rowButton("Delete")?.disabled).toBe(true);
+    expect(rowButton("Delete")?.getAttribute("title")).toBe("Editing. Save or cancel first.");
+    expect(rowButton("Edit")?.disabled).toBe(true);
+    expect(rowButton("Disable")?.disabled).toBe(false);
   });
 
   it("does not allow editing a running job", async () => {
@@ -764,17 +766,17 @@ describe("CronPanel", () => {
 
     const edit = [...mounted.container.querySelectorAll("button")].find(
       (b) =>
-        b.textContent?.trim() === "编辑" &&
+        b.textContent?.trim() === "Edit" &&
         b.parentElement?.parentElement?.textContent?.includes("磁盘巡检"),
     );
     expect(edit?.disabled).toBe(true);
-    expect(edit?.getAttribute("title")).toBe("任务正在执行，暂时不能编辑");
+    expect(edit?.getAttribute("title")).toBe("The job is running and cannot be edited right now");
   });
 
   it("shows that a job without an assigned profile follows the current profile", async () => {
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("跟随会话（当前：生产档案）");
+    expect(mounted.container.textContent).toContain("Follow conversation (current: 生产档案)");
   });
 
   it("marks a deleted saved profile and offers an unknown-profile option and warning while editing", async () => {
@@ -789,20 +791,20 @@ describe("CronPanel", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("档案已删除");
+    expect(text).toContain("Profile deleted");
     expect(text).toContain("p-ghost");
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
-    expect(mounted.container.textContent).toContain("任务所用的模型已删除");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("p-ghost");
-    const labels = optionLabels(mounted.container, "模型档案");
-    expect(labels.some((l) => l.includes("未知档案（可能已删除）") && l.includes("p-ghost"))).toBe(
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    expect(mounted.container.textContent).toContain("The task's model was deleted");
+    expect(selectedLabel(mounted.container, "Model profile")).toContain("p-ghost");
+    const labels = optionLabels(mounted.container, "Model profile");
+    expect(labels.some((l) => l.includes("Unknown profile (may have been deleted)") && l.includes("p-ghost"))).toBe(
       true,
     );
   });
 
   it("reports profile-loading failures without affecting the job list or creation", async () => {
-    mocks.modelOverview.mockRejectedValue(new Error("档案服务不可用"));
+    mocks.modelOverview.mockRejectedValue(new Error("Profile service unavailable"));
     const withProfile = job({
       id: "j-1",
       sessionId: CONV_ID,
@@ -816,22 +818,22 @@ describe("CronPanel", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("磁盘巡检");
-    expect(text).toContain("档案 p-other");
-    expect(text).not.toContain("档案已删除");
+    expect(text).toContain("Profile p-other");
+    expect(text).not.toContain("Profile deleted");
 
-    clickButton(mounted.container, "新建定时任务");
-    expect(mounted.container.textContent).toContain("未能读取模型列表：档案服务不可用");
-    expect(optionLabels(mounted.container, "模型档案")).toEqual(["跟随会话（未能读取）"]);
+    clickButton(mounted.container, "New scheduled task");
+    expect(mounted.container.textContent).toContain("Could not read the model list: Profile service unavailable");
+    expect(optionLabels(mounted.container, "Model profile")).toEqual(["Follow conversation (could not be read)"]);
 
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!,
       "do something",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="cron 表达式"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Cron expression"]')!,
       "0 1 * * *",
     );
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await flush();
     expect(mocks.register).toHaveBeenCalledWith({
       sessionId: CONV_ID,
@@ -842,7 +844,7 @@ describe("CronPanel", () => {
   });
 
   it("shows unknown profile status in the edit form when profile loading fails instead of claiming deletion", async () => {
-    mocks.modelOverview.mockRejectedValue(new Error("档案服务不可用"));
+    mocks.modelOverview.mockRejectedValue(new Error("Profile service unavailable"));
     const withProfile = job({
       id: "j-1",
       sessionId: CONV_ID,
@@ -853,17 +855,17 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("未能读取模型列表：档案服务不可用");
-    expect(text).toContain("无法确认任务所用的模型");
-    expect(text).not.toContain("可能已删除");
-    expect(text).not.toContain("已不存在");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("p-other");
-    const labels = optionLabels(mounted.container, "模型档案");
-    expect(labels[0]).toContain("跟随会话（未能读取）");
+    expect(text).toContain("Could not read the model list: Profile service unavailable");
+    expect(text).toContain("Cannot confirm the task's model");
+    expect(text).not.toContain("may have been deleted");
+    expect(text).not.toContain("was deleted");
+    expect(selectedLabel(mounted.container, "Model profile")).toContain("p-other");
+    const labels = optionLabels(mounted.container, "Model profile");
+    expect(labels[0]).toContain("Follow conversation (could not be read)");
     expect(
-      labels.some((l) => l.includes("已存档案（未能读取）") && l.includes("p-other")),
+      labels.some((l) => l.includes("Saved profile (could not be read)") && l.includes("p-other")),
     ).toBe(true);
   });
 
@@ -873,37 +875,37 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickButton(mounted.container, "新建定时任务");
-    expect(optionLabels(mounted.container, "模型档案")[0]).toContain("跟随会话（正在读取…）");
+    clickButton(mounted.container, "New scheduled task");
+    expect(optionLabels(mounted.container, "Model profile")[0]).toContain("Follow conversation (reading…)");
 
     slow.resolve(OVERVIEW);
     await flush();
-    expect(optionLabels(mounted.container, "模型档案")[0]).toContain("跟随会话（当前：生产档案）");
+    expect(optionLabels(mounted.container, "Model profile")[0]).toContain("Follow conversation (current: 生产档案)");
   });
 
   it("rejects creation and reports it when the selected profile is found to be deleted before submission", async () => {
     mounted = mountPanel();
     await flush();
 
-    clickButton(mounted.container, "新建定时任务");
-    chooseSelectOption(mounted.container, "模型档案", "备用档案");
+    clickButton(mounted.container, "New scheduled task");
+    chooseSelectOption(mounted.container, "Model profile", "备用档案");
     mocks.modelOverview.mockResolvedValue({ profiles: [PROFILE_ACTIVE], activeId: "p-active" });
     act(() => useUi.getState().bumpModelProfilesRevision());
     await flush();
 
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!,
       "do something",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="cron 表达式"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Cron expression"]')!,
       "0 1 * * *",
     );
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await flush();
 
     expect(mocks.register).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("所选模型已被删除");
+    expect(mounted.container.textContent).toContain("The selected model was deleted");
   });
 
   it("shows the model of the conversation's latest run as the followed model", async () => {
@@ -911,9 +913,9 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
     expect(mocks.runs).toHaveBeenCalledWith(CONV_ID, 20);
-    expect(mounted.container.textContent).toContain("跟随会话（当前：备用档案）");
-    clickButton(mounted.container, "新建定时任务");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随会话（当前：备用档案）");
+    expect(mounted.container.textContent).toContain("Follow conversation (current: 备用档案)");
+    clickButton(mounted.container, "New scheduled task");
+    expect(selectedLabel(mounted.container, "Model profile")).toContain("Follow conversation (current: 备用档案)");
   });
 
   it("ignores a later subagent run when resolving the followed model", async () => {
@@ -923,27 +925,27 @@ describe("CronPanel", () => {
     ]);
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("跟随会话（当前：备用档案）");
+    expect(mounted.container.textContent).toContain("Follow conversation (current: 备用档案)");
   });
 
   it("falls back to the active profile when the latest run's profile no longer exists", async () => {
     mocks.runs.mockResolvedValue([{ id: "r-1", profileId: "p-deleted" }]);
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("跟随会话（当前：生产档案）");
+    expect(mounted.container.textContent).toContain("Follow conversation (current: 生产档案)");
   });
 
   it("refreshes profile data after the profile revision increments", async () => {
     mocks.modelOverview.mockResolvedValue({ profiles: [], activeId: null });
     mounted = mountPanel();
     await flush();
-    expect(mounted.container.textContent).toContain("跟随会话");
+    expect(mounted.container.textContent).toContain("Follow conversation");
 
     mocks.modelOverview.mockResolvedValue(OVERVIEW);
     mocks.runs.mockResolvedValue([]);
     act(() => useUi.getState().bumpModelProfilesRevision());
     await flush();
-    expect(mounted.container.textContent).toContain("跟随会话（当前：生产档案）");
+    expect(mounted.container.textContent).toContain("Follow conversation (current: 生产档案)");
     expect(mocks.modelOverview).toHaveBeenCalledTimes(2);
   });
 
@@ -963,14 +965,14 @@ describe("CronPanel", () => {
     expect(nameSpan).toBeTruthy();
     expect(nameSpan!.className).toContain("break-words");
 
-    clickButton(mounted.container, "新建定时任务");
-    const root = selectTrigger(mounted.container, "模型档案").closest(".nx-select-root") as HTMLElement;
+    clickButton(mounted.container, "New scheduled task");
+    const root = selectTrigger(mounted.container, "Model profile").closest(".nx-select-root") as HTMLElement;
     expect(root).toBeTruthy();
     const row = root.parentElement!;
     expect(row.className).toContain("flex-wrap");
     expect(root.className).toContain("min-w-0");
     expect(root.className).toContain("flex-1");
-    expect(selectedLabel(mounted.container, "模型档案")).toContain("跟随会话");
+    expect(selectedLabel(mounted.container, "Model profile")).toContain("Follow conversation");
   });
 
   it("uses the latest of schedule, retry, and circuit-breaker times for next execution and prioritizes disabled state without showing pending execution", async () => {
@@ -986,10 +988,10 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
     expect(mounted.container.textContent).toContain(
-      `下次执行 ${new Date("2032-04-05T06:00:00Z").toLocaleString()}`,
+      `Next run ${new Date("2032-04-05T06:00:00Z").toLocaleString()}`,
     );
-    expect(mounted.container.textContent).toContain("启用、停用和删除只影响所选任务");
-    expect(mounted.container.textContent).toContain("删除对话时，其定时任务一并删除");
+    expect(mounted.container.textContent).toContain("Enabling, disabling and deleting affect only the selected task.");
+    expect(mounted.container.textContent).toContain("Deleting a conversation also deletes its scheduled tasks.");
 
     const disabled = job({
       id: "j-disabled",
@@ -1006,12 +1008,12 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("已停用");
-    expect(text).toContain("暂无待执行时间");
+    expect(text).toContain("Disabled");
+    expect(text).toContain("No upcoming run time");
     const badges = [...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent);
-    expect(badges).not.toContain("执行中");
-    expect(badges).not.toContain("已暂停");
-    expect(text).not.toContain("下次执行");
+    expect(badges).not.toContain("Running");
+    expect(badges).not.toContain("Paused");
+    expect(text).not.toContain("Next run");
   });
 
   it("requires confirmation for unsaved edits before switching jobs, canceling, or closing the panel", async () => {
@@ -1021,30 +1023,30 @@ describe("CronPanel", () => {
     mounted = mountPanel();
     await flush();
 
-    clickRowButton(mounted.container, "磁盘巡检", "编辑");
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!,
       "dirty draft",
     );
-    clickRowButton(mounted.container, "Backup job", "编辑");
+    clickRowButton(mounted.container, "Backup job", "Edit");
     await flush();
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')?.value).toBe("dirty draft");
+    expect(mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')?.value).toBe("dirty draft");
 
-    click(mounted.container.querySelector('button[title="关闭"]')!);
+    click(mounted.container.querySelector('button[title="Close"]')!);
     await flush();
     expect(mocks.onClose).not.toHaveBeenCalled();
 
-    clickButton(mounted.container, "取消");
+    clickButton(mounted.container, "Cancel");
     await flush();
-    expect(mounted.container.querySelector('textarea[aria-label="任务提示词"]')).not.toBeNull();
+    expect(mounted.container.querySelector('textarea[aria-label="Job prompt"]')).not.toBeNull();
 
     mocks.ask.mockResolvedValue(true);
-    clickRowButton(mounted.container, "Backup job", "编辑");
+    clickRowButton(mounted.container, "Backup job", "Edit");
     await flush();
-    expect(mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务提示词"]')?.value).toBe("backup");
+    expect(mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')?.value).toBe("backup");
 
-    click(mounted.container.querySelector('button[title="关闭"]')!);
+    click(mounted.container.querySelector('button[title="Close"]')!);
     await flush();
     expect(mocks.onClose).toHaveBeenCalledTimes(1);
   });

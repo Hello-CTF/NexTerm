@@ -236,10 +236,10 @@ describe("auth logout device cleanup", () => {
 		expect(useAuth.getState().error?.code).toBe("cleanup_failed");
 		expect(useAuth.getState().error?.message).toContain("t1");
 		expect(useAuth.getState().error?.message).toContain("s-dev");
-		expect(useAuth.getState().error?.message).toContain("8 秒");
-		expect(useAuth.getState().error?.message).toContain("补充清理");
+		expect(useAuth.getState().error?.message).toContain("within 8 seconds");
+		expect(useAuth.getState().error?.message).toContain("will finish cleanup for the original session");
 		expect(useUi.getState().toasts.some((toast) =>
-			toast.text.includes("t1") && toast.text.includes("s-dev") && toast.text.includes("8 秒")
+			toast.text.includes("t1") && toast.text.includes("s-dev") && toast.text.includes("within 8 seconds")
 		)).toBe(true);
 	});
 
@@ -280,10 +280,10 @@ describe("auth logout device cleanup", () => {
 		const authError = useAuth.getState().error;
 		expect(authError?.code).toBe("cleanup_failed");
 		expect(authError?.message).toContain("t1");
-		expect(authError?.message).toContain("8 秒");
-		expect(authError?.message).toContain("补充清理");
+		expect(authError?.message).toContain("within 8 seconds");
+		expect(authError?.message).toContain("will finish cleanup for the original session");
 		expect(useAuth.getState().cleanupError).toEqual(authError);
-		expect(useUi.getState().toasts.some((toast) => toast.text.includes("t1") && toast.text.includes("8 秒"))).toBe(true);
+		expect(useUi.getState().toasts.some((toast) => toast.text.includes("t1") && toast.text.includes("within 8 seconds"))).toBe(true);
 
 		const workspaceB = {
 			id: "ws-b",

@@ -80,7 +80,7 @@ export interface NotificationClickEvent {
 }
 
 // One preview-link viewer: its server-assigned ID, the display name it set (absent until it sets one; shown as
-// 「访客 {ordinal}」) and whether it holds input control.
+// "Guest {ordinal}") and whether it holds input control.
 export interface PreviewViewerInfo {
   id: string;
   name?: string;

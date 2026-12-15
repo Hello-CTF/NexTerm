@@ -2,11 +2,11 @@ package sync
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const maxBundleFileBytes = 8 << 20
@@ -35,21 +35,21 @@ func (s *Service) ReadBundleFileWithOptions(_ context.Context, path string, opts
 	}
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
-		return "", ipc.NewError(ipc.CodeBadParam, "资产包路径为空")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle path is empty"))
 	}
 	data, err := os.ReadFile(trimmed)
 	if err != nil {
-		return "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("无法读取资产包文件: %v", err))
+		return "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unable to read the asset bundle file: %v", err))
 	}
 	if len(data) > maxBundleFileBytes+bundleHeaderSize+bundleGCMTagSize {
-		return "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("资产包文件超过 %d MiB，拒绝读取", maxBundleFileBytes>>20))
+		return "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The asset bundle file exceeds %d MiB; read refused", maxBundleFileBytes>>20))
 	}
 	plaintext, err := decodeBundleContainer(data, opts.Password)
 	if err != nil {
 		return "", err
 	}
 	if len(plaintext) > maxBundleFileBytes {
-		return "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("资产包内容超过 %d MiB，拒绝读取", maxBundleFileBytes>>20))
+		return "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The asset bundle content exceeds %d MiB; read refused", maxBundleFileBytes>>20))
 	}
 	return string(plaintext), nil
 }
@@ -60,20 +60,20 @@ func (s *Service) WriteBundleFileWithOptions(_ context.Context, path string, con
 	}
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "资产包路径为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle path is empty"))
 	}
 	if len(content) > maxBundleFileBytes {
-		return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("资产包内容超过 %d MiB，拒绝写入", maxBundleFileBytes>>20))
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The asset bundle content exceeds %d MiB; write refused", maxBundleFileBytes>>20))
 	}
 	data, err := encodeBundleContainer([]byte(content), opts.Password)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(trimmed, data, 0o600); err != nil {
-		return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("无法写入资产包文件: %v", err))
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unable to write the asset bundle file: %v", err))
 	}
 	if err := os.Chmod(trimmed, 0o600); err != nil {
-		return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("无法设置资产包文件权限: %v", err))
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unable to set permissions on the asset bundle file: %v", err))
 	}
 	return &BundleWriteResult{Encrypted: opts.Password != ""}, nil
 }

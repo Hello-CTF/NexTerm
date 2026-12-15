@@ -12,6 +12,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 	"github.com/coder/websocket"
@@ -225,15 +226,15 @@ func (m *previewRelayManager) Start(ctx context.Context) error {
 // requested; the cost is that viewers of the old link are disconnected.
 func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS int64, write bool) (*previewShareCreateResult, error) {
 	if m.sessions == nil || m.remote == nil || m.dialFeed == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "只读预览仅在桌面端可用")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Read-only preview is available only on desktop"))
 	}
 	tab, err := m.sessions.Tab(tabID)
 	if err != nil {
-		return nil, ipc.NewError(ipc.CodeNotFound, "终端标签页不存在或已关闭")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The terminal tab does not exist or has been closed"))
 	}
 	info := tab.Info()
 	if info.Exited {
-		return nil, ipc.NewError(ipc.CodeBadParam, "终端已退出，无法创建只读预览")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The terminal has exited; a read-only preview cannot be created"))
 	}
 
 	m.mu.Lock()
@@ -264,7 +265,7 @@ func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS in
 	m.mu.Lock()
 	if m.closed || m.ctx == nil {
 		m.mu.Unlock()
-		return nil, ipc.NewError(ipc.CodeDisconnected, "预览中继服务未就绪")
+		return nil, ipc.NewError(ipc.CodeDisconnected, msg.T("The preview relay service is not ready"))
 	}
 	m.mu.Unlock()
 
@@ -352,7 +353,7 @@ func (m *previewRelayManager) Create(ctx context.Context, tabID string, ttlMS in
 		cancel()
 		_ = receiver.Close()
 		_ = m.sessions.DetachChannel(relay.channelID)
-		return nil, ipc.NewError(ipc.CodeDisconnected, "预览中继服务未就绪")
+		return nil, ipc.NewError(ipc.CodeDisconnected, msg.T("The preview relay service is not ready"))
 	}
 	if existing := m.relays[tabID]; existing != nil {
 		// Concurrent create race: the later arrival yields, and its self-built shell is recycled by defer.
@@ -750,7 +751,7 @@ func registerPreviewRelayCommands(dispatcher *ipc.Dispatcher, relay *previewRela
 		func() error {
 			return ipc.RegisterNested(dispatcher, "preview_share_create", func(ctx context.Context, _ *ipc.Call, input previewShareCreateRequest) (*previewShareCreateResult, error) {
 				if input.TabID == "" || input.TTLMS <= 0 {
-					return nil, ipc.NewError(ipc.CodeBadParam, "tabId/ttlMs 不能为空")
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.T("tabId/ttlMs cannot be empty"))
 				}
 				return relay.Create(ctx, input.TabID, input.TTLMS, input.Write)
 			})
@@ -758,7 +759,7 @@ func registerPreviewRelayCommands(dispatcher *ipc.Dispatcher, relay *previewRela
 		func() error {
 			return ipc.RegisterNested(dispatcher, "preview_share_active", func(ctx context.Context, _ *ipc.Call, input previewShareActiveRequest) (previewShareActiveResult, error) {
 				if input.TabID == "" {
-					return previewShareActiveResult{}, ipc.NewError(ipc.CodeBadParam, "tabId 不能为空")
+					return previewShareActiveResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("tabId cannot be empty"))
 				}
 				return relay.Active(ctx, input.TabID), nil
 			})

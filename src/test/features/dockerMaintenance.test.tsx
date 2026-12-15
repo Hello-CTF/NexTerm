@@ -125,9 +125,9 @@ function mountWithClient(node: ReactNode): MountedView {
 }
 
 async function typeEnvironmentNameAndConfirm() {
-  const input = document.body.querySelector<HTMLInputElement>('input[aria-label="输入环境名 production"]');
+  const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
   if (!input) throw new Error("environment input not found");
-  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("确认执行"));
+  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm run"));
   if (!confirm) throw new Error("production confirm not found");
   expect(confirm.disabled).toBe(true);
   setInputValue(input, "production");
@@ -183,8 +183,8 @@ describe("Compose stack grouping and production actions", () => {
     await waitFor(() => expect(mocks.composeAction).toHaveBeenCalledTimes(1));
     await flush();
 
-    expect(document.body.querySelector('input[aria-label="输入生产环境确认文字"]')).toBeNull();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label^="Enter the environment name"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).toBeNull();
     expect(mocks.composeAction).toHaveBeenCalledTimes(1);
     mounted.unmount();
   });
@@ -195,7 +195,7 @@ describe("Compose stack grouping and production actions", () => {
     clickButton(mounted.container, "down");
     await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.composeAction).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     await typeEnvironmentNameAndConfirm();
     await waitFor(() => expect(mocks.composeAction).toHaveBeenCalledTimes(2));
     expect(mocks.composeAction.mock.calls[1][3]).toEqual({
@@ -227,8 +227,8 @@ describe("Compose stack actions", () => {
     expect(mocks.composeAction).toHaveBeenCalledWith("s1", "shop", "up", undefined);
     expect(mounted.container.textContent).toContain("started web");
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(useUi.getState().pushToast).toHaveBeenCalledWith("success", "shop · up 已完成");
-    await press(mounted.container, "关闭");
+    expect(useUi.getState().pushToast).toHaveBeenCalledWith("success", "shop · up completed");
+    await press(mounted.container, "Close");
     expect(mounted.container.textContent).not.toContain("started web");
     mounted.unmount();
   });
@@ -254,19 +254,19 @@ describe("Compose stack actions", () => {
     };
 
     const loading = render({ state: "loading" });
-    expect(loading.text).toContain("加载中");
-    expect(loading.text).toContain("正在读取 Compose 元数据");
-    expect(loading.text).not.toContain("只读");
-    expect(loading.text).not.toContain("失败");
+    expect(loading.text).toContain("Loading");
+    expect(loading.text).toContain("Reading Compose metadata");
+    expect(loading.text).not.toContain("Read-only");
+    expect(loading.text).not.toContain("Failed");
     expect(loading.upDisabled).toBe(true);
 
     const failed = render({ state: "failed", error: "docker compose ls 超时" });
-    expect(failed.text).toContain("只读");
-    expect(failed.text).toContain("读取 Compose 元数据失败：docker compose ls 超时");
+    expect(failed.text).toContain("Read-only");
+    expect(failed.text).toContain("Failed to read Compose metadata: docker compose ls 超时");
 
     const missing = render({ state: "ready" });
-    expect(missing.text).toContain("只读");
-    expect(missing.text).toContain("未找到该 Compose 项目的配置信息");
+    expect(missing.text).toContain("Read-only");
+    expect(missing.text).toContain("Configuration for this Compose project was not found");
   });
 
   it("offers the remaining actions from the compact menu", async () => {
@@ -274,7 +274,7 @@ describe("Compose stack actions", () => {
     const mounted = mountWithClient(
       createElement(ComposeStackHeader, { sessionId: "s1", project: "shop", stack, onChanged: vi.fn(), compact: true }),
     );
-    const more = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="更多 Compose 操作"]')!;
+    const more = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="More Compose actions"]')!;
     await act(async () => {
       more.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await flushMacrotask();
@@ -295,8 +295,8 @@ describe("Compose edit and redeploy", () => {
     const upCommand = "docker 'compose' '--project-name' 'shop' 'up' '--detach'";
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, workingDir: "/opt/deploy/shop", upCommand }, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    const dialog = document.body.querySelector('[aria-label="确认 Compose 变更"]')!;
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    const dialog = document.body.querySelector('[aria-label="Confirm Compose changes"]')!;
     expect(dialog.textContent).toContain("/opt/deploy/shop");
     expect(dialog.textContent).toContain(upCommand);
     mounted.unmount();
@@ -305,10 +305,10 @@ describe("Compose edit and redeploy", () => {
   it("falls back to a generic command line when the preview is unavailable", async () => {
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, workingDir: "/opt/deploy/shop" }, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    const dialog = document.body.querySelector('[aria-label="确认 Compose 变更"]')!;
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    const dialog = document.body.querySelector('[aria-label="Confirm Compose changes"]')!;
     expect(dialog.textContent).toContain("/opt/deploy/shop");
-    expect(dialog.textContent).toContain("docker compose up -d（命令预览不可用）");
+    expect(dialog.textContent).toContain("docker compose up -d (command preview unavailable)");
     mounted.unmount();
   });
 
@@ -317,8 +317,8 @@ describe("Compose edit and redeploy", () => {
     const onChanged = vi.fn();
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, upCommand }, onClose: vi.fn(), onChanged }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    clickButton(document.body, "保存并 up -d");
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composeAttach).toHaveBeenCalledTimes(1));
     expect(mocks.composePrepare.mock.calls[0][0]).toMatchObject({ confirmedCommand: upCommand });
     await waitFor(() => expect(document.body.textContent).toContain("shop · server-command up"));
@@ -329,34 +329,34 @@ describe("Compose edit and redeploy", () => {
   it("sends an empty confirmedCommand when the stack has no command preview", async () => {
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    clickButton(document.body, "保存并 up -d");
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
     expect(mocks.composePrepare.mock.calls[0][0]).toMatchObject({ confirmedCommand: "" });
     mounted.unmount();
   });
 
   it("asks to reopen the editor and refreshes stacks when the stack changed", async () => {
-    mocks.composePrepare.mockRejectedValueOnce({ code: "bad_param", message: "栈配置已变化，请重新确认" });
+    mocks.composePrepare.mockRejectedValueOnce({ code: "compose_changed", message: "The stack configuration has changed. Confirm again." });
     const onChanged = vi.fn();
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, upCommand: "old" }, onClose: vi.fn(), onChanged }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    clickButton(document.body, "保存并 up -d");
-    await waitForRendered(() => expect(document.body.textContent).toContain("栈配置已变化，请关闭后重新打开编辑器确认"));
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    clickButton(document.body, "Save and up -d");
+    await waitForRendered(() => expect(document.body.textContent).toContain("The stack configuration has changed. Close and reopen the editor to confirm."));
     expect(onChanged).toHaveBeenCalled();
     expect(mocks.composeAttach).not.toHaveBeenCalled();
     mounted.unmount();
   });
 
   it("reports a saved file when attach finds the stack changed", async () => {
-    mocks.composeAttach.mockRejectedValueOnce({ code: "bad_param", message: "栈配置已变化，请重新确认" });
+    mocks.composeAttach.mockRejectedValueOnce({ code: "compose_changed", message: "The stack configuration has changed. Confirm again." });
     const onChanged = vi.fn();
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    clickButton(document.body, "保存并 up -d");
-    await waitForRendered(() => expect(document.body.textContent).toContain("文件已保存，但栈配置已变化，未执行 up -d；请关闭后重新打开编辑器确认"));
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    clickButton(document.body, "Save and up -d");
+    await waitForRendered(() => expect(document.body.textContent).toContain("The file was saved, but the stack configuration has changed, so up -d was not run. Close and reopen the editor to confirm."));
     expect(onChanged).toHaveBeenCalled();
     mounted.unmount();
   });
@@ -366,15 +366,15 @@ describe("Compose edit and redeploy", () => {
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
     await waitFor(() => expect(mocks.saveCalled).toBe(1));
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
     expect(document.body.textContent).toContain("services: old");
     expect(document.body.textContent).toContain("services: new");
     expect(mocks.composePrepare).not.toHaveBeenCalled();
     expect(mocks.fsWrite).not.toHaveBeenCalled();
 
-    clickButton(document.body, "保存并 up -d");
+    clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     expect(mocks.fsWrite).not.toHaveBeenCalled();
     expect(mocks.composeAttach).not.toHaveBeenCalled();
     await typeEnvironmentNameAndConfirm();
@@ -412,11 +412,11 @@ describe("Compose edit and redeploy", () => {
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
     await waitFor(() => expect(mocks.saveCalled).toBe(1));
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
 
-    clickButton(document.body, "保存并 up -d");
+    clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     await typeEnvironmentNameAndConfirm();
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mocks.composeAttach).toHaveBeenCalledTimes(1));
@@ -451,10 +451,10 @@ describe("Compose edit and redeploy", () => {
       .mockResolvedValue({ ticket: "ticket-1", contentHash: "content-hash-1" });
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("保存并重新部署"));
-    clickButton(document.body, "保存并 up -d");
+    await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
+    clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
 
     // 第一个挑战：输入并确认
     await typeEnvironmentNameAndConfirm();
@@ -462,11 +462,11 @@ describe("Compose edit and redeploy", () => {
 
     // 同 target/environment、不同 hash 的连续挑战必须清空并锁定：上一挑战的
     // 输入不得用于新身份。
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="输入环境名 production"]');
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     expect(input?.value).toBe("");
     const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.includes("确认执行"),
+      (button) => button.textContent?.includes("Confirm run"),
     );
     expect(confirm?.disabled).toBe(true);
 
@@ -494,11 +494,11 @@ describe("Compose edit and redeploy", () => {
     };
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("值已脱敏"));
+    await waitFor(() => expect(document.body.textContent).toContain("(value masked)"));
     const text = document.body.textContent ?? "";
     expect(text).toContain("PASSWORD");
     expect(text).toContain("API_TOKEN");
-    expect(text).toContain("值已脱敏");
+    expect(text).toContain("(value masked)");
     expect(text).not.toContain("old-secret");
     expect(text).not.toContain("new-secret");
     expect(text).not.toContain("old-token");
@@ -538,25 +538,25 @@ describe("Docker disk prune", () => {
     mocks.prune.mockRejectedValueOnce(challenge());
     const mounted = mountWithClient(createElement(DockerDiskPanel, { sessionId: "s1", visible: true }));
     await waitFor(() => expect(mounted.container.textContent).toContain("orphan"));
-    clickButton(mounted.container, "生成精确预览");
+    clickButton(mounted.container, "Generate exact preview");
     await waitFor(() => expect(mocks.prunePreview).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mounted.container.textContent).toContain("将删除 1 项"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("1 item will be deleted"));
     expect(mounted.container.textContent).toContain("old-web");
     expect(mocks.prune).not.toHaveBeenCalled();
     await waitFor(() => {
-      const button = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "确认删除预览项");
+      const button = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Confirm deleting previewed items");
       expect(button?.disabled).toBe(false);
     });
-    clickButton(mounted.container, "确认删除预览项");
+    clickButton(mounted.container, "Confirm deleting previewed items");
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(1));
     await flush();
 
-    expect(mounted.container.textContent).toContain("prune 执行失败");
+    expect(mounted.container.textContent).toContain("prune failed");
     expect(mocks.prune).toHaveBeenCalledTimes(1);
     expect(mocks.prune).toHaveBeenCalledWith("s1", "preview-token", "c".repeat(64), undefined);
-    expect(document.body.querySelector('input[aria-label="输入生产环境确认文字"]')).toBeNull();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).toBeNull();
-    expect(mounted.container.textContent).not.toContain("成功项释放");
+    expect(document.body.querySelector('input[aria-label^="Enter the environment name"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).toBeNull();
+    expect(mounted.container.textContent).not.toContain("successful items freed");
     mounted.unmount();
   });
 
@@ -586,19 +586,19 @@ describe("Docker disk prune", () => {
     });
     const mounted = mountWithClient(createElement(DockerDiskPanel, { sessionId: "s1", visible: true }));
     await waitFor(() => expect(mounted.container.textContent).toContain("orphan"));
-    clickButton(mounted.container, "生成精确预览");
+    clickButton(mounted.container, "Generate exact preview");
     await waitFor(() => expect(mocks.prunePreview).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mounted.container.textContent).toContain("将删除 1 项"));
-    clickButton(mounted.container, "确认删除预览项");
+    await waitFor(() => expect(mounted.container.textContent).toContain("1 item will be deleted"));
+    clickButton(mounted.container, "Confirm deleting previewed items");
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     await typeEnvironmentNameAndConfirm();
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(2));
     expect(mocks.prune.mock.calls[1]).toEqual([
       "s1", "preview-token", "c".repeat(64),
       { confirmed: true, targetSetHash: "a".repeat(64), commandHash: "b".repeat(64), environmentNames: ["production"] },
     ]);
-    await waitFor(() => expect(mounted.container.textContent).toContain("成功项释放"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("successful items freed"));
     mounted.unmount();
   });
 });

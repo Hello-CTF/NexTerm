@@ -57,38 +57,38 @@ export interface HelperOperationViewProps {
 }
 
 const STAGE_LABELS = new Map<string, string>([
-  ["discover", t("检测远端环境")],
-  ["probe", t("查找已有持久终端组件")],
-  ["cache", t("检查持久终端组件缓存")],
-  ["upload", t("上传持久终端组件")],
-  ["verify", t("校验持久终端组件")],
-  ["start", t("启动持久终端组件")],
-  ["ready", t("持久终端已就绪")],
-  ["backoff", t("连接暂时失败，正在重试")],
-  ["install_update", t("准备持久终端组件更新")],
-  ["deferred", t("当前有进程运行，更新已延后")],
-  ["switch", t("切换持久终端组件")],
-  ["updated", t("持久终端组件已更新")],
-  ["fallback", t("正在使用临时终端")],
-  ["failed", t("持久终端组件操作失败")],
-  ["update", t("更新持久终端组件")],
-  ["rollback", t("回滚持久终端组件")],
+  ["discover", t("Detect remote environment")],
+  ["probe", t("Find existing persistent terminal component")],
+  ["cache", t("Check persistent terminal component cache")],
+  ["upload", t("Upload persistent terminal component")],
+  ["verify", t("Verify persistent terminal component")],
+  ["start", t("Start persistent terminal component")],
+  ["ready", t("Persistent terminal ready")],
+  ["backoff", t("The connection failed for now; retrying")],
+  ["install_update", t("Preparing the persistent terminal component update")],
+  ["deferred", t("Processes are running, so the update was postponed")],
+  ["switch", t("Switch persistent terminal component")],
+  ["updated", t("Persistent terminal component updated")],
+  ["fallback", t("Using a temporary terminal")],
+  ["failed", t("Persistent terminal component operation failed")],
+  ["update", t("Update persistent terminal component")],
+  ["rollback", t("Roll back persistent terminal component")],
 ]);
 
 export function helperStageText(stage: string): string {
   const value = stage.trim();
-  return STAGE_LABELS.get(value) ?? (value || t("未知"));
+  return STAGE_LABELS.get(value) ?? (value || t("Unknown"));
 }
 
 // Stages where the helper is up and nothing is pending: attempt counters and deadlines no longer mean anything.
 const HEALTHY_STAGES = new Set(["ready", "updated"]);
 
 function textOrUnknown(value: string | null | undefined): string {
-  return value?.trim() || t("未知");
+  return value?.trim() || t("Unknown");
 }
 
 function metadataText(value: string | number | null | undefined): string {
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : t("未知");
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : t("Unknown");
   return textOrUnknown(value);
 }
 
@@ -109,20 +109,20 @@ function attemptText(attempt: number | null | undefined, maxAttempts: number | n
 function offlineCompatibilityText(compatibility: HelperCompatibility): string {
   switch (compatibility) {
     case "compatible":
-      return t("协议兼容；发布版本不同不妨碍继续。");
+      return t("Protocol compatible; a different release version does not prevent continuing.");
     case "incompatible":
-      return t("协议不兼容；正在运行的组件不会被自动替换。");
+      return t("Protocol incompatible; the running component will not be replaced automatically.");
     case "unknown":
-      return t("兼容性未知，不能推断可安全继续。");
+      return t("Compatibility is unknown, so it cannot be assumed safe to continue.");
   }
 }
 
 type VersionField = "release" | "commit" | "protocol" | "sha256";
 
 const VERSION_FIELDS: readonly { key: VersionField; label: string }[] = [
-  { key: "release", label: t("发布版本") },
-  { key: "commit", label: t("提交") },
-  { key: "protocol", label: t("协议") },
+  { key: "release", label: t("Release version") },
+  { key: "commit", label: t("Commit") },
+  { key: "protocol", label: t("Protocol") },
   { key: "sha256", label: "SHA-256" },
 ];
 
@@ -167,15 +167,15 @@ function versionSummary(version: HelperVersionPresentation): string {
   const release = versionValue(version, "release");
   const commit = versionValue(version, "commit");
   const protocol = versionValue(version, "protocol");
-  if (release) parts.push(t("版本 {replace}", { replace: release.replace(/^v/i, "") }));
-  if (commit) parts.push(t("提交 {value}", { value: shortCommit(commit) }));
-  if (protocol) parts.push(t("协议 {protocol}", { protocol }));
-  return parts.join(" · ") || t("组件版本");
+  if (release) parts.push(t("Version {replace}", { replace: release.replace(/^v/i, "") }));
+  if (commit) parts.push(t("Commit {value}", { value: shortCommit(commit) }));
+  if (protocol) parts.push(t("Protocol {protocol}", { protocol }));
+  return parts.join(" · ") || t("Component version");
 }
 
 // An incompatible helper is never replaced by the app, so the only way past it is to stop it on the host.
 const INCOMPATIBLE_REMEDY =
-  t("可在主机上手动结束旧的持久终端组件进程（其中运行的终端会话会随之结束），然后重新连接，NexTerm 会安装新组件。");
+  t("You can manually end the old persistent terminal component process on the host (terminal sessions running in it end with it), then reconnect, and NexTerm installs the new component.");
 
 function versionCompatibilityText(
   compatibility: HelperCompatibility,
@@ -187,18 +187,19 @@ function versionCompatibilityText(
   switch (compatibility) {
     case "compatible": {
       // A failed operation cannot be "continued": the protocol matching is all that can be said.
-      const base = failed ? t("协议兼容") : t("协议兼容，可继续使用");
       const updateAvailable = update?.status === "available" || update?.status === "deferred";
-      return updateAvailable ? t("{base}；有可用更新。", { base }) : `${base}。`;
+      if (failed) return updateAvailable ? t("Protocol compatible; an update is available.") : t("Protocol compatible.");
+      return updateAvailable ? t("Protocol compatible; you can keep using it, and an update is available.") : t("Protocol compatible; you can keep using it.");
     }
     case "incompatible": {
       const localProtocol = versionValue(local, "protocol");
       const runningProtocol = versionValue(running, "protocol");
-      const protocols = localProtocol && runningProtocol ? t("（本地 {localProtocol}，主机 {runningProtocol}）", { localProtocol, runningProtocol }) : "";
-      return t("协议不兼容{protocols}：NexTerm 无法使用主机上正在运行的持久终端组件，也不会自动替换它，持久终端暂不可用。{value}", { protocols, value: INCOMPATIBLE_REMEDY });
+      return localProtocol && runningProtocol
+        ? t("Protocol incompatible (local {localProtocol}, host {runningProtocol}): NexTerm cannot use the persistent terminal component running on the host and will not replace it automatically, so persistent terminals are unavailable for now. {remedy}", { localProtocol, runningProtocol, remedy: INCOMPATIBLE_REMEDY })
+        : t("Protocol incompatible: NexTerm cannot use the persistent terminal component running on the host and will not replace it automatically, so persistent terminals are unavailable for now. {remedy}", { remedy: INCOMPATIBLE_REMEDY });
     }
     case "unknown":
-      return t("无法确认兼容性，不能推断可安全继续。");
+      return t("Cannot confirm compatibility, so it cannot be assumed safe to continue.");
   }
 }
 
@@ -253,16 +254,16 @@ function CopyButton({ name, value }: { name: string; value: string }) {
       <button
         type="button"
         className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
-        aria-label={t("复制{name}", { name })}
+        aria-label={t("Copy {name}", { name })}
         onClick={() => {
           setState("idle");
           copyText(value).then(() => show("copied"), () => show("failed"));
         }}
       >
-        {state === "copied" ? t("已复制") : state === "failed" ? t("复制失败") : t("复制")}
+        {state === "copied" ? t("Copied") : state === "failed" ? t("Copy failed") : t("Copy")}
       </button>
       <span role="status" aria-live="polite" className="nx-sr-only">
-        {state === "copied" ? t("已复制{name}", { name }) : state === "failed" ? t("复制{name}失败", { name }) : ""}
+        {state === "copied" ? t("Copied {name}", { name }) : state === "failed" ? t("Failed to copy {name}", { name }) : ""}
       </span>
     </>
   );
@@ -286,13 +287,13 @@ function IdenticalVersion({ version }: { version: HelperVersionPresentation }) {
   const commit = versionValue(version, "commit");
   const sha256 = versionValue(version, "sha256");
   return (
-    <section aria-label={t("组件版本")} className="flex flex-col gap-1">
-      <p className="text-neutral-300">{t("{value}（本地与主机一致）", { value: versionSummary(version) })}</p>
+    <section aria-label={t("Component version")} className="flex flex-col gap-1">
+      <p className="text-neutral-300">{t("{value} (local matches host)", { value: versionSummary(version) })}</p>
       {(commit || sha256) && (
         <details>
-          <summary tabIndex={0} className="cursor-pointer text-[11px] text-neutral-500">{t("完整提交与 SHA-256")}</summary>
+          <summary tabIndex={0} className="cursor-pointer text-[11px] text-neutral-500">{t("Full commit and SHA-256")}</summary>
           <dl className="mt-1 flex flex-col gap-1">
-            {commit && <CopyValue term={t("提交")} value={commit} />}
+            {commit && <CopyValue term={t("Commit")} value={commit} />}
             {sha256 && <CopyValue term="SHA-256" value={sha256} />}
           </dl>
         </details>
@@ -314,7 +315,7 @@ function VersionSection({
     return (
       <section aria-label={label} className="min-w-0 rounded border border-neutral-800/70 p-2">
         <h3 className="font-medium text-neutral-200">{label}</h3>
-        <p className="mt-1 text-neutral-500">{t("无法确认（未提供或无法验证）。")}</p>
+        <p className="mt-1 text-neutral-500">{t("Cannot confirm (not provided or cannot be verified).")}</p>
       </section>
     );
   }
@@ -338,9 +339,9 @@ function VersionSection({
             >
               <dt className="text-neutral-500">{term}</dt>
               <dd className={`flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 ${differs ? "font-medium text-[var(--nx-fg-warning)]" : "text-neutral-300"}`}>
-                <span data-value className={copyable ? "min-w-0 break-all font-mono" : "min-w-0 break-words"}>{value ?? t("未提供")}</span>
-                {differs && <span className="nx-badge nx-badge-amber">{t("不同")}</span>}
-                {copyable && <CopyButton name={t("{label}的{term}", { label, term })} value={value} />}
+                <span data-value className={copyable ? "min-w-0 break-all font-mono" : "min-w-0 break-words"}>{value ?? t("Not provided")}</span>
+                {differs && <span className="nx-badge nx-badge-amber">{t("Different")}</span>}
+                {copyable && <CopyButton name={t("{term} of {label}", { label, term })} value={value} />}
               </dd>
             </div>
           );
@@ -371,14 +372,14 @@ function VersionComparison({
     <div className="flex flex-col gap-2">
       {anyKnown ? (
         <div className="grid gap-2 md:grid-cols-2">
-          <VersionSection label={deviceAgent ? t("本机 NexTerm 版本") : t("本机内置版本")} version={local} other={running} />
-          <VersionSection label={deviceAgent ? t("设备代理版本") : t("主机上运行的版本")} version={running} other={local} />
+          <VersionSection label={deviceAgent ? t("This NexTerm version") : t("Built-in version on this computer")} version={local} other={running} />
+          <VersionSection label={deviceAgent ? t("Device agent version") : t("Version running on the host")} version={running} other={local} />
         </div>
       ) : (
-        <p className="text-neutral-500">{t("本地与主机上的组件版本均无法确认。")}</p>
+        <p className="text-neutral-500">{t("The component versions on this device and on the host cannot be confirmed.")}</p>
       )}
       <p className="text-neutral-400">
-        <span className="font-medium">{t("兼容性：")}</span>
+        <span className="font-medium">{t("Compatibility:")}</span>
         {versionCompatibilityText(compatibility ?? "unknown", local, running, update, failed)}
       </p>
     </div>
@@ -438,27 +439,27 @@ export function HelperOperationView({
     offlineCompatibility === "compatible";
   const plainCurrent = healthy && update ? updateIsPlainCurrent(update) : false;
   const statusText = failed
-    ? t("持久终端暂时不可用")
-    : `${helperStageText(stage)}${plainCurrent ? t("，组件已是最新版本") : ""}`;
+    ? t("Persistent terminal temporarily unavailable")
+    : `${helperStageText(stage)}${plainCurrent ? t(", component is already up to date") : ""}`;
 
   // Diagnostics list only what applies to this stage: no placeholders for values that do not exist yet or any more.
   const diagnostics: { term: string; value: string }[] = [];
   // The status line already names a non-failed stage; a failure replaces it, so the stage that failed is listed.
-  if (failed || busyLabel) diagnostics.push({ term: t("阶段"), value: helperStageText(stage) });
+  if (failed || busyLabel) diagnostics.push({ term: t("Stage"), value: helperStageText(stage) });
   const reasonText = presentText(reason);
-  if (reasonText) diagnostics.push({ term: t("原因"), value: reasonText });
+  if (reasonText) diagnostics.push({ term: t("Reason"), value: reasonText });
   const attempts = attemptText(attempt, maxAttempts);
   if (attempts && !healthy && (failed || stage === "backoff" || (attempt ?? 0) > 1)) {
-    diagnostics.push({ term: t("尝试次数"), value: attempts });
+    diagnostics.push({ term: t("Attempts"), value: attempts });
   }
   const deadlineText = presentText(deadline);
-  if (deadlineText && !healthy && stage !== "fallback") diagnostics.push({ term: t("截止时间"), value: deadlineText });
+  if (deadlineText && !healthy && stage !== "fallback") diagnostics.push({ term: t("Deadline"), value: deadlineText });
   const operationText = presentText(operationId);
-  if (operationText) diagnostics.push({ term: t("操作 ID"), value: operationText });
+  if (operationText) diagnostics.push({ term: t("Operation ID"), value: operationText });
   const pathText = presentText(path);
-  if (pathText) diagnostics.push({ term: t("路径"), value: pathText });
+  if (pathText) diagnostics.push({ term: t("Path"), value: pathText });
   const transportText = presentText(transport);
-  if (transportText) diagnostics.push({ term: t("传输"), value: transportText });
+  if (transportText) diagnostics.push({ term: t("Transfers"), value: transportText });
   const showDiagnostics = diagnostics.length > 0 || showVersions;
 
   return (
@@ -467,7 +468,7 @@ export function HelperOperationView({
       className="flex flex-col gap-3 px-4 py-3 text-xs text-neutral-300"
     >
       <h2 id={titleId} className="font-medium text-neutral-100">
-        {t("持久终端组件")}
+        {t("Persistent terminal component")}
       </h2>
 
       {busyLabel && <p role="status" className="flex items-center gap-2 text-neutral-300"><IconLoader size={13} className="animate-spin" />{busyLabel}</p>}
@@ -477,10 +478,10 @@ export function HelperOperationView({
       {showDiagnostics && (
         // Healthy and in-progress stages keep the details folded; a failure opens them so the cause is visible.
         <details className="text-neutral-400" open={failed}>
-          <summary tabIndex={0} className="cursor-pointer text-[11px]">{t("诊断详情")}</summary>
+          <summary tabIndex={0} className="cursor-pointer text-[11px]">{t("Diagnostic details")}</summary>
           <div className="mt-1 flex flex-col gap-2">
             {diagnostics.length > 0 && (
-              <dl aria-label={t("后台操作状态")} className={`grid gap-1 sm:grid-cols-2 ${failed ? "text-red-300" : "text-neutral-300"}`}>
+              <dl aria-label={t("Background operation status")} className={`grid gap-1 sm:grid-cols-2 ${failed ? "text-red-300" : "text-neutral-300"}`}>
                 {diagnostics.map((item) => <Definition key={item.term} term={item.term} value={item.value} />)}
               </dl>
             )}
@@ -502,19 +503,19 @@ export function HelperOperationView({
         <div className="flex flex-col gap-2 border-t border-neutral-800/60 pt-2">
           {onRetryPersistent && (
             <p id={retryNoteId} className="text-neutral-500">
-              {t("可重试安装持久终端组件。")}
+              {t("You can retry installing the persistent terminal component.")}
             </p>
           )}
           {onContinueOrdinary && (
             <p id={ordinaryWarningId} className="text-[var(--nx-fg-warning)]">
               {restoreFailure
-                ? t("将打开一个新的临时终端；原会话不会被恢复。")
-                : t("临时终端在断开连接后结束，无法转到后台。")}
+                ? t("A new temporary terminal will open; the original session will not be restored.")
+                : t("A temporary terminal ends when disconnected and cannot be moved to the background.")}
             </p>
           )}
           {onCancel && (
             <p id={cancelNoteId} className="text-neutral-500">
-              {t("停止本次安装并保留当前连接。")}
+              {t("Stop this installation and keep the current connection.")}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -527,7 +528,7 @@ export function HelperOperationView({
                 onClick={onRetryPersistent}
                 onKeyDown={activateFromKeyboard}
               >
-                {t("重试安装组件")}
+                {t("Retry installing the component")}
               </button>
             )}
             {onContinueOrdinary && (
@@ -539,7 +540,7 @@ export function HelperOperationView({
                 onClick={onContinueOrdinary}
                 onKeyDown={activateFromKeyboard}
               >
-                {restoreFailure ? t("新建临时终端") : t("继续使用临时终端")}
+                {restoreFailure ? t("New temporary terminal") : t("Keep using the temporary terminal")}
               </button>
             )}
             {onCancel && (
@@ -551,7 +552,7 @@ export function HelperOperationView({
                 onClick={onCancel}
                 onKeyDown={activateFromKeyboard}
               >
-                {t("取消后台操作")}
+                {t("Cancel background operation")}
               </button>
             )}
           </div>
@@ -560,17 +561,17 @@ export function HelperOperationView({
 
       {offlineTrust && (
         <section
-          aria-label={t("信任离线组件文件")}
+          aria-label={t("Trust offline component file")}
           className="flex flex-col gap-2 rounded border border-neutral-800/70 p-2"
         >
-          <h3 className="font-medium text-neutral-200">{t("信任离线组件文件")}</h3>
+          <h3 className="font-medium text-neutral-200">{t("Trust offline component file")}</h3>
           <p id={offlineTrustNoteId} className="text-[var(--nx-fg-warning)]">
-            {t("只有核对 SHA-256 且协议兼容后才能信任；发布版本不同本身不代表不兼容。")}
+            {t("Trust is allowed only after the SHA-256 is verified and the protocol is compatible; a different release version does not by itself mean incompatibility.")}
           </p>
           <dl className="flex flex-col gap-1">
-            <Definition term={t("文件")} value={textOrUnknown(offlineTrust.fileName)} />
+            <Definition term={t("Files")} value={textOrUnknown(offlineTrust.fileName)} />
             <Definition term="SHA-256" value={metadataText(offlineTrust.sha256)} />
-            <Definition term={t("协议")} value={metadataText(offlineTrust.protocol)} />
+            <Definition term={t("Protocol")} value={metadataText(offlineTrust.protocol)} />
           </dl>
           <p className="text-neutral-400">{offlineCompatibilityText(offlineCompatibility)}</p>
           {onConfirmOfflineTrust && (
@@ -583,10 +584,10 @@ export function HelperOperationView({
                 onClick={onConfirmOfflineTrust}
                 onKeyDown={activateFromKeyboard}
               >
-                {t("确认 SHA-256 并信任离线文件")}
+                {t("Confirm SHA-256 and trust the offline file")}
               </button>
               {!canConfirmOfflineTrust && (
-                <p className="mt-1 text-neutral-500">{t("SHA-256 或协议信息不足，不能确认信任。")}</p>
+                <p className="mt-1 text-neutral-500">{t("There is not enough SHA-256 or protocol information to confirm trust.")}</p>
               )}
             </div>
           )}
@@ -595,30 +596,30 @@ export function HelperOperationView({
 
       {update && !plainCurrent && (
         <section
-          aria-label={t("持久终端组件更新")}
+          aria-label={t("Persistent terminal component update")}
           className="flex flex-col gap-2 rounded border border-neutral-800/70 p-2"
         >
-          <h3 className="font-medium text-neutral-200">{t("持久终端组件更新")}</h3>
+          <h3 className="font-medium text-neutral-200">{t("Persistent terminal component update")}</h3>
           <div role="status" aria-live="polite" aria-atomic="true">
-            {update.status === "current" && <p>{t("持久终端组件已是最新版本。")}</p>}
-            {update.status === "available" && <p>{t("持久终端组件有可用更新。")}</p>}
-            {update.status === "deferred" && <p>{t("当前仍有进程运行，更新已延后。")}</p>}
-            {update.status === "interrupted" && <p>{update.updated ? t("已中断运行中的进程并完成更新。") : t("活动进程已中断，尚未确认更新完成。")}</p>}
-            {update.status === "updated" && !update.updated && <p>{t("持久终端组件已更新。")}</p>}
-            {update.status === "rolled_back" && <p>{t("更新失败，已恢复为原版本。")}</p>}
+            {update.status === "current" && <p>{t("The persistent terminal component is up to date.")}</p>}
+            {update.status === "available" && <p>{t("An update is available for the persistent terminal component.")}</p>}
+            {update.status === "deferred" && <p>{t("Processes are still running, so the update was postponed.")}</p>}
+            {update.status === "interrupted" && <p>{update.updated ? t("Interrupted the running processes and completed the update.") : t("Active processes were interrupted, and the update has not been confirmed as complete.")}</p>}
+            {update.status === "updated" && !update.updated && <p>{t("The persistent terminal component was updated.")}</p>}
+            {update.status === "rolled_back" && <p>{t("The update failed and the original version was restored.")}</p>}
             {update.status === "unknown" && (
               <p>
                 {compatibility === "incompatible"
-                  ? t("主机上运行的持久终端组件协议不兼容，NexTerm 不会自动替换它。{INCOMPATIBLE_REMEDY}", { INCOMPATIBLE_REMEDY })
-                  : t("暂时无法确认更新状态。")}
+                  ? t("The persistent terminal component running on the host uses an incompatible protocol, and NexTerm will not replace it automatically. {INCOMPATIBLE_REMEDY}", { INCOMPATIBLE_REMEDY })
+                  : t("Cannot confirm the update status right now.")}
               </p>
             )}
-            {update.interrupted && update.status !== "interrupted" && <p>{t("已中断运行中的进程。")}</p>}
-            {update.updated && update.status !== "interrupted" && <p>{t("持久终端组件已更新。")}</p>}
-            {update.rolledBack && <p>{t("已恢复为更新前的版本；更新时结束的进程不会恢复。")}</p>}
-            {update.detail && <details className="mt-1 text-neutral-400"><summary tabIndex={0} className="cursor-pointer">{t("更新详情")}</summary><p>{update.detail}</p></details>}
+            {update.interrupted && update.status !== "interrupted" && <p>{t("The running process was interrupted.")}</p>}
+            {update.updated && update.status !== "interrupted" && <p>{t("The persistent terminal component was updated.")}</p>}
+            {update.rolledBack && <p>{t("Restored the pre-update version; processes that ended during the update are not restored.")}</p>}
+            {update.detail && <details className="mt-1 text-neutral-400"><summary tabIndex={0} className="cursor-pointer">{t("Update details")}</summary><p>{update.detail}</p></details>}
             {(update.status === "available" || update.status === "deferred") && <p id={updateNoteId} className="mt-1 text-[var(--nx-fg-warning)]">
-              {t("更新会保留正在运行的终端；如需中断进程，会再次确认。")}
+              {t("Updating keeps running terminals. If processes must be interrupted, you will be asked to confirm again.")}
             </p>}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -630,7 +631,7 @@ export function HelperOperationView({
                 onClick={onUpdate}
                 onKeyDown={activateFromKeyboard}
               >
-                {t("更新组件")}
+                {t("Update component")}
               </button>
             )}
             {(update.status === "available" || update.status === "deferred") && onDeferUpdate && (
@@ -641,7 +642,7 @@ export function HelperOperationView({
                 onClick={onDeferUpdate}
                 onKeyDown={activateFromKeyboard}
               >
-                {t("稍后更新")}
+                {t("Update later")}
               </button>
             )}
             {(update.status === "available" || update.status === "deferred") && onInterruptAndUpdate && (
@@ -653,7 +654,7 @@ export function HelperOperationView({
                 onClick={onInterruptAndUpdate}
                 onKeyDown={activateFromKeyboard}
               >
-                {t("中断活动进程并更新")}
+                {t("Interrupt active processes and update")}
               </button>
             )}
           </div>

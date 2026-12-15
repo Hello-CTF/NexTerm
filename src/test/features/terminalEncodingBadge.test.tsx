@@ -260,7 +260,7 @@ describe("pending directory navigation", () => {
 
     await waitFor(() => {
       const text = useUi.getState().toasts.map((toast) => toast.text).join("\n");
-      expect(text).toContain("切换目录失败");
+      expect(text).toContain("Failed to change directory");
       expect(text).toContain("write denied");
     });
     expect(harness.write).toHaveBeenCalledTimes(1);
@@ -289,7 +289,7 @@ describe("pending directory navigation", () => {
       expect(useUi.getState().workspaces[0]?.panes[0]?.tabs[0]?.pendingDirectory).toBeUndefined();
       await waitFor(() => {
         const text = useUi.getState().toasts.map((toast) => toast.text).join("\n");
-        expect(text).toContain("路径已复制");
+        expect(text).toContain("the path was copied");
       });
     },
   );
@@ -302,7 +302,7 @@ describe("pending directory navigation", () => {
 
     await waitFor(() => {
       const text = useUi.getState().toasts.map((toast) => toast.text).join("\n");
-      expect(text).toContain("复制路径失败");
+      expect(text).toContain("failed to copy the path");
       expect(text).toContain("clipboard denied");
     });
     expect(harness.copy).toHaveBeenCalledWith("D:/Project [x]");

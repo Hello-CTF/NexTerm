@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { createSyncedPreference, type SyncedPreference } from "../../app/syncedPreference";
 import { t } from "../../i18n";
+import { labeled, quoted } from "../../ui/listText";
+import { ownError } from "../../ui/errorText";
 
 // Keyword highlight rules: the stored settings, the built-in presets, validation and matching. The renderer that
 // applies them to a terminal is keywordHighlight.ts. internal/terminal/highlight validates the same settings.
@@ -70,7 +72,7 @@ const presetRule = (
 export const KEYWORD_HIGHLIGHT_PRESETS: readonly KeywordHighlightPreset[] = [
   {
     id: "errors",
-    label: t("错误"),
+    label: t("Error"),
     description: "ERROR, FAIL, FATAL, PANIC, DENIED",
     rules: [
       presetRule("(?:errors?|fail(?:ed|ure|s)?|fatal|critical|panic|denied|exception)", { foreground: "red", background: "", underline: false }),
@@ -78,13 +80,13 @@ export const KEYWORD_HIGHLIGHT_PRESETS: readonly KeywordHighlightPreset[] = [
   },
   {
     id: "warnings",
-    label: t("警告"),
+    label: t("Warning"),
     description: "WARN, WARNING, DEPRECATED",
     rules: [presetRule("(?:warn(?:ing|ings)?|deprecated)", { foreground: "yellow", background: "", underline: false })],
   },
   {
     id: "success",
-    label: t("成功"),
+    label: t("Success"),
     description: "OK, SUCCESS, PASSED, DONE",
     rules: [
       presetRule("OK", { foreground: "green", background: "", underline: false }, { caseSensitive: true }),
@@ -93,7 +95,7 @@ export const KEYWORD_HIGHLIGHT_PRESETS: readonly KeywordHighlightPreset[] = [
   },
   {
     id: "ipv4",
-    label: t("IPv4 地址"),
+    label: t("IPv4 addresses"),
     description: "192.168.1.10",
     rules: [
       presetRule("(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)", {
@@ -154,18 +156,18 @@ export function highlightPatternError(
   engine: RegexEngine,
   rule: Pick<KeywordHighlightRule, "pattern" | "regex" | "caseSensitive">,
 ): string | null {
-  if (!rule.pattern.trim()) return t("请填写匹配内容");
+  if (!rule.pattern.trim()) return t("Enter what to match");
   if (encoder.encode(rule.pattern).length > KEYWORD_HIGHLIGHT_LIMITS.patternBytes) {
-    return t("匹配内容不能超过 {bytes} 字节", { bytes: KEYWORD_HIGHLIGHT_LIMITS.patternBytes });
+    return t("The match cannot exceed {bytes} bytes", { bytes: KEYWORD_HIGHLIGHT_LIMITS.patternBytes });
   }
-  if (CONTROL_CHARS.test(rule.pattern)) return t("匹配内容不能包含换行或控制字符");
+  if (CONTROL_CHARS.test(rule.pattern)) return t("The match cannot contain line breaks or control characters");
   let compiled: CompiledPattern;
   try {
     compiled = compilePattern(engine, rule);
   } catch (cause) {
-    return t("正则表达式无效：{error}", { error: cause instanceof Error ? cause.message : String(cause) });
+    return t("Invalid regular expression: {error}", { error: cause instanceof Error ? cause.message : String(cause) });
   }
-  if (compiled.matcher("").find()) return t("匹配内容不能匹配空文本");
+  if (compiled.matcher("").find()) return t("The match cannot match empty text");
   return null;
 }
 
@@ -173,23 +175,23 @@ export function highlightPatternError(
 export function highlightRuleError(engine: RegexEngine, rule: KeywordHighlightRule): string | null {
   const patternError = highlightPatternError(engine, rule);
   if (patternError) return patternError;
-  if (!rule.foreground && !rule.background && !rule.underline) return t("请至少选择一种样式");
+  if (!rule.foreground && !rule.background && !rule.underline) return t("Choose at least one style");
   if ((rule.assetIds?.length ?? 0) > KEYWORD_HIGHLIGHT_LIMITS.assets) {
-    return t("最多选择 {count} 台主机", { count: KEYWORD_HIGHLIGHT_LIMITS.assets });
+    return t("Choose at most {count} hosts", { count: KEYWORD_HIGHLIGHT_LIMITS.assets });
   }
   return null;
 }
 
 export function highlightSettingsError(engine: RegexEngine, settings: KeywordHighlightSettings): string | null {
   if (settings.rules.length > KEYWORD_HIGHLIGHT_LIMITS.rules) {
-    return t("最多保存 {count} 条高亮规则", { count: KEYWORD_HIGHLIGHT_LIMITS.rules });
+    return t("Up to {count} highlight rules can be saved", { count: KEYWORD_HIGHLIGHT_LIMITS.rules });
   }
   for (const rule of settings.rules) {
     const error = highlightRuleError(engine, rule);
-    if (error) return `「${rule.pattern}」：${error}`;
+    if (error) return labeled(quoted(rule.pattern), error);
   }
   if (encoder.encode(JSON.stringify(settings)).length > KEYWORD_HIGHLIGHT_LIMITS.totalBytes) {
-    return t("高亮规则总大小超过 48 KiB，请删减规则");
+    return t("Highlight rules exceed 48 KiB in total; remove some rules");
   }
   return null;
 }
@@ -264,7 +266,7 @@ export function useKeywordHighlights(): KeywordHighlightSettings {
 /** Saves to the account (or the device without one); rejects an invalid value or a failed account write. */
 export async function saveKeywordHighlights(settings: KeywordHighlightSettings): Promise<void> {
   const error = highlightSettingsError(await loadRegexEngine(), settings);
-  if (error) throw new Error(error);
+  if (error) throw ownError(error);
   await store().set({
     presets: [...settings.presets],
     rules: settings.rules.map((rule) => {
@@ -430,14 +432,14 @@ export function highlightBackground(color: HighlightColor, theme: "dark" | "ligh
 
 export function highlightColorLabel(color: HighlightColor): string {
   const labels: Record<HighlightColor, string> = {
-    red: t("红色"),
-    orange: t("橙色"),
-    yellow: t("黄色"),
-    green: t("绿色"),
-    cyan: t("青色"),
-    blue: t("蓝色"),
-    magenta: t("品红"),
-    gray: t("灰色"),
+    red: t("Red"),
+    orange: t("Orange"),
+    yellow: t("Yellow"),
+    green: t("Green"),
+    cyan: t("Cyan"),
+    blue: t("Blue"),
+    magenta: t("Magenta"),
+    gray: t("Gray"),
   };
   return labels[color];
 }

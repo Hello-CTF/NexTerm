@@ -1,6 +1,7 @@
 import { fsApi, localFileApi } from "../../ipc/commands";
 import { bytesFromBase64, bytesToBase64 } from "./fileCodec";
 import { t } from "../../i18n";
+import { ownError } from "../../ui/errorText";
 
 export const UPLOAD_CHUNK_SIZE = 1024 * 1024;
 const MAX_UPLOAD_CHUNK_SIZE = 4 * 1024 * 1024;
@@ -16,7 +17,7 @@ export function fileChunkSource(file: File): ChunkReadSource {
     async read(offset, length) {
       const data = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
       if (data.length !== length) {
-        throw new Error(t("文件「{name}」的大小在读取期间发生了变化，请重新上传", { name: file.name }));
+        throw ownError(t("The size of file \"{name}\" changed while it was being read. Upload it again.", { name: file.name }));
       }
       return data;
     },
@@ -30,7 +31,7 @@ export function localPathChunkSource(localPath: string, size: number, displayPat
       const result = await localFileApi.readRange(localPath, offset, length);
       const data = bytesFromBase64(result.contentBase64);
       if (result.offset !== offset || result.size !== size || data.length !== length) {
-        throw new Error(t("文件「{displayPath}」的大小在读取期间发生了变化，请重新上传", { displayPath }));
+        throw ownError(t("The size of file \"{displayPath}\" changed while it was being read. Upload it again.", { displayPath }));
       }
       return data as Uint8Array<ArrayBuffer>;
     },
@@ -57,7 +58,7 @@ async function abortWithRetry(args: { sessionId: string; uploadId: string; taskI
       lastError = error;
     }
   }
-  console.warn("[files] 上传临时块清理失败；后端会话保留用于重试或空闲回收", lastError);
+  console.warn("[files] could not clean up the temporary upload chunks; the backend session stays for a retry or idle cleanup", lastError);
 }
 
 export async function uploadChunked(args: {
@@ -70,7 +71,7 @@ export async function uploadChunked(args: {
 }): Promise<void> {
   const { sessionId, remotePath, source, taskId, attemptId, onProgress } = args;
   if (!Number.isSafeInteger(source.size) || source.size < 0) {
-    throw new Error(t("上传文件大小无效"));
+    throw ownError(t("Invalid upload file size"));
   }
   onProgress?.(0, source.size);
   let uploadId: string | undefined;
@@ -90,7 +91,7 @@ export async function uploadChunked(args: {
       begun.chunkSize <= 0 ||
       begun.chunkSize > MAX_UPLOAD_CHUNK_SIZE
     ) {
-      throw new Error(t("服务端返回了无效的上传块大小：{chunkSize}", { chunkSize: begun.chunkSize }));
+      throw ownError(t("The server returned an invalid upload chunk size: {chunkSize}", { chunkSize: begun.chunkSize }));
     }
     const totalChunks = Math.ceil(source.size / begun.chunkSize);
     for (let index = 0; index < totalChunks; index += 1) {
@@ -98,7 +99,7 @@ export async function uploadChunked(args: {
       const length = Math.min(begun.chunkSize, source.size - offset);
       const data = await source.read(offset, length);
       if (data.length !== length) {
-        throw new Error(t("读取上传块 {index} 时返回了 {length} 字节，预期 {length2} 字节", { index, length: data.length, length2: length }));
+        throw ownError(t("Reading upload chunk {index} returned the wrong number of bytes (expected {expected}, got {length})", { index, expected: length, length: data.length }));
       }
       const contentBase64 = bytesToBase64(data);
       const sha256 = await sha256Hex(data);
@@ -116,7 +117,7 @@ export async function uploadChunked(args: {
             contentBase64,
           });
           if (progress.total !== source.size || progress.received < 0 || progress.received > source.size) {
-            throw new Error(t("服务端返回了无效的上传进度"));
+            throw ownError(t("The server returned an invalid upload progress"));
           }
           onProgress?.(progress.received, progress.total);
           lastError = undefined;

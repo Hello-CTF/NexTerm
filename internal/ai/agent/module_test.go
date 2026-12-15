@@ -124,7 +124,7 @@ func TestSteerDispatchParsesWireArgs(t *testing.T) {
 		t.Fatalf("unknown job dispatch = %+v", unknown)
 	}
 	empty := dispatcher.Dispatch(context.Background(), ipc.Request{Command: "ai_steer", Args: json.RawMessage(`{"jobId":"job-missing","message":"  "}`)}, ipc.Environment{})
-	if empty.OK || empty.Error == nil || !strings.Contains(empty.Error.Message, "补充指令不能为空") {
+	if empty.OK || empty.Error == nil || !strings.Contains(empty.Error.Message, "AI supplementary instructions cannot be empty") {
 		t.Fatalf("empty message dispatch = %+v", empty)
 	}
 }
@@ -143,7 +143,7 @@ func TestEditResendDispatchParsesWireArgsAndPropagatesErrors(t *testing.T) {
 	}
 
 	missing := dispatcher.Dispatch(context.Background(), ipc.Request{Command: "ai_edit_resend", Args: json.RawMessage(`{"conversationId":"conv-missing","messageId":"msg-missing"}`)}, ipc.Environment{})
-	if missing.OK || missing.Error == nil || !strings.Contains(missing.Error.Message, "消息不存在") {
+	if missing.OK || missing.Error == nil || !strings.Contains(missing.Error.Message, "The message does not exist") {
 		t.Fatalf("missing message dispatch = %+v", missing)
 	}
 
@@ -163,7 +163,7 @@ func TestEditResendDispatchParsesWireArgsAndPropagatesErrors(t *testing.T) {
 	}
 
 	nonUser := dispatcher.Dispatch(context.Background(), ipc.Request{Command: "ai_edit_resend", Args: json.RawMessage(`{"conversationId":"` + conversation.ID + `","messageId":"` + rows[1].ID + `"}`)}, ipc.Environment{})
-	if nonUser.OK || nonUser.Error == nil || !strings.Contains(nonUser.Error.Message, "只能编辑用户消息") {
+	if nonUser.OK || nonUser.Error == nil || !strings.Contains(nonUser.Error.Message, "Only user messages can be edited") {
 		t.Fatalf("non-user message dispatch = %+v", nonUser)
 	}
 
@@ -183,7 +183,7 @@ func TestEditResendDispatchParsesWireArgsAndPropagatesErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	unconfigured := bare.Dispatch(context.Background(), ipc.Request{Command: "ai_edit_resend", Args: json.RawMessage(`{"conversationId":"conv-1","messageId":"msg-1"}`)}, ipc.Environment{})
-	if unconfigured.OK || unconfigured.Error == nil || !strings.Contains(unconfigured.Error.Message, "AI 对话存储未配置") {
+	if unconfigured.OK || unconfigured.Error == nil || !strings.Contains(unconfigured.Error.Message, "AI conversation store is not configured") {
 		t.Fatalf("unconfigured store dispatch = %+v", unconfigured)
 	}
 }

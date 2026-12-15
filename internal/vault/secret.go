@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -28,14 +29,14 @@ func (v *Vault) EncryptSecret(ctx context.Context, plaintext string) (string, er
 
 func (v *Vault) DecryptSecret(ctx context.Context, envelope string) (string, error) {
 	if !strings.HasPrefix(envelope, store.SecretEnvelopePrefix) {
-		return "", ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: 不是密文信封")
+		return "", ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: not a ciphertext envelope"))
 	}
 	raw, err := base64.StdEncoding.DecodeString(envelope[len(store.SecretEnvelopePrefix):])
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeDecrypt, "凭据解密失败: 信封解码失败", err)
+		return "", ipc.WrapError(ipc.CodeDecrypt, msg.T("Credential decryption failed: failed to decode the envelope"), err)
 	}
 	if len(raw) <= nonceLength {
-		return "", ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: 信封长度不合法")
+		return "", ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: invalid envelope length"))
 	}
 	dek, err := v.currentDEK(ctx)
 	if err != nil {

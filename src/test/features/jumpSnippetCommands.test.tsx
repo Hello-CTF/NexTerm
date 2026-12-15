@@ -50,7 +50,7 @@ afterEach(() => {
 describe("jump palette snippets", () => {
   it("inserts a single-command snippet", () => {
     const cmd = commands([snippet("a", [])]).find((c) => c.id === "snippet-a");
-    expect(cmd?.label).toBe("插入片段 片段a");
+    expect(cmd?.label).toBe("Insert snippet 片段a");
     cmd?.run();
     expect(mocks.insert).toHaveBeenCalledTimes(1);
     expect(mocks.execute).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe("jump palette snippets", () => {
   it("runs a multi-step snippet through the step-by-step executor instead of inserting it", () => {
     const steps = [{ name: "一", command: "ls", confirm: true }, { name: "二", command: "pwd", confirm: false }] as SnippetDto["steps"];
     const cmd = commands([snippet("m", steps)]).find((c) => c.id === "snippet-m");
-    expect(cmd?.label).toBe("执行片段 片段m");
+    expect(cmd?.label).toBe("Run snippet 片段m");
     cmd?.run();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.insert).not.toHaveBeenCalled();
@@ -74,6 +74,6 @@ describe("jump palette snippets", () => {
     expect(mocks.execute).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("info", "带参数的片段请在片段面板中执行");
+    expect(toast).toHaveBeenCalledWith("info", "Run snippets with parameters from the snippets panel");
   });
 });

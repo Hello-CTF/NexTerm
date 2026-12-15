@@ -96,9 +96,9 @@ describe("CommandBlockPanel actions", () => {
   it("shows no extra buttons when the handlers are not passed", () => {
     mounted = mount(<CommandBlockPanel {...base} blocks={[mk(1, "ls", true)]} />);
     const t = titles(mounted.container);
-    expect(t).not.toContain("重新运行");
-    expect(t).not.toContain("保存为片段");
-    expect(t).not.toContain("让 AI 解释这段输出");
+    expect(t).not.toContain("Rerun");
+    expect(t).not.toContain("Save as snippet");
+    expect(t).not.toContain("Ask AI to explain this output");
   });
 
   it("calls the handlers of a finished block", () => {
@@ -110,9 +110,9 @@ describe("CommandBlockPanel actions", () => {
       <CommandBlockPanel {...base} blocks={[done]} onRerun={onRerun} onSaveAsSnippet={onSaveAsSnippet} onExplain={onExplain} />,
     );
     const row = mounted.container.querySelector("[data-command-block='1']")!;
-    (row.querySelector('button[title="重新运行"]') as HTMLElement).click();
-    (row.querySelector('button[title="保存为片段"]') as HTMLElement).click();
-    (row.querySelector('button[title="让 AI 解释这段输出"]') as HTMLElement).click();
+    (row.querySelector('button[title="Rerun"]') as HTMLElement).click();
+    (row.querySelector('button[title="Save as snippet"]') as HTMLElement).click();
+    (row.querySelector('button[title="Ask AI to explain this output"]') as HTMLElement).click();
     expect(onRerun).toHaveBeenCalledWith(done);
     expect(onSaveAsSnippet).toHaveBeenCalledWith(done);
     expect(onExplain).toHaveBeenCalledWith(done, "out");
@@ -123,11 +123,11 @@ describe("CommandBlockPanel actions", () => {
     mounted = mount(
       <CommandBlockPanel {...base} blocks={[mk(1, "ls", true), mk(2, "pwd", true), mk(3, "sleep 9", false)]} onRerun={onRerun} />,
     );
-    const buttons = Array.from(mounted.container.querySelectorAll<HTMLButtonElement>('button[aria-label="重新运行"]'));
+    const buttons = Array.from(mounted.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Rerun"]'));
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button.disabled).toBe(true);
-      expect(button.title).toBe("终端里还有命令在运行，结束后才能重新运行");
+      expect(button.title).toBe("A command is still running in the terminal. You can rerun it after it finishes.");
       button.click();
     }
     expect(onRerun).not.toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe("CommandBlockPanel actions", () => {
     mounted = mount(
       <CommandBlockPanel {...base} getText={() => ""} onToast={onToast} blocks={[mk(1, "ls", true)]} onExplain={onExplain} />,
     );
-    (mounted.container.querySelector('button[title="让 AI 解释这段输出"]') as HTMLElement).click();
+    (mounted.container.querySelector('button[title="Ask AI to explain this output"]') as HTMLElement).click();
     expect(onExplain).not.toHaveBeenCalled();
     expect(onToast).toHaveBeenCalledWith("info", expect.any(String));
   });

@@ -137,7 +137,7 @@ describe("M119 AI responsive fixes", () => {
   });
 
   function composer(): HTMLTextAreaElement {
-    const textarea = view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="消息输入"]');
+    const textarea = view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message input"]');
     if (!textarea) throw new Error("composer textarea not found");
     return textarea;
   }
@@ -166,7 +166,7 @@ describe("M119 AI responsive fixes", () => {
   it("keeps long uninterrupted user content wrapped inside the bubble", async () => {
     const token = "a1b2c3d4e5".repeat(22);
     setInputValue(composer(), token);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     const pre = view!.container.querySelector('div[role="log"] pre.break-words');
     expect(pre).not.toBeNull();
@@ -177,7 +177,7 @@ describe("M119 AI responsive fixes", () => {
 
   it("renders the confirmation card inside the log scroll flow with a readable body", async () => {
     setInputValue(composer(), "Run a command");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     emit({
       type: "confirmRequired",
@@ -191,7 +191,7 @@ describe("M119 AI responsive fixes", () => {
     const log = view!.container.querySelector('div[role="log"]');
     expect(log).not.toBeNull();
     const allow = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "允许一次",
+      (b) => b.textContent?.trim() === "Allow once",
     );
     expect(allow).not.toBeNull();
     expect(log!.contains(allow!)).toBe(true);
@@ -202,7 +202,7 @@ describe("M119 AI responsive fixes", () => {
     expect(body).not.toBeNull();
     expect(body!.textContent).toContain("rm -rf");
     const submit = [...alert!.querySelectorAll("button")];
-    expect(submit.map((button) => button.textContent)).toEqual(expect.arrayContaining(["允许一次", "拒绝"]));
+    expect(submit.map((button) => button.textContent)).toEqual(expect.arrayContaining(["Allow once", "Deny"]));
   });
 
   it("makes the UsageRing details reachable by keyboard focus, not hover only", () => {

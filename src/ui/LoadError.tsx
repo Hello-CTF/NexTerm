@@ -12,10 +12,10 @@ export function LoadError({ title, error, onRetry }: { title: string; error: unk
       <div className="nx-hint mt-1.5">{friendlyErrorMessage(error)}</div>
       <button type="button" className="nx-btn nx-btn-outline nx-btn-sm mt-3" onClick={onRetry}>
         <IconRefresh size={12} />
-        {t("重试")}
+        {t("Retry")}
       </button>
       <details className="mt-2 text-left text-[11px] text-neutral-500">
-        <summary className="cursor-pointer text-center">{t("查看详情")}</summary>
+        <summary className="cursor-pointer text-center">{t("View details")}</summary>
         <pre className="mt-1 whitespace-pre-wrap break-all">{friendlyErrorDetail(error)}</pre>
       </details>
     </div>

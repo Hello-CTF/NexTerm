@@ -41,6 +41,8 @@ vi.mock("../ui/dialogs", () => ({ ask: mocks.ask }));
 import { ModelManager } from "../features/ai/ModelPanel";
 import { useUi } from "../app/store";
 
+// English plural forms come from the en catalog, which the shared test setup does not load.
+
 function demoProfile(): ModelProfile {
   return {
     id: "m-deepseek",
@@ -71,7 +73,7 @@ async function mountManager(profile: ModelProfile): Promise<void> {
   mocks.overview.mockResolvedValue({ profiles: [profile], activeId: profile.id });
   view = mount(createElement(ModelManager));
   await flush();
-  clickButton(view!.container, "高级参数");
+  clickButton(view!.container, "Advanced parameters");
   await flush();
 }
 
@@ -105,14 +107,14 @@ describe("ModelManager AI-1 profile fields", () => {
   it("legacy profiles (demo shape without maxTokens/circuit-breaker fields) display unlimited output and preserve it on save", async () => {
     await mountManager(demoProfile());
 
-    expect(inputFor("最大输出").value).toBe("");
+    expect(inputFor("Max output").value).toBe("");
 
     const baseUrl = view!.container.querySelector(
       'input[placeholder="https://api.deepseek.com/v1"]',
     ) as HTMLInputElement;
     setInputValue(baseUrl, "https://new.example/v1");
-    expect(view!.container.textContent).toContain("有未保存的修改");
-    clickButton(view!.container, "保存");
+    expect(view!.container.textContent).toContain("· unsaved changes");
+    clickButton(view!.container, "Save");
     await flush();
 
     const payload = savedPayload();
@@ -125,9 +127,9 @@ describe("ModelManager AI-1 profile fields", () => {
   it("setting maximum output marks the form dirty and saves the numeric value", async () => {
     await mountManager(demoProfile());
 
-    setInputValue(inputFor("最大输出"), "4096");
-    expect(view!.container.textContent).toContain("有未保存的修改");
-    clickButton(view!.container, "保存");
+    setInputValue(inputFor("Max output"), "4096");
+    expect(view!.container.textContent).toContain("· unsaved changes");
+    clickButton(view!.container, "Save");
     await flush();
 
     expect(savedPayload()).toMatchObject({ id: "m-deepseek", maxTokens: 4096 });
@@ -135,10 +137,10 @@ describe("ModelManager AI-1 profile fields", () => {
 
   it("clearing maximum output explicitly restores unlimited output", async () => {
     await mountManager({ ...demoProfile(), maxTokens: 4096 });
-    expect(inputFor("最大输出").value).toBe("4096");
+    expect(inputFor("Max output").value).toBe("4096");
 
-    setInputValue(inputFor("最大输出"), "");
-    clickButton(view!.container, "保存");
+    setInputValue(inputFor("Max output"), "");
+    clickButton(view!.container, "Save");
     await flush();
 
     expect(savedPayload()).toMatchObject({ id: "m-deepseek", maxTokens: null });
@@ -147,13 +149,13 @@ describe("ModelManager AI-1 profile fields", () => {
   it("invalid maximum-output input falls back to unlimited instead of writing garbage into the profile", async () => {
     await mountManager(demoProfile());
 
-    const input = inputFor("最大输出");
+    const input = inputFor("Max output");
     setInputValue(input, "abc");
     expect(input.value).toBe("");
     setInputValue(input, "0");
     expect(input.value).toBe("");
 
-    clickButton(view!.container, "保存");
+    clickButton(view!.container, "Save");
     await flush();
     expect(savedPayload().maxTokens ?? null).toBeNull();
   });
@@ -161,25 +163,25 @@ describe("ModelManager AI-1 profile fields", () => {
   it("displays circuit-breaker settings from the profile (custom 3 failures / 60 seconds)", async () => {
     await mountManager({ ...demoProfile(), circuitFailureThreshold: 3, circuitCooldownSeconds: 60 });
 
-    expect(inputFor("自动暂停阈值").value).toBe("3");
-    expect(inputFor("自动暂停时长").value).toBe("60");
+    expect(inputFor("Auto-pause threshold").value).toBe("3");
+    expect(inputFor("Auto-pause duration").value).toBe("60");
   });
 
   it("leaves circuit-breaker inputs empty when unconfigured and shows backend defaults as placeholders", async () => {
     await mountManager(demoProfile());
 
-    expect(inputFor("自动暂停阈值").value).toBe("");
-    expect(inputFor("自动暂停阈值").placeholder).toBe("默认 5");
-    expect(inputFor("自动暂停时长").value).toBe("");
-    expect(inputFor("自动暂停时长").placeholder).toBe("默认 300");
+    expect(inputFor("Auto-pause threshold").value).toBe("");
+    expect(inputFor("Auto-pause threshold").placeholder).toBe("Default 5");
+    expect(inputFor("Auto-pause duration").value).toBe("");
+    expect(inputFor("Auto-pause duration").placeholder).toBe("Default 300");
   });
 
   it("editing the circuit-breaker threshold marks the form dirty and saves the value", async () => {
     await mountManager(demoProfile());
 
-    setInputValue(inputFor("自动暂停阈值"), "7");
-    expect(view!.container.textContent).toContain("有未保存的修改");
-    clickButton(view!.container, "保存");
+    setInputValue(inputFor("Auto-pause threshold"), "7");
+    expect(view!.container.textContent).toContain("· unsaved changes");
+    clickButton(view!.container, "Save");
     await flush();
 
     expect(savedPayload()).toMatchObject({ id: "m-deepseek", circuitFailureThreshold: 7 });
@@ -188,35 +190,35 @@ describe("ModelManager AI-1 profile fields", () => {
   it("saves the profile's redaction override and leaves it out while following the global switch", async () => {
     await mountManager({ ...demoProfile(), privacy: "off" });
 
-    chooseSelectOption(view!.container, "AI 信息脱敏", "始终开启");
+    chooseSelectOption(view!.container, "AI data masking", "Always on");
     await flush();
-    expect(view!.container.textContent).toContain("有未保存的修改");
-    clickButton(view!.container, "保存");
+    expect(view!.container.textContent).toContain("· unsaved changes");
+    clickButton(view!.container, "Save");
     await flush();
     expect(savedPayload()).toMatchObject({ id: "m-deepseek", privacy: "on" });
 
     mocks.save.mockClear();
-    chooseSelectOption(view!.container, "AI 信息脱敏", "跟随全局设置");
+    chooseSelectOption(view!.container, "AI data masking", "Follow global setting");
     await flush();
-    clickButton(view!.container, "保存");
+    clickButton(view!.container, "Save");
     await flush();
     expect(savedPayload()).not.toHaveProperty("privacy");
   });
 
   it("switching to Anthropic shows its fields and saves the kind, thinking budget and no temperature", async () => {
     await mountManager({ ...demoProfile(), baseUrl: "" });
-    expect(view!.container.querySelector('button[aria-label="扩展思考"]')).toBeNull();
+    expect(view!.container.querySelector('button[aria-label="Extended thinking"]')).toBeNull();
 
-    chooseSelectOption(view!.container, "接口类型", "Anthropic");
+    chooseSelectOption(view!.container, "API type", "Anthropic");
     await flush();
     expect(inputFor("Base URL").value).toBe("https://api.anthropic.com");
-    expect(view!.container.querySelector(`input[id="${inputFor("模型名").id}"]`)?.getAttribute("role")).toBe("combobox");
-    expect(view!.container.textContent).not.toContain("温度");
+    expect(view!.container.querySelector(`input[id="${inputFor("Model name").id}"]`)?.getAttribute("role")).toBe("combobox");
+    expect(view!.container.textContent).not.toContain("Temperature");
 
-    chooseSelectOption(view!.container, "扩展思考", "固定预算（旧模型）");
+    chooseSelectOption(view!.container, "Extended thinking", "Fixed budget (older models)");
     await flush();
-    setInputValue(view!.container.querySelector('input[aria-label="思考预算（tokens）"]') as HTMLInputElement, "4096");
-    clickButton(view!.container, "保存");
+    setInputValue(view!.container.querySelector('input[aria-label="Thinking budget (tokens)"]') as HTMLInputElement, "4096");
+    clickButton(view!.container, "Save");
     await flush();
 
     const payload = savedPayload();
@@ -226,10 +228,10 @@ describe("ModelManager AI-1 profile fields", () => {
 
   it("an OpenAI-compatible profile saves no Anthropic fields", async () => {
     await mountManager({ ...demoProfile(), provider: "anthropic", thinking: "off" });
-    chooseSelectOption(view!.container, "接口类型", "OpenAI 兼容");
+    chooseSelectOption(view!.container, "API type", "OpenAI-compatible");
     await flush();
-    expect(view!.container.querySelector('button[aria-label="扩展思考"]')).toBeNull();
-    clickButton(view!.container, "保存");
+    expect(view!.container.querySelector('button[aria-label="Extended thinking"]')).toBeNull();
+    clickButton(view!.container, "Save");
     await flush();
 
     const payload = savedPayload();
@@ -242,22 +244,22 @@ describe("ModelManager AI-1 profile fields", () => {
     await mountManager(demoProfile());
     const callsBefore = mocks.circuitStatus.mock.calls.length;
 
-    click(view!.container.querySelector('button[title="新增档案"]')!);
+    click(view!.container.querySelector('button[title="Add profile"]')!);
     await flush();
 
     // New profile params all default: advanced params collapsed, fields only visible after expanding
-    expect(() => inputFor("最大输出")).toThrow();
-    clickButton(view!.container, "高级参数");
+    expect(() => inputFor("Max output")).toThrow();
+    clickButton(view!.container, "Advanced parameters");
     await flush();
 
-    expect(inputFor("最大输出").value).toBe("");
-    expect(inputFor("自动暂停阈值").value).toBe("");
-    expect(inputFor("自动暂停时长").value).toBe("");
-    expect(view!.container.textContent).toContain("保存后可查看暂停状态");
+    expect(inputFor("Max output").value).toBe("");
+    expect(inputFor("Auto-pause threshold").value).toBe("");
+    expect(inputFor("Auto-pause duration").value).toBe("");
+    expect(view!.container.textContent).toContain("Pause status can be viewed after saving");
     expect(mocks.circuitStatus.mock.calls.length).toBe(callsBefore);
     for (const [id] of mocks.circuitStatus.mock.calls) expect(id).not.toBe("");
 
-    clickButton(view!.container, "保存");
+    clickButton(view!.container, "Save");
     await flush();
 
     const payload = savedPayload();
@@ -274,7 +276,7 @@ describe("ModelManager AI-1 profile fields", () => {
       'input[placeholder="https://api.deepseek.com/v1"]',
     ) as HTMLInputElement;
     setInputValue(baseUrl, "https://new.example/v1");
-    clickButton(view!.container, "保存");
+    clickButton(view!.container, "Save");
     await flush();
 
     expect(mocks.circuitStatus).toHaveBeenCalledTimes(2);
@@ -302,8 +304,8 @@ describe("ModelManager circuit runtime status", () => {
     await mountManager(demoProfile());
 
     expect(mocks.circuitStatus).toHaveBeenCalledWith("m-deepseek");
-    expect(view!.container.textContent).toContain("运行正常：暂无连续失败");
-    expect(view!.container.textContent).not.toContain("可重试");
+    expect(view!.container.textContent).toContain("Running normally: no consecutive failures");
+    expect(view!.container.textContent).not.toContain("retry");
   });
 
   it("shows consecutive failures and remaining cooldown while the circuit is open", async () => {
@@ -313,7 +315,7 @@ describe("ModelManager circuit runtime status", () => {
     });
     await mountManager(demoProfile());
 
-    expect(view!.container.textContent).toContain("已暂停：连续失败 5 次，240 秒后自动恢复");
+    expect(view!.container.textContent).toContain("Paused: 5 consecutive failures; resumes automatically in 240 seconds");
   });
 
   it("decrements the cooldown countdown over time", async () => {
@@ -323,36 +325,36 @@ describe("ModelManager circuit runtime status", () => {
       openUntil: Date.now() + 5000,
     });
     await mountManager(demoProfile());
-    expect(view!.container.textContent).toContain("5 秒后自动恢复");
+    expect(view!.container.textContent).toContain("resumes automatically in 5 seconds");
 
     await advance(2000);
-    expect(view!.container.textContent).toContain("3 秒后自动恢复");
+    expect(view!.container.textContent).toContain("resumes automatically in 3 seconds");
 
     await advance(3000);
-    expect(view!.container.textContent).toContain("暂停已结束：连续失败 5 次，下次请求时恢复");
+    expect(view!.container.textContent).toContain("Pause ended after 5 consecutive failures; it will resume on the next request");
   });
 
   it("shows the closed state when there are consecutive failures but the circuit is not open", async () => {
     mocks.circuitStatus.mockResolvedValue({ consecutiveFailures: 2, openUntil: null });
     await mountManager(demoProfile());
 
-    expect(view!.container.textContent).toContain("运行中：最近连续失败 2 次");
+    expect(view!.container.textContent).toContain("Running: 2 consecutive failures recently");
   });
 
   it("degrades accurately when status loading fails and recovers via refresh", async () => {
     mocks.circuitStatus.mockRejectedValue(new Error("boom"));
     await mountManager(demoProfile());
 
-    expect(view!.container.textContent).toContain("未能读取暂停状态");
+    expect(view!.container.textContent).toContain("Could not read the paused state: ");
     expect(view!.container.textContent).toContain("boom");
 
     mocks.circuitStatus.mockResolvedValue({ consecutiveFailures: 1, openUntil: null });
-    click(view!.container.querySelector('button[title="重新读取暂停状态"]')!);
+    click(view!.container.querySelector('button[title="Reload pause status"]')!);
     await flush();
 
     expect(mocks.circuitStatus).toHaveBeenCalledTimes(2);
-    expect(view!.container.textContent).toContain("运行中：最近连续失败 1 次");
-    expect(view!.container.textContent).not.toContain("未能读取暂停状态");
+    expect(view!.container.textContent).toContain("Running: 1 consecutive failure recently");
+    expect(view!.container.textContent).not.toContain("Could not read the paused state: ");
   });
 
   it("reloads runtime status for the newly selected profile (demo open/closed semantics)", async () => {
@@ -373,19 +375,19 @@ describe("ModelManager circuit runtime status", () => {
     });
     view = mount(createElement(ModelManager));
     await flush();
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
 
-    expect(view!.container.textContent).toContain("已暂停：连续失败 5 次，300 秒后自动恢复");
+    expect(view!.container.textContent).toContain("Paused: 5 consecutive failures; resumes automatically in 300 seconds");
 
     click(view!.container.querySelector('[data-profile-option="m-glm"]')!);
     await flush();
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
 
     expect(mocks.circuitStatus).toHaveBeenLastCalledWith("m-glm");
-    expect(view!.container.textContent).toContain("运行中：最近连续失败 1 次");
-    expect(view!.container.textContent).not.toContain("已暂停");
+    expect(view!.container.textContent).toContain("Running: 1 consecutive failure recently");
+    expect(view!.container.textContent).not.toContain("Paused");
   });
 });
 
@@ -430,7 +432,7 @@ describe("ModelManager quick-fill presets and optional parameters", () => {
     await mountManager(demoProfile());
 
     const chips = [...view!.container.querySelectorAll("button")]
-      .filter((b) => b.title?.startsWith("填入 "))
+      .filter((b) => b.title?.startsWith("Fill in the default address and model of "))
       .map((b) => b.textContent?.trim());
     expect(chips).toEqual(["Moonshot", "DeepSeek", "Zhipu", "Ollama", "Anthropic"]);
     expect(mocks.presets).not.toHaveBeenCalled();
@@ -439,24 +441,24 @@ describe("ModelManager quick-fill presets and optional parameters", () => {
   it("applying a preset to a new profile reuses the backend URL, model, and context window while leaving temperature unset", async () => {
     await mountManager(demoProfile());
 
-    click(view!.container.querySelector('button[title="新增档案"]')!);
+    click(view!.container.querySelector('button[title="Add profile"]')!);
     await flush();
     clickButton(view!.container, "Zhipu");
     await flush();
 
     expect(mocks.preset).toHaveBeenCalledWith("zhipu");
-    expect(inputFor("显示名称").value).toBe("zhipu");
+    expect(inputFor("Display name").value).toBe("zhipu");
     expect(inputFor("Base URL").value).toBe("https://open.bigmodel.cn/api/paas/v4");
-    expect(inputFor("模型名").value).toBe("glm-4.7-flash");
+    expect(inputFor("Model name").value).toBe("glm-4.7-flash");
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
-    expect(inputFor("温度").value).toBe("");
-    expect(inputFor("温度").placeholder).toBe("接口地址默认（0–2）");
-    expect(inputFor("上下文窗口").value).toBe("200000");
-    expect(inputFor("上下文窗口").placeholder).toBe("默认（256K tokens）");
+    expect(inputFor("Temperature").value).toBe("");
+    expect(inputFor("Temperature").placeholder).toBe("API default (0–2)");
+    expect(inputFor("Context window").value).toBe("200000");
+    expect(inputFor("Context window").placeholder).toBe("Default (256K tokens)");
 
-    clickButton(view!.container, "保存");
+    clickButton(view!.container, "Save");
     await flush();
 
     const payload = savedPayload();
@@ -472,19 +474,19 @@ describe("ModelManager quick-fill presets and optional parameters", () => {
     clickButton(view!.container, "Moonshot");
     await flush();
 
-    expect(inputFor("显示名称").value).toBe("DeepSeek 主力");
+    expect(inputFor("Display name").value).toBe("DeepSeek 主力");
     expect(inputFor("Base URL").value).toBe("https://api.moonshot.cn/v1");
-    expect(inputFor("模型名").value).toBe("kimi-k3");
-    expect(inputFor("温度").value).toBe("0.7");
-    expect(inputFor("上下文窗口").value).toBe("64000");
+    expect(inputFor("Model name").value).toBe("kimi-k3");
+    expect(inputFor("Temperature").value).toBe("0.7");
+    expect(inputFor("Context window").value).toBe("64000");
   });
 
   it("omits temperature and context window on save after clearing them", async () => {
     await mountManager({ ...demoProfile(), temperature: 0.7 });
 
-    setInputValue(inputFor("温度"), "");
-    setInputValue(inputFor("上下文窗口"), "");
-    clickButton(view!.container, "保存");
+    setInputValue(inputFor("Temperature"), "");
+    setInputValue(inputFor("Context window"), "");
+    clickButton(view!.container, "Save");
     await flush();
 
     const payload = savedPayload();

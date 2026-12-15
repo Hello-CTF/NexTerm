@@ -28,18 +28,18 @@ interface AuditEntry {
 type SourceFilter = "" | "user" | "ai" | "fleet" | "auth";
 
 const FILTERS: { value: SourceFilter; label: string }[] = [
-  { value: "", label: t("全部") },
-  { value: "user", label: t("用户") },
+  { value: "", label: t("All") },
+  { value: "user", label: t("User") },
   { value: "ai", label: "AI" },
-  { value: "fleet", label: t("设备") },
-  { value: "auth", label: t("账号") },
+  { value: "fleet", label: t("Device") },
+  { value: "auth", label: t("Account") },
 ];
 
 function sourceLabel(source: string): string {
   if (source === "ai") return "AI";
-  if (source === "fleet") return t("设备");
-  if (source === "auth") return t("账号");
-  return t("用户");
+  if (source === "fleet") return t("Device");
+  if (source === "auth") return t("Account");
+  return t("User");
 }
 
 const PAGE_SIZE = 100;
@@ -212,36 +212,36 @@ export function AuditView() {
     <div className="nx-pane">
       <div className="nx-toolbar flex-wrap">
         <IconHistory size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{t("审计日志")}</span>
+        <span className="nx-toolbar-title">{t("Audit log")}</span>
         <div className="nx-segment">
           <button className="nx-segment-item is-active" disabled>
-            {t("审计")}
+            {t("Audit")}
           </button>
           <button className="nx-segment-item" onClick={() => setView("command")}>
-            {t("命令")}
+            {t("Commands")}
           </button>
           <button className="nx-segment-item" onClick={() => setView("timeline")}>
-            {t("时间线")}
+            {t("Timeline")}
           </button>
         </div>
         <span className="nx-hint">
           {error && entries.length === 0
-            ? t("未能加载审计记录")
+            ? t("Failed to load audit records")
             : knownTotal !== null
-              ? t("共 {knownTotal} 条", { knownTotal })
-              : t("已加载 {length} 条", { length: entries.length })}
+              ? t("{knownTotal} in total", { knownTotal })
+              : t("Loaded {length}", { length: entries.length })}
         </span>
         {error && entries.length > 0 && (
-          <span className="nx-hint text-red-300">{t("刷新失败：{error}", { error })}</span>
+          <span className="nx-hint text-red-300">{t("Refresh failed: {error}", { error })}</span>
         )}
         <div className="nx-spacer" />
         {devices !== null && devices.length > 0 && (
           <Select
             className="w-[140px] shrink-0"
-            ariaLabel={t("按设备过滤")}
+            ariaLabel={t("Filter by device")}
             value={deviceId}
             onChange={setDeviceId}
-            options={[{ value: "", label: t("全部设备") }, ...devices.map((d) => ({ value: d.id, label: d.name }))]}
+            options={[{ value: "", label: t("All devices") }, ...devices.map((d) => ({ value: d.id, label: d.name }))]}
           />
         )}
         <div className="nx-segment">
@@ -251,7 +251,7 @@ export function AuditView() {
               className={`nx-segment-item ${source === f.value ? "is-active" : ""}`}
               onClick={() => setSource(f.value)}
               disabled={deviceId !== ""}
-              title={deviceId !== "" ? t("按设备过滤时将忽略来源筛选") : undefined}
+              title={deviceId !== "" ? t("Source filter is ignored when filtering by device") : undefined}
             >
               {f.label}
             </button>
@@ -263,13 +263,13 @@ export function AuditView() {
           disabled={loading}
         >
           <IconRefresh size={13} className={loading ? "animate-spin" : ""} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto">
         {compact ? (
-        <ul className="m-0 flex list-none flex-col p-0" aria-label={t("审计记录")} data-testid="audit-cards">
+        <ul className="m-0 flex list-none flex-col p-0" aria-label={t("Audit records")} data-testid="audit-cards">
           {entries.map((e) => (
             <li key={e.id} className="flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -280,7 +280,7 @@ export function AuditView() {
                   {KIND_LABELS[e.kind] ?? e.kind}
                 </span>
                 {e.exitCode !== null && (
-                  <span className={`text-[12px] ${e.exitCode === 0 ? "text-green-300" : "text-red-300"}`} title={e.exitCode === 0 ? t("成功") : t("失败")}>
+                  <span className={`text-[12px] ${e.exitCode === 0 ? "text-green-300" : "text-red-300"}`} title={e.exitCode === 0 ? t("Success") : t("Failed")}>
                     {e.exitCode === 0 ? "✓ 0" : `✗ ${e.exitCode}`}
                   </span>
                 )}
@@ -292,33 +292,33 @@ export function AuditView() {
               </div>
             </li>
           ))}
-          {entries.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("正在加载…")}</li>}
+          {entries.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("Loading…")}</li>}
           {entries.length === 0 && !loading && error && (
             <li className="flex flex-wrap items-center justify-center gap-2 px-3 py-4 text-center text-[12px]">
-              <span className="min-w-0 break-words text-red-300">{t("未能加载审计记录：{error}", { error })}</span>
+              <span className="min-w-0 break-words text-red-300">{t("Could not load audit records: {error}", { error })}</span>
               <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => void loadFirstPage(source, deviceId)} disabled={loading}>
                 <IconRefresh size={12} />
-                {t("重试")}
+                {t("Retry")}
               </button>
             </li>
           )}
           {entries.length === 0 && !loading && !error && (
-            <li className="nx-hint px-3 py-4 text-center">{t("暂无记录。连接主机、执行命令或运行 AI 操作后将出现记录。")}</li>
+            <li className="nx-hint px-3 py-4 text-center">{t("No records yet. They appear after you connect to a host, run a command or run an AI action.")}</li>
           )}
         </ul>
         ) : (
         <table className="nx-table nx-table-fixed">
           <thead>
             <tr>
-              <th style={{ width: 168 }}>{t("时间")}</th>
-              <th style={{ width: 72 }}>{t("来源")}</th>
-              <th style={{ width: 140 }}>{t("操作")}</th>
-              <th>{t("详情")}</th>
+              <th style={{ width: 168 }}>{t("Time")}</th>
+              <th style={{ width: 72 }}>{t("Source")}</th>
+              <th style={{ width: 140 }}>{t("Actions")}</th>
+              <th>{t("Details")}</th>
               <th style={{ width: 84 }} className="nx-right">
-                {t("退出码")}
+                {t("Exit code")}
               </th>
               <th style={{ width: 84 }} className="nx-right">
-                {t("耗时")}
+                {t("Duration")}
               </th>
             </tr>
           </thead>
@@ -341,11 +341,11 @@ export function AuditView() {
                   {e.exitCode === null ? (
                     <span className="text-neutral-600">—</span>
                   ) : e.exitCode === 0 ? (
-                    <span className="text-green-300" title={t("成功")}>
+                    <span className="text-green-300" title={t("Success")}>
                       ✓ 0
                     </span>
                   ) : (
-                    <span className="text-red-300" title={t("失败")}>
+                    <span className="text-red-300" title={t("Failed")}>
                       ✗ {e.exitCode}
                     </span>
                   )}
@@ -360,21 +360,21 @@ export function AuditView() {
             ) : entries.length === 0 && error ? (
               <tr>
                 <td colSpan={6} className="nx-table-empty">
-                  <span className="text-red-300">{t("未能加载审计记录：{error}", { error })}</span>
+                  <span className="text-red-300">{t("Could not load audit records: {error}", { error })}</span>
                   <button
                     className="nx-btn nx-btn-ghost nx-btn-sm ml-2"
                     onClick={() => void loadFirstPage(source, deviceId)}
                     disabled={loading}
                   >
                     <IconRefresh size={12} />
-                    {t("重试")}
+                    {t("Retry")}
                   </button>
                 </td>
               </tr>
             ) : entries.length === 0 ? (
               <tr>
                 <td colSpan={6} className="nx-table-empty">
-                  {t("暂无记录。连接主机、执行命令或运行 AI 操作后将出现记录。")}
+                  {t("No records yet. They appear after you connect to a host, run a command or run an AI action.")}
                 </td>
               </tr>
             ) : null}
@@ -386,19 +386,19 @@ export function AuditView() {
       {entries.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
           <span className="nx-hint min-w-0 truncate">
-            {knownTotal !== null ? t("已显示 {length} / {knownTotal} 条", { length: entries.length, knownTotal }) : t("已显示 {length} 条", { length: entries.length })}
+            {knownTotal !== null ? t("Showing {length} / {knownTotal}", { length: entries.length, knownTotal }) : t("Showing {length}", { length: entries.length })}
           </span>
           <div className="nx-spacer" />
           {moreError ? (
             <>
-              <span className="min-w-0 break-words text-red-300">{t("未能加载更多：{moreError}", { moreError })}</span>
+              <span className="min-w-0 break-words text-red-300">{t("Could not load more: {moreError}", { moreError })}</span>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
               >
                 {loadingMore ? <IconRefresh size={11} className="animate-spin" /> : null}
-                {t("重试")}
+                {t("Retry")}
               </button>
             </>
           ) : hasMore ? (
@@ -408,16 +408,16 @@ export function AuditView() {
               disabled={loadingMore}
             >
               {loadingMore ? <IconRefresh size={11} className="animate-spin" /> : null}
-              {t("加载更多")}
+              {t("Load more")}
             </button>
           ) : (
-            <span>{t("已加载全部")}</span>
+            <span>{t("All loaded")}</span>
           )}
         </div>
       )}
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
-        <span>{t("记录会话命令、AI 操作、文件写入和设备上下线，并标注来源，附退出码和耗时。")}</span>
+        <span>{t("Records session commands, AI actions, file writes and device online/offline events, with source, exit code and duration.")}</span>
       </div>
     </div>
   );

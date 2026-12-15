@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -126,17 +127,17 @@ func (s *Service) rememberPlatform(sessionID, platform string) {
 
 func (s *Service) target(ctx context.Context, sessionID string) (Target, error) {
 	if strings.TrimSpace(sessionID) == "" {
-		return Target{}, ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return Target{}, ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	if s.resolve == nil {
-		return Target{}, ipc.NewError(ipc.CodeUnsupported, "端口发现未配置")
+		return Target{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Port discovery is not configured"))
 	}
 	target, err := s.resolve(ctx, sessionID)
 	if err != nil {
 		return Target{}, err
 	}
 	if target.Runner == nil {
-		return Target{}, ipc.NewError(ipc.CodeUnsupported, "当前会话不支持独立命令通道")
+		return Target{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session does not support a separate command channel"))
 	}
 	return target, nil
 }
@@ -194,13 +195,13 @@ func platformFor(shell Shell) string {
 
 func listError(err error) error {
 	if errors.Is(err, ErrNoSentinel) {
-		return ipc.NewError(ipc.CodeUnsupported, "无法识别该主机的端口列表命令输出")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Unable to recognize the output of the port list command on this host"))
 	}
 	var ipcErr *ipc.Error
 	if errors.As(err, &ipcErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeIO, "端口发现失败: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Port discovery failed: %s", err.Error()), err)
 }
 
 func (s *Service) listPOSIX(ctx context.Context, target Target, withProcess bool) (ListResult, error) {

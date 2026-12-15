@@ -64,7 +64,7 @@ func TestTerminalCreateCapabilityCheckedBeforeConnect(t *testing.T) {
 	registry.deps.AssetConnector = connector
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 		p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true}`), nil)
-	if result.OK || !strings.Contains(result.Text, "终端服务未配置") {
+	if result.OK || !strings.Contains(result.Text, "The terminal service is not configured") {
 		t.Fatalf("capability check = %+v", result)
 	}
 	if connector.calls != 0 {

@@ -20,7 +20,7 @@ function terminalTab(overrides: Partial<AppTab> = {}): AppTab {
   return {
     id: "tab-1",
     kind: "terminal",
-    title: "终端",
+    title: "Terminal",
     sessionId: "session-1",
     assetId: "asset-1",
     tabId: "kernel-1",
@@ -106,7 +106,7 @@ describe("closed-tab restore semantics", () => {
     const tab: AppTab = {
       id: "background-ws-1",
       kind: "background",
-      title: "后台会话",
+      title: "Background sessions",
       sessionId: "session-1",
       closable: true,
     };
@@ -140,7 +140,7 @@ describe("closed-tab restore semantics", () => {
     }
     expect(closedTabEntryFromTab(terminalTab({ kind: "log", path: undefined }))).toBeNull();
     expect(
-      closedTabEntryFromTab({ id: "files-1", kind: "files", title: "文件", closable: true }),
+      closedTabEntryFromTab({ id: "files-1", kind: "files", title: "Files", closable: true }),
     ).toBeNull();
   });
 
@@ -164,7 +164,7 @@ describe("closed-tab restore semantics", () => {
 describe("path-less files browser restore", () => {
   // Real shape from App.tsx openFiles: a session-scoped files browser tab without path.
   function filesBrowserTab(sessionId: string, id: string): AppTab {
-    return { id, kind: "files", title: "文件", sessionId, closable: true };
+    return { id, kind: "files", title: "Files", sessionId, closable: true };
   }
 
   it("accepts the session-scoped files browser tab and restores it as reopen + restorePending without a connection", () => {
@@ -433,7 +433,7 @@ describe("closed-tab stack serialization", () => {
       kind: "terminal",
       tabKind: "terminal",
       id: "tab-1",
-      title: "终端",
+      title: "Terminal",
       seq: 2,
     };
     const payload = {

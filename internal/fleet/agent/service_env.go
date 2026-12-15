@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/applog"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/shellenv"
 )
 
@@ -32,14 +33,14 @@ func applyShellFlag(dataDir, value string) (string, error) {
 		if err := shellenv.WriteShellFile(dataDir, ""); err != nil {
 			return "", err
 		}
-		return "已清除显式 shell 设置, 使用账户登录 shell", nil
+		return msg.T("Cleared the explicit shell setting; using the account's login shell"), nil
 	case !shellenv.ValidateShell(value):
-		return "", fmt.Errorf("--shell %q 不是可用的 shell (需为可执行的绝对路径, 且不能是 nologin/false)", value)
+		return "", msg.Errorf("--shell %q is not a usable shell (it must be an executable absolute path and cannot be nologin/false)", value)
 	}
 	if err := shellenv.WriteShellFile(dataDir, value); err != nil {
 		return "", err
 	}
-	return "显式 shell 已设置: " + value, nil
+	return msg.Sprintf("Explicit shell is set: %s", value), nil
 }
 
 // printRuntimeShell reports the shell new terminals would use and the environment resolved from it, plus the
@@ -55,27 +56,27 @@ func printRuntimeShell(stdout io.Writer, dataDir string, getenv func(string) str
 		Getenv: getenv,
 	})
 	choice := resolver.Shell("")
-	fmt.Fprintf(stdout, "新终端 shell: %s (来源: %s)\n", choice.Path, choice.Source)
+	fmt.Fprintf(stdout, "New terminal shell: %s (source: %s)\n", choice.Path, choice.Source)
 	if choice.Note != "" {
-		fmt.Fprintf(stdout, "shell 选择提示: %s\n", applog.RedactText(choice.Note))
+		fmt.Fprintf(stdout, "Shell selection hint: %s\n", applog.RedactText(choice.Note))
 	}
 	resolver.Env(resolveWait)
 	status := resolver.Status()
 	if status.ResolvedAt.IsZero() {
-		fmt.Fprintln(stdout, "环境解析: 超时未完成, 终端将使用当时可得的最佳环境")
+		fmt.Fprintln(stdout, "Environment resolution: timed out without finishing; terminals will use the best environment available at the time")
 	} else {
-		printShellStatus(stdout, "环境解析", status)
+		printShellStatus(stdout, msg.T("Environment resolution"), status)
 	}
 	if last, ok := shellenv.LoadStatus(dataDir); ok {
-		printShellStatus(stdout, "运行中 helper 最近一次解析", last)
+		printShellStatus(stdout, msg.T("Latest resolution by the running helper"), last)
 	}
 }
 
 func printShellStatus(stdout io.Writer, label string, status shellenv.Status) {
-	fmt.Fprintf(stdout, "%s: shell=%s (%s) PATH 来源=%s 方法=%s 时间=%s 耗时=%dms\n",
+	fmt.Fprintf(stdout, "%s: shell=%s (%s) PATH source=%s method=%s time=%s duration=%dms\n",
 		label, status.Shell, status.ShellSource, status.PathSource, status.Method,
 		status.ResolvedAt.Format(time.RFC3339), status.DurationMS)
 	if status.Error != "" {
-		fmt.Fprintf(stdout, "%s 错误: %s\n", label, applog.RedactText(status.Error))
+		fmt.Fprintf(stdout, "%s error: %s\n", label, applog.RedactText(status.Error))
 	}
 }

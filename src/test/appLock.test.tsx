@@ -73,7 +73,7 @@ beforeEach(() => {
     }),
   );
   mocks.vaultUnlock.mockImplementation((password: string) =>
-    password === "correct horse" ? Promise.resolve() : Promise.reject(new Error("保护密码错误")),
+    password === "correct horse" ? Promise.resolve() : Promise.reject(new Error("Incorrect protection password")),
   );
   mocks.bioStatus.mockResolvedValue({ available: true, canEvaluate: true, hasMaterial: true });
   mocks.bioUnlock.mockResolvedValue({ ok: true, password: "correct horse" });
@@ -146,7 +146,7 @@ describe("app lock screen", () => {
     expect(typed).toEqual(["x"]);
 
     setInputValue(input, "correct horse");
-    clickButton(document.body, "解锁");
+    clickButton(document.body, "Unlock");
     await flushUntil(() => lockScreen() === null);
 
     expect(mocks.vaultUnlock).toHaveBeenCalledWith("correct horse");
@@ -164,8 +164,8 @@ describe("app lock screen", () => {
     await flushUntil(() => lockPassword() !== null);
 
     setInputValue(lockPassword()!, "wrong");
-    clickButton(document.body, "解锁");
-    await flushUntil(() => lockAlert().includes("保护密码错误"));
+    clickButton(document.body, "Unlock");
+    await flushUntil(() => lockAlert().includes("Incorrect protection password"));
 
     expect(isAppLocked()).toBe(true);
     expect(lockScreen()).not.toBeNull();
@@ -180,20 +180,20 @@ describe("app lock screen", () => {
     await flushUntil(() => lockPassword() !== null);
     const attemptWrong = async () => {
       setInputValue(lockPassword()!, "wrong");
-      clickButton(document.body, "解锁");
-      await flushUntil(() => lockAlert().includes("保护密码错误"));
+      clickButton(document.body, "Unlock");
+      await flushUntil(() => lockAlert().includes("Incorrect protection password"));
     };
     for (let i = 0; i < 3; i++) await attemptWrong();
-    await flushUntil(() => (lockScreen()?.textContent ?? "").includes("1 秒"));
+    await flushUntil(() => (lockScreen()?.textContent ?? "").includes("Try again in 1 s"));
     expect(mocks.vaultUnlock).toHaveBeenCalledTimes(3);
 
     setInputValue(lockPassword()!, "correct horse");
-    const submit = Array.from(lockScreen()!.querySelectorAll("button")).find((b) => b.textContent === "解锁")!;
+    const submit = Array.from(lockScreen()!.querySelectorAll("button")).find((b) => b.textContent === "Unlock")!;
     expect(submit.disabled).toBe(true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1100);
     });
-    expect(lockScreen()!.textContent).not.toContain("秒后再试");
+    expect(lockScreen()!.textContent).not.toContain("Too many attempts");
     expect(submit.disabled).toBe(false);
     expect(mocks.vaultUnlock).toHaveBeenCalledTimes(3);
   });
@@ -202,9 +202,9 @@ describe("app lock screen", () => {
     mocks.platform.mockResolvedValue("ios");
     mountApp();
     act(() => lockApp());
-    await flushUntil(() => [...document.querySelectorAll("#nx-app-lock-root button")].some((b) => b.textContent === "用面容 ID解锁"));
+    await flushUntil(() => [...document.querySelectorAll("#nx-app-lock-root button")].some((b) => b.textContent === "Unlock with Face ID"));
 
-    clickButton(document.body, "用面容 ID解锁");
+    clickButton(document.body, "Unlock with Face ID");
     await flushUntil(() => lockScreen() === null);
 
     expect(mocks.bioUnlock).toHaveBeenCalledTimes(1);
@@ -221,7 +221,7 @@ describe("app lock screen", () => {
 
     expect(result).toBe(false);
     expect(isAppLocked()).toBe(false);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("凭据保护"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Credential protection"));
   });
 
   it("keeps the lock across a reload", async () => {
@@ -299,18 +299,18 @@ describe("notifications while locked", () => {
     const { notifier, shown } = fakeNotifier();
     act(() => lockApp());
     await notifier.show({ id: "tab-1", title: "prod-db 需要处理", body: "Password: hunter2", tabId: "tab-1" });
-    await notifier.show({ id: "ai", title: "AI 通知", body: "deploy key leaked" });
+    await notifier.show({ id: "ai", title: "AI notifications", body: "deploy key leaked" });
 
     expect(shown).toHaveLength(2);
     for (const notification of shown) {
-      expect(notification.title).toBe("NexTerm 已锁定");
+      expect(notification.title).toBe("NexTerm is locked");
       expect(JSON.stringify(notification)).not.toMatch(/prod-db|hunter2|deploy key|tab-1/);
     }
     expect(shown[0].id).toBe(shown[1].id);
     expect(shown[1].body).toContain("2");
 
     act(() => unlockApp());
-    await notifier.show({ id: "tab-1", title: "prod-db 需要处理", body: "来自 prod", tabId: "tab-1" });
-    expect(shown[2]).toEqual({ id: "tab-1", title: "prod-db 需要处理", body: "来自 prod", tabId: "tab-1" });
+    await notifier.show({ id: "tab-1", title: "prod-db 需要处理", body: "From prod", tabId: "tab-1" });
+    expect(shown[2]).toEqual({ id: "tab-1", title: "prod-db 需要处理", body: "From prod", tabId: "tab-1" });
   });
 });

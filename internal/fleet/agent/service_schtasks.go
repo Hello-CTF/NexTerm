@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"os"
 	"os/exec"
 	"os/user"
@@ -34,7 +35,7 @@ func windowsTaskUser() (string, error) {
 		return "", err
 	}
 	if current.Username == "" {
-		return "", errors.New("当前用户名为空")
+		return "", msg.New("The current username is empty")
 	}
 	return current.Username, nil
 }
@@ -42,20 +43,20 @@ func windowsTaskUser() (string, error) {
 func (m *windowsManager) Install(ctx context.Context, executable, dataDir string) error {
 	account, err := m.taskUser()
 	if err != nil {
-		return fmt.Errorf("读取当前用户失败: %w", err)
+		return msg.Errorf("Failed to read the current user: %w", err)
 	}
 	xmlPath, err := writeWindowsTaskXML(windowsTaskXML(account, executable, dataDir, m.commandPrefix))
 	if err != nil {
-		return fmt.Errorf("生成计划任务定义失败: %w", err)
+		return msg.Errorf("Failed to generate the scheduled task definition: %w", err)
 	}
 	defer os.Remove(xmlPath)
 	output, err := m.runner.Run(ctx, "schtasks.exe", "/Create", "/TN", windowsTaskName, "/XML", xmlPath, "/F")
 	if err != nil {
-		return fmt.Errorf("注册计划任务失败: %w", schtasksHint(trimOutput(output), err))
+		return msg.Errorf("Failed to register the scheduled task: %w", schtasksHint(trimOutput(output), err))
 	}
 	output, err = m.runner.Run(ctx, "schtasks.exe", "/Run", "/TN", windowsTaskName)
 	if err != nil {
-		return fmt.Errorf("启动计划任务失败: %w", schtasksHint(trimOutput(output), err))
+		return msg.Errorf("Failed to start the scheduled task: %w", schtasksHint(trimOutput(output), err))
 	}
 	return nil
 }
@@ -71,7 +72,7 @@ func (m *windowsManager) Uninstall(ctx context.Context) error {
 		if _, queryErr := m.runner.Run(ctx, "schtasks.exe", "/Query", "/TN", windowsTaskName, "/FO", "CSV", "/NH"); queryErr != nil && isExitError(queryErr) {
 			return nil
 		}
-		return fmt.Errorf("删除计划任务失败: %w", schtasksHint(trimOutput(output), err))
+		return msg.Errorf("Failed to delete the scheduled task: %w", schtasksHint(trimOutput(output), err))
 	}
 	return nil
 }
@@ -80,7 +81,7 @@ func (m *windowsManager) Uninstall(ctx context.Context) error {
 func (m *windowsManager) Stop(ctx context.Context) error {
 	output, err := m.runner.Run(ctx, "schtasks.exe", "/End", "/TN", windowsTaskName)
 	if err != nil {
-		return fmt.Errorf("结束计划任务失败: %w", schtasksHint(trimOutput(output), err))
+		return msg.Errorf("Failed to end the scheduled task: %w", schtasksHint(trimOutput(output), err))
 	}
 	return nil
 }
@@ -112,7 +113,7 @@ func (m *windowsManager) Status(ctx context.Context) ServiceState {
 		status.Enabled = true
 	case "Disabled":
 	default:
-		status.LastError = "无法识别的计划任务状态: " + trimmed
+		status.LastError = msg.Sprintf("Unrecognized scheduled task status: %s", trimmed)
 	}
 	return status
 }
@@ -133,10 +134,10 @@ func windowsTaskMissing(output string) bool {
 // access denied (matching the two fixed EN/ZH wordings in the output across locales) are pointed out separately; anything else passes the output through as-is.
 func schtasksHint(output string, err error) error {
 	if !isExitError(err) {
-		return fmt.Errorf("%w (schtasks.exe 不可用, 无法管理计划任务)", err)
+		return msg.Errorf("%w (schtasks.exe is unavailable; scheduled tasks cannot be managed)", err)
 	}
 	if strings.Contains(output, "Access is denied") || strings.Contains(output, "拒绝访问") {
-		return fmt.Errorf("%w (拒绝访问: 当前用户无权管理计划任务, 请检查安全策略)", err)
+		return msg.Errorf("%w (access denied: the current user is not allowed to manage scheduled tasks; check the security policy)", err)
 	}
 	if output != "" {
 		return fmt.Errorf("%w: %s", err, output)

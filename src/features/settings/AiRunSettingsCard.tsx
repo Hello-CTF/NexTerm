@@ -58,9 +58,9 @@ export function AiRunSettingsCard() {
       .then((settings) => {
         setSaved(settings.maxTurns);
         setDraft(String(settings.maxTurns));
-        pushToast("success", t("已保存单轮最大步数"));
+        pushToast("success", t("Maximum steps per answer saved"));
       })
-      .catch((e: unknown) => pushToast("error", t("保存单轮最大步数失败：{value}", { value: describeError(e) })))
+      .catch((e: unknown) => pushToast("error", t("Could not save the maximum steps per answer: {value}", { value: describeError(e) })))
       .finally(() => setSaving(false));
   };
 
@@ -74,11 +74,11 @@ export function AiRunSettingsCard() {
       .set({ maxTurns: saved, recordEvidence: next })
       .then((settings) => {
         setRecordEvidence(settings.recordEvidence);
-        pushToast("success", settings.recordEvidence ? t("已开启运行证据记录") : t("已关闭运行证据记录"));
+        pushToast("success", settings.recordEvidence ? t("Run evidence recording turned on") : t("Run evidence recording turned off"));
       })
       .catch((e: unknown) => {
         setRecordEvidence(previous);
-        pushToast("error", t("保存运行证据记录设置失败：{value}", { value: describeError(e) }));
+        pushToast("error", t("Failed to save the run evidence setting: {value}", { value: describeError(e) }));
       })
       .finally(() => setSaving(false));
   };
@@ -87,29 +87,29 @@ export function AiRunSettingsCard() {
     <section id="settings-ai-run" className="nx-card scroll-mt-12">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconActivity size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("AI 运行")}</span>
+        <span className="nx-card-title">{t("AI runs")}</span>
         {/* On the server the limit belongs to the account, so it is not a device setting there. */}
         {DESKTOP && <SyncScopeBadge scope="local" />}
       </div>
       <p className="nx-hint mb-3.5">
-        {t("每轮回答最多执行的步数（每次调用模型算一步）。达到上限后暂停，可点「继续」接着执行。")}
+        {t("Most steps per answer (each model call is one step). At the limit the answer pauses; click Continue to resume.")}
       </p>
       {loadError && (
         <div role="alert" className="nx-alert nx-alert-danger mb-2 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 break-words">{t("读取 AI 运行设置失败：{loadError}", { loadError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Could not load the AI run settings: {loadError}", { loadError })}</span>
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => load()}>
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12.5px] text-neutral-200" data-setting="ai-max-turns">
-          {t("单轮最大步数")}
+          {t("Maximum steps per answer")}
         </span>
         <input
           type="number"
           className="nx-input nx-input-sm w-[96px]"
-          aria-label={t("单轮最大步数")}
+          aria-label={t("Maximum steps per answer")}
           min={AI_MAX_TURNS_MIN}
           max={AI_MAX_TURNS_MAX}
           step={1}
@@ -124,30 +124,30 @@ export function AiRunSettingsCard() {
             }
           }}
         />
-        <span className="nx-hint">{t("范围 {min}-{max}，默认 {max}",{ min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX })}</span>
+        <span className="nx-hint">{t("Range {min}-{max}, default {max}",{ min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX })}</span>
         <button
           type="button"
           className="nx-btn nx-btn-outline nx-btn-sm"
           disabled={unchanged || saving}
-          title={value === null ? t("请输入 {min} 到 {max} 之间的整数", { min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX }) : unchanged ? t("尚无改动") : undefined}
+          title={value === null ? t("Enter a whole number from {min} to {max}", { min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX }) : unchanged ? t("No changes yet") : undefined}
           onClick={save}
         >
-          {saving ? t("正在保存…") : t("保存")}
+          {saving ? t("Saving…") : t("Save")}
         </button>
       </div>
       <label className="mt-3.5 flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
         <div className="min-w-0 flex-1">
           <div className="text-[12.5px] text-neutral-200" data-setting="ai-record-evidence">
-            {t("记录运行证据")}
+            {t("Record run evidence")}
           </div>
           <p className="nx-hint mt-0.5">
-            {t("把每轮运行的工具输出和最终回答封存为防篡改的证据记录。关闭后新运行不再记录，已有记录不受影响。")}
+            {t("Seals each run's tool output and final answer into a tamper-evident record. When off, new runs are not recorded; existing records are kept.")}
           </p>
         </div>
         <input
           type="checkbox"
           className="h-4 w-4 shrink-0"
-          aria-label={t("记录运行证据")}
+          aria-label={t("Record run evidence")}
           checked={recordEvidence ?? true}
           disabled={recordEvidence === null || saved === null || saving}
           onChange={(event) => saveRecordEvidence(event.target.checked)}

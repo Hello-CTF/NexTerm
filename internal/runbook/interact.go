@@ -71,7 +71,7 @@ type AnswerNote struct {
 	Kind       PromptKind `json:"kind"`
 	Variable   string     `json:"variable,omitempty"`
 	Value      string     `json:"value"`
-	// Auto is true when the answer was reused from an earlier 应用到全部 choice.
+	// Auto is true when the answer was reused from an earlier "Apply to all" choice.
 	Auto bool `json:"auto,omitempty"`
 }
 

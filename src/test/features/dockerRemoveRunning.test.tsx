@@ -60,7 +60,7 @@ function mountPanel() {
   mounted = mount(createElement(QueryClientProvider, { client }, createElement(DockerPanel, { sessionId: "s1" })));
 }
 
-const deleteButtons = () => mounted!.container.querySelectorAll<HTMLButtonElement>('button[aria-label$="更多操作"]');
+const deleteButtons = () => mounted!.container.querySelectorAll<HTMLButtonElement>('button[aria-label^="More actions for"]');
 
 describe("removing containers", () => {
   it("offers deletion only for containers that are not running", async () => {
@@ -70,6 +70,6 @@ describe("removing containers", () => {
     expect(deleteButtons()).toHaveLength(1);
     const row = deleteButtons()[0].closest("tr");
     expect(row?.textContent).toContain("old");
-    expect(mounted!.container.querySelectorAll('button[title="停止"]')).toHaveLength(1);
+    expect(mounted!.container.querySelectorAll('button[title="Stop"]')).toHaveLength(1);
   });
 });

@@ -1,3 +1,4 @@
+import { ownText } from "../../ui/errorText";
 import { describe, expect, it } from "vitest";
 import { classifyFailure } from "../../features/remote/connectFlow";
 import { describeRdpFailure, describeVncFailure, parseNstatus, stripBuildPaths } from "../../features/remote/rdpFailure";
@@ -14,34 +15,34 @@ const credssp = (code: string): EngineFailure => {
 
 describe("describeRdpFailure", () => {
   it.each([
-    ["0xC000006D", "用户名或密码不正确"],
-    ["0xc000006a", "密码不正确"],
-    ["0xC0000064", "用户名不存在"],
-    ["0xC0000071", "密码已过期"],
-    ["0xC0000224", "需要先修改密码"],
-    ["0xC0000072", "账户已被禁用"],
-    ["0xC0000234", "账户已被锁定"],
-    ["0xC000006E", "账户受到限制"],
-    ["0xC000015B", "没有远程登录权限"],
-    ["0xC0000193", "账户已过期"],
+    ["0xC000006D", "incorrect username or password"],
+    ["0xc000006a", "incorrect password"],
+    ["0xC0000064", "the username does not exist"],
+    ["0xC0000071", "the password has expired"],
+    ["0xC0000224", "the password must be changed first"],
+    ["0xC0000072", "the account is disabled"],
+    ["0xC0000234", "the account is locked"],
+    ["0xC000006E", "the account is restricted"],
+    ["0xC000015B", "this account does not have remote sign-in permission"],
+    ["0xC0000193", "the account has expired"],
   ])("explains the logon status %s", (code, phrase) => {
     const text = describeRdpFailure(credssp(code));
-    expect(text.title).toContain("登录被拒绝");
+    expect(text.title).toContain("Sign-in denied");
     expect(text.title).toContain(phrase);
     expect(text.detail).toContain("NSTATUS");
   });
 
   it("maps 0xC00700EA to the generic login-rejected message without naming a cause", () => {
     const text = describeRdpFailure(credssp("0xc00700ea"));
-    expect(text.title).toBe("登录被拒绝");
-    expect(text.advice).toContain("用户名");
-    expect(text.advice).toContain("域");
-    expect(text.advice).not.toMatch(/锁定|过期|禁用/);
+    expect(text.title).toBe("Sign-in denied");
+    expect(text.advice).toContain("username");
+    expect(text.advice).toContain("domain");
+    expect(text.advice).not.toMatch(/locked|expired|disabled/);
   });
 
   it("maps an unknown status and a CredSSP error without a status to the generic message", () => {
-    expect(describeRdpFailure(credssp("0xdeadbeef")).title).toBe("登录被拒绝");
-    expect(describeRdpFailure(rdp({ message: "CredSSP: something", detail: "CredSSP: something", rdpKind: 0 })).title).toBe("登录被拒绝");
+    expect(describeRdpFailure(credssp("0xdeadbeef")).title).toBe("Sign-in denied");
+    expect(describeRdpFailure(rdp({ message: "CredSSP: something", detail: "CredSSP: something", rdpKind: 0 })).title).toBe("Sign-in denied");
   });
 
   it("never puts a CI path or raw engine text in the headline, but keeps it in the details", () => {
@@ -53,47 +54,51 @@ describe("describeRdpFailure", () => {
   });
 
   it("explains each IronRDP error kind", () => {
-    expect(describeRdpFailure(rdp({ rdpKind: 1 })).title).toContain("登录被拒绝");
-    expect(describeRdpFailure(rdp({ rdpKind: 2 })).title).toContain("登录被拒绝");
-    expect(describeRdpFailure(rdp({ rdpKind: 3 })).title).toContain("拒绝了访问");
-    expect(describeRdpFailure(rdp({ rdpKind: 5 })).title).toContain("中继");
+    expect(describeRdpFailure(rdp({ rdpKind: 1 })).title).toContain("Sign-in denied");
+    expect(describeRdpFailure(rdp({ rdpKind: 2 })).title).toContain("Sign-in denied");
+    expect(describeRdpFailure(rdp({ rdpKind: 3 })).title).toContain("denied access");
+    expect(describeRdpFailure(rdp({ rdpKind: 5 })).title).toContain("relay");
     expect(describeRdpFailure(rdp({ rdpKind: 6 })).advice).toContain("NLA");
   });
 
   it("reads RDCleanPath status, TLS alert and relay Winsock codes", () => {
-    expect(describeRdpFailure(rdp({ rdpKind: 4, httpStatus: 403 })).title).toContain("证书");
-    expect(describeRdpFailure(rdp({ rdpKind: 4, httpStatus: 401 })).title).toContain("票据");
+    expect(describeRdpFailure(rdp({ rdpKind: 4, httpStatus: 403 })).title).toContain("certificate");
+    expect(describeRdpFailure(rdp({ rdpKind: 4, httpStatus: 401 })).title).toContain("ticket");
     expect(describeRdpFailure(rdp({ rdpKind: 4, tlsAlert: 48 })).title).toContain("TLS");
-    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 10061 })).title).toContain("拒绝了连接");
-    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 10060 })).title).toContain("超时");
-    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 11001 })).title).toContain("找不到");
-    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 10050 })).title).toContain("无法连接");
-    expect(describeRdpFailure(rdp({ rdpKind: 4 })).title).toContain("握手");
+    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 10061 })).title).toContain("refused the connection");
+    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 10060 })).title).toContain("timed out");
+    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 11001 })).title).toContain("not found");
+    expect(describeRdpFailure(rdp({ rdpKind: 4, wsaError: 10050 })).title).toContain("Cannot connect");
+    expect(describeRdpFailure(rdp({ rdpKind: 4 })).title).toContain("handshake");
   });
 
   it("points a host that offers only TLS 1.0/1.1 at the legacy TLS option", () => {
     const text = describeRdpFailure(rdp({ rdpKind: 4, tlsAlert: 70 }));
-    expect(text.title).toContain("旧版 TLS");
-    expect(text.advice).toContain("允许旧版 TLS（1.0/1.1）");
+    expect(text.title).toContain("legacy TLS");
+    expect(text.advice).toContain("Allow legacy TLS (1.0/1.1)");
   });
 
   it("maps the connector state error honestly, with a retry hint and the raw text", () => {
     const raw = "[invalid state (this is a bug) @ crates/ironrdp-connector/src/lib.rs:405] general error";
     const text = describeRdpFailure(rdp({ message: stripBuildPaths(raw), detail: raw, rdpKind: 0 }));
-    expect(text.title).toBe("RDP 连接在握手阶段失败");
-    expect(text.advice).toContain("重新连接");
+    expect(text.title).toBe("The RDP connection failed during the handshake");
+    expect(text.advice).toContain("Reconnect");
     expect(text.advice).not.toMatch(/bug|general error/);
     expect(text.detail).toContain("lib.rs:405");
   });
 
-  it("falls back to a generic message for unknown English text and keeps Chinese app messages", () => {
+  it("falls back to a generic message for engine text and keeps the app's own messages", () => {
     const unknown = describeRdpFailure(rdp({ message: "weird engine thing" }));
-    expect(unknown.title).toBe("RDP 连接失败");
+    expect(unknown.title).toBe("RDP connection failed");
     expect(unknown.advice).not.toContain("weird");
     expect(unknown.detail).toContain("weird engine thing");
-    const known = describeRdpFailure(rdp({ message: "远程桌面组件加载超时" }));
-    expect(known.advice).toBe("远程桌面组件加载超时");
-    expect(describeRdpFailure(rdp({ message: "", wasConnected: true })).title).toContain("中断");
+    const own = describeRdpFailure(rdp({ message: ownText("Loading the remote desktop component timed out") }));
+    expect(own.advice).toBe("Loading the remote desktop component timed out");
+    const backend = describeRdpFailure(rdp({ message: "Unable to connect to the remote desktop" }));
+    expect(backend.advice).toBe("Unable to connect to the remote desktop");
+    const legacy = describeRdpFailure(rdp({ message: "远程桌面连接失败" }));
+    expect(legacy.advice).toBe("远程桌面连接失败");
+    expect(describeRdpFailure(rdp({ message: "", wasConnected: true })).title).toContain("interrupted");
   });
 });
 
@@ -111,7 +116,7 @@ describe("helpers", () => {
   });
 
   it("describes VNC failures without raw English headlines", () => {
-    expect(describeVncFailure({ protocol: "vnc", stage: "security", message: "Authentication failed" }).title).toBe("VNC 安全协商失败");
+    expect(describeVncFailure({ protocol: "vnc", stage: "security", message: "Authentication failed" }).title).toBe("VNC security negotiation failed");
     const chinese = describeVncFailure({ protocol: "vnc", stage: "connect", message: "无法连接到主机" });
     expect(chinese.advice).toBe("无法连接到主机");
   });
@@ -121,14 +126,14 @@ describe("classifyFailure with readable text", () => {
   it("treats every CredSSP failure as a login rejection that is never retried", () => {
     const failure = classifyFailure(credssp("0xc00700ea"));
     expect(failure.kind).toBe("auth");
-    expect(failure.title).toBe("登录被拒绝");
+    expect(failure.title).toBe("Sign-in denied");
     expect(failure.detail).toContain("NSTATUS");
     expect(failure.message).not.toMatch(/runner|\.rs/);
   });
 
   it("carries title and details for connector and relay failures", () => {
     const failure = classifyFailure(rdp({ rdpKind: 4, wsaError: 10061 }));
-    expect(failure).toMatchObject({ kind: "fatal", title: "远程主机拒绝了连接" });
+    expect(failure).toMatchObject({ kind: "fatal", title: "The remote host refused the connection" });
     expect(classifyFailure(rdp({ rdpKind: 4, wsaError: 10061, wasConnected: true })).kind).toBe("retryable");
   });
 });

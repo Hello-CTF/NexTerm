@@ -25,7 +25,7 @@ vi.mock("../../features/credentials/useVaultInitGate", () => ({
 import { SshImportDialog } from "../../features/explorer/SshImportDialog";
 import { useAuth } from "../../features/auth/store";
 
-const REASON = "多用户服务端不支持从服务器路径导入：它会读取服务器上的 SSH 配置和私钥";
+const REASON = "The multi-user server does not support importing from a server path: it would read SSH config and private keys on the server";
 
 let mounted: MountedView | undefined;
 
@@ -58,20 +58,20 @@ describe("SSH import dialog on a multi-user server", () => {
     mounted = open();
     await flush();
     const c = mounted.container;
-    expect(button(c, "~/.ssh 目录").disabled).toBe(true);
-    expect(button(c, "预览").disabled).toBe(true);
+    expect(button(c, "~/.ssh directory").disabled).toBe(true);
+    expect(button(c, "Preview").disabled).toBe(true);
     expect(c.querySelector('[role="note"]')?.textContent).toBe(`↳ ${REASON}`);
     // No server path can be chosen: the config is pasted, and nothing is read on the server.
-    expect([...c.querySelectorAll("button")].some((b) => b.textContent?.trim() === "服务器上的文件")).toBe(false);
+    expect([...c.querySelectorAll("button")].some((b) => b.textContent?.trim() === "File on the server")).toBe(false);
     expect(c.querySelector('input[placeholder="~/.ssh/config"]')).toBeNull();
-    click(button(c, "预览"));
+    click(button(c, "Preview"));
     await flush();
     expect(mocks.preview).not.toHaveBeenCalled();
 
     setInputValue(c.querySelector("textarea")!, "Host web\n  HostName web.example.com\n");
     await flush();
-    expect(button(c, "预览").disabled).toBe(false);
-    click(button(c, "预览"));
+    expect(button(c, "Preview").disabled).toBe(false);
+    click(button(c, "Preview"));
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     expect(mocks.preview).toHaveBeenCalledWith({
       source: "ssh-config",
@@ -87,21 +87,21 @@ describe("SSH import dialog on a multi-user server", () => {
     for (const label of ["PuTTY", "MobaXterm", "Xshell", "SecureCRT"]) {
       expect(button(c, label).disabled).toBe(true);
     }
-    expect(c.textContent).toContain("仅支持桌面版");
+    expect(c.textContent).toContain("desktop-only");
   });
 
   it("keeps the sources usable without an account", async () => {
     mounted = open();
     await flush();
     const c = mounted.container;
-    expect(button(c, "OpenSSH 配置").disabled).toBe(false);
-    expect(button(c, "~/.ssh 目录").disabled).toBe(false);
+    expect(button(c, "OpenSSH config").disabled).toBe(false);
+    expect(button(c, "~/.ssh directory").disabled).toBe(false);
     expect(c.querySelector('[role="note"]')).toBeNull();
     // The browser starts on pasted content; the server's own config file stays one click away.
-    expect(button(c, "预览").disabled).toBe(true);
-    click(button(c, "服务器上的文件"));
+    expect(button(c, "Preview").disabled).toBe(true);
+    click(button(c, "File on the server"));
     await flush();
     expect(c.querySelector('input[placeholder="~/.ssh/config"]')).not.toBeNull();
-    expect(button(c, "预览").disabled).toBe(false);
+    expect(button(c, "Preview").disabled).toBe(false);
   });
 });

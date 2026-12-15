@@ -199,7 +199,7 @@ describe("EarlierHistory", () => {
     Array.from(mounted?.container.querySelectorAll("button") ?? []).find(
       (candidate) => candidate.textContent?.trim() === label,
     ) as HTMLButtonElement | undefined;
-  const loadButton = () => button("加载更早") ?? button("重试");
+  const loadButton = () => button("Load earlier") ?? button("Retry");
 
   function show(props: { tabId?: string; base?: number; onClosed?: () => void } = {}) {
     mounted = mount(
@@ -227,21 +227,21 @@ describe("EarlierHistory", () => {
     show({ base: 100 });
     expect(entry()).toBeNull();
     act(() => setTerminalHistoryView("pane-1", { atTop: true }));
-    expect(entry()?.textContent).toContain("加载更早历史");
+    expect(entry()?.textContent).toContain("Load earlier history");
 
     await openPanel();
     expect(read).toHaveBeenLastCalledWith("kernel-1", 300, 192 * 1024);
     const terminal = terminals.instances[0];
     expect(terminal.options).toMatchObject({ cols: 100, rows: 30, disableStdin: true, scrollback: EARLIER_HISTORY_SCROLLBACK });
     expect(terminal.content).toBe("B".repeat(100));
-    expect(status()).toContain("已加载");
+    expect(status()).toContain("Loaded");
     expect(mounted?.container.querySelector("[data-testid='earlier-history-overlap']")).toBeNull();
 
     act(() => loadButton()?.click());
     await flush();
     expect(read).toHaveBeenLastCalledWith("kernel-1", 200, 192 * 1024);
     expect(terminal.content).toBe("A".repeat(100) + "B".repeat(100));
-    expect(status()).toContain("早期历史已截断");
+    expect(status()).toContain("Earlier history was truncated");
     expect(loadButton()?.disabled).toBe(true);
   });
 
@@ -252,7 +252,7 @@ describe("EarlierHistory", () => {
     await openPanel();
     expect(read).toHaveBeenLastCalledWith("kernel-1", "latest", 192 * 1024);
     expect(mounted?.container.querySelector("[data-testid='earlier-history-overlap']")?.textContent).toContain(
-      "可能与当前终端内容有重叠",
+      "May overlap with the current terminal content",
     );
   });
 
@@ -262,7 +262,7 @@ describe("EarlierHistory", () => {
     act(() => setTerminalHistoryView("pane-1", { from: 10_000, atTop: true }));
     show();
     await openPanel();
-    expect(status()).toContain("达到回放行数上限");
+    expect(status()).toContain("reached the replay line limit");
     expect(loadButton()?.disabled).toBe(true);
     expect(read).toHaveBeenCalledTimes(1);
   });
@@ -273,8 +273,8 @@ describe("EarlierHistory", () => {
     act(() => setTerminalHistoryView("pane-1", { from: 5, atTop: true }));
     show();
     await openPanel();
-    expect(status()).toContain("达到回放行数上限");
-    expect(status()).not.toContain("已到会话开头");
+    expect(status()).toContain("reached the replay line limit");
+    expect(status()).not.toContain("Reached the start of the session");
   });
 
   it("shows a failed read and retries from the same offset", async () => {
@@ -282,13 +282,13 @@ describe("EarlierHistory", () => {
     act(() => setTerminalHistoryView("pane-1", { from: 5, atTop: true }));
     show();
     await openPanel();
-    expect(status()).toContain("加载失败");
+    expect(status()).toContain("Failed to load");
     expect(status()).toContain("helper offline");
     act(() => loadButton()?.click());
     await flush();
     expect(read).toHaveBeenLastCalledWith("kernel-1", 5, 192 * 1024);
     expect(terminals.instances[0].content).toBe("hello");
-    expect(status()).toContain("已到会话开头");
+    expect(status()).toContain("Reached the start of the session");
   });
 
   it("keeps keys and the context menu inside the panel and copies the replay selection", async () => {
@@ -370,7 +370,7 @@ describe("EarlierHistory", () => {
   it("states that earlier output was dropped when none is kept", () => {
     act(() => setTerminalHistoryView("pane-1", { from: 100, atTop: true }));
     show({ base: 100 });
-    expect(entry()?.textContent).toContain("早期历史已截断");
+    expect(entry()?.textContent).toContain("Earlier history was truncated");
     expect(entry()?.tagName).not.toBe("BUTTON");
   });
 });

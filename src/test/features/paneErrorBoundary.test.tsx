@@ -132,21 +132,21 @@ describe("panel-level error boundary", () => {
     expect(panel).not.toBeNull();
     const alert = panel?.querySelector<HTMLElement>('[role="alert"]');
     expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain("面板发生错误");
+    expect(alert?.textContent).toContain("A panel error occurred");
     expect(alert?.textContent).toContain("settings exploded");
 
-    const tablist = mounted.container.querySelector('[role="tablist"][aria-label="标签页"]');
+    const tablist = mounted.container.querySelector('[role="tablist"][aria-label="Tabs"]');
     expect(tablist?.textContent).toContain("Audit");
 
     const close = panel?.querySelector<HTMLButtonElement>('[role="alert"] button:last-child');
-    expect(close?.textContent).toBe("关闭标签页");
+    expect(close?.textContent).toBe("Close tab");
     if (!close) throw new Error("close button missing");
     click(close);
     await waitForRendered(() =>
       expect(useUi.getState().workspaces[0]?.panes[0]?.tabs).toHaveLength(1),
     );
     expect(useUi.getState().workspaces[0]?.panes[0]?.activeTabId).toBe("t2");
-    expect(mounted.container.textContent).not.toContain("面板发生错误");
+    expect(mounted.container.textContent).not.toContain("A panel error occurred");
     expect(mounted.container.querySelector('[role="tablist"]')).not.toBeNull();
   });
 });
@@ -160,16 +160,16 @@ describe("shell-level error boundary", () => {
 
     const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]');
     expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain("应用界面发生错误");
+    expect(alert?.textContent).toContain("An app interface error occurred");
     expect(alert?.textContent).toContain("asset tree exploded");
 
     const buttons = [...(alert?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-    expect(buttons.map((b) => b.textContent)).toEqual(["重试"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Retry"]);
 
     click(buttons[0]);
     await flush();
     expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain(
-      "应用界面发生错误",
+      "An app interface error occurred",
     );
   });
 });

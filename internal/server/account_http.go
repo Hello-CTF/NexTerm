@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	core "github.com/Hello-CTF/NexTerm/internal/app"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
@@ -62,7 +63,7 @@ func (request *dekEnvelopeRequest) toEnvelopes() *vault.UserDEKEnvelopes {
 func (request *dekEnvelopeRequest) validate() error {
 	if len(request.DEKEnvelope) == 0 || len(request.KDFSalt) == 0 || request.KDFParams == "" ||
 		len(request.RecoveryEnvelope) == 0 || request.RecoveryHash == "" {
-		return ipc.NewError(ipc.CodeBadParam, "参数错误: 数据密钥封装字段不完整")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the data key wrapping fields are incomplete"))
 	}
 	return nil
 }
@@ -122,7 +123,7 @@ func decodeAccountJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(dst); err != nil {
-		return ipc.BadParam(fmt.Errorf("请求体不是合法 JSON: %w", err))
+		return ipc.BadParam(msg.Errorf("The request body is not valid JSON: %w", err))
 	}
 	return nil
 }
@@ -311,7 +312,7 @@ func SetAccountLoginGateForTest(gate func(ctx context.Context, user *account.Use
 // returns the issued session ID, or "" when no session was issued.
 func (s *Server) writeAccountSession(w http.ResponseWriter, r *http.Request, user *account.User, deviceID string, epoch uint64) string {
 	if !s.accounts.CheckEpoch(user.ID, epoch) {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "账号状态已变更，请重新登录"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The account status has changed. Sign in again.")))
 		return ""
 	}
 	// Stamp the login first so a store error leaves no orphaned session behind.
@@ -340,7 +341,7 @@ func (s *Server) writeAccountSession(w http.ResponseWriter, r *http.Request, use
 func (s *Server) serveAccountInit(w http.ResponseWriter, r *http.Request) {
 	// In platform-managed mode there is no code to consume: the account is created automatically by the first request arriving through the gateway.
 	if s.options.Auth == AuthPlatform {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "当前为平台托管模式（--auth=platform）：账号随平台登录自动建立，不需要初始化码"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Platform-managed mode is active (--auth=platform): accounts are created automatically from the platform sign-in, and no initialization code is needed")))
 		return
 	}
 	var request accountInitRequest
@@ -354,7 +355,7 @@ func (s *Server) serveAccountInit(w http.ResponseWriter, r *http.Request) {
 	}
 	key := ipThrottleKey(r, "init")
 	if !s.accountThrottle.init.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	user, err := s.accounts.InitSuperadminWithEnvelopes(r.Context(), request.Code, request.Username, request.Password, request.toEnvelopes())
@@ -376,11 +377,11 @@ func (s *Server) serveAccountInit(w http.ResponseWriter, r *http.Request) {
 // The user neither copies an init code nor needs a password.
 func (s *Server) servePlatformSession(w http.ResponseWriter, r *http.Request) {
 	if s.options.Auth != AuthPlatform {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "当前部署不是平台托管模式"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The current deployment is not in platform-managed mode")))
 		return
 	}
 	if !syncservice.GatewayAuthorized(r, s.gatewayAuthKey) {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "缺少网关凭据：请从平台入口访问"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Missing gateway credentials. Access from the platform entry point.")))
 		return
 	}
 	// An existing valid session is reused, avoiding a new session row on every refresh.
@@ -437,7 +438,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !admitted {
 		s.metrics.login(loginStepPassword, loginThrottled)
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "登录尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many sign-in attempts. Try again later.")))
 		return
 	}
 	// The password hash is verified outside the revocation lock so slow key
@@ -479,7 +480,7 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 		// The password-step throttle stays armed until the second factor passes.
 		ticket, expiresAt := s.mfaTickets.issue(user.ID, request.DeviceID, key, epoch)
 		if ticket == "" {
-			writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, "登录票据签发失败"))
+			writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, msg.T("Failed to issue the sign-in ticket")))
 			return
 		}
 		s.metrics.login(loginStepPassword, loginMFARequired)
@@ -512,7 +513,7 @@ func (s *Server) serveAccountRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	key := ipThrottleKey(r, "register")
 	if !s.accountThrottle.register.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	registration, err := s.accounts.RegistrationEnabled(r.Context())
@@ -521,7 +522,7 @@ func (s *Server) serveAccountRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !registration {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "注册已关闭，请联系超级管理员添加账号"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Registration is closed. Contact the super administrator to add an account.")))
 		return
 	}
 	user, err := s.accounts.CreateUserWithEnvelopes(r.Context(), request.Username, request.DisplayName, request.Password, request.toEnvelopes())
@@ -550,7 +551,7 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	}
 	key := recoveryThrottleKey(r, request.Username)
 	if !s.accountThrottle.recovery.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	// Derive the new password hash before the revocation lock, as login does;
@@ -684,11 +685,11 @@ func (s *Server) serveAccountSessionList(w http.ResponseWriter, r *http.Request)
 			name = session.DeviceName
 		}
 		if name == "" {
-			name = "未识别会话"
+			name = msg.T("Unrecognized session")
 		}
 		origin := session.Origin
 		if origin == "" {
-			origin = "未知来源"
+			origin = msg.T("Unknown source")
 		}
 		views = append(views, accountSessionInfoView{
 			ID: session.ID, Name: name, Origin: origin,
@@ -874,7 +875,7 @@ func (s *Server) serveAccountDEKUpload(w http.ResponseWriter, r *http.Request) {
 	err := s.accounts.InsertUserDEKEnvelopes(r.Context(), identity.UserID, request.toEnvelopes())
 	if err != nil {
 		if errors.Is(err, account.ErrDEKEnvelopesExist) {
-			writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeBadParam, "数据密钥已存在，无需重复上传"))
+			writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeBadParam, msg.T("The data key already exists; no need to upload it again")))
 			return
 		}
 		writeAccountFailure(w, err)
@@ -960,7 +961,7 @@ func (s *Server) serveAdminUserDisable(w http.ResponseWriter, r *http.Request) {
 	identity := accountIdentityFrom(r.Context())
 	target := r.PathValue("id")
 	if target == identity.UserID {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "不能禁用当前登录账号"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("You cannot disable the account you are signed in with")))
 		return
 	}
 	// Serialize with logins and envelope uploads: the disable revokes sessions
@@ -1013,7 +1014,7 @@ func (s *Server) serveAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	identity := accountIdentityFrom(r.Context())
 	target := r.PathValue("id")
 	if identity == nil || target == identity.UserID {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "不能删除当前登录账号"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("You cannot delete the account you are signed in with")))
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
@@ -1062,7 +1063,7 @@ func (s *Server) finishAccountDeletion(ctx context.Context, target string) ([]st
 	if s.accountPurge != nil {
 		if err := s.accountPurge(ctx, target); err != nil {
 			s.logger.Warn("stop live state of deleted account", "user", target, "error", err)
-			warnings = append(warnings, "部分终端会话或端口转发未能正常停止")
+			warnings = append(warnings, msg.T("Some terminal sessions or port forwards did not stop cleanly"))
 		}
 	}
 	purge := func(step func(context.Context, string) error) error {
@@ -1077,7 +1078,7 @@ func (s *Server) finishAccountDeletion(ctx context.Context, target string) ([]st
 	if s.blobStore != nil {
 		if removed, err := s.blobStore.PurgeOwner(target); err != nil {
 			s.logger.Warn("remove files of deleted account", "user", target, "removed", removed, "error", err)
-			warnings = append(warnings, "部分服务端暂存或持久化文件未能删除，请检查数据目录")
+			warnings = append(warnings, msg.T("Some staged or persisted files on the server could not be deleted; check the data directory"))
 		}
 	}
 	// Writers admitted before the disable may land rows after the first purge commits; the purge is

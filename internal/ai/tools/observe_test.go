@@ -59,7 +59,7 @@ func TestReadScreenSinceReturnsOnlyNewOutput(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "新输出（序号 5 → 11，最新 11）") {
+	if !strings.Contains(result.Text, "New output (numbers 5 → 11, latest 11)") {
 		t.Fatalf("header=%q", result.Text)
 	}
 	if !strings.Contains(result.Text, "world") || strings.Contains(result.Text, "hello") {
@@ -78,8 +78,8 @@ func TestReadScreenSincePagesAndFlagsMoreOutput(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "新输出（序号 3 → 7，最新 11）") ||
-		!strings.Contains(result.Text, "下一页 since_seq=7") || !result.Truncated {
+	if !strings.Contains(result.Text, "New output (numbers 3 → 7, latest 11)") ||
+		!strings.Contains(result.Text, "The next page is since_seq=7") || !result.Truncated {
 		t.Fatalf("paging hint missing: %+v", result)
 	}
 	if !strings.Contains(result.Text, "lo w") {
@@ -107,12 +107,12 @@ func TestReadScreenSinceContinuationAnchorsStitchPages(t *testing.T) {
 		return result
 	}
 	first := page(1)
-	if !strings.Contains(first.Text, "下一页 since_seq=5") {
+	if !strings.Contains(first.Text, "The next page is since_seq=5") {
 		t.Fatalf("page1 header=%q", first.Text)
 	}
 	second := page(5)
 	third := page(9)
-	if !strings.Contains(third.Text, "序号 9 → 11，最新 11") || strings.Contains(third.Text, "还有未读输出") {
+	if !strings.Contains(third.Text, "numbers 9 → 11, latest 11") || strings.Contains(third.Text, "there is unread output") {
 		t.Fatalf("page3 header=%q", third.Text)
 	}
 	stitched := body(first) + body(second) + body(third)
@@ -129,7 +129,7 @@ func TestReadScreenSinceFlagsExpiredAnchor(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "锚点已过期") || !strings.Contains(result.Text, "序号 8 → 13，最新 13") {
+	if !strings.Contains(result.Text, "the anchor has expired") || !strings.Contains(result.Text, "numbers 8 → 13, latest 13") {
 		t.Fatalf("expired anchor note missing: %q", result.Text)
 	}
 }
@@ -153,7 +153,7 @@ func TestReadScreenFullIncludesSeqAnchorAndAltScreen(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "屏幕序号 42") || !strings.Contains(result.Text, "AltScreen") {
+	if !strings.Contains(result.Text, "screen number 42") || !strings.Contains(result.Text, "AltScreen") {
 		t.Fatalf("header=%q", result.Text)
 	}
 }
@@ -168,7 +168,7 @@ func TestWaitForSinceSeqIgnoresOldContent(t *testing.T) {
 	if result.OK || result.ExitCode != 1 {
 		t.Fatalf("old content false-matched: %+v", result)
 	}
-	if !strings.Contains(result.Text, "新输出") {
+	if !strings.Contains(result.Text, "new output after anchor 12") {
 		t.Fatalf("timeout text=%q", result.Text)
 	}
 }
@@ -186,7 +186,7 @@ func TestWaitForSinceSeqMatchesOnlyNewOutput(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "模式已出现（新输出，屏幕序号 ") {
+	if !strings.Contains(result.Text, "Pattern appeared (new output, screen sequence ") {
 		t.Fatalf("text=%q", result.Text)
 	}
 }
@@ -222,7 +222,7 @@ func TestWaitForSinceSeqScansBeyondFirstWindow(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("pattern after >64KiB noise never matched: %+v", result)
 	}
-	if !strings.Contains(result.Text, "模式已出现（新输出，屏幕序号 ") {
+	if !strings.Contains(result.Text, "Pattern appeared (new output, screen sequence ") {
 		t.Fatalf("text=%q", result.Text)
 	}
 }
@@ -231,12 +231,12 @@ func TestAnchoredReadsFailWithoutTerminalSupport(t *testing.T) {
 	registry := NewRegistry(Dependencies{Terminal: legacyTerminal{}})
 	result := registry.Execute(context.Background(), "job", Scope{TabID: "tab"},
 		Call{ID: "r", Name: "read_screen", Args: json.RawMessage(`{"since_seq":3}`)}, nil)
-	if result.OK || !strings.Contains(result.Text, "不支持锚定输出读取") {
+	if result.OK || !strings.Contains(result.Text, "does not support anchored output reads") {
 		t.Fatalf("read_screen result=%+v", result)
 	}
 	result = registry.Execute(context.Background(), "job", Scope{TabID: "tab"},
 		Call{ID: "w", Name: "wait_for", Args: json.RawMessage(`{"pattern":"x","since_seq":3}`)}, nil)
-	if result.OK || !strings.Contains(result.Text, "不支持锚定输出读取") {
+	if result.OK || !strings.Contains(result.Text, "does not support anchored output reads") {
 		t.Fatalf("wait_for result=%+v", result)
 	}
 }
@@ -246,7 +246,7 @@ func TestSendKeysReturnsScreenAnchor(t *testing.T) {
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond})
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"},
 		Call{ID: "k", Name: "send_keys", Args: json.RawMessage(`{"keys":"ls","enter":true}`)}, nil)
-	if !result.OK || !strings.Contains(result.Text, "已发送（屏幕序号 42）") {
+	if !result.OK || !strings.Contains(result.Text, "Sent (screen sequence 42)") {
 		t.Fatalf("result=%+v", result)
 	}
 }

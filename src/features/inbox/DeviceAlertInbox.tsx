@@ -60,7 +60,7 @@ export function useAckAlerts() {
       );
       void qc.invalidateQueries({ queryKey: alertsQueryKey(userId) });
     } catch (e) {
-      pushToast("error", t("确认告警失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to acknowledge alert: {value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -82,8 +82,8 @@ function EventRow({ event, name, busy, onAck }: { event: FleetAlertEvent; name: 
         <button
           type="button"
           className="nx-icon-btn shrink-0"
-          aria-label={t("确认 {value}", { value: alertEventTitle(name, event) })}
-          title={t("确认（所有设备）")}
+          aria-label={t("Acknowledge {value}", { value: alertEventTitle(name, event) })}
+          title={t("Acknowledge (all devices)")}
           disabled={busy}
           onClick={onAck}
         >
@@ -99,9 +99,9 @@ function FirstAlertHint() {
   if (!visible) return null;
   return (
     <div className="mx-2 mb-1 flex items-start gap-2 rounded-md bg-neutral-800/60 px-2 py-1.5" role="note" data-testid="device-alert-hint">
-      <span className="min-w-0 flex-1 text-[11.5px] text-neutral-300">{t("可在设备详情关闭规则，或在通知设置里关闭系统通知")}</span>
+      <span className="min-w-0 flex-1 text-[11.5px] text-neutral-300">{t("You can turn off the rule in the device details, or turn off system notifications in notification settings")}</span>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={dismiss}>
-        {t("知道了")}
+        {t("Got it")}
       </button>
     </div>
   );
@@ -117,14 +117,14 @@ export function DeviceAlertInbox() {
   const visible = visibleAlertEvents(alerts.data);
   const muted = mutedAlertEvents(alerts.data);
   if (visible.length === 0 && muted.length === 0) return null;
-  const nameOf = (event: FleetAlertEvent) => names(event.device_id) ?? t("设备");
+  const nameOf = (event: FleetAlertEvent) => names(event.device_id) ?? t("Device");
   return (
     <div className="mt-1" data-testid="device-alert-inbox">
       <FirstAlertHint />
       {visible.length > 0 && (
         <>
           <div className="flex items-center gap-2 px-2 pb-1 pt-0.5">
-            <span className="min-w-0 flex-1 text-[11.5px] font-semibold text-neutral-400">{t("设备告警")}</span>
+            <span className="min-w-0 flex-1 text-[11.5px] font-semibold text-neutral-400">{t("Device alerts")}</span>
             {visible.length > 1 && (
               <button
                 type="button"
@@ -132,7 +132,7 @@ export function DeviceAlertInbox() {
                 disabled={busy}
                 onClick={() => void ack(visible.map((e) => e.id))}
               >
-                {t("全部确认")}
+                {t("Acknowledge all")}
               </button>
             )}
           </div>
@@ -151,7 +151,7 @@ export function DeviceAlertInbox() {
             aria-expanded={mutedOpen}
             onClick={() => setMutedOpen((v) => !v)}
           >
-            {t("静音期间的离线记录（{length}）", { length: muted.length })}</button>
+            {t("Offline records during quiet hours ({length})", { length: muted.length })}</button>
           {mutedOpen && (
             <ul className="flex flex-col" data-testid="device-alert-muted-list">
               {muted.map((event) => (

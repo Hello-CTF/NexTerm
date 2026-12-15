@@ -19,6 +19,7 @@ import {
   type StepMatcher,
 } from "./snippetWaitFor";
 import { beginSnippetRun, type SnippetRunHandle } from "./snippetRuns";
+import { quoted } from "../../ui/listText";
 
 export interface Snippet {
   id: string;
@@ -37,12 +38,35 @@ export function isMultiStep(s: Pick<Snippet, "steps">): boolean {
 
 export type SnippetAction = "insert" | "execute";
 
-const ACTION_LABEL: Record<SnippetAction, string> = {
-  insert: tr("插入"),
-  execute: tr("执行"),
-};
+// TerminalBlock says why there is no terminal to act on: none is open, or the active one has ended.
+export type TerminalBlock = "no_terminal" | "ended";
 
-type TerminalTarget = { tabId: string } | { blocked: string };
+type TerminalTarget = { tabId: string } | { blocked: TerminalBlock };
+
+export function terminalBlockText(block: TerminalBlock): string {
+  return block === "no_terminal" ? tr("Open a terminal first") : tr("The current terminal is disconnected or has ended");
+}
+
+export function terminalBlockActionText(block: TerminalBlock, action: SnippetAction): string {
+  if (block === "no_terminal") return action === "insert" ? tr("Open a terminal first to insert the snippet") : tr("Open a terminal first to run the snippet");
+  return action === "insert"
+    ? tr("The current terminal is disconnected or has ended; open a connected terminal to insert the snippet")
+    : tr("The current terminal is disconnected or has ended; open a connected terminal to run the snippet");
+}
+
+// StepTargetGone says what happened to a terminal chosen earlier: it ended, or its tab was closed.
+type StepTargetGone = "ended" | "closed";
+
+function stepTargetGoneText(gone: StepTargetGone, action: SnippetAction, name: string): string {
+  if (gone === "ended") {
+    return action === "insert"
+      ? tr("The original terminal was disconnected or has ended; \"{name}\" was not inserted", { name })
+      : tr("The original terminal was disconnected or has ended; \"{name}\" was not run", { name });
+  }
+  return action === "insert"
+    ? tr("The original terminal was closed; \"{name}\" was not inserted", { name })
+    : tr("The original terminal was closed; \"{name}\" was not run", { name });
+}
 
 export function terminalTarget(): TerminalTarget {
   const st = useUi.getState();
@@ -50,10 +74,10 @@ export function terminalTarget(): TerminalTarget {
   const pane = ws?.panes.find((p) => p.id === ws.activePaneId) ?? ws?.panes[0] ?? null;
   const tab = pane?.tabs.find((t) => t.id === pane.activeTabId) ?? null;
   if (!tab || tab.kind !== "terminal" || !tab.tabId) {
-    return { blocked: tr("请先打开一个终端") };
+    return { blocked: "no_terminal" };
   }
   if (tab.dead || tab.exited) {
-    return { blocked: tr("当前终端已断开或已结束") };
+    return { blocked: "ended" };
   }
   return { tabId: tab.tabId };
 }
@@ -73,16 +97,19 @@ export function insertRisk(body: string): InsertRisk {
 }
 
 async function confirmRisk(s: Snippet, risk: InsertRisk, action: SnippetAction): Promise<boolean> {
-  const label = ACTION_LABEL[action];
   if (risk === "execute") {
     return ask(
-      tr("片段「{name}」包含回车或换行，{label}时会逐行提交执行。仍要{label2}吗？", { name: s.name, label, label2: label }),
+      action === "insert"
+        ? tr("Snippet \"{name}\" contains carriage returns or line breaks, so each line is submitted and run when you insert it. Do you still want to insert it?", { name: s.name })
+        : tr("Snippet \"{name}\" contains carriage returns or line breaks, so each line is submitted and run when you run it. Do you still want to run it?", { name: s.name }),
       { kind: "warning" },
     );
   }
   if (risk === "control") {
     return ask(
-      tr("片段「{name}」包含终端控制字符，可能执行 shell 代码、中断前台进程或改变终端状态。仍要{label}吗？", { name: s.name, label }),
+      action === "insert"
+        ? tr("Snippet \"{name}\" contains terminal control characters, which may run shell code, interrupt the foreground process or change the terminal state. Do you still want to insert it?", { name: s.name })
+        : tr("Snippet \"{name}\" contains terminal control characters, which may run shell code, interrupt the foreground process or change the terminal state. Do you still want to run it?", { name: s.name }),
       { kind: "warning" },
     );
   }
@@ -90,20 +117,20 @@ async function confirmRisk(s: Snippet, risk: InsertRisk, action: SnippetAction):
 }
 
 // stepTargetState reports why the terminal a run started in can no longer take input, or null while it can.
-function stepTargetState(tabId: string): string | null {
+function stepTargetState(tabId: string): StepTargetGone | null {
   for (const ws of useUi.getState().workspaces) {
     for (const pane of ws.panes) {
       const tab = pane.tabs.find((t) => t.kind === "terminal" && t.tabId === tabId);
       if (!tab) continue;
-      return tab.dead || tab.exited ? tr("原终端已断开或已结束") : null;
+      return tab.dead || tab.exited ? "ended" : null;
     }
   }
-  return tr("原终端已关闭");
+  return "closed";
 }
 
 function stepLabel(step: SnippetStep, index: number): string {
   const name = step.name.trim();
-  return name ? tr("第 {value} 步「{name}」", { value: index + 1, name }) : tr("第 {value} 步", { value: index + 1 });
+  return name ? tr("step {value} “{name}”", { value: index + 1, name }) : tr("step {value}", { value: index + 1 });
 }
 
 export interface SnippetRunOptions {
@@ -125,7 +152,7 @@ async function runSteps(s: Snippet, steps: readonly SnippetStep[], tabId: string
   if (!steps.some((step) => step.waitFor)) return sendSteps(s, steps, tabId, epoch, null, options);
   // Two runs waiting on one terminal would race for the same output.
   if (waitingTabs.has(tabId)) {
-    pushToast("info", tr("当前终端已有片段正在等待输出，请等它结束或取消后再执行「{name}」", { name: s.name }));
+    pushToast("info", tr("A snippet is already waiting for output in this terminal; wait for it to finish or cancel it before running “{name}”", { name: s.name }));
     return false;
   }
   waitingTabs.add(tabId);
@@ -143,7 +170,7 @@ async function runWaitingSteps(s: Snippet, steps: readonly SnippetStep[], tabId:
     try {
       engine = await loadRegexEngine();
     } catch (cause) {
-      pushToast("error", tr("无法加载正则表达式引擎，未执行「{name}」：{value}", { name: s.name, value: describeError(cause) }));
+      pushToast("error", tr("Could not load the regular expression engine; “{name}” was not run: {value}", { name: s.name, value: describeError(cause) }));
       return false;
     }
     if (useUi.getState().accountEpoch !== epoch) return false;
@@ -155,7 +182,7 @@ async function runWaitingSteps(s: Snippet, steps: readonly SnippetStep[], tabId:
     if (step.waitForRegex && engine) {
       const problem = regexPatternError(engine, step.waitFor);
       if (problem !== null) {
-        pushToast("error", tr("「{name}」{step}的等待条件不是有效的正则表达式，未执行任何步骤：{value}", { name: s.name, step: stepLabel(step, index), value: problem }));
+        pushToast("error", tr("“{name}” {step}: the wait condition is not a valid regular expression; no step was run: {value}", { name: s.name, step: stepLabel(step, index), value: problem }));
         return false;
       }
       matchers.set(index, createRegexMatcher(engine, step.waitFor));
@@ -214,7 +241,7 @@ async function sendSteps(
       waits.run.update({ waitingFor: null });
       if (useUi.getState().accountEpoch !== epoch) return false;
       if (outcome === "timeout") {
-        pushToast("error", tr("「{name}」{step}等待输出「{pattern}」超时（{seconds} 秒），已停止：已执行到第 {done} 步", {
+        pushToast("error", tr("“{name}” {step}: timed out waiting for output “{pattern}” ({seconds} s); stopped after step {done}", {
           name: s.name, step: stepLabel(step, index), pattern: step.waitFor, seconds: Math.round(timeoutMs / 100) / 10, done,
         }));
         return false;
@@ -222,33 +249,33 @@ async function sendSteps(
       if (outcome === "cancelled") {
         const blocked = stepTargetState(tabId);
         pushToast("info", blocked
-          ? tr("{blocked}，已停止「{name}」：已执行到第 {done} 步", { blocked, name: s.name, done })
-          : tr("已取消「{name}」：已执行到第 {done} 步", { name: s.name, done }));
+          ? tr("{blocked}; stopped \"{name}\" after {done} steps", { blocked, name: s.name, done })
+          : tr("Cancelled “{name}”: stopped after step {done}", { name: s.name, done }));
         return false;
       }
     } else {
       waits?.run.update({ step: index + 1 });
     }
     if (step.confirm) {
-      const title = step.name.trim() ? `「${step.name.trim()}」` : "";
+      const title = step.name.trim() ? quoted(step.name.trim()) : "";
       const ok = await ask(
-        tr("片段「{name}」第 {value} / {length} 步{title}将执行：\n{command}\n\n确认执行吗？", { name: s.name, value: index + 1, length: steps.length, title, command: step.command }),
+        tr("Step {value} / {length}{title} of snippet \"{name}\" will run:\n{command}\n\nRun it?", { name: s.name, value: index + 1, length: steps.length, title, command: step.command }),
         { kind: "warning" },
       );
       if (useUi.getState().accountEpoch !== epoch) return false;
       if (!ok) {
-        pushToast("info", tr("已停止「{name}」：已执行到第 {done} 步", { name: s.name, done }));
+        pushToast("info", tr("Stopped \"{name}\" after step {done}", { name: s.name, done }));
         return false;
       }
     }
     const blocked = stepTargetState(tabId);
     if (blocked) {
-      pushToast("info", tr("{blocked}，已停止「{name}」：已执行到第 {done} 步", { blocked, name: s.name, done }));
+      pushToast("info", tr("{blocked}; stopped \"{name}\" after {done} steps", { blocked, name: s.name, done }));
       return false;
     }
     // Cancelled while a confirmation was open.
     if (waits?.signal.aborted) {
-      pushToast("info", tr("已取消「{name}」：已执行到第 {done} 步", { name: s.name, done }));
+      pushToast("info", tr("Cancelled “{name}”: stopped after step {done}", { name: s.name, done }));
       return false;
     }
     const payload = /[\r\n]$/.test(step.command) ? step.command : step.command + "\r";
@@ -257,11 +284,11 @@ async function sendSteps(
     try {
       await terminalApi.write(tabId, new TextEncoder().encode(payload));
     } catch (e) {
-      pushToast("error", tr("执行失败：{value}（已执行到第 {done} 步）", { value: describeError(e), done }));
+      pushToast("error", tr("Run failed: {value} (ran up to step {done})", { value: describeError(e), done }));
       return false;
     }
   }
-  pushToast("success", tr("已执行「{name}」 · 共 {length} 步", { name: s.name, length: steps.length }));
+  pushToast("success", tr("Ran \"{name}\" · {length} steps", { name: s.name, length: steps.length }));
   return true;
 }
 
@@ -269,33 +296,32 @@ async function sendSteps(
 export async function runSnippetAction(s: Snippet, action: SnippetAction, options: SnippetRunOptions = {}): Promise<boolean> {
   const target = options.tabId ? { tabId: options.tabId } : undefined;
   const pushToast = useUi.getState().pushToast;
-  const label = ACTION_LABEL[action];
   if (isMultiStep(s)) {
     if (action === "insert") {
-      pushToast("info", tr("多步片段只能执行，不能插入"));
+      pushToast("info", tr("Multi-step snippets can only be run, not inserted"));
       return false;
     }
     const first = target ?? terminalTarget();
     if ("blocked" in first) {
-      pushToast("info", tr("{blocked}，才能{label}片段", { blocked: first.blocked, label }));
+      pushToast("info", terminalBlockActionText(first.blocked, action));
       return false;
     }
     const missing = target ? stepTargetState(first.tabId) : null;
     if (missing) {
-      pushToast("info", tr("{blocked}，未{label}「{name}」", { blocked: missing, label, name: s.name }));
+      pushToast("info", stepTargetGoneText(missing, action, s.name));
       return false;
     }
     return runSteps(s, s.steps ?? [], first.tabId, options);
   }
   const resolved = target ?? terminalTarget();
   if ("blocked" in resolved) {
-    pushToast("info", tr("{blocked}，才能{label}片段", { blocked: resolved.blocked, label }));
+    pushToast("info", terminalBlockActionText(resolved.blocked, action));
     return false;
   }
   // A terminal the caller chose earlier may have closed or ended while variables were being filled in.
   const gone = target ? stepTargetState(resolved.tabId) : null;
   if (gone) {
-    pushToast("info", tr("{blocked}，未{label}「{name}」", { blocked: gone, label, name: s.name }));
+    pushToast("info", stepTargetGoneText(gone, action, s.name));
     return false;
   }
   const risk = insertRisk(s.body);
@@ -308,19 +334,19 @@ export async function runSnippetAction(s: Snippet, action: SnippetAction, option
       "success",
       action === "insert"
         ? risk === "none"
-          ? tr("已插入「{name}」，按回车执行", { name: s.name })
+          ? tr("Inserted \"{name}\"; press Enter to run", { name: s.name })
           : risk === "execute"
-            ? tr("已插入「{name}」 · 回车或换行处已逐行执行", { name: s.name })
-            : tr("已插入「{name}」 · 控制字符可能已改变终端状态", { name: s.name })
+            ? tr("Inserted \"{name}\" · ran line by line at carriage returns or line breaks", { name: s.name })
+            : tr("Inserted \"{name}\" · control characters may have changed the terminal state", { name: s.name })
         : risk === "none"
-          ? tr("已执行「{name}」", { name: s.name })
+          ? tr("Ran \"{name}\"", { name: s.name })
           : risk === "execute"
-            ? tr("已执行「{name}」 · 回车或换行处已逐行执行", { name: s.name })
-            : tr("已执行「{name}」 · 控制字符可能已改变终端状态", { name: s.name }),
+            ? tr("Ran \"{name}\" · ran line by line at carriage returns or line breaks", { name: s.name })
+            : tr("Ran \"{name}\" · control characters may have changed the terminal state", { name: s.name }),
     );
     return true;
   } catch (e) {
-    pushToast("error", tr("{label}失败：{value}", { label, value: describeError(e) }));
+    pushToast("error", action === "insert" ? tr("Failed to insert the snippet: {error}", { error: describeError(e) }) : tr("Failed to run the snippet: {error}", { error: describeError(e) }));
     return false;
   }
 }

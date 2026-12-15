@@ -57,7 +57,7 @@ import {
   fileLanguageLabel,
   type FileLanguageChoice,
 } from "./fileLanguages";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError } from "../../ui/errorText";
 import { diffLineText, simpleDiff } from "../ai/diff";
 import { subscribeFsChanged, useFsWatch } from "./fsWatch";
 import { baseName, parentOf } from "./pathUtils";
@@ -95,13 +95,13 @@ export async function loadFileEditorSaveChange({
   const current = await fsApi.read(sessionId, path);
   const currentText = decodeContent(bytesFromBase64(current.contentBase64), encoding).text;
   if (currentText !== editorBase) {
-    throw new Error(t("文件在打开后已被外部修改；请重新读取并合并改动后再保存"));
+    throw ownError(t("The file was modified externally after it was opened. Reload it and merge the changes before saving."));
   }
   return { sessionId, path, previous: currentText, baseContentBase64: current.contentBase64, content };
 }
 
 const ENC_LABEL: Record<EncChoice, string> = {
-  auto: t("自动"),
+  auto: t("Auto"),
   "utf-8": "UTF-8",
   gbk: "GBK",
 };
@@ -318,7 +318,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
     if (!lock) {
       const token = beginFileEditorLoad(initialLocator.sessionId, initialLocator.path, ci);
       if (token === null) {
-        pushToast("info", t("文件读取或重命名进行中，完成后请重新读取"));
+        pushToast("info", t("A file read or rename is in progress. Reload after it finishes."));
         onCloseRef.current?.();
         return;
       }
@@ -341,20 +341,20 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         }
         if (cancelled) return;
         if (probedSize !== null && probedSize > MAX_EDIT_BYTES) {
-          const limit = t("文件超过 {size}，编辑器无法打开整个文件。", { size: formatLimit(MAX_EDIT_BYTES) });
+          const limit = t("The file is larger than {size}; the editor cannot open the whole file.", { size: formatLimit(MAX_EDIT_BYTES) });
           if (probedBinary) {
-            pushToast("info", t("{limit}它看起来是二进制文件，请下载到本机后打开", { limit }));
+            pushToast("info", t("{limit} It looks like a binary file; download it and open it locally.", { limit }));
             onCloseRef.current?.();
             return;
           }
           const choice = await askChoice(limit, {
-            title: t("大文件"),
+            title: t("Large file"),
             level: "info",
             choices: [
               {
                 key: "view",
-                label: t("用日志查看器打开（只读）"),
-                hint: t("使用日志查看器按需读取，不加载整个文件"),
+                label: t("Open in log viewer (read-only)"),
+                hint: t("Read on demand with the log viewer; the whole file is not loaded"),
                 primary: true,
               },
             ],
@@ -368,10 +368,10 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           return;
         }
         if (probedBinary) {
-          const choice = await askChoice(t("文件包含二进制内容，以文本打开会显示乱码，保存会损坏文件。"), {
-            title: t("二进制文件"),
+          const choice = await askChoice(t("The file contains binary content. As text it shows garbled characters, and saving it would corrupt the file."), {
+            title: t("Binary file"),
             level: "warning",
-            choices: [{ key: "open", label: t("仍以文本打开"), hint: t("建议下载到本机后用合适的程序打开") }],
+            choices: [{ key: "open", label: t("Open as text anyway"), hint: t("Download it and open it with a suitable program instead.") }],
           });
           if (cancelled) return;
           if (choice !== "open") {
@@ -381,8 +381,8 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         }
         let largeEditConfirmed = false;
         if (probedSize !== null && probedSize > LARGE_FILE_BYTES) {
-          const choice = await askChoice(t("文件超过 5MB，整文件编辑可能响应缓慢。请选择打开方式。"), {
-            title: t("大文件"),
+          const choice = await askChoice(t("The file is larger than 5 MB, so editing the whole file may be slow. Choose how to open it."), {
+            title: t("Large file"),
             level: "info",
             choices: [
               ...(probedBinary
@@ -390,12 +390,12 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
                 : [
                     {
                       key: "view",
-                      label: t("用日志查看器打开（只读）"),
-                      hint: t("使用日志查看器按需读取，不加载整个文件"),
+                      label: t("Open in log viewer (read-only)"),
+                      hint: t("Read on demand with the log viewer; the whole file is not loaded"),
                       primary: true,
                     },
                   ]),
-              { key: "edit", label: t("编辑整个文件"), hint: t("读取整个文件并启用编辑与保存") },
+              { key: "edit", label: t("Edit the whole file"), hint: t("Read the whole file and enable editing and saving") },
             ],
           });
           if (cancelled) return;
@@ -419,7 +419,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         if (
           !largeEditConfirmed &&
           res.size > LARGE_FILE_BYTES &&
-          !(await ask(t("文件超过 5MB，确定要编辑？"), { kind: "info" }))
+          !(await ask(t("The file is larger than 5 MB. Edit it anyway?"), { kind: "info" }))
         ) {
           onCloseRef.current?.();
           return;
@@ -478,7 +478,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         }
       } catch (e) {
         if (!cancelled) {
-          pushToast("error", t("打开失败：{value}", { value: describeError(e) }));
+          pushToast("error", t("Failed to open: {value}", { value: describeError(e) }));
           onCloseRef.current?.();
         }
       } finally {
@@ -514,25 +514,25 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
       if (guard === "unknown") {
         const operation = unknownFileEditorRename(initialLocator.sessionId, initialLocator.path);
         if (!operation) return;
-        pushToast("error", t("重命名结果未知，已阻止向旧路径保存；请先确认远端文件位置。"));
+        pushToast("error", t("The rename result is unknown, so saving to the old path is blocked. Confirm the remote file location first."));
         saveInFlightRef.current = true;
         setSaving(true);
         try {
           const choice = await askChoice(
-            t("重命名结果未知，不会自动重试。请先在文件列表确认旧路径和新路径，再选择实际结果。当前标签页路径：{path}", { path: initialLocator.path }),
+            t("The rename result is unknown and will not be retried automatically. Check the old and new paths in the file list first, then choose the actual result. Current tab path: {path}", { path: initialLocator.path }),
             {
-              title: t("确认文件位置"),
+              title: t("Confirm file location"),
               level: "warning",
               choices: [
                 {
                   key: "not-renamed",
-                  label: t("重命名未发生"),
-                  hint: t("确认旧路径仍是要保存的位置，清除未知记录并恢复旧路径保存"),
+                  label: t("The rename did not happen"),
+                  hint: t("Confirm the old path is still where to save, clear the unknown record, and resume saving to the old path"),
                 },
                 {
                   key: "renamed",
-                  label: t("重命名已发生"),
-                  hint: t("确认服务端已完成重命名，迁移匹配的标签页和草稿，不重复执行重命名"),
+                  label: t("The rename happened"),
+                  hint: t("Confirm the server has finished the rename, migrate matching tabs and drafts, and do not repeat the rename"),
                 },
               ],
             },
@@ -547,7 +547,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
                 state.setActiveTab(target.id);
                 pushToast(
                   "error",
-                  t("无法确认重命名已发生：目标 {path} 已有打开的编辑器，请先处理该标签页，未迁移或合并草稿。", { path: target.path }),
+                  t("Cannot confirm the rename took place: the target {path} already has an open editor. Deal with that tab first; drafts were not migrated or merged.", { path: target.path }),
                 );
                 return;
               }
@@ -566,7 +566,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
       } else {
         pushToast(
           "info",
-          guard === "rename" ? t("重命名进行中，完成后请再次保存") : t("另一个读取或保存操作进行中，请等待完成"),
+          guard === "rename" ? t("A rename is in progress. Save again after it finishes.") : t("Another read or save operation is in progress; wait for it to finish"),
         );
       }
       return;
@@ -576,8 +576,8 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
     try {
       if (meta && meta.encoding !== "utf-8") {
         const ok = await ask(
-          t("文件按原编码解码，保存后将转换为 UTF-8，使用原编码打开可能出现乱码。继续？"),
-          { title: t("编码会改变"), kind: "warning" },
+          t("The file was decoded using its original encoding and will be converted to UTF-8 when saved. Opening it with the original encoding may show garbled text. Continue?"),
+          { title: t("The encoding will change"), kind: "warning" },
         );
         if (!ok) return;
       }
@@ -618,12 +618,12 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           setDirty(false);
         }
       }
-      pushToast("success", t("已保存 {path}", { path: writeLocator.path }));
+      pushToast("success", t("Saved {path}", { path: writeLocator.path }));
     } catch (e) {
       if (isVersionConflict(e)) {
         void checkDisk("conflict");
       } else {
-        pushToast("error", t("保存失败：{value}", { value: describeError(e) }));
+        pushToast("error", t("Save failed: {value}", { value: describeError(e) }));
       }
     } finally {
       endFileEditorOperation(guard);
@@ -668,7 +668,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
     const { text, encoding } = decodeContent(bin, reloadEnc);
     if (reason === "changed" && !dirtyRef.current) {
       applyDiskText(view, text, version, encoding, res.size);
-      pushToast("info", t("{path} 已在主机上被修改，已重新读取", { path: baseName(locator.path) }));
+      pushToast("info", t("{path} was changed on the host and has been reloaded", { path: baseName(locator.path) }));
       return;
     }
     setDiskChange({ kind: reason, text, version, encoding, size: res.size });
@@ -721,7 +721,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "nx-btn nx-btn-xs";
-                button.textContent = t("撤销此处");
+                button.textContent = t("Revert this change");
                 button.dataset.reviewRevert = "";
                 button.onmousedown = (event) => {
                   if (event.button !== 0 || !reviewCanWrite()) return;
@@ -814,7 +814,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
     const endAt = range.to > range.from && doc.lineAt(range.to).from === range.to ? range.to - 1 : range.to;
     const endLine = Math.max(line, doc.lineAt(endAt).number);
     const anchor = commentAnchor(locatorRef.current.path, { line, endLine });
-    const text = await promptText(t("评论 {anchor}", { anchor }), "", { multiLine: true });
+    const text = await promptText(t("Comment on {anchor}", { anchor }), "", { multiLine: true });
     if (!text?.trim() || viewRef.current !== view) return;
     const quote = quoteLine(doc.line(line).text);
     setComments((prev) => [...prev, { id: `${Date.now()}-${prev.length}`, line, endLine, text: text.trim(), quote }]);
@@ -941,45 +941,45 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
       items: [
         {
           kind: "item",
-          label: t("向 AI 询问选中内容"),
+          label: t("Ask AI about selection"),
           accel: selected ? askAccel : undefined,
           disabled: !selected.trim(),
           onSelect: () => askAiRef.current("selection"),
         },
         {
           kind: "item",
-          label: t("向 AI 询问当前文件"),
+          label: t("Ask AI about this file"),
           accel: selected ? undefined : askAccel,
           onSelect: () => askAiRef.current("file"),
         },
         ...(reviewRef.current
-          ? ([{ kind: "item", label: t("评论选中行…"), onSelect: () => void addComment() }] satisfies MenuItem[])
+          ? ([{ kind: "item", label: t("Comment on selected lines…"), onSelect: () => void addComment() }] satisfies MenuItem[])
           : []),
         { kind: "separator" },
         {
           kind: "item",
-          label: t("复制"),
+          label: t("Copy"),
           disabled: !selected,
           onSelect: () => {
-            void copyText(selected).catch((error) => pushToast("error", t("复制失败：{value}", { value: describeError(error) })));
+            void copyText(selected).catch((error) => pushToast("error", t("Copy failed: {value}", { value: describeError(error) })));
           },
         },
         {
           kind: "item",
-          label: t("剪切"),
+          label: t("Cut"),
           disabled: !selected || view.state.readOnly,
           onSelect: () => {
             void copyText(selected).then(
               () => {
                 if (viewRef.current === view && !view.state.readOnly) view.dispatch({ changes: { from: range.from, to: range.to, insert: "" } });
               },
-              (error) => pushToast("error", t("复制失败：{value}", { value: describeError(error) })),
+              (error) => pushToast("error", t("Copy failed: {value}", { value: describeError(error) })),
             );
           },
         },
         {
           kind: "item",
-          label: t("粘贴"),
+          label: t("Paste"),
           disabled: view.state.readOnly,
           onSelect: () => {
             void readText().then(
@@ -988,13 +988,13 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
                 view.dispatch(view.state.replaceSelection(text));
                 view.focus();
               },
-              () => pushToast("error", t("无法读取本机剪贴板")),
+              () => pushToast("error", t("Could not read the local clipboard")),
             );
           },
         },
         {
           kind: "item",
-          label: t("全选"),
+          label: t("Select all"),
           onSelect: () => {
             view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
             view.focus();
@@ -1010,17 +1010,17 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
       const next = eol === "LF" ? src.replace(/\r?\n/g, "\r\n") : src.replace(/\r\n/g, "\n");
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: next } });
       setEol(eol === "LF" ? "CRLF" : "LF");
-      pushToast("info", t("换行符已转换为 {value}，尚未保存", { value: eol === "LF" ? "CRLF" : "LF" }));
+      pushToast("info", t("Line endings converted to {value}; not saved yet", { value: eol === "LF" ? "CRLF" : "LF" }));
     });
   };
 
   const reloadFromDisk = () => {
     if (saveInFlightRef.current) {
-      pushToast("info", t("保存进行中，完成后才能重新读取文件"));
+      pushToast("info", t("A save is in progress; reload the file after it finishes"));
       return;
     }
     if (fileEditorRenamePending(sessionId, path)) {
-      pushToast("info", t("重命名进行中，完成后才能重新读取文件"));
+      pushToast("info", t("A rename is in progress. You can reload the file after it finishes."));
       return;
     }
     setReloadEnc(enc);
@@ -1029,25 +1029,25 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
 
   const switchEnc = async (next: EncChoice) => {
     if (saveInFlightRef.current) {
-      pushToast("info", t("保存进行中，完成后才能切换编码"));
+      pushToast("info", t("A save is in progress; switch the encoding after it finishes"));
       return;
     }
     if (fileEditorRenamePending(sessionId, path)) {
-      pushToast("info", t("重命名进行中，完成后才能切换编码"));
+      pushToast("info", t("A rename is in progress. You can change the encoding after it finishes."));
       return;
     }
     if (
       dirtyRef.current &&
-      !(await ask(t("切换编码会重新读取文件，未保存的改动会丢失。继续？"), { kind: "warning" }))
+      !(await ask(t("Changing the encoding reloads the file and unsaved changes will be lost. Continue?"), { kind: "warning" }))
     ) {
       return;
     }
     if (saveInFlightRef.current) {
-      pushToast("info", t("保存进行中，完成后才能切换编码"));
+      pushToast("info", t("A save is in progress; switch the encoding after it finishes"));
       return;
     }
     if (fileEditorRenamePending(sessionId, path)) {
-      pushToast("info", t("重命名进行中，完成后才能切换编码"));
+      pushToast("info", t("A rename is in progress. You can change the encoding after it finishes."));
       return;
     }
     setEnc(next);
@@ -1067,31 +1067,31 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         {dirty && (
           <span className="nx-badge nx-badge-amber shrink-0">
             <span className="nx-dot" />
-            {t("未保存")}
+            {t("Unsaved")}
           </span>
         )}
         <div className="nx-spacer" />
 
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("撤销 ({value}+Z)", { value: modHint() })}
-          aria-label={t("撤销编辑")}
+          title={t("Undo ({value}+Z)", { value: modHint() })}
+          aria-label={t("Undo")}
           onClick={() => withView(undo)}
         >
           <IconUndo size={13} />
         </button>
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("重做 ({value}+Shift+Z)", { value: modHint() })}
-          aria-label={t("重做")}
+          title={t("Redo ({value}+Shift+Z)", { value: modHint() })}
+          aria-label={t("Redo")}
           onClick={() => withView(redo)}
         >
           <IconRedo size={13} />
         </button>
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("查找 / 替换 ({value}+F)", { value: modHint() })}
-          aria-label={t("查找 / 替换")}
+          title={t("Find / replace ({value}+F)", { value: modHint() })}
+          aria-label={t("Find / replace")}
           onClick={() => withView(openSearchPanel)}
         >
           <IconSearch size={13} />
@@ -1100,7 +1100,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         {previewKind && (
           <button
             className={`nx-btn nx-btn-xs ${previewing ? "nx-btn-primary" : "nx-btn-ghost"}`}
-            title={previewing ? t("显示源码") : t("预览渲染效果")}
+            title={previewing ? t("Show source") : t("Preview the rendered result")}
             aria-pressed={previewing}
             onClick={() => {
               setPreviewText(viewRef.current?.state.doc.toString() ?? "");
@@ -1108,7 +1108,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
             }}
           >
             <IconEye size={12} />
-            {t("预览")}
+            {t("Preview")}
           </button>
         )}
 
@@ -1116,8 +1116,8 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
 
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("缩小字号")}
-          aria-label={t("缩小字号")}
+          title={t("Decrease font size")}
+          aria-label={t("Decrease font size")}
           disabled={zoom <= 0}
           onClick={() => setZoom((z) => Math.max(0, z - 1))}
         >
@@ -1125,14 +1125,14 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         </button>
         <span
           className="w-[22px] shrink-0 text-center text-[10.5px] text-neutral-500"
-          title={t("当前字号")}
+          title={t("Current font size")}
         >
           {fontPx}
         </span>
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("放大字号")}
-          aria-label={t("放大字号")}
+          title={t("Increase font size")}
+          aria-label={t("Increase font size")}
           disabled={zoom >= steps}
           onClick={() => setZoom((z) => Math.min(steps, z + 1))}
         >
@@ -1143,7 +1143,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
 
         <button
           className="nx-btn nx-btn-ghost nx-btn-xs font-mono"
-          title={t("当前换行符 {eol}，单击可转换", { eol })}
+          title={t("Current line ending {eol}; click to convert", { eol })}
           onClick={toggleEol}
         >
           {eol}
@@ -1151,8 +1151,10 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         <Select
           className="shrink-0"
           triggerClassName="nx-btn nx-btn-ghost nx-btn-xs font-mono"
-          ariaLabel={t("解码方式")}
-          title={t("解码方式：{value}{value2}", { value: ENC_LABEL[enc], value2: meta && enc === "auto" ? t("（检测为 {toUpperCase}）", { toUpperCase: meta.encoding.toUpperCase() }) : "" })}
+          ariaLabel={t("Decoding")}
+          title={meta && enc === "auto"
+            ? t("Decoding: {encoding} (detected as {detected})", { encoding: ENC_LABEL[enc], detected: meta.encoding.toUpperCase() })
+            : t("Decoding: {encoding}", { encoding: ENC_LABEL[enc] })}
           value={enc}
           disabled={saving}
           options={(Object.keys(ENC_LABEL) as EncChoice[]).map((k) =>
@@ -1160,7 +1162,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
               ? {
                   value: k,
                   label: enc === "auto" && meta ? meta.encoding.toUpperCase() : ENC_LABEL[k],
-                  description: t("自动检测"),
+                  description: t("Auto-detect"),
                 }
               : { value: k, label: ENC_LABEL[k] },
           )}
@@ -1168,12 +1170,12 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         />
         <Select
           className="w-[124px] shrink-0"
-          ariaLabel={t("语法高亮")}
-          title={t("语法高亮（手动选择仅用于当前打开的文件）")}
+          ariaLabel={t("Syntax highlighting")}
+          title={t("Syntax highlighting (a manual choice applies only to the currently open file)")}
           value={languageChoice}
           options={[
-            { value: "auto", label: autoLanguage ? t("自动（{value}）", { value: fileLanguageLabel(autoLanguage) }) : t("自动") },
-            { value: "plain", label: t("纯文本") },
+            { value: "auto", label: autoLanguage ? t("Auto ({value})", { value: fileLanguageLabel(autoLanguage) }) : t("Auto") },
+            { value: "plain", label: t("Plain text") },
             ...FILE_LANGUAGE_OPTIONS.map((option) => ({ value: option.id, label: option.label })),
           ]}
           onChange={(value) =>
@@ -1186,15 +1188,15 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         />
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("重新读取（丢弃未保存改动）")}
-          aria-label={t("重新读取")}
+          title={t("Reload (discard unsaved changes)")}
+          aria-label={t("Reload")}
           disabled={saving}
           onClick={() => {
             if (!dirtyRef.current) {
               reloadFromDisk();
               return;
             }
-            void ask(t("重新读取会丢弃未保存的改动。继续？")).then((ok) => {
+            void ask(t("Reloading discards unsaved changes. Continue?")).then((ok) => {
               if (ok) reloadFromDisk();
             });
           }}
@@ -1208,15 +1210,15 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           className={`nx-btn nx-btn-sm max-[560px]:order-first ${dirty ? "nx-btn-primary" : "nx-btn-ghost"}`}
           disabled={!dirty || saving}
           onClick={() => void save()}
-          title={t("保存")}
+          title={t("Save")}
         >
           <IconSave size={13} />
-          {saving ? t("正在保存…") : t("保存")}
+          {saving ? t("Saving…") : t("Save")}
           <span className={`nx-kbd max-[560px]:hidden ${dirty ? "border-white/25 text-white" : ""}`}>{modHint()} S</span>
         </button>
         {onClose && (
-          <button className="nx-icon-btn" onClick={onClose} title={t("关闭编辑器")}
-          aria-label={t("关闭编辑器")}>
+          <button className="nx-icon-btn" onClick={onClose} title={t("Close editor")}
+          aria-label={t("Close editor")}>
             <IconClose size={14} />
           </button>
         )}
@@ -1243,25 +1245,25 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1">
               {diskChange.kind === "deleted"
-                ? t("此文件已在主机上被删除或移走，保存会重新创建它。")
+                ? t("This file was deleted or moved on the host. Saving will create it again.")
                 : diskChange.kind === "conflict"
-                  ? t("保存被拒绝：文件在打开后已在主机上被修改。")
-                  : t("此文件已在主机上被修改，而编辑器中有未保存的改动。")}
+                  ? t("Save refused: the file was changed on the host after it was opened.")
+                  : t("This file was changed on the host while the editor has unsaved changes.")}
             </span>
             {diskChange.kind === "deleted" ? (
               <button className="nx-btn nx-btn-sm" onClick={() => keepMine(false)}>
-                {t("知道了")}
+                {t("Got it")}
               </button>
             ) : (
               <>
                 <button className="nx-btn nx-btn-sm" onClick={() => setShowDiff((v) => !v)}>
-                  {showDiff ? t("隐藏差异") : t("对比差异")}
+                  {showDiff ? t("Hide differences") : t("Compare")}
                 </button>
                 <button className="nx-btn nx-btn-sm" onClick={takeDiskVersion}>
-                  {t("使用主机上的版本")}
+                  {t("Use the host version")}
                 </button>
                 <button className="nx-btn nx-btn-sm" onClick={() => keepMine(diskChange.kind === "conflict")}>
-                  {diskChange.kind === "conflict" ? t("用我的版本覆盖") : t("保留我的修改")}
+                  {diskChange.kind === "conflict" ? t("Overwrite with my version") : t("Keep my changes")}
                 </button>
               </>
             )}
@@ -1273,7 +1275,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
             >
               {simpleDiff(diskChange.text, viewRef.current?.state.doc.toString() ?? "")
                 .map((line) => diffLineText(line))
-                .join("\n") || t("内容相同")}
+                .join("\n") || t("No differences")}
             </pre>
           )}
         </div>
@@ -1283,31 +1285,31 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
         <div
           className="shrink-0 border-b border-neutral-800/60 px-3 py-1.5 text-[11.5px] text-neutral-300"
           role="region"
-          aria-label={t("AI 修改的差异")}
+          aria-label={t("AI changes")}
           data-testid="ai-change-review"
           data-conflict={review.conflict ?? undefined}
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className={`min-w-0 flex-1 ${review.conflict ? "text-amber-300" : ""}`} role={review.conflict ? "alert" : undefined}>
               {review.conflict === "changed"
-                ? t("文件在 AI 修改后又有变化，只能查看差异，不能逐处撤销。")
+                ? t("The file changed after the AI edited it; you can view the diff but not revert individual changes.")
                 : review.conflict === "unknown"
-                  ? t("无法确认主机上的文件版本，只能查看差异。")
+                  ? t("The file's version on the host could not be confirmed; you can only view the diff.")
                   : review.conflict === "dirty"
-                    ? t("编辑器中有未保存的改动，只能查看差异；保存或放弃改动后重新打开。")
-                    : t("AI 修改的差异")}
+                    ? t("The editor has unsaved changes; you can only view the diff. Save or discard them, then open it again.")
+                    : t("AI changes")}
             </span>
             {!review.conflict && review.before !== "" && (
               <button className="nx-btn nx-btn-sm" disabled={saving} onClick={() => void restoreAll()}>
-                {t("全部恢复")}
+                {t("Restore all")}
               </button>
             )}
             <button className="nx-btn nx-btn-sm" onClick={closeReview}>
-              {t("关闭差异")}
+              {t("Close diff")}
             </button>
           </div>
           {comments.length > 0 && (
-            <div className="mt-1.5 flex flex-col gap-1" aria-label={t("评论")}>
+            <div className="mt-1.5 flex flex-col gap-1" aria-label={t("Comments")}>
               <div className="flex flex-wrap gap-1">
                 {comments.map((comment) => (
                   <span key={comment.id} className="nx-chip" title={comment.text} data-comment-id={comment.id}>
@@ -1316,7 +1318,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
                     </span>
                     <button
                       className="nx-chip-x"
-                      title={t("移除评论")}
+                      title={t("Remove comment")}
                       onClick={() => setComments((prev) => prev.filter((x) => x.id !== comment.id))}
                     >
                       <IconClose size={10} />
@@ -1326,7 +1328,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
               </div>
               <div>
                 <button className="nx-btn nx-btn-sm nx-btn-primary" onClick={sendComments}>
-                  {t("发送给 AI")}
+                  {t("Send to AI")}
                 </button>
               </div>
             </div>

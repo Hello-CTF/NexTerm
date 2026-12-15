@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"net"
 	"net/http"
@@ -47,22 +48,22 @@ func (m Manual) Normalize() (Manual, error) {
 	switch m.Type {
 	case TypeHTTP, TypeSOCKS4, TypeSOCKS5:
 	default:
-		return Manual{}, fmt.Errorf("不支持的代理类型 %q，可选 http、socks4、socks5", m.Type)
+		return Manual{}, msg.Errorf("Unsupported proxy type %q; choose http, socks4, or socks5", m.Type)
 	}
 	if m.Host == "" || strings.ContainsAny(m.Host, "/@ ") {
-		return Manual{}, errors.New("代理地址只填写主机名或 IP，不含协议、路径和账号")
+		return Manual{}, msg.New("Enter only the proxy host name or IP, without a scheme, path, or credentials")
 	}
 	if strings.HasPrefix(m.Host, "[") && strings.HasSuffix(m.Host, "]") {
 		m.Host = m.Host[1 : len(m.Host)-1]
 	}
 	if m.Port < 1 || m.Port > 65535 {
-		return Manual{}, errors.New("代理端口须在 1-65535 之间")
+		return Manual{}, msg.New("Proxy port must be between 1 and 65535")
 	}
 	if m.Type == TypeSOCKS4 && m.Password != "" {
-		return Manual{}, errors.New("SOCKS4 代理不支持密码，只能填写用户名")
+		return Manual{}, msg.New("SOCKS4 proxies do not support passwords; enter only a username")
 	}
 	if m.Username == "" && m.Password != "" {
-		return Manual{}, errors.New("填写代理密码时也需要填写代理用户名")
+		return Manual{}, msg.New("A proxy password also needs a proxy username")
 	}
 	return m, nil
 }

@@ -85,7 +85,7 @@ function RestoredTabPlaceholder({ tab, workspaceId }: { tab: AppTab; workspaceId
         setBusy(false);
         return;
       }
-      state.addTab({ id: `background-${workspaceId}`, kind: "background", title: t("后台会话"), sessionId: workspace.sessionId, closable: true });
+      state.addTab({ id: `background-${workspaceId}`, kind: "background", title: t("Background sessions"), sessionId: workspace.sessionId, closable: true });
       setBusy(false);
     });
   };
@@ -94,17 +94,17 @@ function RestoredTabPlaceholder({ tab, workspaceId }: { tab: AppTab; workspaceId
       <span>
         {tab.kind === "terminal"
           ? durableHost
-            ? t("该终端尚未连接。选择「新开终端」将打开新的终端；如原为持久终端，可在「后台会话」中接管。")
-            : t("原终端已结束。选择「新开终端」将打开新的终端。")
-          : t("连接主机后才能打开此标签页。")}
+            ? t("This terminal is not connected yet. Choosing \"New terminal\" opens a new terminal; if it was a persistent terminal, you can take it over in \"Background sessions\".")
+            : t("The original terminal has ended. Choose \"New terminal\" to open a new one.")
+          : t("Connect to the host to open this tab.")}
       </span>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={reopen}>
-          {busy ? t("正在连接…") : tab.kind === "terminal" ? t("新开终端") : t("连接并打开")}
+          {busy ? t("Connecting…") : tab.kind === "terminal" ? t("Open new terminal") : t("Connect and open")}
         </button>
         {durableHost && (
           <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={openBackground}>
-            {t("查看后台会话")}
+            {t("View background sessions")}
           </button>
         )}
       </div>
@@ -130,14 +130,14 @@ function RestoredWorkspacePlaceholder({ workspaceId }: { workspaceId: string }) 
     <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-neutral-400">
       <span>
         {workspace.deletedTarget
-          ? t("「{title}」的资产已删除，无法重新连接。", { title: workspace.title })
+          ? t("The asset for \"{title}\" has been deleted and it cannot be reconnected.", { title: workspace.title })
           : workspace.kind === "remote"
-            ? t("「{title}」的远程桌面已断开。应用重新加载后不会自动连接，需要时请手动重新连接。", { title: workspace.title })
-            : t("「{title}」尚未连接。连接后可新建终端{value}。", { title: workspace.title, value: durableHost ? t("，原有持久终端可在「后台会话」中接管") : "" })}
+            ? t("The remote desktop of \"{title}\" was disconnected. It will not reconnect automatically after the app reloads; reconnect manually when needed.", { title: workspace.title })
+            : t("\"{title}\" is not connected yet. After connecting, you can create a new terminal{value}.", { title: workspace.title, value: durableHost ? t(", and the existing persistent terminal can be taken over in \"Background sessions\"") : "" })}
       </span>
       {!workspace.deletedTarget && (
         <button type="button" className="nx-btn nx-btn-outline" disabled={connecting} onClick={connect}>
-          {connecting ? t("正在连接…") : t("连接")}
+          {connecting ? t("Connecting…") : t("Connect")}
         </button>
       )}
     </div>
@@ -192,8 +192,8 @@ export const PaneForTab = memo(function PaneForTab({
   if (tab.kind === "terminal" && tab.containerId && tab.restorePending) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-neutral-400">
-        <span>{t("容器终端不会自动重新打开，请从容器列表重新进入。")}</span>
-        <button type="button" className="nx-btn nx-btn-outline" onClick={close}>{t("关闭标签页")}</button>
+        <span>{t("Container terminals are not reopened automatically. Enter again from the container list.")}</span>
+        <button type="button" className="nx-btn nx-btn-outline" onClick={close}>{t("Close tab")}</button>
       </div>
     );
   }

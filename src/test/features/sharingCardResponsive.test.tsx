@@ -92,7 +92,7 @@ let mounted: MountedView | undefined;
 
 function shareRows(): HTMLElement[] {
   const card = [...document.querySelectorAll<HTMLElement>(".nx-card")].find((c) =>
-    c.textContent?.includes("主机分享"),
+    c.textContent?.includes("Host sharing"),
   );
   if (!card) throw new Error("share card not found");
   return [...card.querySelectorAll<HTMLElement>("div.border-b")];
@@ -132,13 +132,13 @@ describe("ShareCard narrow-screen row layout (M233)", () => {
     for (const row of rows) {
       expect(row.className).toContain("flex-wrap");
       const spans = leafSpans(row);
-      const timeSpans = spans.filter((s) => /有效期至|最近访问/.test(s.textContent || ""));
+      const timeSpans = spans.filter((s) => /Valid until/.test(s.textContent || ""));
       expect(timeSpans.length).toBeGreaterThan(0);
       for (const span of timeSpans) {
         expect(span.className).toContain("min-w-0");
         expect(span.className).not.toContain("shrink-0");
         expect(span.className).not.toContain("truncate");
-        expect(span.textContent).toMatch(/有效期至|最近访问/);
+        expect(span.textContent).toMatch(/Valid until/);
         expect(span.textContent).toMatch(/\d{1,2}:\d{2}/);
       }
       for (const el of row.querySelectorAll<HTMLElement>("span, button")) {
@@ -148,8 +148,8 @@ describe("ShareCard narrow-screen row layout (M233)", () => {
       }
     }
 
-    const hostRow = rows.find((r) => (r.textContent || "").includes("分享给"))!;
-    const direction = leafSpans(hostRow).find((s) => /分享给|来自/.test(s.textContent || ""))!;
+    const hostRow = rows.find((r) => (r.textContent || "").includes("Share with"))!;
+    const direction = leafSpans(hostRow).find((s) => /Share with|From /.test(s.textContent || ""))!;
     expect(direction.className).toContain("min-w-0");
     expect(direction.className).toContain("break-words");
     expect(direction.className).not.toContain("shrink-0");
@@ -160,8 +160,8 @@ describe("ShareCard narrow-screen row layout (M233)", () => {
 
     const rowButtons = rows.flatMap((r) => [...r.querySelectorAll("button")]);
     expect(rowButtons.length).toBe(3);
-    expect(rowButtons.filter((button) => button.textContent?.trim() === "打开终端")).toHaveLength(1);
-    expect(rowButtons.filter((button) => button.textContent?.trim() === "撤销")).toHaveLength(2);
+    expect(rowButtons.filter((button) => button.textContent?.trim() === "Open terminal")).toHaveLength(1);
+    expect(rowButtons.filter((button) => button.textContent?.trim() === "Revoke")).toHaveLength(2);
     for (const button of rowButtons) {
       expect(button.className).toContain("shrink-0");
     }

@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 function channelButton(label: string): HTMLButtonElement {
-  const group = document.querySelector('[aria-label="更新通道"]');
+  const group = document.querySelector('[aria-label="Update channel"]');
   const button = [...(group?.querySelectorAll("button") ?? [])].find((item) => item.textContent === label);
   if (!button) throw new Error(`channel button ${label} not found`);
   return button;
@@ -101,7 +101,7 @@ describe("UpdateCard update channel", () => {
   it("shows both channels with stable selected by default", () => {
     resetStore(makeStatus());
     mounted = mount(createElement(UpdateCard));
-    expect(channelButton("稳定版").getAttribute("aria-pressed")).toBe("true");
+    expect(channelButton("Stable").getAttribute("aria-pressed")).toBe("true");
     expect(channelButton("RC").getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -116,9 +116,9 @@ describe("UpdateCard update channel", () => {
     click(channelButton("RC"));
     await flushUntil(() => mocks.check.mock.calls.length > 0);
     expect(mocks.confirmDialog).toHaveBeenCalledTimes(1);
-    expect(String(mocks.confirmDialog.mock.calls[0]?.[0])).toContain("候选版本");
+    expect(String(mocks.confirmDialog.mock.calls[0]?.[0])).toContain("release candidates");
     expect(mocks.setChannel).toHaveBeenCalledWith("rc");
-    await flushUntil(() => (document.body.textContent ?? "").includes("RC 候选版本"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("RC candidate"));
     expect(document.body.textContent).toContain("v1.4.0-rc.1");
     expect(channelButton("RC").getAttribute("aria-pressed")).toBe("true");
   });
@@ -132,7 +132,7 @@ describe("UpdateCard update channel", () => {
     await Promise.resolve();
     expect(mocks.setChannel).not.toHaveBeenCalled();
     expect(mocks.check).not.toHaveBeenCalled();
-    expect(channelButton("稳定版").getAttribute("aria-pressed")).toBe("true");
+    expect(channelButton("Stable").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("switches back to stable without a confirmation and rechecks", async () => {
@@ -140,7 +140,7 @@ describe("UpdateCard update channel", () => {
     mocks.setChannel.mockResolvedValue({ channel: "stable" });
     mocks.check.mockResolvedValue(makeStatus());
     mounted = mount(createElement(UpdateCard));
-    click(channelButton("稳定版"));
+    click(channelButton("Stable"));
     await flushUntil(() => mocks.check.mock.calls.length > 0);
     expect(mocks.confirmDialog).not.toHaveBeenCalled();
     expect(mocks.setChannel).toHaveBeenCalledWith("stable");
@@ -154,7 +154,7 @@ describe("UpdateCard update channel", () => {
     mocks.check.mockResolvedValue(makeStatus());
     mocks.state.mockResolvedValue({ phase: "idle", version: "", taskId: "", transferred: 0, total: 0, error: "", readyVersion: "" });
     mounted = mount(createElement(UpdateCard));
-    click(channelButton("稳定版"));
+    click(channelButton("Stable"));
     await flushUntil(() => useUpdateStore.getState().readyVersion === null);
     expect(mocks.state).toHaveBeenCalled();
     await flushUntil(() => !useUpdateStore.getState().checking && !useUpdateStore.getState().channelSaving);
@@ -163,14 +163,14 @@ describe("UpdateCard update channel", () => {
   it("explains the no-downgrade rule on stable while running an RC", () => {
     resetStore(makeStatus({ currentVersion: "1.4.0-rc.1", runningPrerelease: true }));
     mounted = mount(createElement(UpdateCard));
-    expect(document.body.textContent).toContain("不会降级");
-    expect(document.body.textContent).toContain("更新的稳定版");
+    expect(document.body.textContent).toContain("does not downgrade");
+    expect(document.body.textContent).toContain("newer stable release");
   });
 
   it("omits the no-downgrade note on a stable build", () => {
     resetStore(makeStatus());
     mounted = mount(createElement(UpdateCard));
-    expect(document.body.textContent).not.toContain("不会降级");
+    expect(document.body.textContent).not.toContain("does not downgrade");
   });
 
   it("surfaces a save failure and keeps the previous channel", async () => {
@@ -179,15 +179,15 @@ describe("UpdateCard update channel", () => {
     mocks.setChannel.mockRejectedValue(new Error("磁盘已满"));
     mounted = mount(createElement(UpdateCard));
     click(channelButton("RC"));
-    await flushUntil(() => (document.body.textContent ?? "").includes("更新通道保存失败"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("Failed to save the update channel"));
     expect(mocks.check).not.toHaveBeenCalled();
-    expect(channelButton("稳定版").getAttribute("aria-pressed")).toBe("true");
+    expect(channelButton("Stable").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("hides the control where updates are delivered elsewhere (iOS, Android)", () => {
     resetStore(makeStatus({ channel: "app-store", canInstall: false }));
     mounted = mount(createElement(UpdateCard));
-    expect(document.querySelector('[aria-label="更新通道"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Update channel"]')).toBeNull();
   });
 });
 
@@ -218,7 +218,7 @@ describe("UpdateBanner RC marker", () => {
   it("marks an RC update", () => {
     resetStore(makeStatus({ available: true, version: "1.4.0-rc.1", prerelease: true, releaseChannel: "rc" }));
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: () => {} }));
-    expect(document.body.textContent).toContain("RC 候选版本");
+    expect(document.body.textContent).toContain("RC candidate");
   });
 
   it("does not mark a stable update", () => {
@@ -236,7 +236,7 @@ describe("UpdateBanner view update", () => {
     const stop = onSettingsSection((id) => sections.push(id));
     try {
       mounted = mount(createElement(UpdateBanner, { onOpenSettings: openSettings }));
-      const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "查看更新");
+      const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "View update");
       if (!button) throw new Error("view update button not found");
       click(button);
       expect(openSettings).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"time"
 )
 
@@ -63,7 +63,7 @@ func runWatched(ctx context.Context, name string, limit time.Duration, run func(
 		return Guarded(watched, name, func() (Output, error) { return run(watched) })
 	})
 	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) && errors.Is(watched.Err(), context.DeadlineExceeded) {
-		return Fail(fmt.Errorf("工具 %s 执行超过 %s 仍未返回，已停止等待；操作可能仍在后台进行，结果未知，请先读取状态确认再决定是否重试", name, limit)), nil
+		return Fail(msg.Errorf("Tool %s did not return within %s, so waiting stopped; the operation may still be running in the background and its result is unknown, so check the current state before deciding whether to retry", name, limit)), nil
 	}
 	return output, err
 }

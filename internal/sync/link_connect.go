@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
@@ -26,8 +27,8 @@ type LinkConnectResult struct {
 // The two truthful states that require manual interactive re-login: automatic probes (startup probe and 401 re-login) cannot complete them,
 // so they are recorded in LastError and the settings page guides the user through LinkSet's step-by-step onboarding.
 var (
-	errReloginMFA   = ipc.NewError(ipc.CodeForbidden, "账号已开启两步验证：请先在同步设置中完成验证")
-	errReloginReset = ipc.NewError(ipc.CodeForbidden, "账号密码已被超级管理员重置：请先在同步设置中完成密码重置")
+	errReloginMFA   = ipc.NewError(ipc.CodeForbidden, msg.T("The account has two-factor authentication turned on. Complete the verification in the sync settings first."))
+	errReloginReset = ipc.NewError(ipc.CodeForbidden, msg.T("The account password was reset by a super administrator. Complete the password reset in the sync settings first."))
 )
 
 // pendingLinkLogin is the intermediate state after the password has passed but a second factor or forced password change is pending: the client holds
@@ -102,7 +103,7 @@ func (e *Engine) completeMFALocked(ctx context.Context, config RemoteConfig, cod
 	key := remoteConfigKey(config)
 	pending := e.takePending(key)
 	if pending == nil || pending.ticket == "" {
-		return LinkConnectResult{}, ipc.NewError(ipc.CodeBadParam, "登录状态已过期，请重新连接")
+		return LinkConnectResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("Your sign-in has expired. Reconnect."))
 	}
 	if err := pending.client.loginTOTP(ctx, pending.ticket, code); err != nil {
 		return LinkConnectResult{}, err
@@ -128,7 +129,7 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	key := remoteConfigKey(config)
 	pending := e.takePending(key)
 	if pending == nil {
-		return LinkConnectResult{}, ipc.NewError(ipc.CodeBadParam, "登录状态已过期，请重新连接")
+		return LinkConnectResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("Your sign-in has expired. Reconnect."))
 	}
 	dek, envelopes, recoveryKey, err := vault.GenerateUserDEKEnvelopes(newPassword)
 	if err != nil {
@@ -137,7 +138,7 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	defer clear(dek)
 	if err := pending.client.changeMyPassword(ctx, config.Password, newPassword, envelopes); err != nil {
 		if errors.Is(err, errSessionExpired) {
-			return LinkConnectResult{}, ipc.NewError(ipc.CodeForbidden, "登录状态已过期，请重新连接")
+			return LinkConnectResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("Your sign-in has expired. Reconnect."))
 		}
 		return LinkConnectResult{}, err
 	}
@@ -183,5 +184,5 @@ func (e *Engine) remoteCall(ctx context.Context, config RemoteConfig, fn func(ct
 		}
 		return err
 	}
-	return ipc.NewError(ipc.CodeDisconnected, "远端会话反复失效，请重新登录")
+	return ipc.NewError(ipc.CodeDisconnected, msg.T("The remote session keeps expiring. Sign in again."))
 }

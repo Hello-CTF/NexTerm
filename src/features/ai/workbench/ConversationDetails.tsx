@@ -13,27 +13,27 @@ export const DETAIL_RUN_LIMIT = 50;
 function runStatusLabel(status: string): string {
   switch (status) {
     case "running":
-      return t("运行中");
+      return t("Running");
     case "interrupted":
-      return t("已中断");
+      return t("Interrupted");
     case "completed":
-      return t("已完成");
+      return t("Completed");
     case "canceled":
-      return t("已停止");
+      return t("Stopped");
     case "failed":
-      return t("失败");
+      return t("Failed");
     case "expired":
-      return t("已过期");
+      return t("Expired");
     default:
       return status;
   }
 }
 
 function formatDuration(ms: number): string {
-  if (ms < 1000) return t("{value} 毫秒", { value: Math.max(0, Math.round(ms)) });
+  if (ms < 1000) return t("{value} ms", { value: Math.max(0, Math.round(ms)) });
   const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return t("{value} 秒", { value: seconds });
-  return t("{minutes} 分 {seconds} 秒", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
+  if (seconds < 60) return t("{value} sec", { value: seconds });
+  return t("{minutes} min {seconds} s", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
 }
 
 function when(ms: number): string {
@@ -108,37 +108,37 @@ export function ConversationDetails({
 
   const files = useMemo(() => changedFiles(items), [items]);
   const modelOf = (profileId?: string) => {
-    if (!profileId) return t("默认模型");
+    if (!profileId) return t("Default model");
     const profile = profiles.find((candidate) => candidate.id === profileId);
-    return profile ? `${profile.name} · ${profile.model}` : t("已删除的模型配置");
+    return profile ? `${profile.name} · ${profile.model}` : t("Deleted model profile");
   };
   const latestModel = runs && runs.length > 0 ? modelOf(runs[0].profileId) : "-";
 
   return (
     <div className="flex flex-col gap-4 p-3 text-[12px]" data-testid="ai-workbench-details">
-      <Section title={t("概要")}>
+      <Section title={t("Overview")}>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-          <dt className="text-neutral-500">{t("主机")}</dt>
+          <dt className="text-neutral-500">{t("Host")}</dt>
           <dd className="truncate" title={hostLabel}>{hostLabel}</dd>
-          <dt className="text-neutral-500">{t("模型")}</dt>
+          <dt className="text-neutral-500">{t("Model")}</dt>
           <dd className="truncate" title={latestModel}>{latestModel}</dd>
-          <dt className="text-neutral-500">{t("状态")}</dt>
+          <dt className="text-neutral-500">{t("Status")}</dt>
           <dd>{conversationStatusLabel(summary.status)}</dd>
-          <dt className="text-neutral-500">{t("创建时间")}</dt>
+          <dt className="text-neutral-500">{t("Created")}</dt>
           <dd>{when(summary.createdAt)}</dd>
-          <dt className="text-neutral-500">{t("最后活动")}</dt>
+          <dt className="text-neutral-500">{t("Last activity")}</dt>
           <dd>{when(summary.updatedAt)}</dd>
         </dl>
       </Section>
-      {error ? <div className="text-red-300" role="alert">{t("未能读取运行记录：{value}", { value: error })}</div> : null}
+      {error ? <div className="text-red-300" role="alert">{t("Failed to read run records: {value}", { value: error })}</div> : null}
 
-      <Section title={t("运行记录（{count}）", { count: summary.runCount })}>
+      <Section title={t("Run records ({count})", { count: summary.runCount })}>
         {runs === null ? (
-          <div className="nx-hint">{t("正在读取…")}</div>
+          <div className="nx-hint">{t("Reading…")}</div>
         ) : runs.length === 0 ? (
-          <div className="nx-hint">{t("尚无运行记录")}</div>
+          <div className="nx-hint">{t("No run records yet")}</div>
         ) : (
-          <ul className="flex flex-col gap-1.5" aria-label={t("运行记录")}>
+          <ul className="flex flex-col gap-1.5" aria-label={t("Run records")}>
             {runs.map((run) => (
               <li key={run.id} className="rounded-md border border-neutral-800 px-2 py-1.5">
                 <div className="flex items-center gap-1.5">
@@ -146,13 +146,13 @@ export function ConversationDetails({
                   <span className="nx-hint ml-auto">{when(run.createdAt)}</span>
                 </div>
                 <div className="nx-hint mt-0.5 flex flex-wrap gap-x-2">
-                  {run.finishedAt ? <span>{t("用时 {value}", { value: formatDuration(run.finishedAt - run.createdAt) })}</span> : null}
+                  {run.finishedAt ? <span>{t("Took {value}", { value: formatDuration(run.finishedAt - run.createdAt) })}</span> : null}
                   <span>{modelOf(run.profileId)}</span>
                   {run.tokensIn || run.tokensOut ? (
-                    <span>{t("输入 {input} / 输出 {output} tokens", { input: formatNumber(run.tokensIn), output: formatNumber(run.tokensOut) })}</span>
+                    <span>{t("Input {input} / output {output} tokens", { input: formatNumber(run.tokensIn), output: formatNumber(run.tokensOut) })}</span>
                   ) : null}
-                  {run.retries > 0 ? <span>{t("重试 {count} 次", { count: run.retries })}</span> : null}
-                  {run.failures > 0 ? <span className="text-red-300">{t("失败 {count} 次", { count: run.failures })}</span> : null}
+                  {run.retries > 0 ? <span>{t("{count} retries", { count: run.retries })}</span> : null}
+                  {run.failures > 0 ? <span className="text-red-300">{t("{count} failures", { count: run.failures })}</span> : null}
                 </div>
                 {run.error ? <div className="mt-0.5 break-words text-[11px] text-red-300">{run.error}</div> : null}
               </li>
@@ -161,11 +161,11 @@ export function ConversationDetails({
         )}
       </Section>
 
-      <Section title={t("文件变更（{count}）", { count: files.length })}>
+      <Section title={t("File changes ({count})", { count: files.length })}>
         {files.length === 0 ? (
-          <div className="nx-hint">{t("没有文件变更")}</div>
+          <div className="nx-hint">{t("No file changes")}</div>
         ) : (
-          <ul className="flex flex-col gap-0.5" aria-label={t("文件变更")}>
+          <ul className="flex flex-col gap-0.5" aria-label={t("File changes")}>
             {files.map((file) => (
               <li key={file.path} className="flex items-center gap-1.5">
                 <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={file.path}>{file.path}</span>
@@ -176,18 +176,18 @@ export function ConversationDetails({
         )}
       </Section>
 
-      <Section title={t("确认记录（{count}）", { count: approvals?.length ?? 0 })}>
+      <Section title={t("Approvals ({count})", { count: approvals?.length ?? 0 })}>
         {approvals === null ? (
-          <div className="nx-hint">{t("正在读取…")}</div>
+          <div className="nx-hint">{t("Reading…")}</div>
         ) : approvals.length === 0 ? (
-          <div className="nx-hint">{t("没有需要确认的操作")}</div>
+          <div className="nx-hint">{t("No actions needed approval")}</div>
         ) : (
-          <ul className="flex flex-col gap-1" aria-label={t("确认记录")}>
+          <ul className="flex flex-col gap-1" aria-label={t("Approvals")}>
             {approvals.map((approval) => (
               <li key={`${approval.runId}:${approval.callId}`} className="rounded-md border border-neutral-800 px-2 py-1">
                 <div className="flex items-center gap-1.5">
                   <span className="font-medium">
-                    {approval.kind === "question" ? t("提问") : toolLabel(approval.tool ?? "")}
+                    {approval.kind === "question" ? t("Question") : toolLabel(approval.tool ?? "")}
                   </span>
                   <span className={`ml-auto shrink-0 ${approval.decision === "deny" ? "text-red-300" : approval.decision ? "text-neutral-400" : "text-[var(--nx-fg-warning)]"}`}>
                     {approvalDecisionLabel(approval.decision)}

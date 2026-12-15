@@ -10,20 +10,29 @@ import (
 )
 
 const (
-	// MaxDuration bounds one recording: five minutes of audio, under every provider's upload and session limits.
-	MaxDuration = 5 * time.Minute
 	// MaxAppendBytes bounds one append (two seconds of audio).
 	MaxAppendBytes = 2 * SampleRate * 2
-	maxBytes       = int(MaxDuration/time.Second) * SampleRate * 2
 	// idleTimeout ends a session whose client stopped sending, such as a closed tab.
-	idleTimeout     = 30 * time.Second
-	reapInterval    = 5 * time.Second
-	maxPerOwner     = 2
-	stopWaitTimeout = 2 * time.Minute
+	idleTimeout  = 30 * time.Second
+	reapInterval = 5 * time.Second
+	maxPerOwner  = 2
+	// stopWaitTimeout covers a one-shot upload's every attempt (MaxRetryAttempts of openAIAttemptTimeout), the
+	// backoff between them, and the single attempt that repeats an upload whose answer echoed the hotwords.
+	stopWaitTimeout = (MaxRetryAttempts+1)*openAIAttemptTimeout + time.Minute
 )
 
 // Opener starts a provider stream for a session; ctx lives as long as the session.
 type Opener func(ctx context.Context) (Stream, error)
+
+// SessionConfig is what a session is allowed.
+type SessionConfig struct {
+	// Limit is the longest recording; zero uses the limit of a one-shot upload.
+	Limit time.Duration
+	// Upload marks a one-shot upload, whose audio also stays under the upload size limit.
+	Upload bool
+	// Finalize rewrites the final transcript, such as applying the user's corrections; nil keeps it.
+	Finalize func(string) string
+}
 
 // Service keeps the recognition sessions in progress. Each belongs to one owner (the account in browser mode, the
 // shared owner on the desktop), and only that owner can feed, stop or cancel it.
@@ -37,10 +46,13 @@ type Service struct {
 }
 
 type session struct {
-	id      string
-	owner   string
-	cancel  context.CancelFunc
-	started time.Time
+	id       string
+	owner    string
+	cancel   context.CancelFunc
+	started  time.Time
+	limit    time.Duration
+	maxBytes int
+	finalize func(string) string
 
 	// op serialises the operations on one session: a stream is not safe for concurrent writes.
 	op       sync.Mutex
@@ -70,7 +82,10 @@ func newSessionID() string {
 }
 
 // Start opens a session for owner.
-func (s *Service) Start(ctx context.Context, owner string, open Opener) (string, error) {
+func (s *Service) Start(ctx context.Context, owner string, config SessionConfig, open Opener) (string, error) {
+	if config.Limit <= 0 {
+		config.Limit = uploadLimit
+	}
 	s.mu.Lock()
 	count := 0
 	for _, existing := range s.sessions {
@@ -90,7 +105,10 @@ func (s *Service) Start(ctx context.Context, owner string, open Opener) (string,
 	}
 	now := s.now()
 	sessionCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	entry := &session{id: newSessionID(), owner: owner, cancel: cancel, started: now, lastSeen: now}
+	entry := &session{
+		id: newSessionID(), owner: owner, cancel: cancel, started: now, lastSeen: now,
+		limit: config.Limit, maxBytes: limitBytes(config.Limit, config.Upload), finalize: config.Finalize,
+	}
 	// The session is listed before the provider is dialled, so the owner's limit counts a slow connect too.
 	entry.op.Lock()
 	s.sessions[entry.id] = entry
@@ -162,7 +180,7 @@ func (s *Service) Append(ctx context.Context, owner, id string, seq int64, pcm [
 	}
 	entry.nextSeq++
 	entry.lastSeen = s.now()
-	if entry.bytes+len(pcm) > maxBytes {
+	if entry.bytes+len(pcm) > entry.maxBytes {
 		return entry.stream.Partial(), ErrTooLong
 	}
 	if err := entry.stream.Err(); err != nil {
@@ -197,7 +215,11 @@ func (s *Service) Stop(ctx context.Context, owner, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return CleanTranscript(text, true), nil
+	text = CleanTranscript(text, true)
+	if entry.finalize != nil {
+		text = CleanTranscript(entry.finalize(text), true)
+	}
+	return text, nil
 }
 
 // Cancel drops a session without a result. Cancelling a session that already ended is not an error.
@@ -251,7 +273,7 @@ func (s *Service) reapOnce() {
 			// Busy with an append or a stop; it will be checked again on the next tick.
 			continue
 		}
-		if !entry.ended && (now.Sub(entry.lastSeen) > idleTimeout || now.Sub(entry.started) > MaxDuration+idleTimeout) {
+		if !entry.ended && (now.Sub(entry.lastSeen) > idleTimeout || now.Sub(entry.started) > entry.limit+idleTimeout) {
 			s.endLocked(entry)
 		}
 		entry.op.Unlock()

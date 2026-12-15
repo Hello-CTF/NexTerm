@@ -3,10 +3,10 @@ package production
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // clipboardImageMaxBytes bounds one PNG written to the system clipboard.
@@ -29,13 +29,13 @@ type clipboardImageWriteDTO struct {
 func writeClipboardImage(ctx context.Context, pngBase64 string) (clipboardImageWriteDTO, error) {
 	data, err := base64.StdEncoding.DecodeString(pngBase64)
 	if err != nil {
-		return clipboardImageWriteDTO{}, ipc.BadParam(fmt.Errorf("图片内容不是有效的 Base64: %w", err))
+		return clipboardImageWriteDTO{}, ipc.BadParam(msg.Errorf("The image content is not valid Base64: %w", err))
 	}
 	if len(data) == 0 {
-		return clipboardImageWriteDTO{}, ipc.BadParam(fmt.Errorf("图片内容为空"))
+		return clipboardImageWriteDTO{}, ipc.BadParam(msg.Errorf("The image is empty"))
 	}
 	if len(data) > clipboardImageMaxBytes {
-		return clipboardImageWriteDTO{}, ipc.BadParam(fmt.Errorf("图片大小 %d 字节超过剪贴板上限 %d 字节", len(data), clipboardImageMaxBytes))
+		return clipboardImageWriteDTO{}, ipc.BadParam(msg.Errorf("The image is %d bytes, over the clipboard limit of %d bytes", len(data), clipboardImageMaxBytes))
 	}
 	ctx, cancel := context.WithTimeout(ctx, clipboardImageTimeout)
 	defer cancel()

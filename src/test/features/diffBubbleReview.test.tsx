@@ -29,7 +29,7 @@ function mountDiff(item: Partial<DiffItem>, readOnly = false): MountedView {
 }
 
 function reviewButton(): HTMLButtonElement | undefined {
-  return [...view!.container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "在编辑器中查看差异");
+  return [...view!.container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "View diff in editor");
 }
 
 describe("an AI file change opens for review in the editor", () => {
@@ -55,7 +55,7 @@ describe("an AI file change opens for review in the editor", () => {
   it("is disabled while that session is closed", () => {
     mountDiff({ sessionId: "gone" });
     expect(reviewButton()!.disabled).toBe(true);
-    expect(reviewButton()!.title).toBe("该文件所在的会话已关闭");
+    expect(reviewButton()!.title).toBe("The session of this file is closed");
   });
 
   it("is absent without a recorded session and in a read-only conversation", () => {

@@ -9,8 +9,8 @@ import { requestStateMark, stateMarkIntents } from "./stateMarkRequests";
 import { t } from "../../i18n";
 
 const STATE_MARK_LABELS = {
-  not_this: { label: t("状态有误…"), hint: t("起草一条规则，纠正这类屏幕的状态") },
-  this_is_it: { label: t("标记为需要处理…"), hint: t("起草一条规则，将这类屏幕标记为需要处理") },
+  not_this: { label: t("Status is incorrect…"), hint: t("Draft a rule that corrects the status for screens like this") },
+  this_is_it: { label: t("Mark as needs attention…"), hint: t("Draft a rule that marks screens like this as needing attention") },
 } as const;
 
 // stateMarkItems offers to correct the attention state a terminal tab shows. State rules run in the durable helper,
@@ -24,7 +24,7 @@ export function stateMarkItems(tab: AppTab, tabId: string): MenuItem[] {
     kind: "item",
     label: STATE_MARK_LABELS[intent].label,
     icon: <IconFlag size={12} />,
-    hint: helper ? STATE_MARK_LABELS[intent].hint : t("状态规则只作用于持久终端"),
+    hint: helper ? STATE_MARK_LABELS[intent].hint : t("Status rules only apply to persistent terminals"),
     disabled: !helper,
     onSelect: () =>
       requestStateMark({ appTabId: tab.id, tabId, assetId: tab.assetId, title: tab.title, intent, current: awareness.state }),
@@ -37,12 +37,12 @@ export function muteItem(tabId: string): MenuItem {
   const muted = isSessionMuted(tabId);
   return {
     kind: "item",
-    label: muted ? t("取消静音") : t("静音此会话"),
+    label: muted ? t("Unmute") : t("Mute this session"),
     icon: muted ? <IconBell size={12} /> : <IconBellOff size={12} />,
-    hint: muted ? t("恢复该会话的通知和提示") : t("不再为该会话弹通知，也不在收件箱和标签页上提示；在所有设备上生效"),
+    hint: muted ? t("Restore notifications and alerts for this session") : t("Stop notifying for this session and hide it from the inbox and tabs, on every device"),
     onSelect: () => {
       setSessionMuted(tabId, !muted).catch((cause) =>
-        useUi.getState().pushToast("error", t("未能保存静音设置：{value}", { value: describeError(cause) })),
+        useUi.getState().pushToast("error", t("Could not save the mute setting: {value}", { value: describeError(cause) })),
       );
     },
   };

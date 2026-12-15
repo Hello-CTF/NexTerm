@@ -46,21 +46,21 @@ afterEach(() => {
 describe("key bar sticky modifiers", () => {
   it("applies a latched Ctrl to the next character typed on the system keyboard, then releases it", () => {
     renderBar();
-    click(button("Ctrl 修饰键"));
-    expect(button("Ctrl 修饰键").getAttribute("aria-pressed")).toBe("true");
+    click(button("Ctrl modifier"));
+    expect(button("Ctrl modifier").getAttribute("aria-pressed")).toBe("true");
     let typed = "";
     act(() => {
       typed = applyStickyModifiersToTyped("c");
     });
     expect(typed).toBe("\x03");
-    expect(button("Ctrl 修饰键").getAttribute("aria-pressed")).toBe("false");
+    expect(button("Ctrl modifier").getAttribute("aria-pressed")).toBe("false");
     expect(applyStickyModifiersToTyped("c")).toBe("c");
   });
 
   it("applies Ctrl+Alt together", () => {
     renderBar();
-    click(button("Ctrl 修饰键"));
-    click(button("Alt 修饰键"));
+    click(button("Ctrl modifier"));
+    click(button("Alt modifier"));
     let typed = "";
     act(() => {
       typed = applyStickyModifiersToTyped("r");
@@ -70,14 +70,14 @@ describe("key bar sticky modifiers", () => {
 
   it.each([
     ["a multi-character IME commit", { ctrl: true }, "你好"],
-    ["CJK under Alt", { alt: true }, "中"],
+    ["CJK under Alt", { alt: true }, "Medium"],
     ["an emoji", { alt: true }, "😀"],
     ["dictation", { ctrl: true }, "hello world"],
     ["a character without a Ctrl form", { ctrl: true }, "1"],
   ])("sends %s unchanged and releases the latch", (_name, latch, text) => {
     renderBar();
-    if ("ctrl" in latch) click(button("Ctrl 修饰键"));
-    if ("alt" in latch) click(button("Alt 修饰键"));
+    if ("ctrl" in latch) click(button("Ctrl modifier"));
+    if ("alt" in latch) click(button("Alt modifier"));
     let typed = "";
     act(() => {
       typed = applyStickyModifiersToTyped(text);
@@ -88,7 +88,7 @@ describe("key bar sticky modifiers", () => {
 
   it("keeps the latch across escape sequences such as terminal reports", () => {
     renderBar();
-    click(button("Ctrl 修饰键"));
+    click(button("Ctrl modifier"));
     expect(applyStickyModifiersToTyped("\x1b[I")).toBe("\x1b[I");
     expect(getStickyModifiers()).toEqual({ ctrl: true, alt: false });
   });
@@ -96,14 +96,14 @@ describe("key bar sticky modifiers", () => {
   it("encodes bar keys with the same encoder as typed characters", () => {
     vi.useFakeTimers();
     renderBar();
-    click(button("Ctrl 修饰键"));
+    click(button("Ctrl modifier"));
     click(button("C"));
-    click(button("Alt 修饰键"));
-    click(button("上方向键"));
-    click(button("Ctrl 修饰键"));
+    click(button("Alt modifier"));
+    click(button("Up arrow"));
+    click(button("Ctrl modifier"));
     // A second tap after the double-tap window releases the latch instead of locking it.
     vi.advanceTimersByTime(STICKY_MODIFIER_DOUBLE_TAP_MS + 1);
-    click(button("Ctrl 修饰键"));
+    click(button("Ctrl modifier"));
     click(button("D"));
     expect(sent).toEqual([encodeWithModifiers("c", { ctrl: true, alt: false }), "\x1b\x1b[A", "d"]);
     for (const key of TERMINAL_KEY_CATALOG) {
@@ -113,7 +113,7 @@ describe("key bar sticky modifiers", () => {
 
   it("drops a latch when the bar unmounts so it cannot alter later typing", () => {
     renderBar();
-    click(button("Alt 修饰键"));
+    click(button("Alt modifier"));
     mounted?.unmount();
     mounted = null;
     expect(applyStickyModifiersToTyped("x")).toBe("x");
@@ -121,8 +121,8 @@ describe("key bar sticky modifiers", () => {
 
   it("clears the latch when the system keyboard button is used", () => {
     renderBar();
-    click(button("Ctrl 修饰键"));
-    click(button("聚焦终端并打开系统键盘"));
+    click(button("Ctrl modifier"));
+    click(button("Focus the terminal and open the system keyboard"));
     expect(getStickyModifiers()).toEqual({ ctrl: false, alt: false });
   });
 });

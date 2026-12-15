@@ -47,11 +47,11 @@ function device(patch: Partial<FleetDevice> = {}): FleetDevice {
 
 let view: MountedView | undefined;
 const q = <T extends HTMLElement>(label: string) => view!.container.querySelector<T>(`[aria-label="${label}"]`)!;
-const saveButton = () => [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "保存")!;
+const saveButton = () => [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Save")!;
 
 async function open(dev: FleetDevice = device()) {
   view = mountWithClient(createElement(DeviceAlertsCard, { device: dev }));
-  await flushUntil(() => view!.container.querySelector('[aria-label="磁盘使用率阈值"]') !== null || view!.container.textContent!.includes("仅设备所有者"));
+  await flushUntil(() => view!.container.querySelector('[aria-label="Disk utilization threshold"]') !== null || view!.container.textContent!.includes("Only the device owner"));
   await flush();
 }
 
@@ -69,19 +69,19 @@ afterEach(() => {
 describe("DeviceAlertsCard", () => {
   it("shows the effective settings, fixed windows, suspect time and active alerts", async () => {
     await open();
-    expect(q<HTMLInputElement>("磁盘使用率阈值").value).toBe("90");
-    expect(q<HTMLInputElement>("内存使用率阈值").value).toBe("85");
-    expect(q<HTMLInputElement>("CPU 使用率告警").checked).toBe(false);
-    expect(q<HTMLInputElement>("离线分钟数").value).toBe("10");
-    expect(view!.container.textContent).toContain("持续 15 分钟");
-    expect(view!.container.textContent).toContain("连续约 5 分钟未收到上报");
+    expect(q<HTMLInputElement>("Disk utilization threshold").value).toBe("90");
+    expect(q<HTMLInputElement>("Memory utilization threshold").value).toBe("85");
+    expect(q<HTMLInputElement>("CPU usage alert").checked).toBe(false);
+    expect(q<HTMLInputElement>("Offline minutes").value).toBe("10");
+    expect(view!.container.textContent).toContain("for 15 minutes");
+    expect(view!.container.textContent).toContain("No report for about 5 consecutive minutes");
     expect(view!.container.querySelectorAll('[data-testid="device-active-alert"]')).toHaveLength(1);
   });
 
   it("saves every field in one PUT", async () => {
     await open();
-    setInputValue(q<HTMLInputElement>("磁盘使用率阈值"), "95");
-    click(q("预期离线"));
+    setInputValue(q<HTMLInputElement>("Disk utilization threshold"), "95");
+    click(q("Expected offline"));
     click(saveButton());
     await flush();
     expect(mocks.putSettings).toHaveBeenCalledTimes(1);
@@ -106,17 +106,17 @@ describe("DeviceAlertsCard", () => {
 
   it("rejects an out-of-range threshold without calling the server", async () => {
     await open();
-    setInputValue(q<HTMLInputElement>("磁盘使用率阈值"), "101");
+    setInputValue(q<HTMLInputElement>("Disk utilization threshold"), "101");
     click(saveButton());
     await flush();
     expect(mocks.putSettings).not.toHaveBeenCalled();
-    expect(view!.container.querySelector('[role="alert"]')?.textContent).toContain("1 到 100");
+    expect(view!.container.querySelector('[role="alert"]')?.textContent).toContain("between 1 and 100");
   });
 
   it("fills the browser time zone when quiet hours are switched on", async () => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     await open();
-    click(q("静音时段"));
+    click(q("Quiet hours"));
     click(saveButton());
     await flush();
     const body = mocks.putSettings.mock.calls[0][1] as Record<string, unknown>;
@@ -127,7 +127,7 @@ describe("DeviceAlertsCard", () => {
   it("suggests quiet hours for a local helper without changing the settings", async () => {
     await open(device({ kind: "local-helper" }));
     expect(view!.container.querySelector('[data-testid="quiet-suggestion"]')?.textContent).toContain("19:00-09:00");
-    expect(q<HTMLInputElement>("静音时段").checked).toBe(false);
+    expect(q<HTMLInputElement>("Quiet hours").checked).toBe(false);
     click(saveButton());
     await flush();
     const body = mocks.putSettings.mock.calls[0][1] as Record<string, unknown>;
@@ -145,32 +145,32 @@ describe("DeviceAlertsCard", () => {
     await open();
     click(saveButton());
     await flush();
-    expect(view!.container.textContent).toContain("仅设备所有者可修改告警设置");
-    expect(q<HTMLInputElement>("磁盘使用率阈值").disabled).toBe(true);
+    expect(view!.container.textContent).toContain("Only the device owner can change alert settings");
+    expect(q<HTMLInputElement>("Disk utilization threshold").disabled).toBe(true);
     expect(saveButton().disabled).toBe(true);
   });
 
   it("shows the owner-only note when the settings cannot be read", async () => {
     mocks.getSettings.mockRejectedValue({ code: "forbidden", status: 403, message: "no" });
     await open();
-    expect(view!.container.textContent).toContain("仅设备所有者可修改告警设置");
-    expect(view!.container.querySelector('[aria-label="磁盘使用率阈值"]')).toBeNull();
+    expect(view!.container.textContent).toContain("Only the device owner can change alert settings");
+    expect(view!.container.querySelector('[aria-label="Disk utilization threshold"]')).toBeNull();
   });
 
   it("shows no skew note without a clock skew", async () => {
     await open();
-    expect(view!.container.textContent).not.toContain("设备时钟偏差");
+    expect(view!.container.textContent).not.toContain("The device clock is off");
   });
 
   it("explains a fast device clock", async () => {
     mocks.getSettings.mockResolvedValue({ ...settings, clock_skew_ms: 180_000 });
     await open();
-    expect(view!.container.textContent).toContain("设备时钟偏差约 3 分钟（快），指标按服务端接收时间记录");
+    expect(view!.container.textContent).toContain("The device clock is about 3 min ahead; metrics are recorded by the time the server received them");
   });
 
   it("explains a slow device clock", async () => {
     mocks.getSettings.mockResolvedValue({ ...settings, clock_skew_ms: -7_200_000 });
     await open();
-    expect(view!.container.textContent).toContain("设备时钟偏差约 2 小时（慢）");
+    expect(view!.container.textContent).toContain("The device clock is about 2 hr behind");
   });
 });

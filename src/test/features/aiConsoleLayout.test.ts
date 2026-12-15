@@ -10,7 +10,7 @@ function aiWorkspace(id = "ws-ai"): Workspace {
   return {
     id,
     kind: "ai",
-    title: "AI 助手",
+    title: "AI assistant",
     panes: [{ id: "p-ai", tabs: [], activeTabId: null }],
     activePaneId: "p-ai",
     closable: true,
@@ -41,13 +41,13 @@ function layoutOf(workspaces: Workspace[], aiBoards: Record<string, AiBoard>): P
 
 describe("AI workspace persistence", () => {
   it("round-trips the workspace, the console board and a rename lock", () => {
-    const board = consoleBoard({ a: { title: "巡检", renamedByUser: true }, b: { title: "新对话" } });
+    const board = consoleBoard({ a: { title: "巡检", renamedByUser: true }, b: { title: "New conversation" } });
     const stored = JSON.parse(JSON.stringify(layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: board })));
     const restored = sanitizeLayout(stored)!;
     expect(restored.workspaces.map((w) => w.kind)).toEqual(["ai"]);
     expect(restored.aiBoards[AI_CONSOLE_BOARD_KEY].tabs).toEqual([
       expect.objectContaining({ id: "a", title: "巡检", renamedByUser: true }),
-      expect.objectContaining({ id: "b", title: "新对话" }),
+      expect.objectContaining({ id: "b", title: "New conversation" }),
     ]);
     expect(restored.aiBoards[AI_CONSOLE_BOARD_KEY].tabs[1].renamedByUser).toBeUndefined();
   });
@@ -63,8 +63,8 @@ describe("AI workspace persistence", () => {
   });
 
   it("merges one AI workspace per account and carries a rename across devices", () => {
-    const base = layoutOf([aiWorkspace("ws-1")], { [AI_CONSOLE_BOARD_KEY]: consoleBoard({ a: { title: "新对话" } }) });
-    const local = layoutOf([aiWorkspace("ws-1")], { [AI_CONSOLE_BOARD_KEY]: consoleBoard({ a: { title: "新对话" } }) });
+    const base = layoutOf([aiWorkspace("ws-1")], { [AI_CONSOLE_BOARD_KEY]: consoleBoard({ a: { title: "New conversation" } }) });
+    const local = layoutOf([aiWorkspace("ws-1")], { [AI_CONSOLE_BOARD_KEY]: consoleBoard({ a: { title: "New conversation" } }) });
     const remote = layoutOf([aiWorkspace("ws-2")], {
       [AI_CONSOLE_BOARD_KEY]: consoleBoard({ a: { title: "运维", renamedByUser: true } }),
     });
@@ -80,7 +80,7 @@ describe("AI workspace persistence", () => {
       tabs: [{ id: "a", conversationId: "conv-a", title, ...(renamedByUser ? { renamedByUser } : {}) }],
       activeTabId: "a",
     });
-    const base = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("新对话") });
+    const base = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("New conversation") });
     const renamed = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("Mine", true) });
     const auto = layoutOf([aiWorkspace()], { [AI_CONSOLE_BOARD_KEY]: tab("Auto") });
     for (const [local, remote] of [[renamed, auto], [auto, renamed]]) {

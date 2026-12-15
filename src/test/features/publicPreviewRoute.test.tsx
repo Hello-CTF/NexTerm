@@ -90,9 +90,9 @@ describe("appMain.tsx public preview route", () => {
 
   it("mounts the anonymous preview at /share/preview/{token} without dialing any account channel", async () => {
     await importMainAt("/share/preview/route-token-1");
-    await flushUntil(() => document.body.textContent?.includes("NexTerm 预览") === true);
-    expect(document.body.textContent).toContain("NexTerm 预览");
-    expect(document.body.textContent).toContain("正在连接预览终端");
+    await flushUntil(() => document.body.textContent?.includes("NexTerm preview") === true);
+    expect(document.body.textContent).toContain("NexTerm preview");
+    expect(document.body.textContent).toContain("Connecting to preview terminal");
     expect(FakeWebSocket.instances.length).toBeGreaterThan(0);
     for (const socket of FakeWebSocket.instances) {
       expect(socket.url).toContain("/share/preview/route-token-1");
@@ -104,7 +104,7 @@ describe("appMain.tsx public preview route", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     await importMainAt("/share/replay/route-token-2");
-    await flushUntil(() => document.body.textContent?.includes("NexTerm 回放") === true);
+    await flushUntil(() => document.body.textContent?.includes("NexTerm Replay") === true);
     await flushUntil(() => document.querySelector('[data-replay-error="missing_key"]') !== null);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(FakeWebSocket.instances).toHaveLength(0);
@@ -120,7 +120,7 @@ describe("appMain.tsx public preview route", () => {
     for (const path of ["/share/public/legacy-session-token", "/share/public/device/retired-device-token"]) {
       FakeWebSocket.instances = [];
       await importMainAt(path);
-      expect(document.body.textContent).not.toContain("NexTerm 公开分享");
+      expect(document.body.textContent).not.toContain("NexTerm public share");
       expect(FakeWebSocket.instances.some((socket) => socket.url.includes("/share/public/"))).toBe(false);
     }
   }, 15000);

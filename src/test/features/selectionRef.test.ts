@@ -27,14 +27,14 @@ describe("terminal selection references", () => {
   it("refuses an empty selection visibly", () => {
     expect(askAiAboutSelection("  \n", source)).toBe(false);
     expect(useUi.getState().aiPendingRefs).toEqual([]);
-    expect(pushToast).toHaveBeenCalledWith("info", "请先在终端中选中要询问的内容");
+    expect(pushToast).toHaveBeenCalledWith("info", "Select the text to ask about in the terminal first");
   });
 
   it("keeps the tail of a long selection within the reference budget and says so", () => {
     const text = "a".repeat(10) + "b".repeat(SELECTION_REF_RUNES);
     askAiAboutSelection(text, source);
     expect(useUi.getState().aiPendingRefs[0].text).toBe("b".repeat(SELECTION_REF_RUNES));
-    expect(pushToast).toHaveBeenCalledWith("info", `选中内容较长，AI 只会看到最后 ${SELECTION_REF_RUNES} 个字符`);
+    expect(pushToast).toHaveBeenCalledWith("info", `The selection is long; the AI only sees its last ${SELECTION_REF_RUNES} characters`);
   });
 
   it("brings an open source tab to the front", () => {

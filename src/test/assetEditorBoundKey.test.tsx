@@ -66,7 +66,7 @@ describe("editing an asset bound to a vault private key", () => {
     );
     await flush();
     await flush();
-    const select = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="选择私钥凭据"]');
+    const select = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Choose private key credential"]');
     expect(select?.textContent).toContain("prod-key");
   });
 });

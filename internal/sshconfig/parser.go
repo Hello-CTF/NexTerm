@@ -4,6 +4,7 @@ package sshconfig
 import (
 	"bufio"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"os"
 	"path/filepath"
@@ -160,7 +161,7 @@ func ParseText(text string, limits Limits) (*Result, error) {
 		if len(host.IdentityFiles) == 0 {
 			continue
 		}
-		host.Warnings = append(host.Warnings, fmt.Sprintf("IdentityFile %s 未读取：粘贴的配置不读取密钥文件，导入后该主机使用密钥认证但未绑定凭据，请为它绑定密钥", sanitizeValue(strings.Join(host.IdentityFiles, "、"))))
+		host.Warnings = append(host.Warnings, msg.Sprintf("IdentityFile %s was not read: pasted configs do not read key files. After the import this host uses key authentication without a bound credential, so bind a key to it.", sanitizeValue(strings.Join(host.IdentityFiles, "、"))))
 		host.IdentityFiles = nil
 		host.AuthMethod = "key"
 	}
@@ -208,20 +209,20 @@ func withDefaultLimits(l Limits) Limits {
 
 func (p *fileParser) parseFile(path string, depth int) error {
 	if p.active[path] {
-		p.diagnose("include-cycle", path, 0, "Include 形成循环，已跳过 %s", path)
+		p.diagnose("include-cycle", path, 0, msg.T("Include cycle; skipped %s"), path)
 		return nil
 	}
 	if p.visited[path] {
 		return nil
 	}
 	if depth > p.limits.MaxIncludeDepth {
-		p.diagnose("include-depth-exceeded", path, 0, "Include 嵌套层数超过上限 %d", p.limits.MaxIncludeDepth)
+		p.diagnose("include-depth-exceeded", path, 0, msg.T("Include nesting exceeds the limit of %d"), p.limits.MaxIncludeDepth)
 		return nil
 	}
 	if p.files >= p.limits.MaxFiles {
 		if !p.result.Truncated {
 			p.result.Truncated = true
-			p.diagnose("limit-truncated", path, 0, "配置文件数量超过上限 %d", p.limits.MaxFiles)
+			p.diagnose("limit-truncated", path, 0, msg.T("Config file count exceeds the limit of %d"), p.limits.MaxFiles)
 		}
 		return nil
 	}
@@ -233,7 +234,7 @@ func (p *fileParser) parseFile(path string, depth int) error {
 		if depth == 0 {
 			return fmt.Errorf("sshconfig: %s exceeds size limit %d", path, p.limits.MaxFileBytes)
 		}
-		p.diagnose("file-too-large", path, 0, "被包含的文件超过大小上限 %d 字节", p.limits.MaxFileBytes)
+		p.diagnose("file-too-large", path, 0, msg.T("The included file exceeds the size limit of %d bytes"), p.limits.MaxFileBytes)
 		return nil
 	}
 
@@ -275,22 +276,22 @@ func (p *fileParser) parseReader(f io.Reader, path string, depth int) error {
 			p.blocks = append(p.blocks, cur)
 			for _, pattern := range cur.patterns {
 				if isWildcardPattern(pattern) {
-					p.diagnose("host-pattern-skipped", path, lineNo, "通配 Host 模式 %q 不作为主机导入，其设置会应用到匹配的主机", pattern)
+					p.diagnose("host-pattern-skipped", path, lineNo, msg.T("Wildcard Host pattern %q is not imported as a host; its settings apply to matching hosts"), pattern)
 				}
 			}
 			continue
 		case "match":
 			cur = nil
 			inMatch = true
-			p.diagnose("match-skipped", path, lineNo, "Match 块不受支持，已跳过其中的设置")
+			p.diagnose("match-skipped", path, lineNo, "%s", msg.T("Match blocks are not supported; their settings are skipped"))
 			continue
 		case "include":
 			if p.textOnly {
-				p.diagnose("include-not-read", path, lineNo, "粘贴的配置不读取 Include 文件，%s 中的主机未导入；请把这些文件的内容一并粘贴", val)
+				p.diagnose("include-not-read", path, lineNo, msg.T("Pasted configs do not read Include files, so hosts in %s were not imported. Paste the content of those files as well."), val)
 				continue
 			}
 			if cur != nil || inMatch {
-				p.diagnose("include-ignored", path, lineNo, "Host 或 Match 块内的 Include 已忽略")
+				p.diagnose("include-ignored", path, lineNo, "%s", msg.T("Include inside a Host or Match block ignored"))
 				continue
 			}
 			// Directives after the included files belong to a new global section, so file order is kept.
@@ -299,7 +300,7 @@ func (p *fileParser) parseReader(f io.Reader, path string, depth int) error {
 				if p.boundary != "" {
 					resolved, err := filepath.EvalSymlinks(match)
 					if err != nil || !pathWithinDir(p.boundary, resolved) {
-						p.diagnose("include-out-of-bounds", match, 0, "被包含的文件超出允许的目录 %s", p.boundary)
+						p.diagnose("include-out-of-bounds", match, 0, msg.T("The included file is outside the allowed directory %s"), p.boundary)
 						continue
 					}
 					match = resolved
@@ -318,7 +319,7 @@ func (p *fileParser) parseReader(f io.Reader, path string, depth int) error {
 		case "hostname", "user", "identityfile", "proxyjump", "proxycommand":
 		case "port":
 			if port, err := strconv.Atoi(val); err != nil || port < 1 || port > 65535 {
-				p.diagnose("invalid-port", path, lineNo, "端口 %q 无效，已忽略", val)
+				p.diagnose("invalid-port", path, lineNo, msg.T("Port %q is invalid and ignored"), val)
 				continue
 			}
 		default:
@@ -380,7 +381,7 @@ func (p *fileParser) resolveHosts() {
 				}
 			}
 			if source, dup := firstSource[alias]; dup {
-				p.diagnose("duplicate-alias", b.source, b.line, "主机 %q 已在 %s 中定义，两处设置已合并，先出现的值优先", alias, source)
+				p.diagnose("duplicate-alias", b.source, b.line, msg.T("Host %q is already defined in %s; the settings are merged and earlier values win"), alias, source)
 				continue
 			}
 			firstSource[alias] = b.source
@@ -393,7 +394,7 @@ func (p *fileParser) resolveHosts() {
 		if len(p.result.Hosts) >= p.limits.MaxHosts {
 			if !p.result.Truncated {
 				p.result.Truncated = true
-				p.diagnose("limit-truncated", entry.source, 0, "主机数量超过上限 %d", p.limits.MaxHosts)
+				p.diagnose("limit-truncated", entry.source, 0, msg.T("Host count exceeds the limit of %d"), p.limits.MaxHosts)
 			}
 			return
 		}
@@ -468,7 +469,7 @@ func (p *fileParser) resolveAlias(alias, source string) Host {
 				continue
 			}
 			p.reportedTokens[where+token] = true
-			p.diagnose("hostname-token-unsupported", hostnameSource, hostnameDirective.line, "HostName 中的 %s 暂不支持展开，已按原样保留", token)
+			p.diagnose("hostname-token-unsupported", hostnameSource, hostnameDirective.line, msg.T("%s in HostName cannot be expanded yet and is kept as written"), token)
 		}
 	}
 	host.Hostname = sanitizeValue(hostname)
@@ -481,7 +482,7 @@ func (p *fileParser) resolveAlias(alias, source string) Host {
 		host.Port = 22
 	}
 	if command := sanitizeValue(proxyCommand); command != "" && !strings.EqualFold(command, "none") {
-		host.Warnings = append(host.Warnings, fmt.Sprintf("ProxyCommand %q 不会导入，该主机将直接连接；如需经跳板连接，请在导入后为它设置跳板机", command))
+		host.Warnings = append(host.Warnings, msg.Sprintf("ProxyCommand %q is not imported and this host will connect directly. To connect through a jump host, set one for it after the import.", command))
 	}
 	return host
 }
@@ -512,14 +513,14 @@ func (p *fileParser) addLiteralJumpHosts() {
 				if len(p.result.Hosts) >= p.limits.MaxHosts {
 					if !p.result.Truncated {
 						p.result.Truncated = true
-						p.diagnose("limit-truncated", p.result.Hosts[i].Source, 0, "主机数量超过上限 %d", p.limits.MaxHosts)
+						p.diagnose("limit-truncated", p.result.Hosts[i].Source, 0, msg.T("Host count exceeds the limit of %d"), p.limits.MaxHosts)
 					}
 					return
 				}
 				jump := p.resolveAlias(hop.host, p.result.Hosts[i].Source)
 				// The hop's own jump settings are not followed: OpenSSH would, but a generated host stays one link.
 				if jump.ProxyJump != "" && !strings.EqualFold(jump.ProxyJump, "none") {
-					jump.Warnings = append(jump.Warnings, fmt.Sprintf("通配 Host 为它设置的 ProxyJump %s 未导入；如需要，请在导入后为它设置跳板机", jump.ProxyJump))
+					jump.Warnings = append(jump.Warnings, msg.Sprintf("ProxyJump %s set for it by a wildcard Host was not imported. If needed, set a jump host for it after the import.", jump.ProxyJump))
 				}
 				jump.ProxyJump = ""
 				jump.GeneratedJump = true
@@ -529,14 +530,14 @@ func (p *fileParser) addLiteralJumpHosts() {
 				if hop.port != 0 {
 					jump.Port = hop.port
 				}
-				jump.Warnings = append(jump.Warnings, fmt.Sprintf("由主机 %q 的 ProxyJump %s 自动生成的跳板机", p.result.Hosts[i].Alias, hop.raw))
+				jump.Warnings = append(jump.Warnings, msg.Sprintf("Jump host generated automatically for host %q from ProxyJump %s", p.result.Hosts[i].Alias, hop.raw))
 				byAlias[strings.ToLower(hop.host)] = len(p.result.Hosts)
 				p.result.Hosts = append(p.result.Hosts, jump)
 				continue
 			}
 			target := p.result.Hosts[idx]
 			if hop.user != "" && hop.user != target.Username || hop.port != 0 && hop.port != target.Port {
-				warning := fmt.Sprintf("ProxyJump %s 指定的用户或端口与主机 %q 的设置（%s）不同；导入后跳板按 %q 自身的设置连接", hop.raw, target.Alias, endpointLabel(target), target.Alias)
+				warning := msg.Sprintf("The user or port given by ProxyJump %s differs from the settings of host %q (%s). After the import the jump host connects with the settings of %q itself.", hop.raw, target.Alias, endpointLabel(target), target.Alias)
 				if !containsString(p.result.Hosts[i].Warnings, warning) {
 					p.result.Hosts[i].Warnings = append(p.result.Hosts[i].Warnings, warning)
 				}

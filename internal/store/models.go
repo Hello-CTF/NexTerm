@@ -4,7 +4,7 @@ import "github.com/Hello-CTF/NexTerm/internal/store/model"
 
 const (
 	BuiltinLocalAssetID   = "01J0NEXTERMLOCALDEVICE0001"
-	BuiltinLocalAssetName = "当前设备"
+	BuiltinLocalAssetName = "This device"
 	LayoutKey             = "layout.workspace"
 	// DeviceKindLocalHelper marks a desktop that exposes its local helper
 	// sessions to its own account through the device bridge. Such a device is

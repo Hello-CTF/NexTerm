@@ -54,7 +54,7 @@ function renderPanels(permState: AiPermissionState, permScope?: Record<string, u
     planMode: false,
     setPlanMode: vi.fn(),
     aiScopeAssetId: undefined,
-    aiScopeProduction: production ? { production: true, environment: "生产" } : null,
+    aiScopeProduction: production ? { production: true, environment: "Production" } : null,
     tasksOpen: false,
   } as unknown as AiChatCtx;
   mounted = mount(createElement(AiChatPanels, { ctx }));
@@ -62,7 +62,7 @@ function renderPanels(permState: AiPermissionState, permScope?: Record<string, u
 }
 
 function modeButton(label: string): HTMLButtonElement {
-  const group = document.querySelector('[role="radiogroup"][aria-label="AI 权限模式"]');
+  const group = document.querySelector('[role="radiogroup"][aria-label="AI permission mode"]');
   const button = [...(group?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])].find((item) => item.textContent === label);
   if (!button) throw new Error(`mode button ${label} not found`);
   return button;
@@ -70,7 +70,7 @@ function modeButton(label: string): HTMLButtonElement {
 
 function hostSwitch(): HTMLButtonElement | null {
   return [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find((item) =>
-    item.textContent?.includes("这台主机单独设置"),
+    item.textContent?.includes("Separate setting for this host"),
   ) ?? null;
 }
 
@@ -80,33 +80,33 @@ describe("AI permission panel", () => {
   it("asks before switching to full access and keeps the previous mode when cancelled", async () => {
     mocks.ask.mockResolvedValue(false);
     const { switchMode } = renderPanels(stateOf("read_write"), scope);
-    click(modeButton("完全放行"));
+    click(modeButton("Full access"));
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     await Promise.resolve();
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0] as [string, { title?: string; kind?: string }];
-    expect(message).toContain("完全放行");
-    expect(message).toContain("高危");
+    expect(message).toContain("Full access");
+    expect(message).toContain("high-risk");
     // Without a host override the switch applies to every host, even when the panel is opened on a terminal.
-    expect(message).toContain("在所有未单独设置模式的主机上");
+    expect(message).toContain("On every host without its own mode");
     expect(options).toMatchObject({ kind: "warning" });
     expect(switchMode).not.toHaveBeenCalled();
-    expect(modeButton("读写").getAttribute("aria-checked")).toBe("true");
+    expect(modeButton("Read-write").getAttribute("aria-checked")).toBe("true");
   });
 
   it("names the current host when it has its own mode", async () => {
     mocks.ask.mockResolvedValue(true);
     const { switchMode } = renderPanels(stateOf("read_write", "silent"), scope);
-    click(modeButton("完全放行"));
+    click(modeButton("Full access"));
     await flushUntil(() => switchMode.mock.calls.length > 0);
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("在这台主机上");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("On this host");
     expect(switchMode).toHaveBeenCalledWith("full_access");
   });
 
   it("does not ask for the other modes", async () => {
     const { switchMode } = renderPanels(stateOf("full_access"));
-    expect(document.body.textContent).toContain("命中拦截规则、跨主机或多主机的修改仍需确认");
-    click(modeButton("自动执行"));
+    expect(document.body.textContent).toContain("block-rule hits and changes across hosts still ask");
+    click(modeButton("Auto run"));
     await flushUntil(() => switchMode.mock.calls.length > 0);
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(switchMode).toHaveBeenCalledWith("silent");
@@ -114,9 +114,9 @@ describe("AI permission panel", () => {
 
   it("labels the global mode and offers an explicit host override without a separate global button", async () => {
     const { setHostOverride, switchMode } = renderPanels(stateOf("silent"), scope);
-    expect(document.body.textContent).toContain("全局模式");
-    expect(document.body.textContent).toContain("所有主机");
-    expect([...document.querySelectorAll("button")].some((item) => item.textContent === "设为全局默认")).toBe(false);
+    expect(document.body.textContent).toContain("Global mode");
+    expect(document.body.textContent).toContain("All hosts");
+    expect([...document.querySelectorAll("button")].some((item) => item.textContent === "Set as global default")).toBe(false);
     const toggle = hostSwitch();
     expect(toggle?.getAttribute("aria-checked")).toBe("false");
     click(toggle!);
@@ -127,12 +127,12 @@ describe("AI permission panel", () => {
 
   it("shows an explicit host override with the global mode it hides", async () => {
     const { setHostOverride } = renderPanels(stateOf("read_write", "read_only"), scope);
-    expect(document.body.textContent).toContain("这台主机的模式");
-    expect(document.body.textContent).toContain("仅这台主机");
+    expect(document.body.textContent).toContain("This host's mode");
+    expect(document.body.textContent).toContain("This host only");
     const toggle = hostSwitch();
     expect(toggle?.getAttribute("aria-checked")).toBe("true");
-    expect(toggle?.textContent).toContain("全局模式为「读写」");
-    expect(modeButton("只读").getAttribute("aria-checked")).toBe("true");
+    expect(toggle?.textContent).toContain("global mode is “Read-write”");
+    expect(modeButton("Read-only").getAttribute("aria-checked")).toBe("true");
     click(toggle!);
     await flushUntil(() => setHostOverride.mock.calls.length > 0);
     expect(mocks.ask).not.toHaveBeenCalled();
@@ -145,7 +145,7 @@ describe("AI permission panel", () => {
     click(hostSwitch()!);
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     await Promise.resolve();
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("在这台主机上");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("On this host");
     expect(setHostOverride).not.toHaveBeenCalled();
   });
 
@@ -157,8 +157,8 @@ describe("AI permission panel", () => {
     expect(hostSwitch()).toBeNull();
   });
 
-  it("explains that full access is decided as 自动执行 on a production host", () => {
+  it("explains that full access is decided as Auto run on a production host", () => {
     renderPanels(stateOf("full_access"), scope, true);
-    expect(document.body.textContent).toContain("完全放行在这里按「自动执行」处理");
+    expect(document.body.textContent).toContain("Full access is treated as Auto run here");
   });
 });

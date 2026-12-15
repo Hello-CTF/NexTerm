@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
@@ -112,7 +113,7 @@ func (s *Store) RunFinishWithEventIfStatus(ctx context.Context, runID, expectedS
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			First()
 		if isNoRows(err) {
-			return notFound("AI 运行")
+			return notFound(msg.T("AI run"))
 		}
 		if err != nil {
 			return dbError(err)

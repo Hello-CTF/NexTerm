@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
 // Account DEK envelope and sync object encryption/decryption, interoperating with internal/vault (userdek.go) and internal/sync (object.go).
 // DEK plaintext exists only in caller memory: never persisted, never uploaded; the server stores only envelopes and ciphertext.
 
@@ -32,14 +33,15 @@ export class CryptoError extends Error {
     readonly code: "crypto" | "decrypt" | "bad_param",
     message: string,
   ) {
-    super(message);
+    // Every message is text the interface wrote for the user.
+    super(ownText(message));
     this.name = "CryptoError";
   }
 }
 
 function requireSubtle(): SubtleCrypto {
   if (typeof crypto === "undefined" || !crypto.subtle) {
-    throw new CryptoError("crypto", t("当前环境不支持 Web Crypto（需要 HTTPS 或 localhost）"));
+    throw new CryptoError("crypto", t("This environment does not support Web Crypto (HTTPS or localhost is required)"));
   }
   return crypto.subtle;
 }
@@ -85,7 +87,7 @@ export async function aesGcmSeal(key: Uint8Array, plaintext: Uint8Array, aad: Ui
 
 export async function aesGcmOpen(key: Uint8Array, blob: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
   if (blob.length <= NONCE_LENGTH) {
-    throw new CryptoError("decrypt", t("解密失败：加密数据格式无效"));
+    throw new CryptoError("decrypt", t("Decryption failed: invalid encrypted data format"));
   }
   const subtle = requireSubtle();
   const cryptoKey = await importAesKey(key, "decrypt");
@@ -97,7 +99,7 @@ export async function aesGcmOpen(key: Uint8Array, blob: Uint8Array, aad: Uint8Ar
     );
     return new Uint8Array(pt);
   } catch {
-    throw new CryptoError("decrypt", t("解密失败（密钥不匹配或数据损坏）"));
+    throw new CryptoError("decrypt", t("Decryption failed (key mismatch or corrupted data)"));
   }
 }
 
@@ -119,7 +121,7 @@ export function parseKdfParams(raw: string): KdfParams {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new CryptoError("bad_param", t("参数错误：密钥派生参数格式无效"));
+    throw new CryptoError("bad_param", t("Argument error: invalid key derivation parameter format"));
   }
   const params = parsed as Partial<KdfParams>;
   if (
@@ -128,14 +130,14 @@ export function parseKdfParams(raw: string): KdfParams {
     params.m < KDF_LIMITS.minMemoryKiB || params.m > KDF_LIMITS.maxMemoryKiB ||
     params.p === 0 || params.p > KDF_LIMITS.maxThreads
   ) {
-    throw new CryptoError("bad_param", t("参数错误：密钥派生参数超出允许范围"));
+    throw new CryptoError("bad_param", t("Argument error: key derivation parameters are out of the allowed range"));
   }
   return { t: params.t, m: params.m, p: params.p };
 }
 
 async function deriveUserKEK(password: string, salt: Uint8Array, params: KdfParams): Promise<Uint8Array> {
   if (salt.length < 16) {
-    throw new CryptoError("crypto", t("加密失败：盐值长度不足"));
+    throw new CryptoError("crypto", t("Encryption failed: salt is too short"));
   }
   // The Argon2 implementation is only needed when a password is actually derived, so it stays out of the entry chunk.
   const { argon2idKey } = await import("./argon2");
@@ -158,7 +160,7 @@ export function generateDEK(): Uint8Array {
 
 export async function wrapDEKWithPassword(password: string, dek: Uint8Array): Promise<{ envelope: Uint8Array; salt: Uint8Array; params: string }> {
   if (dek.length !== DEK_LENGTH) {
-    throw new CryptoError("crypto", t("加密失败：数据密钥长度无效"));
+    throw new CryptoError("crypto", t("Encryption failed: invalid data key length"));
   }
   const salt = randomBytes(16);
   const kek = await deriveUserKEK(password, salt, KDF_DEFAULTS);
@@ -170,11 +172,11 @@ export async function unwrapDEKWithPassword(password: string, envelope: Uint8Arr
   const params = parseKdfParams(paramsRaw);
   const kek = await deriveUserKEK(password, salt, params);
   if (envelope.length !== NONCE_LENGTH + DEK_LENGTH + TAG_LENGTH) {
-    throw new CryptoError("decrypt", t("解密失败：数据密钥格式无效"));
+    throw new CryptoError("decrypt", t("Decryption failed: invalid data key format"));
   }
   const dek = await aesGcmOpen(kek, envelope, utf8Bytes(userDEKAAD));
   if (dek.length !== DEK_LENGTH) {
-    throw new CryptoError("decrypt", t("解密失败：数据密钥长度无效"));
+    throw new CryptoError("decrypt", t("Decryption failed: invalid data key length"));
   }
   return dek;
 }
@@ -195,7 +197,7 @@ function recoveryKeyMaterial(canonical: string): Uint8Array {
 
 export async function wrapDEKWithRecovery(canonicalRecoveryKey: string, dek: Uint8Array): Promise<Uint8Array> {
   if (dek.length !== DEK_LENGTH) {
-    throw new CryptoError("crypto", t("加密失败：数据密钥长度无效"));
+    throw new CryptoError("crypto", t("Encryption failed: invalid data key length"));
   }
   const kek = recoveryKeyMaterial(canonicalRecoveryKey);
   return aesGcmSeal(kek, dek, utf8Bytes(userDEKRecoveryAAD));
@@ -203,12 +205,12 @@ export async function wrapDEKWithRecovery(canonicalRecoveryKey: string, dek: Uin
 
 export async function unwrapDEKWithRecovery(canonicalRecoveryKey: string, envelope: Uint8Array): Promise<Uint8Array> {
   if (envelope.length !== NONCE_LENGTH + DEK_LENGTH + TAG_LENGTH) {
-    throw new CryptoError("decrypt", t("解密失败：恢复数据格式无效"));
+    throw new CryptoError("decrypt", t("Decryption failed: invalid recovery data format"));
   }
   const kek = recoveryKeyMaterial(canonicalRecoveryKey);
   const dek = await aesGcmOpen(kek, envelope, utf8Bytes(userDEKRecoveryAAD));
   if (dek.length !== DEK_LENGTH) {
-    throw new CryptoError("decrypt", t("解密失败：数据密钥长度无效"));
+    throw new CryptoError("decrypt", t("Decryption failed: invalid data key length"));
   }
   return dek;
 }
@@ -280,7 +282,7 @@ function objectAAD(id: string, kind: string): Uint8Array {
 
 export async function sealSyncObject(dek: Uint8Array, plaintext: Uint8Array, id: string, kind: SyncObjectKind): Promise<Uint8Array> {
   if (dek.length !== DEK_LENGTH) {
-    throw new CryptoError("crypto", t("加密失败：数据密钥长度无效"));
+    throw new CryptoError("crypto", t("Encryption failed: invalid data key length"));
   }
   return aesGcmSeal(dek, plaintext, objectAAD(id, kind));
 }
@@ -305,7 +307,7 @@ const MAX_ZSTD_WINDOW_BYTES = 64 << 20;
 const PACK_SLOT = utf8Bytes(`"data":"`);
 const QUOTE = 0x22;
 
-const badCompressed = () => new CryptoError("decrypt", t("同步数据的压缩内容无效"));
+const badCompressed = () => new CryptoError("decrypt", t("The compressed sync data is invalid"));
 
 function compressedDeclaredSize(packed: Uint8Array, maxDecoded: number): number {
   if (packed.length <= COMPRESSED_HEADER_BYTES) throw badCompressed();
@@ -322,7 +324,7 @@ export async function inflateTranscriptPlaintext(packed: Uint8Array, maxDecoded 
   const bad = badCompressed;
   const declared = compressedDeclaredSize(packed, maxDecoded);
   if (typeof DecompressionStream === "undefined") {
-    throw new CryptoError("crypto", t("当前浏览器不支持解压同步数据"));
+    throw new CryptoError("crypto", t("This browser does not support decompressing sync data"));
   }
   const inflater = new DecompressionStream("gzip");
   const writer = inflater.writable.getWriter();
@@ -493,7 +495,7 @@ const COMPRESS_MIN_BYTES = 1 << 10;
 
 async function gzipTranscriptPlaintext(plaintext: Uint8Array): Promise<Uint8Array | null> {
   if (typeof CompressionStream === "undefined") {
-    throw new CryptoError("crypto", t("当前浏览器不支持压缩同步数据"));
+    throw new CryptoError("crypto", t("This browser does not support compressing sync data"));
   }
   const deflater = new CompressionStream("gzip");
   const writer = deflater.writable.getWriter();
@@ -529,7 +531,7 @@ export async function sealSyncObjectWire(dek: Uint8Array, plaintext: Uint8Array,
     const packed = await gzipTranscriptPlaintext(plaintext);
     if (packed) {
       if (dek.length !== DEK_LENGTH) {
-        throw new CryptoError("crypto", t("加密失败：数据密钥长度无效"));
+        throw new CryptoError("crypto", t("Encryption failed: invalid data key length"));
       }
       return aesGcmSeal(dek, packed, objectAAD(id, COMPRESSED_TRANSCRIPT_LABEL));
     }
@@ -568,7 +570,7 @@ export async function tryOpenSyncObject(
   if (gzipped) {
     return { kind: "transcript", plaintext: await inflateTranscriptPlaintext(gzipped) };
   }
-  throw new CryptoError("decrypt", t("解密失败（密钥不匹配或数据损坏）"));
+  throw new CryptoError("decrypt", t("Decryption failed (key mismatch or corrupted data)"));
 }
 
 export async function objectPayloadHash(plaintext: Uint8Array): Promise<string> {

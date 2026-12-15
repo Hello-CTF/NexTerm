@@ -38,16 +38,16 @@ describe("tab progress", () => {
     expect(bar()).toBeNull();
     report({ progress: { state: "normal", value: 40 } });
     expect(bar()?.getAttribute("aria-valuenow")).toBe("40");
-    expect(bar()?.getAttribute("aria-label")).toBe("进度 40%");
+    expect(bar()?.getAttribute("aria-label")).toBe("Progress 40%");
     expect(bar()?.getAttribute("data-progress")).toBe("normal");
   });
 
   it("names error and paused states and keeps their value", () => {
     report({ progress: { state: "error", value: 70 } });
     expect(bar()?.getAttribute("data-progress")).toBe("error");
-    expect(bar()?.getAttribute("aria-label")).toBe("进度出错（70%）");
+    expect(bar()?.getAttribute("aria-label")).toBe("Progress error (70%)");
     report({ progress: { state: "paused" } });
-    expect(bar()?.getAttribute("aria-label")).toBe("进度已暂停");
+    expect(bar()?.getAttribute("aria-label")).toBe("Progress paused");
     expect(bar()?.hasAttribute("aria-valuenow")).toBe(false);
   });
 
@@ -56,7 +56,7 @@ describe("tab progress", () => {
     expect(bar()?.querySelector("svg")?.getAttribute("class") ?? "").not.toContain("animate-spin");
     report({ progress: { state: "indeterminate", value: 50 } });
     expect(bar()?.hasAttribute("aria-valuenow")).toBe(false);
-    expect(bar()?.getAttribute("aria-label")).toBe("进行中，进度未知");
+    expect(bar()?.getAttribute("aria-label")).toBe("In progress, amount unknown");
     expect(bar()?.querySelector("svg")?.getAttribute("class")).toBe("motion-safe:animate-spin");
   });
 
@@ -76,7 +76,7 @@ describe("tab progress", () => {
 
   it("explains a progress error in the inbox", () => {
     expect(attentionDetail({ state: "needs_me", reason: "progress_error", seen: false, notable: false, version: 1 })).toBe(
-      "程序报告进度出错",
+      "The program reported a progress error",
     );
   });
 });

@@ -1,7 +1,7 @@
 package sshconfig
 
 import (
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"regexp"
 	"strconv"
 	"strings"
@@ -26,7 +26,7 @@ func addSecureCRTSession(c *clientCollector, text, where, group, name string) {
 		return
 	case "default":
 		if group == "" {
-			c.diagnose("template-skipped", where, "%s 中的 %q 是新会话的默认模板，不作为主机导入", "SecureCRT", name)
+			c.diagnose("template-skipped", where, msg.T("In %s, %q is the default template for new sessions and is not imported as a host"), "SecureCRT", name)
 			return
 		}
 	}
@@ -47,7 +47,7 @@ func addSecureCRTSession(c *clientCollector, text, where, group, name string) {
 		}
 	}
 	if _, ok := values["protocol name"]; !ok {
-		c.diagnose("config-unparsed", where, "%s 不是 SecureCRT 会话文件，已跳过", where)
+		c.diagnose("config-unparsed", where, msg.T("%s is not a SecureCRT session file; skipped"), where)
 		return
 	}
 	protocol := values["protocol name"]
@@ -73,7 +73,7 @@ func addSecureCRTSession(c *clientCollector, text, where, group, name string) {
 	}
 	item.keyFile = identity
 	if firewall := values["firewall name"]; firewall != "" && !strings.EqualFold(firewall, "None") {
-		item.warnings = append(item.warnings, fmt.Sprintf("会话配置的防火墙/代理 %q 不会导入；如需代理或跳板，请在资产中重新设置", firewall))
+		item.warnings = append(item.warnings, msg.Sprintf("The session's firewall/proxy %q is not imported; set the proxy or jump host again on the asset if needed", firewall))
 	}
 	c.add(item)
 }

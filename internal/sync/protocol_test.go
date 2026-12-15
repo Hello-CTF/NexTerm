@@ -53,7 +53,11 @@ func TestObjectHandlerRejectsOldPeerProtocol(t *testing.T) {
 			if err := json.Unmarshal(recorder.Body.Bytes(), &failure); err != nil || failure.Error == nil {
 				t.Fatalf("%s failure body = %s (%v)", path, recorder.Body.String(), err)
 			}
-			if failure.Error.Code != ipc.CodeUnsupported || !strings.Contains(failure.Error.Message, "同步协议不兼容") {
+			wantText := "Incompatible sync protocol"
+			if protocol > ProtocolVersion {
+				wantText = "Sync protocol mismatch"
+			}
+			if failure.Error.Code != ipc.CodeUnsupported || !strings.Contains(failure.Error.Message, wantText) {
 				t.Fatalf("%s protocol %d error = %+v", path, protocol, failure.Error)
 			}
 			if protocol < ProtocolVersion && !strings.Contains(failure.Error.Message, "2.0.0") {
@@ -84,7 +88,7 @@ func TestRemoteClientReportsIncompatibleServer(t *testing.T) {
 			handle: func(w http.ResponseWriter) {
 				writeSyncJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "不支持的同步协议版本 4（当前支持 2）")))
 			},
-			want: "2.0.0 或更高版本，请将服务端升级",
+			want: "2.0.0 or later. Upgrade the server",
 		},
 		{
 			// A 1.3.0 to 1.5.x server advertises protocol 3.
@@ -93,7 +97,7 @@ func TestRemoteClientReportsIncompatibleServer(t *testing.T) {
 				w.Header().Set(protocolHeader, "3")
 				writeSyncJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "rejected")))
 			},
-			want: "2.0.0 或更高版本，请将服务端升级",
+			want: "2.0.0 or later. Upgrade the server",
 		},
 		{
 			name: "newer_server",
@@ -101,14 +105,14 @@ func TestRemoteClientReportsIncompatibleServer(t *testing.T) {
 				w.Header().Set(protocolHeader, strconv.Itoa(ProtocolVersion+1))
 				writeSyncJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "rejected")))
 			},
-			want: "请将此设备升级",
+			want: "Upgrade this device",
 		},
 		{
 			name: "mismatched_success",
 			handle: func(w http.ResponseWriter) {
 				writeSyncJSON(w, http.StatusOK, IDsResponse{Protocol: ProtocolVersion - 1})
 			},
-			want: "2.0.0 或更高版本，请将服务端升级",
+			want: "2.0.0 or later. Upgrade the server",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -165,7 +169,7 @@ func TestRemoteClientPassesThroughUnsupportedFromSameProtocol(t *testing.T) {
 		t.Fatalf("same-protocol rejection was reported as a protocol mismatch: %v", err)
 	}
 	requireCode(t, err, ipc.CodeUnsupported)
-	if !strings.Contains(err.Error(), "server-side feature disabled") || strings.Contains(err.Error(), "升级") {
+	if !strings.Contains(err.Error(), "server-side feature disabled") || strings.Contains(err.Error(), "Upgrade") {
 		t.Fatalf("error = %q, want the server's own message", err.Error())
 	}
 }

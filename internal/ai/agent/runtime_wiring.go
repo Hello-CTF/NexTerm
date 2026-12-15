@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -112,7 +113,7 @@ func (r *Runner) ToolsRegistry() *tools.Registry {
 func (r *Runner) OutcomeResult(ctx context.Context, operationID string) (OutcomeRecord, error) {
 	ledger := r.outcomeLedger()
 	if ledger == nil {
-		return OutcomeRecord{}, ipc.NewError(ipc.CodeUnsupported, "outcome ledger 未配置")
+		return OutcomeRecord{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The outcome ledger is not configured"))
 	}
 	return ledger.Result(ctx, operationID)
 }

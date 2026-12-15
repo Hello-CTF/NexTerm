@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -12,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/compact"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
@@ -396,7 +396,7 @@ func (h *compactionHandler) summaryChunkPayloadBytes() int {
 func summaryResponseText(response *schema.Message) (string, error) {
 	text := strings.TrimSpace(summaryText(response))
 	if text == "" {
-		return "", errors.New("历史摘要内容为空")
+		return "", msg.New("The history summary is empty")
 	}
 	return text, nil
 }

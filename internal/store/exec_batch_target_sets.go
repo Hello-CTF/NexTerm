@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 )
@@ -179,7 +180,7 @@ func execTargetSetRowByID(ctx context.Context, db *gorm.DB, ownerID, id string) 
 		Where("owner_id = ? AND id = ?", ownerID, id).
 		First(row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, notFound("目标集")
+		return nil, notFound(msg.T("Target set"))
 	}
 	if err != nil {
 		return nil, dbError(err)

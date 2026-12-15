@@ -16,8 +16,8 @@ function entry(patch: Partial<SkillEntry>): SkillEntry {
 }
 
 describe("skillSummary", () => {
-  it("shows a Chinese summary for a built-in skill", () => {
-    expect(skillSummary(entry({}))).toMatch(/排查/);
+  it("shows the built-in summary for a built-in skill", () => {
+    expect(skillSummary(entry({}))).toMatch(/first-pass investigation/);
   });
 
   it("shows the user's own description once it is overridden", () => {
@@ -27,6 +27,6 @@ describe("skillSummary", () => {
 
   it("keeps the description of a built-in without a summary and of custom skills", () => {
     expect(skillSummary(entry({ name: "unknown-builtin" }))).toBe("Read-only first-pass triage.");
-    expect(skillSummary(entry({ source: "custom" as SkillEntry["source"], description: "自定义" }))).toBe("自定义");
+    expect(skillSummary(entry({ source: "custom" as SkillEntry["source"], description: "Custom" }))).toBe("Custom");
   });
 });

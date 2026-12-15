@@ -13,7 +13,7 @@ import (
 func TestEveryBuiltinToolHasGuardRuling(t *testing.T) {
 	for _, name := range append([]string{"load_skill"}, einoNames...) {
 		ruling := guard.ClassifyTool(name, json.RawMessage(`{}`), guard.Config{})
-		if strings.Contains(ruling.Reason, "未知工具") {
+		if strings.Contains(ruling.Reason, "Unknown tool") {
 			t.Errorf("%s has no guard ruling: %+v", name, ruling)
 		}
 	}

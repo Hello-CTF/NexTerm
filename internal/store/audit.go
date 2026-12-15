@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/outcome"
 	"gorm.io/gen"
 	"gorm.io/gorm"
@@ -24,7 +25,7 @@ type outcomeAuditor struct {
 func (a outcomeAuditor) Append(ctx context.Context, record outcome.Record) error {
 	payload, err := json.Marshal(record)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	input := AuditInput{Source: "ai", Kind: OutcomeAuditKind, Payload: json.RawMessage(payload)}
 	if record.Result.ExitCode != nil {
@@ -49,7 +50,7 @@ func (s *Store) AuditInsertTx(ctx context.Context, tx *gorm.DB, input AuditInput
 func (s *Store) auditInsert(ctx context.Context, db *gorm.DB, input AuditInput) error {
 	payload, err := json.Marshal(input.Payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := AuditRow{
 		TS: ids.NowMS(), SessionID: input.SessionID, AssetID: input.AssetID, Source: input.Source, Kind: input.Kind,

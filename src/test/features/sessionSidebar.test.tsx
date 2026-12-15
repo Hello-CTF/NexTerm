@@ -92,7 +92,7 @@ const byLabel = (c: HTMLElement, label: string) => c.querySelector<HTMLButtonEle
 describe("SessionSidebar", () => {
   it("renders as a complementary landmark with the command blocks", () => {
     const c = mountSidebar();
-    expect(c.querySelector("[role='complementary'][aria-label='会话侧栏']")).not.toBeNull();
+    expect(c.querySelector("[role='complementary'][aria-label='Session sidebar']")).not.toBeNull();
     expect(c.querySelector("[data-testid='blocks']")).not.toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe("SessionSidebar", () => {
 
   it("queues the terminal as an AI reference and opens the AI panel", () => {
     const c = mountSidebar();
-    click(byLabel(c, "在 AI 中引用此终端")!);
+    click(byLabel(c, "Reference this terminal in AI")!);
     const refs = useUi.getState().aiPendingRefs;
     expect(refs).toHaveLength(1);
     expect(refs[0]).toMatchObject({ kind: "tab", id: "tab:t1", refId: "k1" });
@@ -129,13 +129,13 @@ describe("SessionSidebar", () => {
 
   it("disables the AI reference without a kernel tab", () => {
     const c = mountSidebar({ kernelTabId: null });
-    expect(byLabel(c, "在 AI 中引用此终端")!.disabled).toBe(true);
+    expect(byLabel(c, "Reference this terminal in AI")!.disabled).toBe(true);
   });
 
   it("closes through the close button", () => {
     const onClose = vi.fn();
     const c = mountSidebar({ onClose });
-    click(byLabel(c, "收起会话侧栏")!);
+    click(byLabel(c, "Collapse session sidebar")!);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -143,14 +143,14 @@ describe("SessionSidebar", () => {
     useUi.setState({ workspaces: [{ ...workspace, assetKind: "telnet" }] } as never);
     const c = mountSidebar();
     await Promise.resolve();
-    expect(c.textContent).not.toContain("最近文件");
-    expect(c.textContent).not.toContain("端口");
+    expect(c.textContent).not.toContain("Recent files");
+    expect(c.textContent).not.toContain("Ports");
     expect(mocks.list).not.toHaveBeenCalled();
     expect(c.querySelector("[data-testid='blocks']")).not.toBeNull();
   });
 
   it("explains missing command record support", () => {
     const c = mountSidebar({ commandBlocks: null });
-    expect(c.textContent).toContain("不支持命令记录");
+    expect(c.textContent).toContain("does not support command records");
   });
 });

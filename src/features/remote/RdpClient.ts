@@ -7,7 +7,7 @@ import { pasteUploadFiles } from "../terminal/imagePaste";
 import { saveRemoteFiles, type RemoteFileEntry } from "./remoteFileSave";
 import { copyText, isNativeWebKit, readText } from "../../ui/clipboard";
 import { bytesToBase64 } from "../../ui/base64";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownText } from "../../ui/errorText";
 import { localFileApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import { t } from "../../i18n";
@@ -176,7 +176,7 @@ export function engineFailureOf(error: unknown, secrets: readonly string[] = [])
   return {
     protocol: "rdp",
     stage: "connect",
-    message: (first || t("RDP 连接失败")).slice(0, 200),
+    message: (first || ownText(t("RDP connection failed"))).slice(0, 200),
     detail: detail.slice(0, 2000),
     rdpKind,
     httpStatus,
@@ -199,7 +199,7 @@ export function resizeOutcomeOf(text: string): ResizeOutcome {
 
 // imageNote adds why the app could not write the image (a missing clipboard tool, say) to a failure note.
 function imageNote(note: string, reason: string): string {
-  return reason ? t("{note}（{reason}）", { note, reason }) : note;
+  return reason ? t("{note} ({reason})", { note, reason }) : note;
 }
 
 // RdpClient drives the IronRDP web component (WebAssembly, loaded on first use). Audio redirection is not part of the
@@ -264,11 +264,11 @@ export class RdpClient implements RemoteClient {
       await import("@devolutions/iron-remote-desktop");
       const rdp = await import("@devolutions/iron-remote-desktop-rdp");
       await rdp.init("WARN");
-      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: t("已取消") });
+      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: ownText(t("Canceled")) });
       this.releasePermissionPatch = patchClipboardPermission();
       const ui = await this.mount(this.wrapBackend(rdp));
       this.ui = ui;
-      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: t("已取消") });
+      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: ownText(t("Canceled")) });
       ui.setVisibility(true);
       ui.setScale(3);
       ui.setEnableClipboard(this.options.clipboard);
@@ -295,7 +295,7 @@ export class RdpClient implements RemoteClient {
         .withAuthToken(prepared.ticket)
         .withExtension(
           rdp.credentialsCallback(() => {
-            if (!credentials) throw new Error(t("已取消"));
+            if (!credentials) throw new Error(ownText(t("Canceled")));
             return credentials;
           }),
         )
@@ -315,7 +315,7 @@ export class RdpClient implements RemoteClient {
         this.releasePermissionPatch?.();
         this.releasePermissionPatch = null;
       }
-      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: t("已取消") });
+      if (this.closed) throw new RemoteEngineError({ protocol: "rdp", stage: "closed", clean: true, message: ownText(t("Canceled")) });
       // The handshake is over: the password is no longer held; the ticket stays for later reports.
       this.redact = this.redact.slice(1);
       this.connected = true;
@@ -339,7 +339,7 @@ export class RdpClient implements RemoteClient {
         .then((info) => {
           if (this.closed) return;
           this.connected = false;
-          this.callbacks.onDisconnected({ protocol: "rdp", stage: "closed", clean: true, wasConnected: true, message: redactSecrets(info.reason(), this.redact) || t("远程桌面已断开") });
+          this.callbacks.onDisconnected({ protocol: "rdp", stage: "closed", clean: true, wasConnected: true, message: redactSecrets(info.reason(), this.redact) || ownText(t("The remote desktop is disconnected")) });
         })
         .catch((error: unknown) => {
           if (this.closed) return;
@@ -423,7 +423,7 @@ export class RdpClient implements RemoteClient {
       element.module = backend;
       element.style.display = "block";
       const timer = window.setTimeout(() => {
-        reject(new Error(t("远程桌面组件加载超时")));
+        reject(new Error(ownText(t("Loading the remote desktop component timed out"))));
       }, 15000);
       element.addEventListener(
         "ready",
@@ -763,10 +763,10 @@ export class RdpClient implements RemoteClient {
   }
 
   private async sendPayload({ files, skipped, plain, html }: { files: File[]; skipped: string[]; plain: string; html: string }): Promise<ClipboardOutcome> {
-    const skippedNote = skipped.length > 0 ? t("未发送：{value}", { value: skipped.join(t("、")) }) : undefined;
+    const skippedNote = skipped.length > 0 ? t("Not sent: {value}", { value: skipped.join(t(", ")) }) : undefined;
     if (files.length > 0) {
       if (files.some((file) => !file.type.startsWith("image/"))) {
-        if (!this.fileTransfer) return { status: "unsupported", note: t("此远程桌面会话无法传输文件，文件未发送") };
+        if (!this.fileTransfer) return { status: "unsupported", note: t("This remote desktop session cannot transfer files; the files were not sent") };
         this.fileTransfer.uploadFiles(files);
         return { status: "done", note: skippedNote };
       }
@@ -778,8 +778,8 @@ export class RdpClient implements RemoteClient {
         if (plain) clip.addText("text/plain", plain);
       });
       if (!sent) return { status: "refused" };
-      const extra = images.length > 1 ? t("只发送了第一张图片，其余 {count} 张未发送", { count: images.length - 1 }) : undefined;
-      return { status: "done", note: [extra, skippedNote].filter(Boolean).join(t("；")) || undefined };
+      const extra = images.length > 1 ? t("Only the first image was sent; {count} more were not", { count: images.length - 1 }) : undefined;
+      return { status: "done", note: [extra, skippedNote].filter(Boolean).join(t("; ")) || undefined };
     }
     if (!plain && !html) return { status: skipped.length > 0 ? "unsupported" : "empty", note: skippedNote };
     const sent = await this.pasteToSession((clip) => {
@@ -799,7 +799,7 @@ export class RdpClient implements RemoteClient {
     if (!this.options.clipboardAutoSync || !this.foreground || !document.hasFocus()) return;
     void this.writeRemoteClipboard().then((outcome) => {
       if (outcome.status === "refused" || outcome.status === "unsupported") {
-        this.callbacks.onClipboardNotice?.(outcome.note ?? t("远程剪贴板未能写入本机剪贴板"));
+        this.callbacks.onClipboardNotice?.(outcome.note ?? t("The remote clipboard could not be written to the local clipboard"));
       }
     });
   }
@@ -812,7 +812,7 @@ export class RdpClient implements RemoteClient {
     this.remoteFiles = files;
     this.remoteClipboard = null;
     if (!this.foreground || !document.hasFocus()) return;
-    this.callbacks.onClipboardNotice?.(t("远程桌面复制了 {count} 个文件，点击工具栏「取回远程剪贴板到本机」保存", { count }));
+    this.callbacks.onClipboardNotice?.(t("The remote desktop copied {count} files. Choose \"Fetch remote clipboard to local\" in the toolbar to save them", { count }));
   }
 
   private async writeRemoteClipboard(): Promise<ClipboardOutcome> {
@@ -833,7 +833,7 @@ export class RdpClient implements RemoteClient {
     if (hasImage && !WEB && isNativeWebKit()) {
       try {
         await localFileApi.writeClipboardImage(bytesToBase64(new Uint8Array(await blobs["image/png"]!.arrayBuffer())));
-        return { status: "done", note: plain ? t("远程剪贴板同时有文本和图片，只复制了图片") : undefined };
+        return { status: "done", note: plain ? t("The remote clipboard held text and an image; only the image was copied") : undefined };
       } catch (error) {
         imageError = describeError(error);
       }
@@ -851,13 +851,13 @@ export class RdpClient implements RemoteClient {
     if (plain !== null) {
       try {
         await copyText(plain);
-        return { status: "done", note: hasImage ? imageNote(t("远程图片未能写入本机剪贴板，只复制了文本"), imageError) : undefined };
+        return { status: "done", note: hasImage ? imageNote(t("The remote image could not be written to the local clipboard; only the text was copied"), imageError) : undefined };
       } catch {
         return { status: "refused" };
       }
     }
-    if (hasImage) return { status: "refused", note: imageNote(t("远程图片未能写入本机剪贴板，点击工具栏「取回远程剪贴板到本机」重试"), imageError) };
-    return { status: Object.keys(blobs).length > 0 ? "refused" : "unsupported", note: Object.keys(blobs).length > 0 ? undefined : t("远程剪贴板的内容类型不受支持") };
+    if (hasImage) return { status: "refused", note: imageNote(t("The remote image could not be written to the local clipboard; choose \"Fetch remote clipboard to local\" in the toolbar to retry"), imageError) };
+    return { status: Object.keys(blobs).length > 0 ? "refused" : "unsupported", note: Object.keys(blobs).length > 0 ? undefined : t("The remote clipboard holds a content type that is not supported") };
   }
 
   async sendClipboard(data?: DataTransfer | null): Promise<ClipboardOutcome> {

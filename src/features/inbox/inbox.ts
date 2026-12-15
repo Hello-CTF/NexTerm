@@ -16,6 +16,7 @@ import { terminalApi } from "../../ipc/commands";
 import { hideMobileHome } from "../../app/shell/mobileHome";
 import type { AggregateHost } from "../../ipc/generated/types";
 import { t } from "../../i18n";
+import { labeled } from "../../ui/listText";
 
 // An inbox entry is a terminal session whose needs_me or just_finished state nobody has seen yet, on any device. The
 // inbox is derived from the attention states the backend keeps, so it survives reloads and empties on every device
@@ -58,21 +59,21 @@ function locateTerminalTabs(workspaces: readonly Workspace[]): Map<string, TabLo
 }
 
 const NEEDS_ME_REASON: Record<string, string> = {
-  bell: t("终端响铃"),
-  notify: t("程序发出通知"),
-  progress_error: t("程序报告进度出错"),
+  bell: t("Terminal bell"),
+  notify: t("Program sent a notification"),
+  progress_error: t("The program reported a progress error"),
 };
 
 // attentionDetail describes why the session is in the inbox, with the program's own notification text when it sent one.
 export function attentionDetail(awareness: SessionAwareness): string {
   if (awareness.state === "just_finished") {
     const code = awareness.exitCode;
-    if (typeof code !== "number") return t("命令已结束");
-    return code === 0 ? t("命令已成功结束") : t("命令已结束，退出码 {code}", { code });
+    if (typeof code !== "number") return t("Command finished");
+    return code === 0 ? t("Command finished successfully") : t("Command finished, exit code {code}", { code });
   }
-  const text = [awareness.title, awareness.body].filter(Boolean).join("：");
+  const text = awareness.title && awareness.body ? labeled(awareness.title, awareness.body) : awareness.title || awareness.body;
   if (text) return text;
-  return NEEDS_ME_REASON[awareness.reason ?? ""] ?? t("需要处理");
+  return NEEDS_ME_REASON[awareness.reason ?? ""] ?? t("Needs attention");
 }
 
 function sinceTime(awareness: SessionAwareness): number {
@@ -101,8 +102,8 @@ export function buildInbox(
       tabId,
       uiTabId: where?.tab.id,
       workspaceId: where?.workspace.id,
-      title: where?.tab.title ?? (row?.session.title || t("未在当前客户端打开的终端")),
-      place: where?.workspace.title ?? row?.host.name ?? t("其他窗口或设备"),
+      title: where?.tab.title ?? (row?.session.title || t("Terminals not open in this client")),
+      place: where?.workspace.title ?? row?.host.name ?? t("Other windows or devices"),
       awareness,
       badge,
       detail: attentionDetail(awareness),
@@ -123,7 +124,7 @@ export function buildInbox(
       tabId: session.tabId,
       uiTabId: where?.tab.id,
       workspaceId: where?.workspace.id,
-      title: where?.tab.title ?? (session.title || t("持久终端")),
+      title: where?.tab.title ?? (session.title || t("Persistent terminal")),
       place: where?.workspace.title ?? host.name,
       awareness,
       badge,
@@ -169,7 +170,7 @@ export function openInboxTab(tabId: string): boolean {
 export async function openAggregateEntry(
   entry: Pick<InboxEntry, "tabId" | "host" | "listedTitle" | "listedWindowTitle">,
 ): Promise<string | null> {
-  if (!entry.host) return t("当前客户端未打开该终端");
+  if (!entry.host) return t("This client has not opened that terminal");
   const result = await takeOverAggregateSession(entry.host, entry.tabId, entry.listedTitle, entry.listedWindowTitle);
   if (result.ok) return null;
   return "canceled" in result ? null : result.error;

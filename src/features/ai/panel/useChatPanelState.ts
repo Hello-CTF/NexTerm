@@ -213,7 +213,7 @@ export function useChatPanelState(p: AiChatBase & UseChatRunSessionOut) {
         id: `asset:${sess.id}`,
         kind: "asset",
         label: sess.name,
-        detail: tr("{kind} 会话", { kind: sess.kind }),
+        detail: tr("{kind} session", { kind: sess.kind }),
         refId: sess.id,
       });
     }
@@ -228,7 +228,7 @@ export function useChatPanelState(p: AiChatBase & UseChatRunSessionOut) {
               id: `tab:${t.id}`,
               kind: "tab",
               label: t.title,
-              detail: host && host !== w.title ? `${host} · ${w.title}` : tr("{title} 的终端", { title: w.title }),
+              detail: host && host !== w.title ? `${host} · ${w.title}` : tr("Terminals of {title}", { title: w.title }),
               refId: t.tabId,
             });
             continue;
@@ -277,12 +277,12 @@ export function useChatPanelState(p: AiChatBase & UseChatRunSessionOut) {
     // The backend quotes at most MAX_MESSAGE_REFS references; a queued one beyond that is refused visibly.
     const accepted = fresh.slice(0, Math.max(0, MAX_MESSAGE_REFS - current.length));
     if (accepted.length < fresh.length) {
-      pushToast("info", tr("每条消息最多引用 {MAX_MESSAGE_REFS} 项，请先移除一个引用", { MAX_MESSAGE_REFS }));
+      pushToast("info", tr("A message can reference up to {MAX_MESSAGE_REFS} items. Remove one reference first.", { MAX_MESSAGE_REFS }));
     }
     if (accepted.length > 0) setRefs((prev) => [...prev, ...accepted.filter((r) => !prev.some((x) => x.id === r.id))]);
     // Only command output needs the explain prompt; a terminal selection, terminal or file reference just joins the list.
     if (accepted.some((r) => r.kind === "text" && !r.selection)) {
-      setInput((prev) => (prev.trim() === "" ? tr("解释这段命令输出") : prev));
+      setInput((prev) => (prev.trim() === "" ? tr("Explain this command output") : prev));
     }
     inputRef.current?.focus();
   }, [active, rightOpen, pendingRefCount, setRefs, setInput, pushToast]);

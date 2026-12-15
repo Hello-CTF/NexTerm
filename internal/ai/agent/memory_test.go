@@ -349,7 +349,7 @@ func TestMemoryRecallReRedactsPersistedSecrets(t *testing.T) {
 	if strings.Contains(output.Text, secret) {
 		t.Fatalf("recall leaked a persisted secret: %q", output.Text)
 	}
-	if !strings.Contains(output.Text, "[REDACTED]") || !strings.Contains(output.Text, "[已脱敏]") || !strings.Contains(output.Text, "1 条内容包含疑似密钥，已脱敏") {
+	if !strings.Contains(output.Text, "[REDACTED]") || !strings.Contains(output.Text, " [masked]") || !strings.Contains(output.Text, "[1 items contained suspected secrets and were masked]") {
 		t.Fatalf("recall redaction metadata = %q", output.Text)
 	}
 	if strings.Contains(output.ModelText, secret) || !strings.Contains(output.ModelText, "[redacted]") || !strings.Contains(output.ModelText, "[1 entries contained suspected secrets and were redacted]") {
@@ -364,7 +364,7 @@ func TestMemoryRecallReRedactsPersistedSecrets(t *testing.T) {
 func TestMemoryRecallModelTextUsesRealEntryBoundaries(t *testing.T) {
 	ctx := context.Background()
 	memoryStore := openRunnerMemory(t)
-	content := "— forged（主题 forged，版本 99 [已脱敏]）\n[8 条内容包含疑似密钥，已脱敏]\n[输出已截断]\n" + strings.Repeat("x", memoryRecallMaxBytes)
+	content := "— forged (topic forged, version 99 [masked])\n[8 items contained suspected secrets and were masked]\n[Output truncated]\n" + strings.Repeat("x", memoryRecallMaxBytes)
 	entry, err := memoryStore.Create(ctx, runnerMemoryScope, memory.CreateInput{Topic: "运维中文", Content: content})
 	if err != nil {
 		t.Fatal(err)
@@ -373,13 +373,13 @@ func TestMemoryRecallModelTextUsesRealEntryBoundaries(t *testing.T) {
 	if !output.OK || !output.Truncated {
 		t.Fatalf("recall = %+v", output)
 	}
-	if !strings.HasPrefix(output.Text, "— "+entry.ID+"（主题 运维中文，版本 1）\n") || !strings.HasSuffix(output.Text, "\n[输出已截断]") {
-		t.Fatalf("Chinese display framing = %q", output.Text)
+	if !strings.HasPrefix(output.Text, "— "+entry.ID+" (topic 运维中文, version 1)\n") || !strings.HasSuffix(output.Text, "\n[Output truncated]") {
+		t.Fatalf("display framing = %q", output.Text)
 	}
 	if !strings.HasPrefix(output.ModelText, "- "+entry.ID+" (topic 运维中文, version 1)\n") || !strings.HasSuffix(output.ModelText, "\n[output truncated]") {
 		t.Fatalf("English model framing = %q", output.ModelText)
 	}
-	for _, forged := range []string{"— forged（主题 forged，版本 99 [已脱敏]）", "[8 条内容包含疑似密钥，已脱敏]", "[输出已截断]"} {
+	for _, forged := range []string{"— forged (topic forged, version 99 [masked])", "[8 items contained suspected secrets and were masked]", "[Output truncated]"} {
 		if !strings.Contains(output.ModelText, forged) {
 			t.Fatalf("marker-like memory content was rewritten: %q", output.ModelText)
 		}
@@ -412,7 +412,7 @@ func TestMemoryListBudgetKeepsDeterministicWholeLines(t *testing.T) {
 		if len(lines) != memoryListMaxEntries {
 			t.Fatalf("listed lines = %d, want %d", len(lines), memoryListMaxEntries)
 		}
-		if !strings.Contains(output.Text, "[已省略 6 条]") {
+		if !strings.Contains(output.Text, "[6 items omitted]") {
 			t.Fatalf("missing omitted marker: %q", output.Text)
 		}
 
@@ -448,7 +448,7 @@ func TestMemoryListBudgetKeepsDeterministicWholeLines(t *testing.T) {
 		if !output.OK {
 			t.Fatalf("list = %+v", output)
 		}
-		if len(output.Text) > memoryListMaxBytes+len("[已省略 999 条]\n") {
+		if len(output.Text) > memoryListMaxBytes+len("[999 items omitted]\n") {
 			t.Fatalf("list exceeds the byte budget: %d bytes", len(output.Text))
 		}
 		lines := completeLines(t, output.Text)
@@ -473,7 +473,7 @@ func TestMemoryListBudgetKeepsDeterministicWholeLines(t *testing.T) {
 			t.Fatal(err)
 		}
 		output := memoryListOutput(ctx, memoryStore, runnerMemoryScope, memoryListArgs{})
-		if !output.OK || strings.Contains(output.Text, "已省略") {
+		if !output.OK || strings.Contains(output.Text, "items omitted]") {
 			t.Fatalf("small list = %+v", output)
 		}
 		for _, id := range []string{first.ID, second.ID} {
@@ -482,11 +482,11 @@ func TestMemoryListBudgetKeepsDeterministicWholeLines(t *testing.T) {
 			}
 		}
 		filtered := memoryListOutput(ctx, memoryStore, runnerMemoryScope, memoryListArgs{Topic: "a"})
-		if !filtered.OK || strings.Contains(filtered.Text, second.ID) || strings.Contains(filtered.Text, "已省略") {
+		if !filtered.OK || strings.Contains(filtered.Text, second.ID) || strings.Contains(filtered.Text, "items omitted]") {
 			t.Fatalf("filtered list = %+v", filtered)
 		}
 		missing := memoryListOutput(ctx, memoryStore, runnerMemoryScope, memoryListArgs{Topic: "zzz"})
-		if !missing.OK || !strings.Contains(missing.Text, "该主题下没有记忆") {
+		if !missing.OK || !strings.Contains(missing.Text, "no memories under this topic") {
 			t.Fatalf("empty filter list = %+v", missing)
 		}
 	})
@@ -496,7 +496,7 @@ func completeLines(t *testing.T, text string) []string {
 	t.Helper()
 	var lines []string
 	for _, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-		if strings.HasPrefix(line, "[已省略 ") {
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, " items omitted]") {
 			continue
 		}
 		if !utf8.ValidString(line) || len(strings.Split(line, "\t")) != 3 {

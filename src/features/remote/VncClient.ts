@@ -12,6 +12,7 @@ import {
 import { drawThumbnail } from "./thumbnail";
 import { copyText, isNativeWebKit, readText } from "../../ui/clipboard";
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
 
 type RfbCtor = typeof import("@novnc/novnc").default;
 type RfbInstance = InstanceType<RfbCtor>;
@@ -46,12 +47,12 @@ export class VncClient implements RemoteClient {
       throw new RemoteEngineError({
         protocol: "vnc",
         stage: "connect",
-        message: error instanceof Error ? error.message : t("无法连接到远程桌面中继"),
+        message: error instanceof Error ? error.message : t("Cannot connect to the remote desktop relay"),
       });
     });
     if (this.closed) {
       channel.close();
-      throw new RemoteEngineError({ protocol: "vnc", stage: "closed", clean: true, message: t("已取消") });
+      throw new RemoteEngineError({ protocol: "vnc", stage: "closed", clean: true, message: ownText(t("Canceled")) });
     }
     this.channel = channel;
     return new Promise<void>((resolve, reject) => {
@@ -84,7 +85,7 @@ export class VncClient implements RemoteClient {
       });
       rfb.addEventListener("securityfailure", (event) => {
         const detail = (event as CustomEvent<{ reason?: string; status?: number }>).detail;
-        const failure: EngineFailure = { protocol: "vnc", stage: "security", message: detail?.reason ?? t("VNC 安全协商失败") };
+        const failure: EngineFailure = { protocol: "vnc", stage: "security", message: detail?.reason ?? ownText(t("VNC security negotiation failed")) };
         if (!settled) {
           settled = true;
           reject(new RemoteEngineError(failure));
@@ -97,7 +98,7 @@ export class VncClient implements RemoteClient {
         this.rfb = null;
         if (!settled) {
           settled = true;
-          reject(new RemoteEngineError({ protocol: "vnc", stage: "closed", clean, wasConnected: false, message: t("连接已关闭") }));
+          reject(new RemoteEngineError({ protocol: "vnc", stage: "closed", clean, wasConnected: false, message: ownText(t("Connection closed")) }));
           return;
         }
         // A session that never reached the connected state was already reported by the rejected connect().
@@ -109,7 +110,7 @@ export class VncClient implements RemoteClient {
             // client did not ask for is a drop, so it is retried.
             clean: false,
             wasConnected: this.connected,
-            message: t("与远程桌面的连接已中断"),
+            message: ownText(t("The connection to the remote desktop was interrupted")),
           });
         }
       });
@@ -117,7 +118,7 @@ export class VncClient implements RemoteClient {
         this.remoteClipboard = (event as CustomEvent<{ text: string }>).detail.text;
         if (this.options.clipboard && this.options.clipboardAutoSync && this.foreground && document.hasFocus()) {
           void this.fetchClipboard().then((outcome) => {
-            if (outcome.status === "refused") this.callbacks.onClipboardNotice?.(t("远程剪贴板未能写入本机剪贴板"));
+            if (outcome.status === "refused") this.callbacks.onClipboardNotice?.(t("The remote clipboard could not be written to the local clipboard"));
           });
         }
       });
@@ -225,11 +226,11 @@ export class VncClient implements RemoteClient {
     }
     if (!text) {
       const carriesOther = data ? data.files.length > 0 || Array.from(data.types ?? []).some((type) => type !== "text/plain") : false;
-      return carriesOther ? { status: "unsupported", note: t("VNC 只能同步文本，图片和文件未发送") } : { status: "empty" };
+      return carriesOther ? { status: "unsupported", note: t("VNC carries text only; images and files were not sent") } : { status: "empty" };
     }
     this.rfb.clipboardPasteFrom(text);
     const lossy = Array.from(text).some((char) => (char.codePointAt(0) ?? 0) > 0xff) && this.latin1Only();
-    return { status: "done", note: lossy ? t("此 VNC 服务器的剪贴板只支持西文字符，中文等字符会变成「?」") : undefined };
+    return { status: "done", note: lossy ? t("This VNC server's clipboard supports Western characters only; Chinese and other characters become \"?\"") : undefined };
   }
 
   setForeground(foreground: boolean): void {

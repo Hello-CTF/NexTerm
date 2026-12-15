@@ -270,7 +270,7 @@ func runSharing(h *harness) error {
 	enrollCode := getStr(body, "code")
 
 	stdout, rc, stderr := enrollAgent(h, baseURL, enrollCode, agentDir, "sharing-box")
-	h.check("agent enroll subcommand", rc == 0 && strings.Contains(stdout, "注册成功"), fmt.Sprintf("rc=%d %s %s", rc, stdout, stderr))
+	h.check("agent enroll subcommand", rc == 0 && strings.Contains(stdout, "Enrolled"), fmt.Sprintf("rc=%d %s %s", rc, stdout, stderr))
 	configPath := filepath.Join(agentDir, "fleet", "agent.json")
 	raw, err := os.ReadFile(configPath)
 	if err != nil {
@@ -457,7 +457,7 @@ func runSharing(h *harness) error {
 	}
 	h.check("superadmin issues an enrollment code for bob", status == 200 && getStr(body, "code") != "", fmt.Sprintf("HTTP %d %v", status, body))
 	stdout, rc, stderr = enrollAgent(h, baseURL, getStr(body, "code"), bobAgentDir, "bob-box")
-	h.check("bob agent enroll subcommand", rc == 0 && strings.Contains(stdout, "注册成功"), fmt.Sprintf("rc=%d %s %s", rc, stdout, stderr))
+	h.check("bob agent enroll subcommand", rc == 0 && strings.Contains(stdout, "Enrolled"), fmt.Sprintf("rc=%d %s %s", rc, stdout, stderr))
 	bobConfigPath := filepath.Join(bobAgentDir, "fleet", "agent.json")
 	raw, err = os.ReadFile(bobConfigPath)
 	if err != nil {

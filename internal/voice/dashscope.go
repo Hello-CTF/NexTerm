@@ -6,14 +6,13 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 )
 
@@ -83,6 +82,7 @@ type dashScopeStream struct {
 	finish   sync.Once
 	readDone chan struct{}
 	closing  bool
+	hotwords []string
 }
 
 func openDashScope(ctx context.Context, credentials Credentials, options StreamOptions) (*dashScopeStream, error) {
@@ -101,12 +101,15 @@ func openDashScope(ctx context.Context, credentials Credentials, options StreamO
 	conn, response, err := websocket.Dial(dialCtx, dashScopeURL(credentials), &websocket.DialOptions{HTTPClient: client, HTTPHeader: header})
 	if err != nil {
 		if response != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
-			return nil, errors.New("阿里云百炼拒绝了密钥：请确认密钥与所选地域（北京 / 新加坡）一致，且已开通实时语音识别")
+			return nil, msg.New("Alibaba Cloud Model Studio rejected the key. Make sure the key matches the selected region (Beijing / Singapore) and real-time speech recognition is enabled.")
 		}
-		return nil, fmt.Errorf("连接阿里云百炼语音识别失败：%s", redactSecret(err.Error(), key))
+		return nil, msg.Errorf("Failed to connect to Alibaba Cloud Model Studio speech recognition: %s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
-	stream := &dashScopeStream{conn: conn, secret: key, seen: map[string]bool{}, finished: make(chan struct{}), readDone: make(chan struct{})}
+	stream := &dashScopeStream{
+		conn: conn, secret: key, seen: map[string]bool{}, finished: make(chan struct{}), readDone: make(chan struct{}),
+		hotwords: options.Hotwords,
+	}
 	if err := stream.handshake(ctx, options); err != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return nil, err
@@ -136,13 +139,21 @@ func (s *dashScopeStream) handshake(ctx context.Context, options StreamOptions) 
 	session := map[string]any{
 		"input_audio_format": "pcm",
 		"sample_rate":        SampleRate,
-		"turn_detection":     map[string]any{"type": "server_vad", "threshold": 0.0, "silence_duration_ms": 400},
+		"turn_detection":     map[string]any{"type": "server_vad", "threshold": 0.0, "silence_duration_ms": options.endSilenceMs()},
 	}
+	transcription := map[string]any{}
 	if language := normalizeLanguage(options.Language); language != "" {
-		session["input_audio_transcription"] = map[string]any{"language": language}
+		transcription["language"] = language
+	}
+	if len(options.Hotwords) > 0 {
+		// Qwen3-ASR takes context text that biases recognition towards the terms in it.
+		transcription["corpus"] = map[string]any{"text": hotwordPrompt(options.Hotwords, MaxHotwordRunes+MaxHotwords*2)}
+	}
+	if len(transcription) > 0 {
+		session["input_audio_transcription"] = transcription
 	}
 	if err := s.send(ctx, map[string]any{"event_id": eventID(), "type": "session.update", "session": session}); err != nil {
-		return fmt.Errorf("配置阿里云百炼语音会话失败：%w", err)
+		return msg.Errorf("Failed to configure the Alibaba Cloud Model Studio voice session: %w", err)
 	}
 	return s.await(ctx, "session.updated")
 }
@@ -151,14 +162,14 @@ func (s *dashScopeStream) await(ctx context.Context, want string) error {
 	for {
 		_, data, err := s.conn.Read(ctx)
 		if err != nil {
-			return fmt.Errorf("阿里云百炼语音会话未就绪：%s", redactSecret(err.Error(), s.secret))
+			return msg.Errorf("The Alibaba Cloud Model Studio voice session is not ready: %s", redactSecret(err.Error(), s.secret))
 		}
 		event, err := parseDashScope(data)
 		if err != nil {
 			return err
 		}
 		if event.kind == "error" {
-			return fmt.Errorf("阿里云百炼语音识别：%s", redactSecret(event.text, s.secret))
+			return msg.Errorf("Alibaba Cloud Model Studio speech recognition: %s", redactSecret(event.text, s.secret))
 		}
 		if event.kind == want {
 			return nil
@@ -185,7 +196,7 @@ func parseDashScope(data []byte) (dashScopeEvent, error) {
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(data, &message); err != nil {
-		return dashScopeEvent{}, errors.New("阿里云百炼返回了无法解析的消息")
+		return dashScopeEvent{}, msg.New("Alibaba Cloud Model Studio returned a message that cannot be parsed")
 	}
 	switch message.Type {
 	case "conversation.item.input_audio_transcription.text":
@@ -198,7 +209,7 @@ func parseDashScope(data []byte) (dashScopeEvent, error) {
 			text = message.Message
 		}
 		if text == "" {
-			text = "未知错误"
+			text = msg.T("Unknown error")
 		}
 		return dashScopeEvent{kind: "error", text: text}, nil
 	}
@@ -213,7 +224,7 @@ func (s *dashScopeStream) readLoop(ctx context.Context) {
 		if err != nil {
 			s.mu.Lock()
 			if !s.closing && s.err == nil {
-				s.err = fmt.Errorf("阿里云百炼语音连接中断：%s", redactSecret(err.Error(), s.secret))
+				s.err = msg.Errorf("The Alibaba Cloud Model Studio voice connection was interrupted: %s", redactSecret(err.Error(), s.secret))
 			}
 			s.mu.Unlock()
 			return
@@ -231,14 +242,15 @@ func (s *dashScopeStream) readLoop(ctx context.Context) {
 				if event.itemID != "" {
 					s.seen[event.itemID] = true
 				}
-				if text := strings.TrimSpace(event.text); text != "" {
+				// An utterance that is only the vocabulary read back is dropped, not inserted.
+				if text := strings.TrimSpace(event.text); text != "" && !HotwordEcho(text, s.hotwords) {
 					s.items = append(s.items, text)
 				}
 			}
 			s.current = ""
 		case "error":
 			if s.err == nil {
-				s.err = fmt.Errorf("阿里云百炼语音识别：%s", redactSecret(event.text, s.secret))
+				s.err = msg.Errorf("Alibaba Cloud Model Studio speech recognition: %s", redactSecret(event.text, s.secret))
 			}
 		}
 		s.mu.Unlock()
@@ -266,7 +278,7 @@ func (s *dashScopeStream) Write(ctx context.Context, pcm []byte) error {
 func (s *dashScopeStream) appendAudio(ctx context.Context, chunk []byte) error {
 	err := s.send(ctx, map[string]any{"event_id": eventID(), "type": "input_audio_buffer.append", "audio": base64.StdEncoding.EncodeToString(chunk)})
 	if err != nil {
-		return fmt.Errorf("发送语音数据失败：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("Failed to send voice data: %s", redactSecret(err.Error(), s.secret))
 	}
 	return nil
 }
@@ -293,7 +305,7 @@ func (s *dashScopeStream) Finish(ctx context.Context) (string, error) {
 	}
 	if err := s.send(ctx, map[string]any{"event_id": eventID(), "type": "session.finish"}); err != nil {
 		_ = s.Close()
-		return "", fmt.Errorf("结束语音会话失败：%s", redactSecret(err.Error(), s.secret))
+		return "", msg.Errorf("Failed to end the voice session: %s", redactSecret(err.Error(), s.secret))
 	}
 	timer := time.NewTimer(finishTimeout)
 	defer timer.Stop()

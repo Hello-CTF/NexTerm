@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/docker"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -265,7 +266,7 @@ func newDeviceDockerSDKBackend(ctx context.Context, transport base.Transport, so
 	// failing every SDK mutation later.
 	if deviceTransport.Platform() == "windows" {
 		if err := probeDeviceDial(ctx, deviceTransport, "npipe", deviceDockerPipe); err != nil {
-			return nil, fmt.Errorf("%w: 无法连接设备上的 Docker 命名管道 %s（升级设备代理后重试）: %v", base.ErrUnsupported, deviceDockerPipe, err)
+			return nil, msg.Errorf("%w: cannot connect to the Docker named pipe %s on the device (upgrade the device agent and try again): %v", base.ErrUnsupported, deviceDockerPipe, err)
 		}
 		client, err := docker.NewNamedPipeClient(deviceDockerPipe, deviceTransport)
 		if err != nil {
@@ -290,7 +291,7 @@ func newDeviceDockerSDKBackend(ctx context.Context, transport base.Transport, so
 		}
 		return docker.NewMobyBackend(client), nil
 	}
-	return nil, fmt.Errorf("%w: 无法连接设备上的 Docker 套接字（%s）", base.ErrUnsupported, strings.Join(failures, "; "))
+	return nil, msg.Errorf("%w: cannot connect to the Docker socket on the device (%s)", base.ErrUnsupported, strings.Join(failures, "; "))
 }
 
 func probeDeviceDial(ctx context.Context, transport *device.Transport, network, address string) error {
@@ -308,11 +309,10 @@ func probeDeviceDial(ctx context.Context, transport *device.Transport, network, 
 type deviceDockerStreamsUnavailable struct{ cause error }
 
 func (e deviceDockerStreamsUnavailable) Error() string {
-	message := "无法通过设备代理连接 Docker，容器终端与日志流暂不可用：请确认设备上 Docker（或 Docker Desktop / Colima / OrbStack）正在运行、代理账号有权访问其套接字，并把设备代理升级到最新版"
 	if e.cause != nil {
-		message += "。原因：" + e.cause.Error()
+		return msg.Sprintf("Unable to connect to Docker through the device agent, so container terminals and log streams are unavailable. Make sure Docker (or Docker Desktop / Colima / OrbStack) is running on the device, the agent account can access its socket, and the device agent is upgraded to the latest version. Reason: %s", e.cause.Error())
 	}
-	return message
+	return msg.T("Unable to connect to Docker through the device agent, so container terminals and log streams are unavailable. Make sure Docker (or Docker Desktop / Colima / OrbStack) is running on the device, the agent account can access its socket, and the device agent is upgraded to the latest version.")
 }
 
 func (deviceDockerStreamsUnavailable) Unwrap() error { return docker.ErrUnsupported }

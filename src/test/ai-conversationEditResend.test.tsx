@@ -130,7 +130,7 @@ function runRow(id: string, status: string, extra: Record<string, unknown> = {})
 function editButtonFor(view: MountedView, text: string): HTMLButtonElement {
   const wrappers = [...view.container.querySelectorAll("[data-conversation-index]")];
   const wrapper = wrappers.find((w) => w.textContent?.includes(text));
-  const button = wrapper?.querySelector('button[aria-label="编辑并重新发送"]');
+  const button = wrapper?.querySelector('button[aria-label="Edit and resend"]');
   if (!button) throw new Error(`edit button not found for: ${text}`);
   return button as HTMLButtonElement;
 }
@@ -145,7 +145,7 @@ function hasEditButton(view: MountedView, text: string): boolean {
 }
 
 function composerOf(view: MountedView): HTMLTextAreaElement {
-  const textarea = view.container.querySelector("textarea[aria-label='消息输入']");
+  const textarea = view.container.querySelector("textarea[aria-label='Message input']");
   if (!textarea) throw new Error("composer not found");
   return textarea as HTMLTextAreaElement;
 }
@@ -213,35 +213,35 @@ describe("AiSidebar edit and resend", () => {
     click(editButtonFor(view!, "第一问"));
     await flush();
     expect(composerOf(view!).value).toBe("第一问");
-    expect(text()).toContain("编辑并重新发送将删除此消息后的消息和运行记录");
+    expect(text()).toContain("Editing and resending will delete the messages and run records after this message");
 
     setInputValue(composerOf(view!), "First question (edited)");
-    clickButton(view!.container, "编辑并重新发送");
+    clickButton(view!.container, "Edit and resend");
     await flushUntil(() => mocks.chat.mock.calls.length > 0);
 
     expect(mocks.editResend).toHaveBeenCalledWith("conv-1", "m1");
     expect(mocks.chat).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: "conv-1", message: "First question (edited)" }),
     );
-    expect(text()).not.toContain("编辑并重新发送将删除此消息后的消息和运行记录");
+    expect(text()).not.toContain("Editing and resending will delete the messages and run records after this message");
   });
 
   it("UI after truncating old messages: keeps the anchor text and removes its following answers, tools, and messages", async () => {
     const text = () => view!.container.textContent ?? "";
     await flushUntil(() => text().includes("第二答"));
     // The tool call is listed with its outcome; its output stays closed.
-    expect(text()).toContain("工具执行成功");
+    expect(text()).toContain("Tool succeeded");
 
     click(editButtonFor(view!, "第一问"));
     await flush();
     setInputValue(composerOf(view!), "First question (edited)");
-    clickButton(view!.container, "编辑并重新发送");
+    clickButton(view!.container, "Edit and resend");
     await flushUntil(() => mocks.chat.mock.calls.length > 0);
     await flush();
 
     expect(text()).toContain("第一问");
     expect(text()).not.toContain("第一答");
-    expect(text()).not.toContain("工具执行成功");
+    expect(text()).not.toContain("Tool succeeded");
     expect(text()).not.toContain("第二问");
     expect(text()).not.toContain("第二答");
   });
@@ -298,7 +298,7 @@ describe("AiSidebar edit and resend", () => {
 
     view?.unmount();
     view = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
-    await flushUntil(() => text().includes("需要你确认"));
+    await flushUntil(() => text().includes("Needs your confirmation"));
     expect(useUi.getState().aiBusy).toBe(true);
     const restoredChannel = mocks.channels.at(-1);
     expect(restoredChannel).toBeDefined();
@@ -307,14 +307,14 @@ describe("AiSidebar edit and resend", () => {
     await flush();
     expect(composerOf(view!).value).toBe("第一问");
     setInputValue(composerOf(view!), "First question (edited)");
-    clickButton(view!.container, "编辑并重新发送");
+    clickButton(view!.container, "Edit and resend");
     await flushUntil(() => mocks.chat.mock.calls.length > 0);
 
     expect(mocks.editResend).toHaveBeenCalledWith("conv-1", "m1");
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(mocks.confirm).not.toHaveBeenCalled();
     expect(mocks.dispose).toHaveBeenCalledWith(restoredChannel);
-    expect(text()).not.toContain("需要你确认");
+    expect(text()).not.toContain("Needs your confirmation");
     expect(text()).not.toContain("第二答");
     expect(mocks.chat).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: "conv-1", message: "First question (edited)" }),
@@ -329,17 +329,17 @@ describe("AiSidebar edit and resend", () => {
     click(editButtonFor(view!, "第一问"));
     await flush();
     setInputValue(composerOf(view!), "第一问（改）");
-    clickButton(view!.container, "编辑并重新发送");
+    clickButton(view!.container, "Edit and resend");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
 
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("未能编辑并重新发送"),
+      expect.stringContaining("Failed to edit and resend"),
     );
     expect(mocks.chat).not.toHaveBeenCalled();
     expect(text()).toContain("第一答");
-    expect(text()).toContain("工具执行成功");
-    expect(text()).toContain("编辑并重新发送将删除此消息后的消息和运行记录");
+    expect(text()).toContain("Tool succeeded");
+    expect(text()).toContain("Editing and resending will delete the messages and run records after this message");
     expect(composerOf(view!).value).toBe("第一问（改）");
   });
 
@@ -354,9 +354,9 @@ describe("AiSidebar edit and resend", () => {
     click(editButtonFor(view!, "第一问"));
     await flush();
     setInputValue(composerOf(view!), "First question (edited)");
-    const submitButton = clickButton(view!.container, "编辑并重新发送");
+    const submitButton = clickButton(view!.container, "Edit and resend");
     expect(submitButton.disabled).toBe(true);
-    expect(text()).toContain("正在编辑并重新发送…");
+    expect(text()).toContain("Editing and resending…");
 
     act(() => {
       composerOf(view!).dispatchEvent(
@@ -375,7 +375,7 @@ describe("AiSidebar edit and resend", () => {
     chatGate.resolve({ jobId: "job-9", conversationId: "conv-1" });
     await flush();
     expect(mocks.dispose).not.toHaveBeenCalledWith(newRunChannel);
-    expect(text()).not.toContain("正在编辑并重新发送…");
+    expect(text()).not.toContain("Editing and resending…");
   });
 
   it("newly sent messages are editable without a remount: messages IPC backfills messageId after chat", async () => {
@@ -391,7 +391,7 @@ describe("AiSidebar edit and resend", () => {
     );
 
     setInputValue(composerOf(view!), "第三问");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flushUntil(() => mocks.messages.mock.calls.length >= 2);
     await flushUntil(() => hasEditButton(view!, "第三问"));
 
@@ -399,7 +399,7 @@ describe("AiSidebar edit and resend", () => {
     await flush();
     expect(composerOf(view!).value).toBe("第三问");
     setInputValue(composerOf(view!), "Third question (edited)");
-    clickButton(view!.container, "编辑并重新发送");
+    clickButton(view!.container, "Edit and resend");
     await flush();
     expect(mocks.editResend).toHaveBeenCalledWith("conv-1", "m-100");
   });
@@ -410,12 +410,12 @@ describe("AiSidebar edit and resend", () => {
 
     click(editButtonFor(view!, "第一问"));
     await flush();
-    clickButton(view!.container, "取消");
+    clickButton(view!.container, "Cancel");
     await flush();
 
     expect(mocks.editResend).not.toHaveBeenCalled();
     expect(mocks.chat).not.toHaveBeenCalled();
-    expect(text()).not.toContain("编辑并重新发送将删除此消息后的消息和运行记录");
+    expect(text()).not.toContain("Editing and resending will delete the messages and run records after this message");
     expect(composerOf(view!).value).toBe("第一问");
   });
 });

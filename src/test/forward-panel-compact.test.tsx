@@ -56,17 +56,17 @@ describe("ForwardPanel on a phone-width pane", () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
     expect(mounted!.container.querySelector("table")).toBeNull();
-    clickButton(mounted!.container, "停止");
+    clickButton(mounted!.container, "Stop");
     await flushUntil(() => mocks.forwardRemove.mock.calls.length > 0);
     expect(mocks.forwardRemove).toHaveBeenCalledWith("f1");
   });
 
   it("collapses the create form behind a toggle", async () => {
     mountForward();
-    await flushUntil(() => Array.from(mounted!.container.querySelectorAll("button")).some((b) => b.textContent === "+ 新建转发"));
-    const toggle = clickButton(mounted!.container, "+ 新建转发");
+    await flushUntil(() => Array.from(mounted!.container.querySelectorAll("button")).some((b) => b.textContent === "+ New forward"));
+    const toggle = clickButton(mounted!.container, "+ New forward");
     await flushUntil(() => toggle.getAttribute("aria-expanded") === "true");
-    expect(toggle.textContent).toBe("收起");
+    expect(toggle.textContent).toBe("Collapse");
   });
 
   it("keeps the table on a wide pane", async () => {
@@ -75,7 +75,7 @@ describe("ForwardPanel on a phone-width pane", () => {
     await flushUntil(() => mounted!.container.querySelector("table") !== null);
     width = 390;
     expect(mounted!.container.querySelector("table")).not.toBeNull();
-    expect(Array.from(mounted!.container.querySelectorAll("button")).some((b) => b.textContent === "+ 新建转发")).toBe(false);
+    expect(Array.from(mounted!.container.querySelectorAll("button")).some((b) => b.textContent === "+ New forward")).toBe(false);
   });
 });
 
@@ -83,21 +83,21 @@ describe("ForwardPanel phone form and rows", () => {
   it("lays the create form out as a two-column grid with a full-width submit and visible labels", async () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
-    clickButton(mounted!.container, "+ 新建转发");
-    const grid = mounted!.container.querySelector("input[aria-label='目标主机']")!.closest(".grid");
+    clickButton(mounted!.container, "+ New forward");
+    const grid = mounted!.container.querySelector("input[aria-label='Target host']")!.closest(".grid");
     expect(grid).not.toBeNull();
     expect(grid!.className).toContain("grid-cols-2");
-    const submit = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.trim() === "创建");
+    const submit = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Create");
     expect(submit!.className).toContain("col-span-2");
-    expect(mounted!.container.textContent).toContain("目标主机");
-    expect(mounted!.container.textContent).toContain("目标端口");
+    expect(mounted!.container.textContent).toContain("Target host");
+    expect(mounted!.container.textContent).toContain("Target port");
   });
 
   it("keeps the form clear of the home indicator without counting the soft keyboard twice", async () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
-    clickButton(mounted!.container, "+ 新建转发");
-    const form = mounted!.container.querySelector("input[aria-label='目标主机']")!.closest(".overflow-auto")!;
+    clickButton(mounted!.container, "+ New forward");
+    const form = mounted!.container.querySelector("input[aria-label='Target host']")!.closest(".overflow-auto")!;
     // The app root already ends above the soft keyboard; adding its height again would push the form out of view.
     expect(form.className).not.toContain("var(--nx-kb-inset");
     expect(form.className).toContain("var(--nx-safe-bottom");
@@ -106,7 +106,7 @@ describe("ForwardPanel phone form and rows", () => {
   it("expands a truncated row on tap so the full target is readable", async () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
-    const info = mounted!.container.querySelector("[aria-label$='详情']") as HTMLElement;
+    const info = mounted!.container.querySelector("[aria-label$=' details']") as HTMLElement;
     expect(info.getAttribute("aria-expanded")).toBe("false");
     expect(info.querySelector(".truncate")).not.toBeNull();
     click(info);

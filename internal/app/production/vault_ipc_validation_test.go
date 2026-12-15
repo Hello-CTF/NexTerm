@@ -26,7 +26,7 @@ func TestCredentialSourceValidationMessages(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("unknown source = %+v, want bad_param", response)
 	}
-	if response.Error.Message != `参数错误: 未知的凭据来源 "bogus"` {
+	if response.Error.Message != `Argument error: Unknown credential source "bogus"` {
 		t.Fatalf("unknown source message = %q", response.Error.Message)
 	}
 
@@ -37,7 +37,7 @@ func TestCredentialSourceValidationMessages(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("source change without secret = %+v, want bad_param", response)
 	}
-	if response.Error.Message != "参数错误: 更改凭据来源需要提供新的密钥内容" {
+	if response.Error.Message != "Argument error: Changing the credential source requires new key content" {
 		t.Fatalf("source change message = %q", response.Error.Message)
 	}
 }

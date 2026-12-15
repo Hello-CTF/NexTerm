@@ -107,11 +107,11 @@ describe("forward settings IPC adapter", () => {
     mockSettingsCalls({
       forward_rule_recover_now: [
         { assetId: "asset-1", sessionId: "s1", started: ["rule-1"] },
-        { assetId: "asset-prod", skipped: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-prod", skipped: "Production assets do not take part in startup recovery" },
       ],
     });
     const api = createForwardSettingsIpcApi();
-    await expect(api.recoverNow()).resolves.toEqual([{ assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" }]);
+    await expect(api.recoverNow()).resolves.toEqual([{ assetId: "asset-prod", reason: "Production assets do not take part in startup recovery" }]);
   });
 
   it("recoverNow reports device failures instead of swallowing them", async () => {
@@ -129,11 +129,11 @@ describe("forward settings IPC adapter", () => {
     mockSettingsCalls({
       forward_rule_recover_now: [
         { assetId: "asset-1", error: "boom" },
-        { assetId: "asset-prod", skipped: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-prod", skipped: "Production assets do not take part in startup recovery" },
       ],
     });
     const api = createForwardSettingsIpcApi();
-    await expect(api.recoverNow()).rejects.toThrow("asset-prod — 生产环境资产不参与启动恢复");
+    await expect(api.recoverNow()).rejects.toThrow("asset-prod — Production assets do not take part in startup recovery");
   });
 });
 
@@ -153,13 +153,13 @@ describe("ForwardPanel settings section", () => {
 
   it("loads rules through the real adapter and toggles autoStart", async () => {
     mountForwardPanel();
-    await waitForRendered(() => expect(settingsSwitch("自动启动 db").getAttribute("aria-checked")).toBe("false"));
+    await waitForRendered(() => expect(settingsSwitch("Auto-start db").getAttribute("aria-checked")).toBe("false"));
 
-    click(settingsSwitch("自动启动 db"));
+    click(settingsSwitch("Auto-start db"));
     await waitForRendered(() =>
       expect(mocks.call).toHaveBeenCalledWith("forward_rule_set_auto_start", { id: "rule-1", autoStart: true }),
     );
-    await waitForRendered(() => expect(settingsSwitch("自动启动 db").getAttribute("aria-checked")).toBe("true"));
+    await waitForRendered(() => expect(settingsSwitch("Auto-start db").getAttribute("aria-checked")).toBe("true"));
   });
 
   it("surfaces a recover-now failure in the panel instead of claiming success", async () => {
@@ -168,9 +168,9 @@ describe("ForwardPanel settings section", () => {
       forward_rule_recover_now: [{ assetId: "asset-1", error: "恢复设备连接失败: dial refused" }],
     });
     mountForwardPanel();
-    await waitForRendered(() => expect(settingsSwitch("启动时自动恢复转发").getAttribute("aria-checked")).toBe("true"));
+    await waitForRendered(() => expect(settingsSwitch("Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("true"));
 
-    click([...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "立即恢复")!);
+    click([...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Restore now")!);
     await waitForRendered(() => expect(mocks.call).toHaveBeenCalledWith("forward_rule_recover_now"));
     await waitForRendered(() => {
       const alert = mounted!.container.querySelector('[role="alert"]');
@@ -180,7 +180,7 @@ describe("ForwardPanel settings section", () => {
 
   it("reloads rules from scratch when the account generation advances", async () => {
     mountForwardPanel();
-    await waitForRendered(() => expect(settingsSwitch("自动启动 db")).toBeDefined());
+    await waitForRendered(() => expect(settingsSwitch("Auto-start db")).toBeDefined());
     const listCalls = () =>
       mocks.call.mock.calls.filter(([cmd]) => cmd === "forward_rule_settings_list").length;
     const before = listCalls();
@@ -189,13 +189,13 @@ describe("ForwardPanel settings section", () => {
       useUi.getState().advanceAccountEpoch();
     });
     await waitForRendered(() => expect(listCalls()).toBeGreaterThan(before));
-    await waitForRendered(() => expect(settingsSwitch("自动启动 db").getAttribute("aria-checked")).toBe("false"));
+    await waitForRendered(() => expect(settingsSwitch("Auto-start db").getAttribute("aria-checked")).toBe("false"));
   });
 
   it("keeps the app-wide settings section out of per-session forward tabs", async () => {
     mountForwardPanel("s");
     await flush();
-    expect(mounted!.container.querySelector('section[aria-label="转发设置"]')).toBeNull();
+    expect(mounted!.container.querySelector('section[aria-label="Forwarding settings"]')).toBeNull();
     expect(mocks.call).not.toHaveBeenCalledWith("forward_rule_settings_list");
   });
 });

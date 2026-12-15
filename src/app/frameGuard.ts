@@ -12,7 +12,7 @@ export function isFramed(win: Window): boolean {
 // embedded on purpose, so only the desktop transport refuses to start inside a frame.
 export function startUnlessFramed(win: Window, body: HTMLElement, start: () => void, opts: { desktop: boolean }): void {
   if (opts.desktop && isFramed(win)) {
-    body.textContent = t("NexTerm 不能在框架中打开。");
+    body.textContent = t("NexTerm cannot be opened in a frame.");
     return;
   }
   start();

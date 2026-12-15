@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // CommandCollectKindObjects returns the local payloads of one kind that the browser collects generically.
@@ -35,7 +36,7 @@ type CollectKindObjectsResult struct {
 func (s *Service) CollectKindObjects(ctx context.Context, request CollectKindObjectsRequest) (CollectKindObjectsResult, error) {
 	spec, ok := lookupKind(request.Kind)
 	if !ok || !spec.browserCollect {
-		return CollectKindObjectsResult{}, ipc.NewError(ipc.CodeBadParam, "该同步对象种类不支持通用收集")
+		return CollectKindObjectsResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("This sync object kind does not support generic collection"))
 	}
 	userID, _ := UserIDFromContext(ctx)
 	if spec.collectNeedsUser && userID == "" {

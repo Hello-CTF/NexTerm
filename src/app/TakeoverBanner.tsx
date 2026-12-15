@@ -3,7 +3,7 @@ import { consumeRestoredTakeover, useUi, type TakeoverState } from "./store";
 import { formatBinding, formatBindingAria, getKeybinding, matchKeybinding, useKeybindings } from "./keybindings";
 import { aiApi, type TakeoverStatus } from "../ipc/commands";
 import { IconAlert, IconGamepad, IconPlay, IconShield } from "../ui/icons";
-import { describeError, describeErrorSource } from "../ui/errorText";
+import { describeError, errorSearchText } from "../ui/errorText";
 import { hasActiveOverlay, isImeKeyEvent } from "../ui/DialogHost";
 import { t as tr } from "../i18n";
 
@@ -42,12 +42,13 @@ export function registerTakeoverResumeHandler(jobId: string, handler: () => Prom
 }
 
 function alreadyEnded(message: string): boolean {
-  return message.includes("接管令牌已过期") || message.includes("接管任务不存在或已结束");
+  // Older backends wrote these messages in Chinese.
+  return /The takeover token has expired|The takeover task does not exist or has ended|接管令牌已过期|接管任务不存在或已结束/.test(message);
 }
 
 function endedOutside(takeover: TakeoverState) {
   updateSame(takeover, () => null);
-  useUi.getState().pushToast("info", tr("接管已结束"));
+  useUi.getState().pushToast("info", tr("Takeover ended"));
 }
 
 // pauseTakeover asks the AI to stop at its next safe point. The banner shows
@@ -65,14 +66,14 @@ export async function pauseTakeover() {
       return;
     }
     updateSame(takeover, (current) => (current.control === "pausing" ? withControl(current, undefined) : current));
-    if (phase === "confirm") pushToast("info", tr("AI 正在等待你确认操作，当前没有可暂停的步骤"));
+    if (phase === "confirm") pushToast("info", tr("The AI is waiting for you to confirm an action; there is no step to pause right now"));
   } catch (e) {
-    if (alreadyEnded(describeErrorSource(e))) {
+    if (alreadyEnded(errorSearchText(e))) {
       endedOutside(takeover);
       return;
     }
     updateSame(takeover, (current) => (current.control === "pausing" ? withControl(current, undefined) : current));
-    pushToast("error", tr("暂停接管失败：{value}", { value: describeError(e) }));
+    pushToast("error", tr("Failed to pause takeover: {value}", { value: describeError(e) }));
   }
 }
 
@@ -81,18 +82,18 @@ export async function resumeTakeover() {
   if (!takeover || !takeoverPaused(takeover) || takeover.control) return;
   updateSame(takeover, (current) => withControl(current, "resuming"));
   try {
-    if (!takeover.jobId) throw new Error(tr("找不到接管任务，请重新发起接管"));
+    if (!takeover.jobId) throw new Error(tr("The takeover task was not found; start the takeover again"));
     const handler = resumeHandlers.get(takeover.jobId);
-    if (!handler) throw new Error(tr("接管已断开，请打开对应的 AI 对话后重试"));
+    if (!handler) throw new Error(tr("The takeover has disconnected. Open the matching AI conversation and try again"));
     await handler();
     updateSame(takeover, (current) => withTakeoverPaused(current, false));
   } catch (e) {
-    if (alreadyEnded(describeErrorSource(e))) {
+    if (alreadyEnded(errorSearchText(e))) {
       endedOutside(takeover);
       return;
     }
     updateSame(takeover, (current) => (current.control === "resuming" ? withControl(current, undefined) : current));
-    pushToast("error", tr("恢复接管失败：{value}", { value: describeError(e) }));
+    pushToast("error", tr("Failed to resume takeover: {value}", { value: describeError(e) }));
   }
 }
 
@@ -109,24 +110,24 @@ function persistedTakeoverPaused(restored: TakeoverState): boolean {
 
 // stealBack ends the takeover: the backend cancels the AI with this reason,
 // which the run reports once on its done event. Nothing is written to the terminal.
-export async function stealBack(reason = tr("用户收回控制权")) {
+export async function stealBack(reason = tr("The user took back control")) {
   const { takeover, pushToast } = useUi.getState();
   if (!takeover || takeover.control === "reclaiming") return;
   updateSame(takeover, (current) => withControl(current, "reclaiming"));
   try {
     await aiApi.takeoverExit(takeover.tabId, takeover.token, reason);
     updateSame(takeover, () => null);
-    pushToast("info", tr("已收回终端控制权，AI 已停止"));
+    pushToast("info", tr("Terminal control returned to you and the AI has stopped"));
   } catch (e) {
-    if (alreadyEnded(describeErrorSource(e))) {
+    if (alreadyEnded(errorSearchText(e))) {
       // The ownership is gone; stop a job that might still outlive it.
       if (takeover.jobId) await aiApi.takeoverCancel(takeover.jobId).catch(() => undefined);
       updateSame(takeover, () => null);
-      pushToast("info", tr("接管已结束，终端控制权已恢复。"));
+      pushToast("info", tr("Takeover ended; terminal control is back with you."));
       return;
     }
     updateSame(takeover, (current) => (current.control === "reclaiming" ? withControl(current, undefined) : current));
-    pushToast("error", tr("收回控制权失败，AI 可能仍在操作终端：{message}", { message: describeError(e) }));
+    pushToast("error", tr("Failed to take back control; the AI may still be operating the terminal: {message}", { message: describeError(e) }));
   }
 }
 
@@ -169,7 +170,7 @@ export function TakeoverBanner() {
       if (!matchKeybinding(event, "reclaimTakeover")) return;
       event.preventDefault();
       event.stopPropagation();
-      void stealBack(tr("用户按 {value} 收回控制权", { value: formatBinding(getKeybinding("reclaimTakeover")) }));
+      void stealBack(tr("The user took back control with {value}", { value: formatBinding(getKeybinding("reclaimTakeover")) }));
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -205,29 +206,29 @@ export function TakeoverBanner() {
   const elapsed = Math.max(0, Math.floor((now - takeover.startedAt) / 1000));
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
-  const mode = takeover.allowWrite ? tr("可写") : tr("只读");
+  const mode = takeover.allowWrite ? tr("Writable") : tr("Read-only");
   const paused = takeoverPaused(takeover);
   const control = takeover.control;
   const status =
     control === "reclaiming"
-      ? tr("正在收回控制权…")
+      ? tr("Taking back control…")
       : control === "pausing"
-        ? tr("正在暂停：AI 完成当前步骤后停下")
+        ? tr("Pausing: the AI stops after finishing its current step")
         : paused
-          ? tr("AI 接管已暂停")
-          : tr("AI 正在操作此终端");
-  const toggleLabel = control === "pausing" ? tr("暂停中…") : control === "resuming" ? tr("继续中…") : paused ? tr("继续") : tr("暂停");
-  const reclaimHint = bindings.reclaimTakeover ? tr("按 {reclaimLabel} 可收回控制权。", { reclaimLabel }) : tr("可收回控制权。");
+          ? tr("AI take-over paused")
+          : tr("The AI is operating this terminal");
+  const toggleLabel = control === "pausing" ? tr("Pausing…") : control === "resuming" ? tr("Continuing…") : paused ? tr("Continue") : tr("Pause");
+  const reclaimHint = bindings.reclaimTakeover ? tr("Press {reclaimLabel} to take back control.", { reclaimLabel }) : tr("Can take back control.");
 
   return (
     <div
       className="nx-takeover-banner flex h-[34px] shrink-0 items-center gap-2.5 border-b border-red-500/40 bg-red-950 px-3 text-xs text-red-100"
       role="region"
-      aria-label={tr("AI 终端接管状态")}
+      aria-label={tr("AI terminal take-over status")}
       data-phase={control ?? (paused ? "paused" : "running")}
     >
       <span className="nx-sr-only" role="status" aria-atomic="true">
-        {tr("{status}，{mode}。", { status, mode })}
+        {tr("{status}, {mode}.", { status, mode })}
         {reclaimHint}
       </span>
       <span className="flex shrink-0 items-center gap-1.5 font-semibold" aria-hidden="true">
@@ -244,8 +245,8 @@ export function TakeoverBanner() {
       <span
         className="shrink-0 font-mono tabular-nums opacity-80"
         role="timer"
-        title={tr("自接管开始的用时")}
-        aria-label={tr("已用时 {mm} 分 {ss} 秒", { mm, ss })}
+        title={tr("Time since the takeover started")}
+        aria-label={tr("{mm} min {ss} s elapsed", { mm, ss })}
       >
         {mm}:{ss}
       </span>
@@ -253,7 +254,7 @@ export function TakeoverBanner() {
         type="button"
         className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
         disabled={control !== undefined}
-        title={paused ? tr("从暂停处继续同一接管任务") : tr("暂停 AI 接管，之后可继续；在终端内输入也会暂停")}
+        title={paused ? tr("Continue the same takeover from where it paused") : tr("Pause the AI takeover so you can continue later; typing in the terminal also pauses it")}
         onClick={() => void (paused ? resumeTakeover() : pauseTakeover())}
       >
         {paused && <IconPlay size={12} />}
@@ -264,11 +265,11 @@ export function TakeoverBanner() {
         className="nx-btn nx-btn-danger-solid nx-btn-sm shrink-0"
         disabled={control === "reclaiming"}
         aria-keyshortcuts={formatBindingAria(bindings.reclaimTakeover) ?? undefined}
-        title={tr("收回控制权将停止 AI 并退出接管；在终端内按任意键仅暂停接管，之后可恢复。")}
+        title={tr("Taking back control stops the AI and exits takeover; pressing any key in the terminal only pauses takeover, and you can resume it later.")}
         onClick={() => void stealBack()}
       >
         <IconGamepad size={12} />
-        {tr("收回控制权")}
+        {tr("Take back control")}
         {bindings.reclaimTakeover && (
           <span className="nx-kbd ml-1 border-white/30 bg-white/10 text-current" aria-hidden="true">
             {reclaimLabel}

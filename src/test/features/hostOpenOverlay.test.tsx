@@ -100,11 +100,11 @@ describe("opening a host on a narrow layout", () => {
     act(() => {
       useUi.setState({
         workspaces: [{
-          id: "ws-tools", kind: "tools", title: "工具", closable: true, activePaneId: "p",
+          id: "ws-tools", kind: "tools", title: "Tools", closable: true, activePaneId: "p",
           panes: [{
             id: "p",
             tabs: [
-              { id: "settings", kind: "settings", title: "设置", closable: true },
+              { id: "settings", kind: "settings", title: "Settings", closable: true },
               { id: "t", kind: "terminal", title: "终端 1", closable: true },
             ],
             activeTabId: "settings",

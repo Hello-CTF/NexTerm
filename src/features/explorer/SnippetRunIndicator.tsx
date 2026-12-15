@@ -16,20 +16,20 @@ export function SnippetRunIndicator() {
         >
           <IconLoader size={14} className="mt-px shrink-0 animate-spin text-blue-300" />
           <div className="min-w-0 flex-1 select-text">
-            <div className="truncate">{t("正在执行「{name}」 · 第 {step} / {total} 步", { name: run.name, step: Math.max(run.step, 1), total: run.total })}</div>
+            <div className="truncate">{t("Running “{name}” · step {step} / {total}", { name: run.name, step: Math.max(run.step, 1), total: run.total })}</div>
             {run.waitingFor !== null && (
               <div className="truncate font-mono text-[11px] opacity-80" title={run.waitingFor}>
-                {t("等待输出：{pattern}", { pattern: run.waitingFor })}
+                {t("Waiting for output: {pattern}", { pattern: run.waitingFor })}
               </div>
             )}
           </div>
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
-            aria-label={t("取消执行「{name}」", { name: run.name })}
+            aria-label={t("Cancel running “{name}”", { name: run.name })}
             onClick={run.cancel}
           >
-            {t("取消")}
+            {t("Cancel")}
           </button>
         </div>
       ))}

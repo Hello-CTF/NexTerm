@@ -36,12 +36,12 @@ describe("Device management - desktop logged out", () => {
     mocks.status.mockResolvedValue({ configured: false, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
     Element.prototype.scrollIntoView = vi.fn();
     mounted = mountWithClient(createElement(DevicesView));
-    await flushUntil(() => document.body.textContent?.includes("登录服务端账号后可用") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Available after signing in to a server account") ?? false);
 
-    expect(document.body.textContent).toContain("账号与同步");
+    expect(document.body.textContent).toContain("Account and sync");
     expect(mocks.fetch).not.toHaveBeenCalled();
 
-    const guide = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("前往「设置"));
+    const guide = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Go to \"Settings"));
     expect(guide).toBeTruthy();
     click(guide as HTMLButtonElement);
     const tabs = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs));

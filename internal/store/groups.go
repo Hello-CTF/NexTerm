@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
@@ -33,7 +34,7 @@ func (s *Store) GroupGet(ctx context.Context, id string) (AssetGroupRow, error) 
 		Where(ownerConditions(ctx, group.TableName())...).
 		First()
 	if isNoRows(err) {
-		return AssetGroupRow{}, notFound("分组")
+		return AssetGroupRow{}, notFound(msg.T("Group"))
 	}
 	if err != nil {
 		return AssetGroupRow{}, dbError(err)
@@ -106,7 +107,7 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 		applyGroupDefaults(&row, *patch.Defaults)
 	}
 	if row.ParentID != nil && *row.ParentID == id {
-		return AssetGroupRow{}, badParam(errString("分组不能将自身设为父级"))
+		return AssetGroupRow{}, badParam(errString(msg.T("A group cannot be its own parent")))
 	}
 	if row.ParentID != nil {
 		cursor := *row.ParentID
@@ -119,7 +120,7 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 				break
 			}
 			if *parent.ParentID == id {
-				return AssetGroupRow{}, badParam(errString("不允许将分组移动到其后代分组下"))
+				return AssetGroupRow{}, badParam(errString(msg.T("A group cannot be moved under one of its descendant groups")))
 			}
 			cursor = *parent.ParentID
 		}
@@ -153,7 +154,7 @@ func (s *Store) GroupUpdate(ctx context.Context, id string, patch GroupPatch) (A
 			credential := s.q.CredentialRow
 			if _, err := s.queryOn(tx, credential.WithContext(ctx)).Where(credential.ID.Eq(*newCred.(*string))).First(); err != nil {
 				if isNoRows(err) {
-					return badParam(errString("分组默认凭据不存在"))
+					return badParam(errString(msg.T("The group's default credential does not exist")))
 				}
 				return err
 			}
@@ -191,7 +192,7 @@ func (s *Store) GroupDeleteAt(ctx context.Context, id string, deletedAt int64) e
 			}
 		}
 		if _, owned := revisions[id]; !owned {
-			return notFound("分组")
+			return notFound(msg.T("Group"))
 		}
 		stack := []string{id}
 		seen := make(map[string]bool)
@@ -253,7 +254,7 @@ func (s *Store) GroupUpsert(ctx context.Context, id string, parentID *string, na
 		return false, err
 	}
 	if strings.TrimSpace(name) == "" {
-		return false, badParam(errString("分组名称不能为空"))
+		return false, badParam(errString(msg.T("The group name cannot be empty")))
 	}
 	if parentID != nil {
 		if _, err := s.groupReference(ctx, s.db, *parentID); err != nil {
@@ -278,18 +279,18 @@ func (s *Store) GroupUpsert(ctx context.Context, id string, parentID *string, na
 
 func (s *Store) groupReference(ctx context.Context, db *gorm.DB, id string) (AssetGroupRow, error) {
 	if id == "" {
-		return AssetGroupRow{}, badParam(errString("分组 ID 不能为空"))
+		return AssetGroupRow{}, badParam(errString(msg.T("The group ID cannot be empty")))
 	}
 	group := s.q.AssetGroupRow
 	row, err := s.queryOn(db, group.WithContext(ctx)).Where(group.ID.Eq(id)).First()
 	if isNoRows(err) {
-		return AssetGroupRow{}, badParam(errString("分组不存在"))
+		return AssetGroupRow{}, badParam(errString(msg.T("The group does not exist")))
 	}
 	if err != nil {
 		return AssetGroupRow{}, dbError(err)
 	}
 	if row.OwnerID != ipc.OwnerID(ctx) {
-		return AssetGroupRow{}, ipc.NewError(ipc.CodeForbidden, "分组不属于当前用户")
+		return AssetGroupRow{}, ipc.NewError(ipc.CodeForbidden, msg.T("The group does not belong to the current user"))
 	}
 	return *row, nil
 }

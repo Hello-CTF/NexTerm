@@ -38,7 +38,7 @@ export function subscribeFileReview(listener: () => void): () => void {
 // openAiChangeReview opens the changed file in the editor and shows the AI's change there as a diff.
 export function openAiChangeReview(sessionId: string, path: string, review: AiFileReview): boolean {
   if (!useUi.getState().sessions.some((session) => session.id === sessionId)) {
-    useUi.getState().pushToast("info", t("该文件所在的会话已关闭"));
+    useUi.getState().pushToast("info", t("The session of this file is closed"));
     return false;
   }
   requestFileReview(sessionId, path, review);
@@ -70,7 +70,7 @@ export function quoteLine(text: string): string {
 // composeLineComments turns review comments into one composer message anchored by file:line, in line order.
 export function composeLineComments(path: string, comments: readonly LineComment[]): string {
   const sorted = [...comments].sort((a, b) => a.line - b.line || a.endLine - b.endLine);
-  const lines = [t("我对 {path} 的修改有以下评论：", { path })];
+  const lines = [t("My comments on the changes to {path}:", { path })];
   for (const comment of sorted) {
     const text = comment.text.trim().replace(/\r?\n/g, "\n  ");
     lines.push(`- ${commentAnchor(path, comment)}: ${text}`);

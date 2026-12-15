@@ -4,11 +4,12 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 func (r *Runner) RunGet(ctx context.Context, jobID string) (RunDTO, error) {
 	if r.runs == nil {
-		return RunDTO{}, ipc.NewError(ipc.CodeUnsupported, "AI 对话存储未配置")
+		return RunDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("AI conversation store is not configured"))
 	}
 	row, err := r.runs.RunGet(ctx, jobID)
 	if err != nil {

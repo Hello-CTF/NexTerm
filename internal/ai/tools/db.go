@@ -4,16 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"time"
 )
 
 func (r *Registry) database(scope Scope) (Database, error) {
 	if r.deps.Database == nil {
-		return nil, fmt.Errorf("数据库服务未配置")
+		return nil, msg.Errorf("The database service is not configured")
 	}
 	if scope.ConnID == "" {
-		return nil, fmt.Errorf("当前 AI 作用域没有 connId")
+		return nil, msg.Errorf("The current AI scope has no connId")
 	}
 	return r.deps.Database, nil
 }
@@ -41,7 +42,7 @@ func (r *Registry) dbListTables(ctx context.Context, scope Scope, raw []byte) Ou
 	text := strings.Join(tables, "\n")
 	output := OK(text)
 	if text == "" {
-		output.Text = "无表"
+		output.Text = msg.T("No tables")
 		output.ModelText = "no tables"
 	}
 	return output
@@ -56,7 +57,7 @@ func (r *Registry) dbDescribe(ctx context.Context, scope Scope, raw []byte) Outp
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.Table) == "" {
-		return Fail(invalid("table 不能为空"))
+		return Fail(invalid("%s", msg.T("table cannot be empty")))
 	}
 	database, err := r.database(scope)
 	if err != nil {
@@ -86,7 +87,7 @@ func (r *Registry) dbQuery(ctx context.Context, scope Scope, raw []byte) Output 
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.SQL) == "" {
-		return Fail(invalid("sql 不能为空"))
+		return Fail(invalid("%s", msg.T("sql cannot be empty")))
 	}
 	database, err := r.database(scope)
 	if err != nil {
@@ -129,13 +130,13 @@ func (r *Registry) dbQuery(ctx context.Context, scope Scope, raw []byte) Output 
 		writeShared(fmt.Sprintf("rowsAffected=%d\n", result.RowsAffected))
 	}
 	if truncated {
-		fmt.Fprintf(&output, "仅显示前 %d 行（查询返回 %d 行）\n", displayed, len(result.Rows))
+		fmt.Fprintf(&output, msg.T("Showing only the first %d rows (the query returned %d rows)\n"), displayed, len(result.Rows))
 		fmt.Fprintf(&modelOutput, "showing only the first %d rows (query returned %d rows)\n", displayed, len(result.Rows))
 	}
 	text, cut := capText(output.String())
 	modelText, modelCut := capText(modelOutput.String())
 	if modelCut {
-		modelText = strings.TrimSuffix(modelText, "\n[输出已截断]") + "\n[output truncated]"
+		modelText = strings.TrimSuffix(modelText, "\n[Output truncated]") + "\n[output truncated]"
 	}
 	return Output{OK: true, Text: text, ModelText: modelText, Truncated: truncated || cut}
 }
@@ -168,7 +169,7 @@ func (r *Registry) redisScan(ctx context.Context, scope Scope, raw []byte) Outpu
 		args.Count = 100
 	}
 	if args.Count > 1000 {
-		return Fail(invalid("count 不能超过 1000"))
+		return Fail(invalid("%s", msg.T("count cannot exceed 1000")))
 	}
 	database, err := r.database(scope)
 	if err != nil {
@@ -213,13 +214,13 @@ func (r *Registry) redisScan(ctx context.Context, scope Scope, raw []byte) Outpu
 	text, truncated := capText(output.String())
 	modelText := text
 	if truncated {
-		modelText = strings.TrimSuffix(text, "\n[输出已截断]") + "\n[output truncated]"
+		modelText = strings.TrimSuffix(text, "\n[Output truncated]") + "\n[output truncated]"
 	}
 	if cursor != 0 {
-		text += fmt.Sprintf("\n[cursor≠0：可能还有更多匹配的键（本次执行 %d 次 SCAN）；继续扫描请传 cursor=%d]", scans, cursor)
+		text += msg.Sprintf("\n[cursor≠0: more keys may match (%d SCAN calls this time); pass cursor=%d to continue]", scans, cursor)
 		modelText += fmt.Sprintf("\n[cursor≠0: more keys may match (this call ran %d SCAN iterations); to continue, call redis_scan with cursor=%d]", scans, cursor)
 	} else {
-		text += fmt.Sprintf("\n[扫描已完成（本次执行 %d 次 SCAN）]", scans)
+		text += msg.Sprintf("\n[Scan complete (%d SCAN calls)]", scans)
 		modelText += fmt.Sprintf("\n[scan complete (this call ran %d SCAN iterations)]", scans)
 	}
 	return Output{OK: true, Text: text, ModelText: modelText, Truncated: truncated}

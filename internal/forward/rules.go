@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -68,7 +69,7 @@ func ruleWithSpec(row store.ForwardRuleRow, spec Spec) Rule {
 
 func (s *Service) ruleStore() (RuleStore, error) {
 	if s.rules == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "转发规则存储未配置")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The forwarding rule store is not configured"))
 	}
 	return s.rules, nil
 }
@@ -134,7 +135,7 @@ func (s *Service) SaveRule(ctx context.Context, input RuleInput) (Rule, error) {
 		running := s.forwards[input.ID] != nil
 		s.mu.Unlock()
 		if running {
-			return Rule{}, ipc.NewError(ipc.CodeBadParam, "请先停止该规则的运行时，再编辑规则")
+			return Rule{}, ipc.NewError(ipc.CodeBadParam, msg.T("Stop the runtime of this rule before editing it"))
 		}
 	}
 	row, err := rules.ForwardRuleSave(ctx, input)
@@ -150,7 +151,7 @@ func (s *Service) SaveRule(ctx context.Context, input RuleInput) (Rule, error) {
 
 func validRulePort(port int32) (uint16, error) {
 	if port < 1 || port > 65535 {
-		return 0, ipc.NewError(ipc.CodeBadParam, "转发规则端口必须在 1-65535 之间")
+		return 0, ipc.NewError(ipc.CodeBadParam, msg.T("The forwarding rule port must be between 1 and 65535"))
 	}
 	return uint16(port), nil
 }
@@ -172,7 +173,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 	id = strings.TrimSpace(id)
 	sessionID = strings.TrimSpace(sessionID)
 	if id == "" || sessionID == "" {
-		return Rule{}, ipc.NewError(ipc.CodeBadParam, "规则 ID 和会话 ID 不能为空")
+		return Rule{}, ipc.NewError(ipc.CodeBadParam, msg.T("The rule ID and session ID cannot be empty"))
 	}
 	s.ruleMu.Lock()
 	defer s.ruleMu.Unlock()
@@ -192,10 +193,10 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 		return Rule{}, err
 	}
 	if strings.TrimSpace(row.TargetHost) == "" {
-		return Rule{}, ipc.NewError(ipc.CodeBadParam, "转发规则目标主机不能为空")
+		return Rule{}, ipc.NewError(ipc.CodeBadParam, msg.T("The target host of the forwarding rule cannot be empty"))
 	}
 	if s.sessionHost == nil {
-		return Rule{}, ipc.NewError(ipc.CodeUnsupported, "转发规则需要会话资产校验接口")
+		return Rule{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Forwarding rules require a session asset validation interface"))
 	}
 	if _, err := s.validateSession(ctx, sessionID); err != nil {
 		return Rule{}, err
@@ -205,7 +206,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 		return Rule{}, err
 	}
 	if hostID != row.AssetID {
-		return Rule{}, ipc.NewError(ipc.CodeBadParam, "所选会话不属于规则绑定的资产")
+		return Rule{}, ipc.NewError(ipc.CodeBadParam, msg.T("The selected session does not belong to the asset the rule is bound to"))
 	}
 
 	s.mu.Lock()
@@ -216,7 +217,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 	}
 	if existing != nil && (existing.ruleID != id || !ruleRuntimeMatches(row, existing.spec)) {
 		s.mu.Unlock()
-		return Rule{}, ipc.NewError(ipc.CodeBadParam, "规则运行时配置不一致，请先停止后再启动")
+		return Rule{}, ipc.NewError(ipc.CodeBadParam, msg.T("The rule runtime configuration is inconsistent. Stop it before starting again."))
 	}
 	if existing != nil && existing.spec.Status == StatusActive {
 		spec := existing.spec
@@ -237,7 +238,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 	address := net.JoinHostPort(savedListenHost, strconv.Itoa(int(listenPort)))
 	listener, err := s.listen("tcp", address)
 	if err != nil {
-		return Rule{}, ipc.WrapError(ipc.CodeIO, "监听转发规则端口失败: "+err.Error(), err)
+		return Rule{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to listen on the forwarding rule port: %s", err.Error()), err)
 	}
 	spec, err := s.startWithID(ctx, id, sessionID, hostID, KindLocal, listener, savedListenHost, target, &targetHost, &targetPort)
 	if err != nil {
@@ -250,7 +251,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 		if f != nil {
 			s.discard(f)
 		}
-		return Rule{}, ipc.NewError(ipc.CodeIO, "转发规则监听器未使用指定的固定端口")
+		return Rule{}, ipc.NewError(ipc.CodeInternal, msg.T("The forwarding rule listener did not use the specified fixed port"))
 	}
 	return ruleWithSpec(row, spec), nil
 }
@@ -264,14 +265,14 @@ func (s *Service) stopRuleLocked(ctx context.Context, row store.ForwardRuleRow) 
 	}
 	if f != nil && f.ruleID != row.ID {
 		s.mu.Unlock()
-		return Rule{}, ipc.NewError(ipc.CodeBadParam, "运行时不属于该持久规则")
+		return Rule{}, ipc.NewError(ipc.CodeBadParam, msg.T("The runtime does not belong to this persistent rule"))
 	}
 	s.mu.Unlock()
 	if f == nil {
 		return ruleFromRow(row), nil
 	}
 	if err := f.stopAndWait(); err != nil {
-		return Rule{}, ipc.WrapError(ipc.CodeIO, "转发规则监听关闭失败，规则定义已保留: "+err.Error(), err)
+		return Rule{}, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to close the forwarding rule listener; the rule definition was kept: %s", err.Error()), err)
 	}
 	s.mu.Lock()
 	if s.forwards[row.ID] == f {

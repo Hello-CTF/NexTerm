@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmationDialog";
-import { describeError } from "../../ui/errorText";
+import { describeError, ownError, ownText } from "../../ui/errorText";
 import { dockerConfirmation, getDockerConfirmationChallenge, type DockerConfirmationChallenge } from "../docker/productionGuard";
 import { inventoryExecCancelled, inventoryExecFailure, inventoryTargetApi } from "./inventoryTargetApi";
 import type { DockerProductionConfirmation } from "../../ipc/commands";
@@ -224,7 +224,7 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
       if (exitFailure) {
         op.outcome = "failure";
         op.failure = {
-          message: t("命令已执行但返回非零退出码（{exitCode}）", { exitCode: exitFailure.exitCode }),
+          message: ownText(t("The command ran but returned a non-zero exit code ({exitCode})", { exitCode: exitFailure.exitCode })),
           exitCode: exitFailure.exitCode,
           output: exitFailure.output,
         };
@@ -257,16 +257,16 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
       return;
     }
     if (argv.length === 0) {
-      setInputError(t("请输入要执行的命令"));
+      setInputError(t("Enter the command to run"));
       return;
     }
     const resolvedContainer = container.trim();
     if (kind === "docker-context" && resolvedContainer === "") {
-      setInputError(t("请输入容器名"));
+      setInputError(t("Enter a container name"));
       return;
     }
     if (requireSession && sessionId === "") {
-      setInputError(t("请选择受管会话"));
+      setInputError(t("Choose a managed session"));
       return;
     }
     // Each launch freezes an immutable snapshot of the full request
@@ -319,7 +319,7 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
     try {
       await Promise.race([
         inventoryTargetApi.cancelExec(op.snapshot),
-        new Promise((_, reject) => setTimeout(() => reject(new Error(t("取消请求超时，结果未知"))), cancelTimeoutMs)),
+        new Promise((_, reject) => setTimeout(() => reject(ownError(t("The cancel request timed out; the result is unknown"))), cancelTimeoutMs)),
       ]);
     } catch (cause) {
       if (op.settled || op.cancelSeq !== seq) return;
@@ -356,29 +356,29 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
   return (
     <div className="flex flex-col gap-2">
       <div className="text-[11px] text-neutral-400">
-        {t("目标")} <span className="nx-badge nx-badge-purple">{targetText(kind, target)}</span>
+        {t("Target")} <span className="nx-badge nx-badge-purple">{targetText(kind, target)}</span>
       </div>
       {!executable && (
-        <div className="text-[11px] text-amber-300">{t("该目标不支持执行命令")}</div>
+        <div className="text-[11px] text-amber-300">{t("This target does not support running commands")}</div>
       )}
       {executable && (
         <>
           <label className="flex items-center gap-2 text-[11px] text-neutral-400">
-            {t("命令")}
+            {t("Commands")}
             <input
-              aria-label={t("命令")}
+              aria-label={t("Commands")}
               className="nx-input flex-1"
               value={command}
               onChange={(event) => setCommand(event.target.value)}
-              placeholder={t("例如 uname -a")}
+              placeholder={t("For example uname -a")}
             />
           </label>
-          <div className="text-[11px] text-neutral-500">{t("支持引号与转义；管道或重定向请使用 sh -c '…'。")}</div>
+          <div className="text-[11px] text-neutral-500">{t("Quotes and escapes are supported; for pipes or redirection, use sh -c '…'.")}</div>
           {isPod && containers.length > 0 && (
             <div className="flex items-center gap-2 text-[11px] text-neutral-400">
-              <span>{t("容器")}</span>
+              <span>{t("Containers")}</span>
               <Select
-                ariaLabel={t("容器")}
+                ariaLabel={t("Containers")}
                 className="flex-1"
                 value={container}
                 options={containers.map((name) => ({ value: name, label: name }))}
@@ -388,25 +388,25 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
           )}
           {kind === "docker-context" && (
             <label className="flex items-center gap-2 text-[11px] text-neutral-400">
-              {t("容器")}
+              {t("Containers")}
               <input
-                aria-label={t("容器")}
+                aria-label={t("Containers")}
                 className="nx-input flex-1"
                 value={container}
                 onChange={(event) => setContainer(event.target.value)}
-                placeholder={t("容器名或 ID")}
+                placeholder={t("Container name or ID")}
               />
             </label>
           )}
           {requireSession && (
             <div className="flex items-center gap-2 text-[11px] text-neutral-400">
-              <span>{t("受管会话")}</span>
+              <span>{t("Managed session")}</span>
               <Select
-                ariaLabel={t("受管会话")}
+                ariaLabel={t("Managed session")}
                 className="flex-1"
                 value={sessionId}
                 options={[
-                  { value: "", label: t("选择会话") },
+                  { value: "", label: t("Choose session") },
                   ...sessions.map((session) => ({ value: session.id, label: session.name })),
                 ]}
                 onChange={setSessionId}
@@ -415,54 +415,54 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
           )}
           <div className="flex gap-2">
             <button type="button" className="nx-btn nx-btn-primary nx-btn-xs" disabled={liveOp !== null || ignoredDone} onClick={() => void run()}>
-              {t("执行")}
+              {t("Run")}
             </button>
             {(isRunning || isCancelFailed) && canCancel && (
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void cancelExecution()}>
-                {isCancelFailed ? t("重试取消") : t("取消执行")}
+                {isCancelFailed ? t("Retry cancel") : t("Cancel run")}
               </button>
             )}
             {isRunning && !isIgnored && (
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={ignoreResults}>
-                {t("忽略结果")}
+                {t("Ignore result")}
               </button>
             )}
             {(result || failure || cancelled || ignoredDone || inputError) && (
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={clearSettled}>
-                {t("清除")}
+                {t("Clear")}
               </button>
             )}
           </div>
-          {(isCancelPending || isCancelFailed || (isRunning && !isIgnored)) && <div className="text-[11px] text-neutral-400">{t("正在执行…")}</div>}
+          {(isCancelPending || isCancelFailed || (isRunning && !isIgnored)) && <div className="text-[11px] text-neutral-400">{t("Running…")}</div>}
           {liveOp !== null && liveOp.ownerKey !== ownerKey && (
             <div role="note" className="text-[11px] text-amber-300">
-              {t("操作仍在目标上执行；切换回发起该操作的账号后才能取消")}
+              {t("The operation is still running on the target; switch back to the account that started it to cancel")}
             </div>
           )}
           {isIgnored && !isCancelPending && !isCancelFailed && (
             <div role="note" className="text-[11px] text-amber-300">
-              {t("命令仍在目标上执行；结果已忽略，不代表命令已停止")}
+              {t("The command is still running on the target; the result was ignored and does not mean the command has stopped")}
             </div>
           )}
           {isCancelFailed && (
             <div role="note" className="text-[11px] text-amber-300">
-              {t("取消失败：")}{liveOp?.cancelError}{t("；命令仍在目标上执行")}
+              {t("Cancel failed: {error}; the command is still running on the target", { error: liveOp?.cancelError ?? "" })}
             </div>
           )}
           {isCancelPending && (
             <div role="note" className="text-[11px] text-amber-300">
-              {t("命令仍在目标上执行")}<span>{t("正在取消…")}</span>
+              {t("The command is still running on the target; canceling…")}
             </div>
           )}
           {cancelled && (
-            <div role="note" className="text-[11px] text-neutral-300">{t("执行已取消")}</div>
+            <div role="note" className="text-[11px] text-neutral-300">{t("Run canceled")}</div>
           )}
           {ignoredDone && (
-            <div role="note" className="text-[11px] text-neutral-300">{t("命令已结束；结果已忽略")}</div>
+            <div role="note" className="text-[11px] text-neutral-300">{t("Command finished; the result was ignored")}</div>
           )}
           {result && (
             <div role="status" className="text-[11px] text-neutral-300">
-              <div>{t("退出码 {exitCode}", { exitCode: result.exitCode })}</div>
+              <div>{t("Exit code {exitCode}", { exitCode: result.exitCode })}</div>
               <pre className="nx-pre max-h-56 overflow-auto whitespace-pre-wrap break-all text-[11px]">{result.output}</pre>
             </div>
           )}
@@ -472,7 +472,7 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
           {failure && (
             <div role="alert" className="text-[11px] text-red-300">
               <div>{failure.message}</div>
-              {failure.exitCode !== undefined && <div>{t("退出码 {exitCode}", { exitCode: failure.exitCode })}</div>}
+              {failure.exitCode !== undefined && <div>{t("Exit code {exitCode}", { exitCode: failure.exitCode })}</div>}
               {failure.output !== undefined && (
                 <pre className="nx-pre max-h-56 overflow-auto whitespace-pre-wrap break-all text-[11px]">{failure.output}</pre>
               )}

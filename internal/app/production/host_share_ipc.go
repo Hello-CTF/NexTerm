@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 	"github.com/coder/websocket"
 )
@@ -116,27 +117,27 @@ func (m *hostShareIPC) Start(ctx context.Context) error {
 
 func (m *hostShareIPC) Identity(ctx context.Context) (*syncservice.RemoteHostShareIdentity, error) {
 	if m.identity == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "主机分享仅在桌面远程账号下可用")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Host sharing is available only under a desktop remote account"))
 	}
 	identity, err := m.identity(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if !validHostShareIdentity(identity) {
-		return nil, ipc.NewError(ipc.CodeForbidden, "请先登录服务端账号")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Sign in to a server account first"))
 	}
 	return identity, nil
 }
 
 func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, streamID string) error {
 	if deviceID == "" || streamID == "" || call == nil || call.Channel.ID == "" {
-		return ipc.NewError(ipc.CodeBadParam, "deviceId/streamId/channel 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("deviceId/streamId/channel cannot be empty"))
 	}
 	if streamID != call.Channel.ID {
-		return ipc.NewError(ipc.CodeBadParam, "streamId 必须与终端通道一致")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("streamId must match the terminal channel"))
 	}
 	if m.dial == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "主机分享仅在桌面远程账号下可用")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Host sharing is available only under a desktop remote account"))
 	}
 	identity, err := m.Identity(ctx)
 	if err != nil {
@@ -146,11 +147,11 @@ func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, strea
 	m.mu.Lock()
 	if m.closed || m.ctx == nil {
 		m.mu.Unlock()
-		return ipc.NewError(ipc.CodeDisconnected, "共享终端代理未就绪")
+		return ipc.NewError(ipc.CodeDisconnected, msg.T("The shared terminal proxy is not ready"))
 	}
 	if _, exists := m.proxies[streamID]; exists {
 		m.mu.Unlock()
-		return ipc.NewError(ipc.CodeBadParam, "共享终端通道已在使用")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The shared terminal channel is already in use"))
 	}
 	proxyCtx, cancel := context.WithCancelCause(m.ctx)
 	proxy := &hostShareProxy{id: streamID, identity: *identity, ctx: proxyCtx, cancel: cancel, writeTimeout: m.writeTimeout}
@@ -186,7 +187,7 @@ func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, strea
 	if proxy.ctx.Err() != nil {
 		_ = conn.CloseNow()
 		_ = proxy.stream.Close()
-		return ipc.NewError(ipc.CodeDisconnected, "共享终端已关闭")
+		return ipc.NewError(ipc.CodeDisconnected, msg.T("The shared terminal is closed"))
 	}
 
 	current, err := m.identity(ctx)
@@ -196,7 +197,7 @@ func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, strea
 		if err != nil {
 			return err
 		}
-		return ipc.NewError(ipc.CodeForbidden, "账号或服务端已切换，请重新打开共享终端")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The account or server was switched. Reopen the shared terminal."))
 	}
 
 	m.mu.Lock()
@@ -204,7 +205,7 @@ func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, strea
 		m.mu.Unlock()
 		_ = conn.CloseNow()
 		_ = proxy.stream.Close()
-		return ipc.NewError(ipc.CodeDisconnected, "共享终端代理已关闭")
+		return ipc.NewError(ipc.CodeDisconnected, msg.T("The shared terminal proxy is closed"))
 	}
 	m.wg.Add(1)
 	m.mu.Unlock()
@@ -215,16 +216,16 @@ func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, strea
 
 func (m *hostShareIPC) Input(streamID string, data []byte) error {
 	if streamID == "" {
-		return ipc.NewError(ipc.CodeBadParam, "streamId 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("streamId cannot be empty"))
 	}
 	m.mu.Lock()
 	proxy := m.proxies[streamID]
 	m.mu.Unlock()
 	if proxy == nil {
-		return ipc.NewError(ipc.CodeNotFound, "共享终端已关闭")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The shared terminal is closed"))
 	}
 	if !proxy.writable.Load() {
-		return ipc.NewError(ipc.CodeForbidden, "分享授权为只读")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The share authorization is read-only"))
 	}
 	if len(data) == 0 {
 		return nil
@@ -232,7 +233,7 @@ func (m *hostShareIPC) Input(streamID string, data []byte) error {
 	proxy.writeMu.Lock()
 	defer proxy.writeMu.Unlock()
 	if err := proxy.ctx.Err(); err != nil {
-		return ipc.NewError(ipc.CodeDisconnected, "共享终端已关闭")
+		return ipc.NewError(ipc.CodeDisconnected, msg.T("The shared terminal is closed"))
 	}
 	writeCtx, cancel := context.WithTimeout(proxy.ctx, proxy.writeTimeout)
 	defer cancel()
@@ -246,7 +247,7 @@ func (m *hostShareIPC) Input(streamID string, data []byte) error {
 
 func (m *hostShareIPC) Close(streamID string) error {
 	if streamID == "" {
-		return ipc.NewError(ipc.CodeBadParam, "streamId 不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("streamId cannot be empty"))
 	}
 	m.mu.Lock()
 	proxy := m.proxies[streamID]
@@ -365,11 +366,11 @@ func (m *hostShareIPC) finish(proxy *hostShareProxy, conn hostShareConn, readErr
 		var remoteClose websocket.CloseError
 		if errors.Is(cause, errHostShareAccount) {
 			_ = proxy.sendJSON(context.Background(), mustHostShareJSON(hostShareErrorFrame{
-				Type: "error", Code: "forbidden", Message: "账号或服务端已切换，或已退出登录，共享终端已关闭",
+				Type: "error", Code: "forbidden", Message: msg.T("The account or server was switched, or you signed out, so the shared terminal was closed"),
 			}))
 		} else if !errors.As(readErr, &remoteClose) {
 			_ = proxy.sendJSON(context.Background(), mustHostShareJSON(hostShareErrorFrame{
-				Type: "error", Code: "disconnected", Message: "共享终端连接已断开",
+				Type: "error", Code: "disconnected", Message: msg.T("The shared terminal connection was lost"),
 			}))
 		}
 		_ = proxy.sendJSON(context.Background(), mustHostShareJSON(hostShareCloseFrame{

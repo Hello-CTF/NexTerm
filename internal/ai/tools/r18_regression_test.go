@@ -63,7 +63,7 @@ func TestTerminalCreateDurableClaimRacingCompletedAttemptReplays(t *testing.T) {
 	// and replay it instead of executing a duplicate side effect.
 	close(gate)
 	second := <-resultB
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("racing claim did not replay the completed attempt: %+v", second)
 	}
 	if !strings.Contains(second.Text, "session_id=s9") {
@@ -80,7 +80,7 @@ func TestTerminalCreateDurableClaimRacingCompletedAttemptReplays(t *testing.T) {
 	}
 	// The abort released B's claim: a later legitimate retry still replays.
 	third := registryA.Execute(context.Background(), "job", scope, call, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("post-abort retry did not replay: %+v", third)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -125,7 +125,7 @@ func TestTerminalCreateDurableProgressResidualSurvivesCanceledContext(t *testing
 		t.Fatalf("crash-boundary record lost the residual: %+v", query)
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if second.OK || !strings.Contains(second.Text, "未完成") || !strings.Contains(second.Text, "session_id=s9") {
+	if second.OK || !strings.Contains(second.Text, "unfinished execution record") || !strings.Contains(second.Text, "session_id=s9") {
 		t.Fatalf("crash-boundary retry = %+v", second)
 	}
 	if connector.calls != 1 {

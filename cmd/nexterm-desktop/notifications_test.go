@@ -81,8 +81,8 @@ func TestDesktopNotifierReportsWhyItIsUnavailable(t *testing.T) {
 		t.Fatal("notify through a failed service succeeded")
 	}
 
-	mobile := newDesktopNotifier(nil, "移动端暂不支持系统通知", 0, nil)
-	if status := mobile.Status(context.Background()); status.Available || status.Reason != "移动端暂不支持系统通知" {
+	mobile := newDesktopNotifier(nil, "System notifications are not supported on mobile yet", 0, nil)
+	if status := mobile.Status(context.Background()); status.Available || status.Reason != "System notifications are not supported on mobile yet" {
 		t.Fatalf("status without a backend = %+v", status)
 	}
 }

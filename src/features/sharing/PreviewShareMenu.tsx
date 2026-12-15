@@ -32,11 +32,11 @@ import { t } from "../../i18n";
 // All TTL options fall within the server-side minShareTTL(1 minute)-maxShareTTL(30 days) bounds;
 // the 1h default aligns with the server defaultLinkTTL, and ttl_ms is always sent explicitly on create.
 const PREVIEW_TTL_OPTIONS = [
-  { label: t("15 分钟"), ms: 15 * 60_000 },
-  { label: t("1 小时"), ms: 60 * 60_000 },
-  { label: t("6 小时"), ms: 6 * 60 * 60_000 },
-  { label: t("24 小时"), ms: 24 * 60 * 60_000 },
-  { label: t("7 天"), ms: 7 * 24 * 60 * 60_000 },
+  { label: t("15 minutes"), ms: 15 * 60_000 },
+  { label: t("1 hour"), ms: 60 * 60_000 },
+  { label: t("6 hours"), ms: 6 * 60 * 60_000 },
+  { label: t("24 hours"), ms: 24 * 60 * 60_000 },
+  { label: t("7 days"), ms: 7 * 24 * 60 * 60_000 },
 ];
 
 function activePreviews(links: PreviewLinkView[], sessionId: string, deviceTabId?: string): PreviewLinkView[] {
@@ -304,9 +304,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     if (copyHintTimerRef.current !== null) window.clearTimeout(copyHintTimerRef.current);
     try {
       await copyText(url);
-      setCopyHint(t("链接已复制"));
+      setCopyHint(t("Link copied"));
     } catch {
-      setCopyHint(t("复制失败，请手动复制链接"));
+      setCopyHint(t("Copy failed. Copy the link manually."));
     }
     copyHintTimerRef.current = window.setTimeout(() => {
       copyHintTimerRef.current = null;
@@ -314,9 +314,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     }, 1500);
   }, []);
 
-  const intro = t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: NAME_SLOT });
+  const intro = t("Create a preview link for \"{value}\": anyone with the link can view the current screen and later output without signing in. Read-only by default; viewers cannot type.", { value: NAME_SLOT });
   const [introBefore, introAfter] = intro.split(NAME_SLOT);
-  const displayName = sessionName || t("当前终端");
+  const displayName = sessionName || t("Current terminal");
   const deviceMode = !WEB && mode === "device";
   const deviceWritable = deviceMode && (allowWrite || links.some((link) => previewPermission(link) === "read_write"));
 
@@ -325,8 +325,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
       <button
         ref={triggerRef}
         type="button"
-        title={t("创建预览链接")}
-        aria-label={t("预览链接")}
+        title={t("Create preview link")}
+        aria-label={t("Preview link")}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -334,14 +334,14 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         onClick={toggle}
       >
         <IconGlobe className="h-3.5 w-3.5" />
-        <span className="nx-term-btn-label">{t("预览链接")}</span>
+        <span className="nx-term-btn-label">{t("Preview link")}</span>
       </button>
       {open && (
         <div
           ref={panelRef}
           id={panelId}
           role="dialog"
-          aria-label={t("创建预览链接")}
+          aria-label={t("Create preview link")}
           aria-describedby={introId}
           tabIndex={-1}
           className="fixed left-0 top-0 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,28rem)] overflow-y-auto whitespace-normal break-words rounded-md border border-neutral-700 bg-neutral-900 p-3 text-left shadow-xl outline-none"
@@ -362,7 +362,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
             <Select
               className="w-32 shrink-0"
-              ariaLabel={t("预览链接有效期")}
+              ariaLabel={t("Preview link validity")}
               value={String(ttlMs)}
               onChange={(value) => setTtlMs(Number(value))}
               options={PREVIEW_TTL_OPTIONS.map((option) => ({ value: String(option.ms), label: option.label }))}
@@ -373,7 +373,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
               disabled={creating}
               onClick={() => void create()}
             >
-              {creating ? t("正在创建…") : t("创建链接")}
+              {creating ? t("Creating…") : t("Create link")}
             </button>
           </div>
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
@@ -383,12 +383,12 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                 checked={allowWrite}
                 onChange={(event) => setAllowWrite(event.target.checked)}
               />
-              {t("允许控制")}
+              {t("Allow control")}
             </label>
           </div>
-          {deviceMode && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("该终端由设备托管：关闭桌面后链接仍可使用")}</p>}
-          {deviceWritable && <p className="mt-1 min-w-0 text-xs text-neutral-500">{t("无人在场时访客可直接输入")}</p>}
-          {!WEB && !deviceMode && !deviceCapable && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("在手机上，预览链接仅在应用位于前台时可用")}</p>}
+          {deviceMode && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("This terminal is hosted by the device: the link keeps working after you close the desktop app")}</p>}
+          {deviceWritable && <p className="mt-1 min-w-0 text-xs text-neutral-500">{t("When no one is at the terminal, guests can type directly")}</p>}
+          {!WEB && !deviceMode && !deviceCapable && isMobileShell() && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("On mobile, the preview link works only while the app is in the foreground")}</p>}
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
           {createdUrl && (
             <div className="mt-2 min-w-0 rounded-md border border-green-500/20 bg-green-500/10 p-2">
@@ -397,7 +397,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                   type="text"
                   readOnly
                   value={createdUrl}
-                  aria-label={t("预览链接")}
+                  aria-label={t("Preview link")}
                   spellCheck={false}
                   className="nx-input nx-input-sm w-full min-w-0 flex-1 truncate font-mono text-xs"
                   onFocus={(event) => event.currentTarget.select()}
@@ -407,7 +407,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                   className="shrink-0 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs max-sm:min-h-9 text-neutral-200 hover:bg-neutral-700"
                   onClick={() => void copyUrl(createdUrl)}
                 >
-                  {t("复制链接")}
+                  {t("Copy link")}
                 </button>
               </div>
               <p aria-live="polite" className="mt-1 min-h-4 text-xs text-neutral-400">
@@ -417,12 +417,12 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
           )}
           {links.length > 0 && (
             <div className="mt-3 border-t border-neutral-800 pt-2">
-              <p className="text-xs text-neutral-500">{t("进行中的预览")}</p>
+              <p className="text-xs text-neutral-500">{t("Active previews")}</p>
               {links.map((link) => {
                 const permission = previewPermission(link);
                 return (
                   <div key={link.id} className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="min-w-0 text-neutral-400">{t("有效期至 {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
+                    <span className="min-w-0 text-neutral-400">{t("Valid until {toLocaleString}", { toLocaleString: new Date(link.expires_at).toLocaleString() })}</span>
                     <span className="flex shrink-0 items-center gap-2">
                       <span
                         className={
@@ -431,14 +431,14 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                             : "rounded-full bg-neutral-800 px-2 py-0.5 text-neutral-400"
                         }
                       >
-                        {permission === "read_write" ? t("可控制") : t("只读")}
+                        {permission === "read_write" ? t("Can control") : t("Read-only")}
                       </span>
                       <button
                         type="button"
                         className="rounded-md px-2 py-0.5 max-sm:min-h-9 text-red-400 hover:bg-neutral-800"
                         onClick={() => void revoke(link.id)}
                       >
-                        {t("撤销链接")}
+                        {t("Revoke link")}
                       </button>
                     </span>
                   </div>

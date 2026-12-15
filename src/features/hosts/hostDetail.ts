@@ -7,8 +7,8 @@ import { t } from "../../i18n";
 export function hostDetailTabId(assetId: string): string {
   return `host-detail:${assetId}`;
 }
-export const HOST_DETAIL_TITLE = t("主机详情");
-export const DATABASE_DETAIL_TITLE = t("数据库详情");
+export const HOST_DETAIL_TITLE = t("Host details");
+export const DATABASE_DETAIL_TITLE = t("Database details");
 
 // hostDetailTitle is the tab title once the page knows what it shows.
 export function hostDetailTitle(name: string, database: boolean): string {
@@ -26,8 +26,8 @@ export function isHostAssetKind(kind: string): boolean {
 
 // hostDetailLabel names the menu entry that opens the page for an asset, or null when the asset has no detail page.
 export function hostDetailLabel(kind: string): string | null {
-  if (isHostAssetKind(kind)) return t("主机详情");
-  if (dbKindOf(kind)) return t("数据库详情");
+  if (isHostAssetKind(kind)) return t("Host details");
+  if (dbKindOf(kind)) return t("Database details");
   return null;
 }
 
@@ -111,8 +111,8 @@ function hasIndirectRoute(asset: Pick<Asset, "options">): boolean {
 export type DatabaseRelation = "via" | "address";
 
 export const DATABASE_RELATION_LABEL: Record<DatabaseRelation, string> = {
-  via: t("经由此主机"),
-  address: t("同地址"),
+  via: t("Via this host"),
+  address: t("Same address"),
 };
 
 // databaseRelation says why a database belongs to a host, or null when it does not. Tunnelled databases belong to

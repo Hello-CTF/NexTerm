@@ -95,7 +95,7 @@ func TestPreviewProxyJump(t *testing.T) {
 		actions[host.Alias] = host.Action
 	}
 	// "jumpuser@asset1:2222" resolves to the existing asset by name, which connects with its own user and port.
-	if !hasWarning(warnings["external"], "jumpuser@asset1:2222") || !hasWarning(warnings["external"], "现有资产") {
+	if !hasWarning(warnings["external"], "jumpuser@asset1:2222") || !hasWarning(warnings["external"], "existing asset") {
 		t.Errorf("external hop override not reported: %v", warnings["external"])
 	}
 	for _, alias := range []string{"bastion", "app", "db", "nonejump"} {
@@ -108,10 +108,10 @@ func TestPreviewProxyJump(t *testing.T) {
 			t.Errorf("%s action = %q, want add", alias, actions[alias])
 		}
 	}
-	if !hasWarning(warnings["loop1"], "循环") || !hasWarning(warnings["loop2"], "循环") {
+	if !hasWarning(warnings["loop1"], "loops through") || !hasWarning(warnings["loop2"], "loops through") {
 		t.Errorf("loop cycle not detected: %v %v", warnings["loop1"], warnings["loop2"])
 	}
-	if !hasWarning(warnings["selfy"], "自身") {
+	if !hasWarning(warnings["selfy"], "is the host itself") {
 		t.Errorf("self jump not detected: %v", warnings["selfy"])
 	}
 	if !hasWarning(warnings["dangling"], "ghost") {
@@ -130,7 +130,7 @@ func TestPreviewProxyJump(t *testing.T) {
 			t.Errorf("%s action = %q, want blocked-jump (propagated): %v", alias, actions[alias], warnings[alias])
 		}
 	}
-	if !hasWarning(warnings["chainapp"], "不可导入") {
+	if !hasWarning(warnings["chainapp"], "cannot be imported") {
 		t.Errorf("chainapp missing propagation warning: %v", warnings["chainapp"])
 	}
 }
@@ -420,7 +420,7 @@ func TestPreviewGeneratedJumpHosts(t *testing.T) {
 		}
 	}
 	for _, alias := range []string{"ghost", "2001:db8::1", "ghost2"} {
-		if actions[alias] != PlanAdd || !hasWarning(warnings[alias], "自动生成") {
+		if actions[alias] != PlanAdd || !hasWarning(warnings[alias], "generated automatically") {
 			t.Errorf("generated jump host %s: action %q warnings %v", alias, actions[alias], warnings[alias])
 		}
 	}

@@ -139,11 +139,11 @@ describe("second step of TOTP login (store)", () => {
   });
 
   it("keeps the ticket and error after verifyMfa fails and clears them in cancelMfa", async () => {
-    mocks.totpLogin.mockRejectedValue({ code: "forbidden", message: "验证码错误" });
+    mocks.totpLogin.mockRejectedValue({ code: "forbidden", message: "Incorrect verification code" });
     await useAuth.getState().login("root", "pw-123456");
     await expect(useAuth.getState().verifyMfa("000000")).rejects.toMatchObject({ code: "forbidden" });
     expect(useAuth.getState().pendingMfa?.ticket).toBe("ticket-1");
-    expect(useAuth.getState().error?.message).toBe("验证码错误");
+    expect(useAuth.getState().error?.message).toBe("Incorrect verification code");
 
     useAuth.getState().cancelMfa();
     expect(useAuth.getState().pendingMfa).toBeNull();
@@ -156,11 +156,11 @@ describe("AuthGate TOTP challenge form", () => {
     useAuth.setState({ gate: "login", pendingMfa: { ticket: "ticket-1", username: "root", password: "pw" } });
     mounted = mount(createElement(AuthGate));
     await flush();
-    await flushUntil(() => mounted!.container.textContent?.includes("两步验证"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Two-factor authentication"));
 
     const input = mounted.container.querySelector("input")!;
     setInputValue(input, "123456");
-    clickButton(mounted.container, "验证并登录");
+    clickButton(mounted.container, "Verify and sign in");
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(mocks.totpLogin).toHaveBeenCalledWith("ticket-1", "123456");
     expect(useAuth.getState().pendingMfa).toBeNull();
@@ -170,9 +170,9 @@ describe("AuthGate TOTP challenge form", () => {
     useAuth.setState({ gate: "login", pendingMfa: { ticket: "ticket-1", username: "root", password: "pw" } });
     mounted = mount(createElement(AuthGate));
     await flush();
-    await flushUntil(() => mounted!.container.textContent?.includes("两步验证"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Two-factor authentication"));
 
-    clickButton(mounted.container, "返回登录");
+    clickButton(mounted.container, "Back to sign-in");
     await flush();
     expect(useAuth.getState().pendingMfa).toBeNull();
     await flushUntil(() => mounted!.container.querySelectorAll("input").length >= 2);

@@ -287,7 +287,7 @@ func TestRemoteCallConcurrent401SharesSingleRelogin(t *testing.T) {
 		if cookie.Value == staleCookie.Load() {
 			staleStarted <- struct{}{}
 			<-releaseStale
-			writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录"))
+			writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "The session is invalid or missing; sign in again"))
 			return
 		}
 		fixture.session(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

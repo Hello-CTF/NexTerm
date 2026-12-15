@@ -70,64 +70,64 @@ export interface KeybindingAction {
 // themselves, so the web build takes Ctrl+Alt there. A second action on the same key adds Alt (Ctrl+Shift+T opens a
 // tab, Ctrl+Shift+Alt+T restores one).
 export const KEYBINDING_ACTIONS: KeybindingAction[] = [
-  { id: "commandPalette", label: t("跳转面板"), defaultBinding: "Mod+Shift+p" },
-  { id: "quickConnect", label: t("快速连接"), defaultBinding: "Mod+Shift+k" },
-  { id: "newTerminal", label: t("新建终端标签页"), defaultBinding: "Mod+t", ctrlBinding: WEB ? "Ctrl+Alt+n" : "Mod+Shift+t" },
-  { id: "nextWorkspace", label: t("下一个工作区"), defaultBinding: WEB ? "Ctrl+Alt+ArrowRight" : "Mod+Alt+ArrowRight" },
-  { id: "previousWorkspace", label: t("上一个工作区"), defaultBinding: WEB ? "Ctrl+Alt+ArrowLeft" : "Mod+Alt+ArrowLeft" },
-  { id: "nextTab", label: t("下一个标签页"), defaultBinding: WEB ? "Ctrl+Alt+]" : "Ctrl+Tab", macDefaultBinding: "Mod+Shift+]" },
-  { id: "previousTab", label: t("上一个标签页"), defaultBinding: WEB ? "Ctrl+Alt+[" : "Ctrl+Shift+Tab", macDefaultBinding: "Mod+Shift+[" },
-  { id: "focusPaneLeft", label: t("聚焦左侧窗格"), defaultBinding: WEB ? "Ctrl+Shift+Alt+ArrowLeft" : "Mod+Shift+Alt+ArrowLeft" },
-  { id: "focusPaneRight", label: t("聚焦右侧窗格"), defaultBinding: WEB ? "Ctrl+Shift+Alt+ArrowRight" : "Mod+Shift+Alt+ArrowRight" },
-  { id: "focusPaneUp", label: t("聚焦上方窗格"), defaultBinding: WEB ? "Ctrl+Alt+ArrowUp" : "Mod+Alt+ArrowUp" },
-  { id: "focusPaneDown", label: t("聚焦下方窗格"), defaultBinding: WEB ? "Ctrl+Alt+ArrowDown" : "Mod+Alt+ArrowDown" },
-  { id: "toggleSidebar", label: t("收起 / 展开左侧栏"), defaultBinding: "Mod+b", ctrlBinding: WEB ? "Ctrl+Shift+b" : "Mod+Shift+b" },
-  { id: "toggleAiSidebar", label: t("收起 / 展开 AI 侧栏"), defaultBinding: "Mod+j", ctrlBinding: WEB ? "Ctrl+Alt+j" : "Mod+Shift+j" },
-  { id: "closeTab", label: t("关闭当前标签页"), defaultBinding: "Mod+w", ctrlBinding: WEB ? "Ctrl+Alt+w" : "Mod+Shift+w" },
+  { id: "commandPalette", label: t("Jump palette"), defaultBinding: "Mod+Shift+p" },
+  { id: "quickConnect", label: t("Quick connect"), defaultBinding: "Mod+Shift+k" },
+  { id: "newTerminal", label: t("New terminal tab"), defaultBinding: "Mod+t", ctrlBinding: WEB ? "Ctrl+Alt+n" : "Mod+Shift+t" },
+  { id: "nextWorkspace", label: t("Next workspace"), defaultBinding: WEB ? "Ctrl+Alt+ArrowRight" : "Mod+Alt+ArrowRight" },
+  { id: "previousWorkspace", label: t("Previous workspace"), defaultBinding: WEB ? "Ctrl+Alt+ArrowLeft" : "Mod+Alt+ArrowLeft" },
+  { id: "nextTab", label: t("Next tab"), defaultBinding: WEB ? "Ctrl+Alt+]" : "Ctrl+Tab", macDefaultBinding: "Mod+Shift+]" },
+  { id: "previousTab", label: t("Previous tab"), defaultBinding: WEB ? "Ctrl+Alt+[" : "Ctrl+Shift+Tab", macDefaultBinding: "Mod+Shift+[" },
+  { id: "focusPaneLeft", label: t("Focus pane on the left"), defaultBinding: WEB ? "Ctrl+Shift+Alt+ArrowLeft" : "Mod+Shift+Alt+ArrowLeft" },
+  { id: "focusPaneRight", label: t("Focus pane on the right"), defaultBinding: WEB ? "Ctrl+Shift+Alt+ArrowRight" : "Mod+Shift+Alt+ArrowRight" },
+  { id: "focusPaneUp", label: t("Focus pane above"), defaultBinding: WEB ? "Ctrl+Alt+ArrowUp" : "Mod+Alt+ArrowUp" },
+  { id: "focusPaneDown", label: t("Focus pane below"), defaultBinding: WEB ? "Ctrl+Alt+ArrowDown" : "Mod+Alt+ArrowDown" },
+  { id: "toggleSidebar", label: t("Collapse / expand left sidebar"), defaultBinding: "Mod+b", ctrlBinding: WEB ? "Ctrl+Shift+b" : "Mod+Shift+b" },
+  { id: "toggleAiSidebar", label: t("Collapse / expand AI sidebar"), defaultBinding: "Mod+j", ctrlBinding: WEB ? "Ctrl+Alt+j" : "Mod+Shift+j" },
+  { id: "closeTab", label: t("Close current tab"), defaultBinding: "Mod+w", ctrlBinding: WEB ? "Ctrl+Alt+w" : "Mod+Shift+w" },
   // Ctrl+\ is SIGQUIT, so the Ctrl keyboards split down with Ctrl+Shift+D (iTerm2 splits down with Cmd+Shift+D).
-  { id: "splitDown", label: t("向下分屏"), defaultBinding: "Mod+\\", ctrlBinding: WEB ? "Ctrl+Shift+d" : "Mod+Shift+d" },
-  { id: "splitRight", label: t("向右分屏"), defaultBinding: "Mod+Shift+\\" },
-  { id: "closePane", label: t("关闭当前窗格（保留标签页）"), defaultBinding: "Mod+Shift+w", ctrlBinding: WEB ? "Ctrl+Shift+Alt+w" : "Mod+Shift+Alt+w" },
+  { id: "splitDown", label: t("Split down"), defaultBinding: "Mod+\\", ctrlBinding: WEB ? "Ctrl+Shift+d" : "Mod+Shift+d" },
+  { id: "splitRight", label: t("Split right"), defaultBinding: "Mod+Shift+\\" },
+  { id: "closePane", label: t("Close current pane (keep tabs)"), defaultBinding: "Mod+Shift+w", ctrlBinding: WEB ? "Ctrl+Shift+Alt+w" : "Mod+Shift+Alt+w" },
   // Ctrl+3…8 are control characters (as are Ctrl+Shift+2 and Ctrl+Shift+6); Ctrl+Alt+1…9 is Windows Terminal's chord.
-  { id: "switchTab", label: t("跳转到第 1-9 个标签页"), defaultBinding: "Mod+1-9", ctrlBinding: WEB ? "Ctrl+Alt+1-9" : "Mod+Alt+1-9" },
-  { id: "restoreClosedTab", label: t("恢复关闭的标签页"), defaultBinding: "Mod+Shift+t", ctrlBinding: WEB ? "Ctrl+Shift+Alt+t" : "Mod+Shift+Alt+t" },
+  { id: "switchTab", label: t("Go to tab 1-9"), defaultBinding: "Mod+1-9", ctrlBinding: WEB ? "Ctrl+Alt+1-9" : "Mod+Alt+1-9" },
+  { id: "restoreClosedTab", label: t("Reopen closed tab"), defaultBinding: "Mod+Shift+t", ctrlBinding: WEB ? "Ctrl+Shift+Alt+t" : "Mod+Shift+Alt+t" },
   // Ctrl+F is readline's forward-char, so off macOS the search takes Ctrl+Shift+F and leaves Ctrl+F to the shell.
-  { id: "terminalSearch", label: t("终端内搜索"), defaultBinding: "Ctrl+Shift+f", macBinding: "Primary+f" },
-  { id: "terminalLinks", label: t("终端链接面板"), defaultBinding: "Mod+Shift+u" },
+  { id: "terminalSearch", label: t("Search in terminal"), defaultBinding: "Ctrl+Shift+f", macBinding: "Primary+f" },
+  { id: "terminalLinks", label: t("Terminal links panel"), defaultBinding: "Mod+Shift+u" },
   // WezTerm's copy mode chord; Ctrl+Shift+X sends nothing to the program in the terminal.
-  { id: "terminalCopyMode", label: t("终端复制模式"), defaultBinding: "Mod+Shift+x" },
-  { id: "terminalQuickSelect", label: t("终端快速选择（复制或插入屏幕上的路径、链接、哈希）"), defaultBinding: "Mod+Shift+y" },
-  { id: "sessionSidebar", label: t("收起 / 展开会话侧栏"), defaultBinding: "Mod+Shift+b", ctrlBinding: WEB ? "Ctrl+Shift+Alt+b" : "Mod+Shift+Alt+b" },
-  { id: "previousPrompt", label: t("跳到上一条命令"), defaultBinding: "Mod+Shift+ArrowUp" },
-  { id: "nextPrompt", label: t("跳到下一条命令"), defaultBinding: "Mod+Shift+ArrowDown" },
-  { id: "copyLastOutput", label: t("选中并复制上一条命令的输出"), defaultBinding: "Mod+Shift+o" },
+  { id: "terminalCopyMode", label: t("Terminal copy mode"), defaultBinding: "Mod+Shift+x" },
+  { id: "terminalQuickSelect", label: t("Terminal quick select (copy or insert paths, links and hashes on screen)"), defaultBinding: "Mod+Shift+y" },
+  { id: "sessionSidebar", label: t("Collapse / expand session sidebar"), defaultBinding: "Mod+Shift+b", ctrlBinding: WEB ? "Ctrl+Shift+Alt+b" : "Mod+Shift+Alt+b" },
+  { id: "previousPrompt", label: t("Jump to previous command"), defaultBinding: "Mod+Shift+ArrowUp" },
+  { id: "nextPrompt", label: t("Jump to next command"), defaultBinding: "Mod+Shift+ArrowDown" },
+  { id: "copyLastOutput", label: t("Select and copy output of last command"), defaultBinding: "Mod+Shift+o" },
   // Ctrl+I is Tab in a terminal, and browsers keep Ctrl+Shift+I for developer tools, so only macOS uses Cmd+I.
-  { id: "generateCommand", label: t("用 AI 生成命令"), defaultBinding: "Ctrl+Shift+g", macBinding: "Primary+i" },
+  { id: "generateCommand", label: t("Generate command with AI"), defaultBinding: "Ctrl+Shift+g", macBinding: "Primary+i" },
   // Pairs with the AI input's Mod+Shift+A.
-  { id: "askAiSelection", label: t("向 AI 询问选中内容"), defaultBinding: "Mod+Shift+Alt+a" },
+  { id: "askAiSelection", label: t("Ask AI about selection"), defaultBinding: "Mod+Shift+Alt+a" },
   // A bare Escape also closes dialogs and menus and is a terminal key (vim, readline), so the default is a chord.
-  { id: "reclaimTakeover", label: t("AI 接管时收回控制权"), defaultBinding: "Mod+Shift+e" },
-  { id: "openSettings", label: t("打开设置"), defaultBinding: "Mod+," },
-  { id: "focusAiInput", label: t("聚焦 AI 输入框"), defaultBinding: "Mod+Shift+a" },
-  { id: "lockVault", label: t("锁定凭据库"), defaultBinding: "Mod+Shift+l" },
+  { id: "reclaimTakeover", label: t("Take back control during AI take-over"), defaultBinding: "Mod+Shift+e" },
+  { id: "openSettings", label: t("Open Settings"), defaultBinding: "Mod+," },
+  { id: "focusAiInput", label: t("Focus AI input"), defaultBinding: "Mod+Shift+a" },
+  { id: "lockVault", label: t("Lock credential vault"), defaultBinding: "Mod+Shift+l" },
   // Mod+Shift+L already locks the vault, so locking the whole app has no default chord.
-  { id: "lockApp", label: t("锁定 NexTerm"), defaultBinding: null },
+  { id: "lockApp", label: t("Lock NexTerm"), defaultBinding: null },
   // Ctrl+- is readline's undo (^_) and browsers keep Ctrl+= / Ctrl+- / Ctrl+0 for page zoom, so the Ctrl keyboards
   // add Alt. Mod+Shift+= is Ctrl/Cmd+Plus on most layouts and sends nothing to the terminal; the web build adds none.
   {
     id: "terminalFontIncrease",
-    label: t("增大终端字号"),
+    label: t("Increase terminal font size"),
     defaultBinding: "Mod+=",
     ctrlBinding: WEB ? "Ctrl+Alt+=" : "Mod+Alt+=",
     desktopExtraBindings: ["Mod+Shift+="],
   },
-  { id: "terminalFontDecrease", label: t("减小终端字号"), defaultBinding: "Mod+-", ctrlBinding: WEB ? "Ctrl+Alt+-" : "Mod+Alt+-" },
-  { id: "terminalFontReset", label: t("重置终端字号"), defaultBinding: "Mod+0", ctrlBinding: WEB ? "Ctrl+Alt+0" : "Mod+Alt+0" },
-  { id: "toggleZoomPane", label: t("最大化 / 还原当前窗格"), defaultBinding: "Mod+Shift+Enter" },
-  { id: "equalizeSplits", label: t("均分所有窗格"), defaultBinding: "Mod+Alt+=", ctrlBinding: WEB ? "Ctrl+Shift+Alt+=" : "Mod+Shift+Alt+=" },
+  { id: "terminalFontDecrease", label: t("Decrease terminal font size"), defaultBinding: "Mod+-", ctrlBinding: WEB ? "Ctrl+Alt+-" : "Mod+Alt+-" },
+  { id: "terminalFontReset", label: t("Reset terminal font size"), defaultBinding: "Mod+0", ctrlBinding: WEB ? "Ctrl+Alt+0" : "Mod+Alt+0" },
+  { id: "toggleZoomPane", label: t("Maximize / restore current pane"), defaultBinding: "Mod+Shift+Enter" },
+  { id: "equalizeSplits", label: t("Equalize all panes"), defaultBinding: "Mod+Alt+=", ctrlBinding: WEB ? "Ctrl+Shift+Alt+=" : "Mod+Shift+Alt+=" },
   // Not withheld from a focused terminal: Ctrl+/ is readline's undo, so the terminal keeps any chord it encodes and
   // the cheat sheet opens only where the chord reaches the app (elsewhere, or as Cmd+/ on macOS).
-  { id: "showShortcuts", label: t("快捷键速查"), defaultBinding: "Mod+/" },
+  { id: "showShortcuts", label: t("Keyboard shortcuts"), defaultBinding: "Mod+/" },
 ];
 
 const APP_ACTION_ORDER: KeybindingActionId[] = [
@@ -323,7 +323,7 @@ export function normalizeBinding(input: string): string | null {
 }
 
 export function formatBinding(binding: string | null): string {
-  if (binding === null) return t("未绑定");
+  if (binding === null) return t("Unbound");
   const parsed = parseBinding(binding);
   if (!parsed) return binding;
   const parts: string[] = [];
@@ -396,14 +396,14 @@ export type CaptureResult =
 export function captureBinding(event: KeyEventLike): CaptureResult {
   if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return { kind: "modifier" };
   const key = logicalEventKey(event);
-  if (key === null) return { kind: "invalid", reason: t("无法识别按键 {key}", { key: event.key }) };
+  if (key === null) return { kind: "invalid", reason: t("Unrecognized key {key}", { key: event.key }) };
   // On macOS desktop a captured Ctrl stays a literal Ctrl, since Mod there matches Cmd only.
   const metaOnly = modIsMetaOnly();
   const mod = metaOnly ? event.metaKey : event.ctrlKey || event.metaKey;
   const ctrl = metaOnly && event.ctrlKey && !event.metaKey;
   const named = NAMED_KEYS.has(key) || /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
   if (!mod && !ctrl && !event.shiftKey && !event.altKey && !named) {
-    return { kind: "invalid", reason: t("单个按键需要至少一个修饰键（Ctrl / Shift / Alt）") };
+    return { kind: "invalid", reason: t("A single key needs at least one modifier (Ctrl / Shift / Alt)") };
   }
   const parts: string[] = [];
   if (mod) parts.push("Mod");
@@ -422,7 +422,7 @@ export function captureBindingForAction(
   if (result.kind !== "binding" || id !== "switchTab") return result;
   const parsed = parseBinding(result.binding);
   if (!parsed || !/^[0-9]$/.test(parsed.key)) {
-    return { kind: "invalid", reason: t("标签页跳转只支持数字键（保持修饰键，1-9 通用）") };
+    return { kind: "invalid", reason: t("Tab switching only supports number keys (the modifier stays the same; 1-9 all apply)") };
   }
   const parts = result.binding.split("+");
   parts[parts.length - 1] = "1-9";

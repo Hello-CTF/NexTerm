@@ -24,9 +24,9 @@ describe("snippet run indicator", () => {
       run.update({ step: 2, waitingFor: "Password:" });
     });
     const indicator = mounted.container.querySelector('[data-testid="snippet-run-indicator"]');
-    expect(indicator?.textContent).toContain("第 2 / 3 步");
+    expect(indicator?.textContent).toContain("step 2 / 3");
     expect(indicator?.textContent).toContain("Password:");
-    click(mounted.container.querySelector('[aria-label="取消执行「login」"]')!);
+    click(mounted.container.querySelector('[aria-label="Cancel running “login”"]')!);
     expect(cancel).toHaveBeenCalledTimes(1);
     act(() => run.end());
     expect(mounted.container.querySelector('[data-testid="snippet-run-indicator"]')).toBeNull();

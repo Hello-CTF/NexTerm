@@ -66,7 +66,7 @@ export function hostHistoryTab(
   return {
     id: `history-${workspace.sessionId}`,
     kind: "hostHistory",
-    title: tr("终端历史"),
+    title: tr("Terminal history"),
     sessionId: workspace.sessionId,
     assetId: workspace.assetId,
     closable: true,
@@ -82,7 +82,7 @@ export function hostAiHistoryTab(
   return {
     id: `ai-history-${workspace.sessionId}`,
     kind: "hostAiHistory",
-    title: tr("AI 工作台"),
+    title: tr("AI workbench"),
     sessionId: workspace.sessionId,
     assetId: workspace.assetId,
     closable: true,
@@ -91,7 +91,7 @@ export function hostAiHistoryTab(
 
 // The global AI workbench tool tab; an assetId preselects that host in its filter.
 export function aiWorkbenchTab(assetId?: string): AppTab {
-  return { id: "aiWorkbench", kind: "aiWorkbench", title: tr("AI 工作台"), closable: true, ...(assetId ? { assetId } : {}) };
+  return { id: "aiWorkbench", kind: "aiWorkbench", title: tr("AI workbench"), closable: true, ...(assetId ? { assetId } : {}) };
 }
 
 export const DB_KIND_LABEL: Record<DbKind, string> = {
@@ -167,7 +167,7 @@ export function nextTabId(prefix: string): string {
 }
 
 export function makeAiDockTab(): AiDockTab {
-  return { id: nextTabId("ai"), title: tr("新对话") };
+  return { id: nextTabId("ai"), title: tr("New conversation") };
 }
 
 export function makeAiBoard(): AiBoard {
@@ -190,9 +190,9 @@ export function omitWorkspaceRuntime(
   return next;
 }
 
-// Stored layouts keep the placeholder titles of the language they were saved in: the source text and the current
-// language's both count.
-const PLACEHOLDER_WS_TITLES = new Set(["工作区", "会话", "标签", tr("工作区"), tr("会话"), tr("标签页")]);
+// Stored layouts keep the placeholder titles of the language they were saved in: the source text, the current
+// language's and the Chinese of layouts saved before English became the source language all count.
+const PLACEHOLDER_WS_TITLES = new Set(["Workspace", "Sessions", "Tabs", "工作区", "会话", "标签", tr("Workspace"), tr("Sessions"), tr("Tabs")]);
 
 export function workspaceFieldPatch(
   w: Workspace,
@@ -370,19 +370,19 @@ export function consolidateToolsWorkspace(
     }
   }
   if (sourceTools && !multipleTools && !hasExternalToolTabs && !hasDuplicateToolTabs) {
-    if (sourceTools.title === tr("工具")) return workspaces;
-    return workspaces.map((w) => (w === sourceTools ? { ...w, title: tr("工具") } : w));
+    if (sourceTools.title === tr("Tools")) return workspaces;
+    return workspaces.map((w) => (w === sourceTools ? { ...w, title: tr("Tools") } : w));
   }
 
   let tools: Workspace;
   if (sourceTools) {
-    tools = { ...sourceTools, title: tr("工具") };
+    tools = { ...sourceTools, title: tr("Tools") };
   } else {
     const pane = makePane();
     tools = {
       id: nextTabId("ws-tools"),
       kind: "tools",
-      title: tr("工具"),
+      title: tr("Tools"),
       panes: [pane],
       activePaneId: pane.id,
       closable: true,

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -26,13 +27,13 @@ func (m *Manager) applyInstall(ctx context.Context, archive string, _ *os.File) 
 			return "", err
 		}
 		if _, err := os.Stat(target); err != nil {
-			return "", userErrorf(UserErrorIO, "安装完成后未找到新可执行文件 %s", target)
+			return "", userErrorf(UserErrorIO, msg.T("The new executable was not found after installation %s"), target)
 		}
 		return target, nil
 	}
 	executable := m.ExePath
 	if err := installWindowsPayload(executable, func() error { return runInstaller(ctx, archive) }); err != nil {
-		return "", userErrorf(UserErrorIO, "安装更新文件失败: %w", err)
+		return "", userErrorf(UserErrorIO, msg.T("Failed to install the update file: %w"), err)
 	}
 	return executable, nil
 }
@@ -45,7 +46,7 @@ func (m *Manager) installBlocker() string {
 func runInstaller(ctx context.Context, archive string) error {
 	command := exec.CommandContext(ctx, archive, "/S")
 	if output, err := command.CombinedOutput(); err != nil {
-		return userErrorf(UserErrorIO, "NSIS 静默安装失败: %w (%s)", err, output)
+		return userErrorf(UserErrorIO, msg.T("NSIS silent install failed: %w (%s)"), err, output)
 	}
 	return nil
 }

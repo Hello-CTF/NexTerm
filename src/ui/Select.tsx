@@ -95,7 +95,7 @@ export function usePopupPlacement(
   return placement;
 }
 
-export function Select({ id, ariaLabel, value, options, onChange, disabled, className = "", placeholder = t("请选择"), title, triggerClassName, ariaInvalid, ariaDescribedBy }: SelectProps) {
+export function Select({ id, ariaLabel, value, options, onChange, disabled, className = "", placeholder = t("Choose"), title, triggerClassName, ariaInvalid, ariaDescribedBy }: SelectProps) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

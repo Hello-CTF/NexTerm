@@ -48,8 +48,8 @@ describe("device alert notifications", () => {
     expect(show).toHaveBeenCalledTimes(1);
     expect(show).toHaveBeenCalledWith({
       id: "device-alert:n1",
-      title: "web-01 · 磁盘告警",
-      body: "磁盘使用率 93%，超过 90% 已持续 10 分钟",
+      title: "web-01 · Disk alert",
+      body: "Disk utilization 93%, over 90% for 10 minutes",
     });
     expect(toast).not.toHaveBeenCalled();
   });
@@ -59,7 +59,7 @@ describe("device alert notifications", () => {
     notifier.consume("u1", alerts(), deps);
     notifier.consume("u1", alerts(event("n1", { device_id: "gone" })), deps);
     await settle();
-    expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "设备 · 磁盘告警" }));
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "Device · Disk alert" }));
   });
 
   it("stays silent for muted events", async () => {
@@ -109,10 +109,10 @@ describe("device alert notifications", () => {
     await settle();
     expect(show).toHaveBeenCalledTimes(1);
     const arg = (show.mock.calls[0] as unknown as [{ title: string; body: string }])[0];
-    expect(arg.title).toBe("web-01 · 2 条告警");
-    expect(arg.body).toContain("磁盘使用率");
-    expect(arg.body).toContain("CPU 使用率");
-    expect(arg.body).toContain("；");
+    expect(arg.title).toBe("web-01 · 2 alerts");
+    expect(arg.body).toContain("Disk utilization");
+    expect(arg.body).toContain("CPU usage");
+    expect(arg.body).toContain("; ");
   });
 
   it("keeps different devices apart and truncates long bodies", async () => {
@@ -123,8 +123,8 @@ describe("device alert notifications", () => {
     await settle();
     expect(show).toHaveBeenCalledTimes(2);
     const titles = show.mock.calls.map((c) => (c as unknown as [{ title: string }])[0].title);
-    expect(titles).toContain("设备 · 磁盘告警");
-    expect(titles).toContain("web-01 · 12 条告警");
+    expect(titles).toContain("Device · Disk alert");
+    expect(titles).toContain("web-01 · 12 alerts");
     const merged = show.mock.calls.map((c) => (c as unknown as [{ title: string; body: string }])[0]).find((a) => a.title.includes("12"))!;
     expect(merged.body.length).toBeLessThanOrEqual(200);
   });

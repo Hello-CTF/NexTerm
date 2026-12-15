@@ -72,7 +72,7 @@ func TestFSTransferIPCStagedDownloadHonorsWriteBudget(t *testing.T) {
 }
 
 func TestFSTransferIPCStagedDownloadRefusedWhenQuotaExhausted(t *testing.T) {
-	staged := &fakeStagedBlobResolver{dir: t.TempDir(), writeErr: errors.New("暂存空间已达上限，请等待已有传输完成或稍后重试")}
+	staged := &fakeStagedBlobResolver{dir: t.TempDir(), writeErr: errors.New("Staging space is full. Wait for current transfers to finish or try again later")}
 	dispatcher, ctx, sessionID := newStagedFSTransferTestDispatcher(t, staged)
 	remote := filepath.Join(t.TempDir(), "remote.bin")
 	if err := os.WriteFile(remote, []byte("abc"), 0o600); err != nil {

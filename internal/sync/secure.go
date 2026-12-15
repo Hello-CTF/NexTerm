@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 func (s *Service) vaultStatus() (initialized, unlocked bool) {
@@ -19,10 +20,10 @@ func (s *Service) vaultStatus() (initialized, unlocked bool) {
 func (s *Service) protectSettingSecret(ctx context.Context, plaintext string) (string, error) {
 	initialized, unlocked := s.vaultStatus()
 	if !initialized {
-		return "", ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化，无法安全保存同步链接设置；请先完成凭据保护初始化")
+		return "", ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized, so the sync link settings cannot be saved securely; complete credential protection setup first"))
 	}
 	if !unlocked {
-		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库已锁定，请先解锁")
+		return "", ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is locked; unlock it first"))
 	}
 	return s.vault.EncryptSecret(ctx, plaintext)
 }
@@ -30,7 +31,7 @@ func (s *Service) protectSettingSecret(ctx context.Context, plaintext string) (s
 // revealSettingSecret reads the persisted sync link setting, an enc:v1: envelope decrypted via the vault.
 func (s *Service) revealSettingSecret(ctx context.Context, stored string) (string, error) {
 	if s.vault == nil {
-		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库已锁定，请先解锁")
+		return "", ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is locked; unlock it first"))
 	}
 	return s.vault.DecryptSecret(ctx, stored)
 }

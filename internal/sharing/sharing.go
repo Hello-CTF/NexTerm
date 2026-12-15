@@ -47,6 +47,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
@@ -90,7 +91,7 @@ func (p Permission) AllowsWrite() bool { return p == PermissionReadWrite }
 
 // ErrTokenNotFound means the public link token does not exist; the HTTP entry point counts random token attempts
 // toward rate-limit backoff, while other denial reasons (revoked/expired/not-yet-valid/device offline) do not punish the link holder.
-var ErrTokenNotFound = ipc.NewError(ipc.CodeForbidden, "分享链接无效")
+var ErrTokenNotFound = ipc.NewError(ipc.CodeForbidden, msg.T("The share link is invalid"))
 
 func permissionFor(write bool) Permission {
 	if write {
@@ -165,7 +166,7 @@ func New(config Config, options ...Option) (*Service, error) {
 }
 
 func dbError(err error) error {
-	return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 }
 
 func hashSecret(secret string) string {
@@ -176,7 +177,7 @@ func hashSecret(secret string) string {
 func randomSecret(bytes int) (string, error) {
 	raw := make([]byte, bytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误: 随机密钥生成失败", err)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the random key"), err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
@@ -192,7 +193,7 @@ func normalizeTTL(ttl, fallback time.Duration) (time.Duration, error) {
 		ttl = fallback
 	}
 	if ttl < minShareTTL || ttl > maxShareTTL {
-		return 0, ipc.BadParam(fmt.Errorf("分享有效期需在 %s-%s 之间", minShareTTL, maxShareTTL))
+		return 0, ipc.BadParam(msg.Errorf("The share validity period must be between %s and %s", minShareTTL, maxShareTTL))
 	}
 	return ttl, nil
 }
@@ -219,7 +220,7 @@ func (s *Service) audit(ctx context.Context, kind string, payload auditPayload) 
 func (s *Service) writeAudit(ctx context.Context, kind string, payload any) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
 	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {
@@ -241,7 +242,7 @@ func (s *Service) loadGrant(ctx context.Context, deviceID string) (*deviceGrant,
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ipc.NewError(ipc.CodeNotFound, "设备不存在")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 	}
 	if err != nil {
 		return nil, dbError(err)
@@ -256,9 +257,9 @@ func (s *Service) authorizeDevice(ctx context.Context, identity *account.Identit
 	case err != nil:
 		return nil, "deny", "not_found", err
 	case grant.revoked:
-		return nil, "deny", "device_revoked", ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return nil, "deny", "device_revoked", ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	case grant.userID != identity.UserID:
-		return nil, "deny", "not_owner", ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+		return nil, "deny", "not_owner", ipc.NewError(ipc.CodeForbidden, msg.T("The device does not belong to this user"))
 	case grant.localHelper:
 		return nil, "deny", "local_helper", errLocalHelperNotShareable
 	}
@@ -267,7 +268,7 @@ func (s *Service) authorizeDevice(ctx context.Context, identity *account.Identit
 
 // errLocalHelperNotShareable denies every share of a desktop that exposes its
 // local helper: its terminals are reachable by its owner only.
-var errLocalHelperNotShareable = ipc.NewError(ipc.CodeForbidden, "桌面本机终端只对设备所有者开放，不能分享")
+var errLocalHelperNotShareable = ipc.NewError(ipc.CodeForbidden, msg.T("The desktop local terminal is only exposed to the device owner and cannot be shared"))
 
 // authorize is the authorization point for share device actions: only the device owner is allowed, and revoked devices
 // are always denied; every decision (allow or deny) is written to the audit log.
@@ -290,16 +291,16 @@ func (s *Service) checkDeviceBinding(ctx context.Context, grant *Grant) (string,
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(grant.DeviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "device_not_found", ipc.NewError(ipc.CodeForbidden, "设备不存在")
+		return "device_not_found", ipc.NewError(ipc.CodeForbidden, msg.T("The device does not exist"))
 	}
 	if err != nil {
 		return "", dbError(err)
 	}
 	if device.RevokedAt != nil {
-		return "device_revoked", ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return "device_revoked", ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	}
 	if device.UserID != grant.OwnerID {
-		return "owner_mismatch", ipc.NewError(ipc.CodeForbidden, "设备归属与授权不一致")
+		return "owner_mismatch", ipc.NewError(ipc.CodeForbidden, msg.T("The device ownership does not match the authorization"))
 	}
 	if device.Kind == store.DeviceKindLocalHelper {
 		return "local_helper", errLocalHelperNotShareable
@@ -313,16 +314,16 @@ func (s *Service) requireDaemon(ctx context.Context, deviceID string) error {
 	deviceAgent := s.q.DeviceAgent
 	agent, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeForbidden, "设备未接入代理")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device has no agent connected"))
 	}
 	if err != nil {
 		return dbError(err)
 	}
 	if !agent.TerminalEnabled {
-		return ipc.NewError(ipc.CodeForbidden, "设备终端功能已禁用")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device terminal feature is disabled"))
 	}
 	if agent.LastSeenAt == nil || s.now()-*agent.LastSeenAt > s.agentStaleness.Milliseconds() {
-		return ipc.NewError(ipc.CodeDisconnected, "设备代理离线")
+		return ipc.NewError(ipc.CodeDisconnected, msg.T("The device agent is offline"))
 	}
 	if s.agentProbe != nil {
 		if err := s.agentProbe(ctx, deviceID); err != nil {

@@ -355,11 +355,11 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="文件树"]')).toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="File tree"]')).toBeNull();
     expect(tree("file-tree")?.getAttribute("data-session")).toBe("s1");
     expect(tree("asset-tree")).toBeNull();
-    expect(active("资产")).toBe(false);
-    expect(active("凭据")).toBe(false);
+    expect(active("Assets")).toBe(false);
+    expect(active("Credentials")).toBe(false);
     // The tools area keeps its saved choice meanwhile.
     expect(useUi.getState().leftMode).toBe("assets");
   });
@@ -369,12 +369,12 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
     expect(tree("asset-tree")).not.toBeNull();
-    expect(active("资产")).toBe(true);
+    expect(active("Assets")).toBe(true);
 
-    await clickRail("凭据");
+    await clickRail("Credentials");
     expect(tree("credentials-sidebar")).not.toBeNull();
-    expect(active("凭据")).toBe(true);
-    expect(active("资产")).toBe(false);
+    expect(active("Credentials")).toBe(true);
+    expect(active("Assets")).toBe(false);
     expect(useUi.getState().leftMode).toBe("credentials");
     expect(useUi.getState().leftOverride).toBeNull();
     expect(tree("file-tree")).toBeNull();
@@ -394,41 +394,41 @@ describe("App workspace actions", () => {
 
     it("switches to the asset tree or credentials and highlights the matching button", async () => {
       await mountHost();
-      await clickRail("资产");
+      await clickRail("Assets");
       expect(tree("asset-tree")).not.toBeNull();
       expect(tree("file-tree")).toBeNull();
-      expect(active("资产")).toBe(true);
-      expect(active("凭据")).toBe(false);
+      expect(active("Assets")).toBe(true);
+      expect(active("Credentials")).toBe(false);
       // The persisted tools-area choice is untouched.
       expect(useUi.getState().leftMode).toBe("assets");
 
-      await clickRail("凭据");
+      await clickRail("Credentials");
       expect(tree("credentials-sidebar")).not.toBeNull();
-      expect(active("凭据")).toBe(true);
-      expect(active("资产")).toBe(false);
+      expect(active("Credentials")).toBe(true);
+      expect(active("Assets")).toBe(false);
       expect(useUi.getState().leftMode).toBe("assets");
     });
 
     it("reverts when the active button is clicked again", async () => {
       await mountHost();
-      await clickRail("凭据");
-      await clickRail("凭据");
+      await clickRail("Credentials");
+      await clickRail("Credentials");
       expect(tree("file-tree")).not.toBeNull();
-      expect(active("凭据")).toBe(false);
+      expect(active("Credentials")).toBe(false);
     });
 
     it("keeps the asset tree when the active workspace changes", async () => {
       await mountHost();
-      await clickRail("资产");
+      await clickRail("Assets");
       act(() => useUi.getState().setActiveWorkspace("ws-b"));
       await flush();
       expect(tree("asset-tree")).not.toBeNull();
-      expect(active("资产")).toBe(true);
+      expect(active("Assets")).toBe(true);
     });
 
     it("keeps the asset tree when something is connected or opened from it (connect focus)", async () => {
       await mountHost();
-      await clickRail("资产");
+      await clickRail("Assets");
       act(() => useUi.getState().bumpConnectFocusRevision());
       await flush();
       expect(tree("asset-tree")).not.toBeNull();
@@ -437,7 +437,7 @@ describe("App workspace actions", () => {
 
     it("keeps the asset tree while the user works in the main area", async () => {
       await mountHost();
-      await clickRail("资产");
+      await clickRail("Assets");
       const main = mounted!.container.querySelector<HTMLElement>("#nx-main")!;
       act(() => {
         main.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
@@ -445,11 +445,11 @@ describe("App workspace actions", () => {
       });
       await flush();
       expect(tree("asset-tree")).not.toBeNull();
-      expect(active("资产")).toBe(true);
+      expect(active("Assets")).toBe(true);
 
-      await clickRail("资产");
+      await clickRail("Assets");
       expect(tree("file-tree")).not.toBeNull();
-      expect(active("资产")).toBe(false);
+      expect(active("Assets")).toBe(false);
     });
   });
 
@@ -467,11 +467,11 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    for (const label of ["文件树", "主机详情", "容器", "磁盘挂载", "端口转发", "日志", "后台会话"]) {
+    for (const label of ["File tree", "Host details", "Containers", "Disk mount", "Port forwarding", "Logs", "Background sessions"]) {
       expect(mounted.container.querySelector(`button[aria-label="${label}"]`)).toBeNull();
     }
     // History needs no host, so it stays.
-    expect(railButton("终端历史")).toBeTruthy();
+    expect(railButton("Terminal history")).toBeTruthy();
   });
 
   it("opens the current host's detail page from the rail", async () => {
@@ -485,7 +485,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    await clickRail("主机详情");
+    await clickRail("Host details");
     const detailHosts = () =>
       useUi.getState().workspaces.flatMap((workspace) => workspace.panes).flatMap((pane) => pane.tabs).filter((tab) => tab.kind === "host").map((tab) => tab.assetId);
     expect(detailHosts()).toEqual(["device/d-1"]);
@@ -493,7 +493,7 @@ describe("App workspace actions", () => {
     // Another host opens its own detail tab next to the first.
     act(() => useUi.getState().setActiveWorkspace(ssh.id));
     await flush();
-    await clickRail("主机详情");
+    await clickRail("Host details");
     expect(detailHosts()).toEqual(["device/d-1", "asset-ssh"]);
   });
 
@@ -508,7 +508,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    for (const label of ["磁盘挂载", "容器", "端口转发", "日志"]) {
+    for (const label of ["Disk mount", "Containers", "Port forwarding", "Logs"]) {
       await clickRail(label);
     }
 
@@ -528,7 +528,7 @@ describe("App workspace actions", () => {
       ?.panes.flatMap((pane) => pane.tabs)
       .find((tab) => tab.kind === "log");
     expect(isMultiHostLogTabId(logTab?.id ?? "")).toBe(true);
-    expect(logTab).toEqual(expect.objectContaining({ title: "多主机日志", logSessionIds: ["s2"] }));
+    expect(logTab).toEqual(expect.objectContaining({ title: "Multi-host logs", logSessionIds: ["s2"] }));
     expect(
       useUi
         .getState()
@@ -551,11 +551,11 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    await clickRail("后台会话");
+    await clickRail("Background sessions");
     act(() => useUi.getState().setActiveWorkspace(second.id));
     await flush();
-    await clickRail("后台会话");
-    await clickRail("后台会话");
+    await clickRail("Background sessions");
+    await clickRail("Background sessions");
 
     for (const [workspaceId, sessionId, assetId] of [
       [first.id, "s1", "asset-1"],
@@ -583,9 +583,9 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).toBeNull();
     act(() => useUi.getState().updateTab("direct", { retainable: true }));
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
   });
 
   it("keeps the background entry with a count on SSH hosts that only have direct terminals", async () => {
@@ -604,10 +604,10 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    const entry = () => mounted?.container.querySelector('button[aria-label="后台会话"]');
+    const entry = () => mounted?.container.querySelector('button[aria-label="Background sessions"]');
     expect(entry()).not.toBeNull();
     await waitForRendered(() => expect(entry()?.querySelector(".nx-rail-count")?.textContent).toBe("1"));
-    await clickRail("后台会话");
+    await clickRail("Background sessions");
     expect(allTabs().some((tab) => tab.kind === "background")).toBe(true);
   });
 
@@ -618,8 +618,8 @@ describe("App workspace actions", () => {
     await flush();
     act(() => useUi.setState({ workspaces: [workspaceOf("s1", [{ ...terminal, id: "direct", tabId: "kernel-direct", retainable: false }])] }));
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
-    await clickRail("后台会话");
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
+    await clickRail("Background sessions");
     expect(allTabs().some((tab) => tab.kind === "background")).toBe(true);
   });
 
@@ -630,17 +630,17 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
   });
 
   it("keeps an already opened background page accessible with only direct terminals", async () => {
-    const background: AppTab = { id: "background-ws", kind: "background", title: "后台会话", sessionId: "s1", closable: true };
+    const background: AppTab = { id: "background-ws", kind: "background", title: "Background sessions", sessionId: "s1", closable: true };
     useUi.setState({ sessions: [sessionOf("s1")], workspaces: [workspaceOf("s1", [background])], activeWorkspaceId: "ws" });
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
-    await clickRail("后台会话");
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
+    await clickRail("Background sessions");
     expect(allTabs().filter((tab) => tab.kind === "background")).toHaveLength(1);
   });
 
@@ -652,7 +652,7 @@ describe("App workspace actions", () => {
         {
           id: "history",
           kind: "history",
-          title: "终端历史",
+          title: "Terminal history",
           assetId: "asset-user",
           closable: true,
         },
@@ -663,7 +663,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    await clickRail("终端历史");
+    await clickRail("Terminal history");
 
     const histories = allTabs().filter((tab) => tab.kind === "history");
     expect(histories).toHaveLength(1);
@@ -683,8 +683,8 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    await clickRail("终端历史");
-    await clickRail("终端历史");
+    await clickRail("Terminal history");
+    await clickRail("Terminal history");
 
     const hostTabs = useUi.getState().workspaces.find((w) => w.id === host.id)!.panes.flatMap((p) => p.tabs);
     const histories = hostTabs.filter((tab) => tab.kind === "hostHistory");
@@ -701,8 +701,8 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    await clickRail("AI 工作台");
-    await clickRail("AI 工作台");
+    await clickRail("AI workbench");
+    await clickRail("AI workbench");
 
     const hostTabs = useUi.getState().workspaces.find((w) => w.id === host.id)!.panes.flatMap((p) => p.tabs);
     const scoped = hostTabs.filter((tab) => tab.kind === "hostAiHistory");
@@ -719,7 +719,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    await clickRail("AI 工作台");
+    await clickRail("AI workbench");
 
     const toolsTabs = useUi.getState().workspaces.find((w) => w.kind === "tools")!.panes.flatMap((p) => p.tabs);
     expect(toolsTabs.filter((tab) => tab.kind === "aiWorkbench")).toHaveLength(1);
@@ -731,7 +731,7 @@ describe("App workspace actions", () => {
   it("gives terminal history, the audit log and the AI workbench distinct rail icons", async () => {
     mounted = mountApp();
     await flush();
-    const icons = ["终端历史", "审计日志", "AI 工作台"].map((label) => railButton(label).querySelector("svg")?.innerHTML ?? "");
+    const icons = ["Terminal history", "Audit log", "AI workbench"].map((label) => railButton(label).querySelector("svg")?.innerHTML ?? "");
     expect(icons.every((icon) => icon !== "")).toBe(true);
     expect(new Set(icons).size).toBe(3);
   });
@@ -745,7 +745,7 @@ describe("App workspace actions", () => {
     await flush();
 
     const databaseButton = mounted.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="数据库"]',
+      'button[aria-label="Databases"]',
     );
     expect(databaseButton?.getAttribute("data-tip")).toContain("MySQL / PostgreSQL / Redis");
     if (!databaseButton) throw new Error("Database button not found");
@@ -765,7 +765,7 @@ describe("App workspace actions", () => {
     await flush();
     await flush();
 
-    const databaseButton = mounted.container.querySelector('button[aria-label="数据库"]');
+    const databaseButton = mounted.container.querySelector('button[aria-label="Databases"]');
     if (!databaseButton) throw new Error("Database button not found");
     click(databaseButton);
     await flush();
@@ -785,26 +785,26 @@ describe("App workspace scope", () => {
     });
     mounted = mountApp();
     await flush();
-    const switcher = mounted.container.querySelector('button[aria-label^="切换工作区"]');
+    const switcher = mounted.container.querySelector('button[aria-label^="Switch workspace"]');
     if (!switcher) throw new Error("Workspace switcher not found");
     click(switcher);
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("关闭所有工作区");
-    expect(text).not.toContain("结束全部终端进程");
-    expect(text).not.toContain("新建工作区");
-    const rowClose = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="关闭工作区 workspace"]');
+    expect(text).toContain("Close all workspaces");
+    expect(text).not.toContain("End all terminal processes");
+    expect(text).not.toContain("New workspace");
+    const rowClose = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Close workspace workspace"]');
     if (!rowClose) throw new Error("Workspace row close action not found");
     click(rowClose);
     await flush();
     expect(useUi.getState().workspaces.map((workspace) => workspace.id)).toEqual(["ws-2"]);
 
-    const nextSwitcher = mounted.container.querySelector('button[aria-label^="切换工作区"]');
+    const nextSwitcher = mounted.container.querySelector('button[aria-label^="Switch workspace"]');
     if (!nextSwitcher) throw new Error("Workspace switcher not found after close");
     click(nextSwitcher);
     await flush();
     const closeAll = [...mounted.container.querySelectorAll<HTMLButtonElement>(".nx-menu-item")].find(
-      (button) => button.querySelector(".nx-menu-label")?.textContent === "关闭所有工作区",
+      (button) => button.querySelector(".nx-menu-label")?.textContent === "Close all workspaces",
     );
     if (!closeAll) throw new Error("Bulk workspace close action not found");
     click(closeAll);
@@ -820,7 +820,7 @@ describe("App workspace scope", () => {
           ...workspaceOf(),
           id: "ws-tools",
           kind: "tools",
-          title: "工具",
+          title: "Tools",
           panes: [
             {
               id: "pane",
@@ -920,7 +920,7 @@ describe("App workspace scope", () => {
 describe("App empty states", () => {
   it("keeps the welcome actions on a first desktop launch instead of opening the local host", async () => {
     envState.transport = "desktop";
-    mocks.assetList.mockResolvedValue([assetOf({ id: "local", name: "本机", kind: "local", builtin: true })]);
+    mocks.assetList.mockResolvedValue([assetOf({ id: "local", name: "This computer", kind: "local", builtin: true })]);
     try {
       mounted = mountApp();
       await flush();
@@ -929,7 +929,7 @@ describe("App empty states", () => {
       expect(useUi.getState().workspaces).toEqual([]);
       const main = mounted.container.querySelector("main");
       expect(main?.querySelector("[data-testid='welcome-page']")).not.toBeNull();
-      expect([...(main?.querySelectorAll("button") ?? [])].some((button) => button.textContent?.trim() === "打开本机终端")).toBe(true);
+      expect([...(main?.querySelectorAll("button") ?? [])].some((button) => button.textContent?.trim() === "Open local terminal")).toBe(true);
     } finally {
       envState.transport = "web";
     }
@@ -939,7 +939,7 @@ describe("App empty states", () => {
     mounted = mountApp();
     await flush();
     expect(mounted.container.querySelector("header")?.textContent).toContain(
-      "暂无工作区，双击左侧资产连接主机",
+      "No workspaces yet. Double-click an asset on the left to connect to a host.",
     );
   });
 
@@ -950,10 +950,10 @@ describe("App empty states", () => {
     const main = mounted.container.querySelector("main");
     expect(
       [...(main?.querySelectorAll("button") ?? [])].some(
-        (button) => button.textContent?.trim() === "跳转面板",
+        (button) => button.textContent?.trim() === "Jump palette",
       ),
     ).toBe(true);
-    expect(main?.textContent).toContain("数据库和 AI，集中在一个工作台");
+    expect(main?.textContent).toContain("databases, and AI in one workbench");
   });
 
   it("hides the palette action without onPalette and uses stable keys for duplicate bindings", async () => {
@@ -976,10 +976,10 @@ describe("App empty states", () => {
       const main = mounted.container.querySelector("main");
       expect(
         [...(main?.querySelectorAll("button") ?? [])].some(
-          (button) => button.textContent?.trim() === "跳转面板",
+          (button) => button.textContent?.trim() === "Jump palette",
         ),
       ).toBe(false);
-      expect(main?.textContent).toContain("数据库和 AI，集中在一个工作台");
+      expect(main?.textContent).toContain("databases, and AI in one workbench");
       const duplicateKeyWarnings = errorSpy.mock.calls.filter((args) =>
         args.some((arg) => String(arg).includes("same key")),
       );
@@ -1203,10 +1203,10 @@ describe("App tab markers", () => {
     await flush();
 
     const tabEl = mounted.container.querySelector('[data-tab-id="t1"]');
-    expect(tabEl?.getAttribute("title")).toContain("有新输出");
-    expect(tabEl?.getAttribute("title")).toContain("上次关闭失败：资源不存在：tab not found");
-    expect(tabEl?.querySelector('[role="img"][aria-label="有新输出"]')).not.toBeNull();
-    expect(tabEl?.querySelector('[role="img"][aria-label="关闭失败：资源不存在：tab not found"]')).not.toBeNull();
+    expect(tabEl?.getAttribute("title")).toContain("New output");
+    expect(tabEl?.getAttribute("title")).toContain("Last close failed: 资源不存在：tab not found");
+    expect(tabEl?.querySelector('[role="img"][aria-label="New output"]')).not.toBeNull();
+    expect(tabEl?.querySelector('[role="img"][aria-label="Close failed: 资源不存在：tab not found"]')).not.toBeNull();
   });
 
   it("updates unread markers without rerendering terminal panes", async () => {
@@ -1228,8 +1228,8 @@ describe("App tab markers", () => {
     await flush();
 
     const tabEl = mounted.container.querySelector('[data-tab-id="t2"]');
-    expect(tabEl?.getAttribute("title")).toContain("有新输出");
-    expect(tabEl?.querySelector('[aria-label="有新输出"]')).not.toBeNull();
+    expect(tabEl?.getAttribute("title")).toContain("New output");
+    expect(tabEl?.querySelector('[aria-label="New output"]')).not.toBeNull();
     expect(mocks.terminalPaneProps.length).toBe(before);
     expect(renderCount("t1")).toBeGreaterThan(0);
     expect(renderCount("t2")).toBeGreaterThan(0);
@@ -1288,12 +1288,12 @@ async function submitRenameDraft(draft: string): Promise<void> {
     tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 12 }));
   });
   await flush();
-  clickButton(mounted.container, "重命名");
+  clickButton(mounted.container, "Rename");
   await flush();
   const input = mounted.container.querySelector<HTMLInputElement>(".nx-modal input");
   if (!input) throw new Error("rename input not found");
   setInputValue(input, draft);
-  clickButton(mounted.container, "确定");
+  clickButton(mounted.container, "OK");
   await flush();
 }
 
@@ -1324,7 +1324,7 @@ describe("App terminal rename", () => {
     await submitRenameDraft("draft-title");
     await flush();
     const modal = mounted?.container.querySelector(".nx-modal");
-    expect(modal?.textContent).toContain("名称已被其他操作修改");
+    expect(modal?.textContent).toContain("The name was changed by another operation");
     const input = modal?.querySelector<HTMLInputElement>("input");
     expect(input?.value).toBe("draft-title");
     const tabs = useUi.getState().workspaces[0]?.panes[0]?.tabs ?? [];
@@ -1391,9 +1391,9 @@ describe("App shell notification layout", () => {
       expect(controls?.nextElementSibling).toBe(title);
       expect(header?.querySelector(".nx-window-controls")).toBeNull();
       for (const [label, action] of [
-        ["关闭窗口", mocks.closeWindow],
-        ["最小化窗口", mocks.minimiseWindow],
-        ["最大化或还原窗口", mocks.toggleMaximiseWindow],
+        ["Close window", mocks.closeWindow],
+        ["Minimize window", mocks.minimiseWindow],
+        ["Maximize or restore window", mocks.toggleMaximiseWindow],
       ] as const) {
         const button = controls?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
         if (!button) throw new Error(`Window control not found: ${label}`);
@@ -1434,9 +1434,9 @@ describe("App shell notification layout", () => {
     expect(header?.style.getPropertyValue("--wails-draggable")).toBe("drag");
 
     const controls = [
-      ["最小化窗口", mocks.minimiseWindow],
-      ["最大化或还原窗口", mocks.toggleMaximiseWindow],
-      ["关闭窗口", mocks.closeWindow],
+      ["Minimize window", mocks.minimiseWindow],
+      ["Maximize or restore window", mocks.toggleMaximiseWindow],
+      ["Close window", mocks.closeWindow],
     ] as const;
     for (const [label, action] of controls) {
       const button = header?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);

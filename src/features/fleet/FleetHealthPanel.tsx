@@ -31,12 +31,12 @@ const MAX_TARGETS = 64;
 const HEALTH_TIMEOUT_MS = 30_000;
 
 const BATCH_STATUS_LABELS: Record<string, string> = {
-  success: t("成功"),
-  exit_error: t("非零退出"),
-  transport_error: t("传输错误"),
-  timeout: t("超时"),
-  canceled: t("已取消"),
-  failed: t("失败"),
+  success: t("Success"),
+  exit_error: t("Non-zero exit"),
+  transport_error: t("Transfer error"),
+  timeout: t("Timed out"),
+  canceled: t("Canceled"),
+  failed: t("Failed"),
 };
 
 const METRIC_LABELS: Record<string, string> = {
@@ -212,12 +212,12 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
   const overflow = new Set(hosts.slice(MAX_TARGETS).map((host) => host.asset.id));
 
   return (
-    <section className="nx-pane" aria-label={t("主机概览")} data-testid="fleet-health-panel">
+    <section className="nx-pane" aria-label={t("Host overview")} data-testid="fleet-health-panel">
       <div className="nx-toolbar flex-wrap">
         <IconServer size={14} className="text-neutral-500" />
-        <h2 className="nx-toolbar-title">{t("主机概览")}</h2>
+        <h2 className="nx-toolbar-title">{t("Host overview")}</h2>
         <span className="nx-badge">{projectFocusLabel(activeProject, projectGroups)}</span>
-        <span className="nx-hint">{t("只读 · 无告警 · 默认手动刷新")}</span>
+        <span className="nx-hint">{t("Read-only · No alerts · Manual refresh by default")}</span>
         <span className="nx-spacer" />
         <button
           type="button"
@@ -226,7 +226,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
           onClick={() => void refresh()}
         >
           <IconRefresh size={12} className={running ? "animate-spin" : undefined} />
-          {running ? t("正在刷新") : t("刷新")}
+          {running ? t("Refreshing") : t("Refresh")}
         </button>
       </div>
 
@@ -235,18 +235,18 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
           <input
             type="checkbox"
             className="nx-check"
-            aria-label={t("按项目自动刷新")}
+            aria-label={t("Refresh automatically by project")}
             checked={settings.autoPoll}
             onChange={(event) => updateSettings({ autoPoll: event.target.checked })}
           />
-          {t("此项目自动刷新")}
+          {t("Refresh this project automatically")}
         </label>
         <label className="flex items-center gap-1.5 text-neutral-500">
-          {t("间隔（分钟）")}
+          {t("Interval (minutes)")}
           <input
             type="number"
             className="nx-input nx-input-sm w-20"
-            aria-label={t("自动刷新间隔（分钟）")}
+            aria-label={t("Auto refresh interval (minutes)")}
             min={FLEET_HEALTH_MIN_INTERVAL_MS / 60_000}
             max={FLEET_HEALTH_MAX_INTERVAL_MS / 60_000}
             step={1}
@@ -254,42 +254,42 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
             onChange={(event) => updateSettings({ intervalMs: Number(event.target.value) * 60_000 })}
           />
         </label>
-        <span className="nx-hint">{t("仅在本页打开时自动刷新，切换到其他页面后停止")}</span>
-        {lastRefreshed !== null && <span className="nx-hint">{t("上次刷新 {toLocaleTimeString}", { toLocaleTimeString: new Date(lastRefreshed).toLocaleTimeString() })}</span>}
+        <span className="nx-hint">{t("Refreshes automatically only while this page is open and stops when you switch to another page")}</span>
+        {lastRefreshed !== null && <span className="nx-hint">{t("Last refreshed {toLocaleTimeString}", { toLocaleTimeString: new Date(lastRefreshed).toLocaleTimeString() })}</span>}
       </div>
 
       <div className="nx-cards-wrap min-h-0 flex-1 overflow-auto p-3">
-        {(assetsQuery.isPending || groupsQuery.isPending) && <div className="nx-hint">{t("正在读取项目主机…")}</div>}
+        {(assetsQuery.isPending || groupsQuery.isPending) && <div className="nx-hint">{t("Reading project hosts…")}</div>}
         {(assetsQuery.isError || groupsQuery.isError) && (
           <div role="alert" className="mb-2 text-[11px] text-red-300">
-            {t("未能读取项目中的主机：{value}", { value: describeError(assetsQuery.error ?? groupsQuery.error) })}
+            {t("Could not read hosts in the project: {value}", { value: describeError(assetsQuery.error ?? groupsQuery.error) })}
           </div>
         )}
-        {error && <div role="alert" className="mb-2 text-[11px] text-red-300">{t("未能刷新：{error}", { error })}</div>}
-        {historyError && <div role="alert" className="mb-2 text-[11px] text-red-300">{t("未能读取最近的批量执行记录：{historyError}", { historyError })}</div>}
+        {error && <div role="alert" className="mb-2 text-[11px] text-red-300">{t("Could not refresh: {error}", { error })}</div>}
+        {historyError && <div role="alert" className="mb-2 text-[11px] text-red-300">{t("Could not read recent batch run records: {historyError}", { historyError })}</div>}
         {overflow.size > 0 && (
           <div role="status" className="mb-2 text-[11px] text-amber-300">
-            {t("单批最多探测 {MAX_TARGETS} 台；超出的 {size} 台保留在网格中并标记为未探测。", { MAX_TARGETS, size: overflow.size })}
+            {t("A single batch probes at most {MAX_TARGETS} hosts; the other {size} stay in the grid and are marked as not probed.", { MAX_TARGETS, size: overflow.size })}
           </div>
         )}
         {!assetsQuery.isPending && hosts.length === 0 && (
           <div className="rounded border border-dashed border-neutral-800 px-3 py-6 text-center text-[11px] text-neutral-500">
-            {t("当前项目暂无 SSH 主机")}
+            {t("No SSH hosts in the current project")}
           </div>
         )}
         {hosts.length > 0 && (
           <table className="nx-table nx-table-cards min-w-[1240px]">
             <thead>
               <tr>
-                <th>{t("主机")}</th>
+                <th>{t("Host")}</th>
                 <th>Reachability</th>
                 <th>Latency</th>
                 <th>Uptime</th>
                 <th>Load 1 / 5 / 15</th>
                 <th>Disk</th>
                 <th>Memory</th>
-                <th>{t("Docker 可回收")}</th>
-                <th>{t("最近批量执行")}</th>
+                <th>{t("Docker reclaimable")}</th>
+                <th>{t("Recent batch runs")}</th>
               </tr>
             </thead>
             <tbody>
@@ -301,13 +301,13 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
                     <td data-label="">
                       <div className="font-medium text-neutral-200">{host.asset.name}</div>
                       <div className="font-mono text-[10px] text-neutral-500">{host.asset.host ?? host.asset.id}</div>
-                      {!host.target.sessionId && <div className="mt-1 text-[10px] text-neutral-500">{t("未连接 SSH")}</div>}
+                      {!host.target.sessionId && <div className="mt-1 text-[10px] text-neutral-500">{t("SSH not connected")}</div>}
                     </td>
                     <td data-label="Reachability">
                       <span className={result?.reachable ? "text-green-300" : result || skipped ? "text-red-300" : "text-neutral-500"}>
-                        {skipped ? t("未探测") : running && !result ? t("探测中…") : !result ? t("未探测") : result.reachable ? t("可达") : t("不可达 / 失败")}
+                        {skipped ? t("Not probed") : running && !result ? t("Probing…") : !result ? t("Not probed") : result.reachable ? t("Reachable") : t("Unreachable / failed")}
                       </span>
-                      {skipped && <div className="mt-1 text-[10px] text-amber-300">{t("超出单批上限")}</div>}
+                      {skipped && <div className="mt-1 text-[10px] text-amber-300">{t("Exceeds the per-batch limit")}</div>}
                       {result?.error && <div className="mt-1 max-w-52 whitespace-normal break-words text-[10px] text-red-300">{result.error}</div>}
                     </td>
                     <td data-label="Latency" className="nx-mono">{result ? `${result.latencyMs} ms` : "—"}</td>
@@ -327,11 +327,11 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
                       {percent(result?.memoryUsedPercent)}
                       <MetricError result={result} metric="memory" />
                     </td>
-                    <td data-label={t("Docker 可回收")}>
+                    <td data-label={t("Docker reclaimable")}>
                       {result?.dockerReclaimableBytes != null ? formatDockerBytes(result.dockerReclaimableBytes) : "—"}
                       <MetricError result={result} metric="docker" />
                     </td>
-                    <td data-label={t("最近批量执行")}>
+                    <td data-label={t("Recent batch runs")}>
                       {result?.lastBatch ? (
                         <>
                           <div className={result.lastBatch.status === "success" ? "text-green-300" : "text-red-300"}>
@@ -341,7 +341,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
                             {new Date(result.lastBatch.startedAt).toLocaleString()}
                           </div>
                         </>
-                      ) : result ? t("暂无") : "—"}
+                      ) : result ? t("None yet") : "—"}
                     </td>
                   </tr>
                 );
@@ -351,7 +351,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
         )}
       </div>
       <div className="border-t border-neutral-800/70 px-3 py-1.5 text-[10px] text-neutral-500">
-        {t("完整指标需要已连接 SSH；未连接的主机只检查能否连通。")}
+        {t("Full metrics require a connected SSH session; hosts that are not connected are only checked for reachability.")}
       </div>
     </section>
   );

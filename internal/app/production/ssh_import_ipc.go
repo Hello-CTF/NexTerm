@@ -14,6 +14,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/keys"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/sshconfig"
 	"github.com/Hello-CTF/NexTerm/internal/sshconfig/termiusdb"
@@ -306,10 +307,10 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 	pasted := strings.TrimSpace(text) != ""
 	if pasted {
 		if source != "ssh-config" {
-			return nil, ipc.NewError(ipc.CodeBadParam, "只有 OpenSSH 配置支持粘贴内容导入")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Only OpenSSH configs support importing pasted content"))
 		}
 		if len(text) > maxImportTextBytes {
-			return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("粘贴的 SSH 配置超过大小上限 %d KB，请分批导入", maxImportTextBytes>>10))
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The pasted SSH config exceeds the size limit of %d KB. Import it in batches.", maxImportTextBytes>>10))
 		}
 		existing, err := p.loadExisting(ctx)
 		if err != nil {
@@ -317,7 +318,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		result, err := sshconfig.ParseText(text, sshconfig.Limits{MaxFileBytes: maxImportTextBytes, GenerateJumpHosts: true})
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeBadParam, "解析 SSH 配置失败: "+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to parse the SSH config: %s", err.Error()))
 		}
 		plan := &sshImportPlan{existing: existing, preview: sshconfig.PreviewSSHConfigText(result, existing.assets, sshconfig.Limits{})}
 		blockUnmappableJumps(plan.preview)
@@ -326,13 +327,13 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 	if p.multiUser || ipc.OwnerID(ctx) != "" {
 		switch source {
 		case "ssh-config", "ssh-home":
-			return nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持从服务器路径导入：它会读取服务器上的 SSH 配置和私钥")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support importing from a server path: it would read the SSH config and private keys on the server"))
 		case "termius":
-			return nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持从服务器路径导入：它会读取服务器上的 Termius 数据")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support importing from a server path: it would read the Termius data on the server"))
 		}
 	}
 	if _, ok := sshImportClientNames[source]; ok && (!p.desktop || p.multiUser || ipc.OwnerID(ctx) != "") {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "从其他客户端导入仅支持桌面版：服务端无法读取浏览器所在电脑上的会话文件")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Importing from other clients is desktop-only: the server cannot read session files on the browser's computer"))
 	}
 	existing, err := p.loadExisting(ctx)
 	if err != nil {
@@ -346,7 +347,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 			effective = sshconfig.DefaultConfigPath()
 		}
 		if effective == "" {
-			return nil, ipc.NewError(ipc.CodeBadParam, "找不到默认 SSH 配置文件路径，请手动指定")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The default SSH config file path was not found; specify it manually"))
 		}
 		if err := p.guardServerImportPath(effective); err != nil {
 			return nil, err
@@ -354,9 +355,9 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		result, err := sshconfig.Parse(effective, sshconfig.Limits{RootDir: p.serverSSHRoot(), GenerateJumpHosts: true})
 		if err != nil {
 			if os.IsNotExist(err) {
-				return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("找不到 SSH 配置文件 %s", effective))
+				return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("SSH config file %s not found", effective))
 			}
-			return nil, ipc.NewError(ipc.CodeBadParam, "解析 SSH 配置失败: "+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to parse the SSH config: %s", err.Error()))
 		}
 		plan.preview = sshconfig.PreviewSSHConfig(result, existing.assets, existing.keys, sshconfig.Limits{})
 		plan.path = effective
@@ -366,7 +367,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 			dir = sshconfig.DefaultSSHHome()
 		}
 		if dir == "" {
-			return nil, ipc.NewError(ipc.CodeBadParam, "找不到默认 SSH 目录路径，请手动指定")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The default SSH directory path was not found; specify it manually"))
 		}
 		if err := p.guardServerImportPath(dir); err != nil {
 			return nil, err
@@ -377,13 +378,13 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		preview, err := sshconfig.PreviewHome(dir, existing.assets, existing.keys, limits)
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeBadParam, "扫描 SSH 目录失败: "+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to scan the SSH directory: %s", err.Error()))
 		}
 		plan.preview = preview
 		plan.path = dir
 	case "termius":
 		if !confirmed {
-			return nil, ipc.NewError(ipc.CodeBadParam, "读取本机 Termius 数据需要显式确认")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Reading local Termius data requires explicit confirmation"))
 		}
 		dbPath := strings.TrimSpace(path)
 		effectiveDBPath := dbPath
@@ -392,7 +393,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		platformSource, err := p.termiusKeySource()
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "当前平台不支持读取 Termius 数据: "+err.Error())
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The current platform does not support reading Termius data: %s", err.Error()))
 		}
 		if err := p.guardServerImportPath(effectiveDBPath); err != nil {
 			return nil, err
@@ -411,7 +412,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		if withMaterial {
 			_, keyRecords, err := termiusdb.Export(dbPath, keySource)
 			if err != nil {
-				return nil, ipc.NewError(ipc.CodeBadParam, "读取 Termius 数据失败: "+err.Error())
+				return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to read Termius data: %s", err.Error()))
 			}
 			plan.termiusKeys = map[string]string{}
 			for _, record := range keyRecords {
@@ -424,7 +425,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		preview, err := sshconfig.PreviewTermius(sshconfig.TermiusOptions{DBPath: dbPath, Confirmed: true, KeySource: keySource}, existing.assets, existing.keys, sshconfig.Limits{})
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeBadParam, "读取 Termius 数据失败: "+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to read Termius data: %s", err.Error()))
 		}
 		plan.preview = preview
 		plan.path = effectiveDBPath
@@ -436,7 +437,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		plan.preview = preview
 		plan.path = effective
 	default:
-		return nil, ipc.BadParam(fmt.Errorf("未知的导入来源 %q", source))
+		return nil, ipc.BadParam(msg.Errorf("Unknown import source %q", source))
 	}
 	blockUnmappableJumps(plan.preview)
 	return plan, nil
@@ -457,9 +458,9 @@ func previewClientSource(source, path string, existing sshImportExisting) (*sshc
 		// Without a path the client's own default session location is used, so preview and apply read the same place.
 		found, tried := sshconfig.FindClientDefaultPath(source)
 		if found == "" {
-			message := fmt.Sprintf("请选择要导入的 %s 会话文件或文件夹", client)
+			message := msg.Sprintf("Choose the %s session file or folder to import", client)
 			if len(tried) > 0 {
-				message = fmt.Sprintf("未在默认位置找到 %s 会话（已查找 %s），请选择要导入的 %s 会话文件或文件夹", client, strings.Join(tried, "、"), client)
+				message = msg.Sprintf("No %s sessions were found in the default location (looked in %s). Choose the %s session file or folder to import.", client, strings.Join(tried, "、"), client)
 			}
 			return nil, "", ipc.NewError(ipc.CodeBadParam, message)
 		}
@@ -487,13 +488,13 @@ func previewClientSource(source, path string, existing sshImportExisting) (*sshc
 	case err == nil:
 		return preview, effective, nil
 	case errors.Is(err, sshconfig.ErrPuTTYRegistryUnsupported):
-		return nil, "", ipc.NewError(ipc.CodeUnsupported, "当前平台没有 PuTTY 注册表，请在 Windows 上用 regedit 导出 HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions 后选择该 .reg 文件")
+		return nil, "", ipc.NewError(ipc.CodeUnsupported, msg.T("This platform has no PuTTY registry; on Windows, export HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions with regedit, then choose that .reg file"))
 	case errors.Is(err, sshconfig.ErrNoClientSessions):
-		return nil, "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("%s 中没有找到 %s 会话", effective, client))
+		return nil, "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("In %s, no %s sessions were found", effective, client))
 	case os.IsNotExist(err):
-		return nil, "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("找不到 %s", effective))
+		return nil, "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Cannot find %s", effective))
 	default:
-		return nil, "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("读取 %s 会话失败: %s", client, err.Error()))
+		return nil, "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to read %s sessions: %s", client, err.Error()))
 	}
 }
 
@@ -506,11 +507,11 @@ func (p *sshImportPlanner) guardServerImportPath(path string) error {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return ipc.NewError(ipc.CodeUnsupported, "服务端模式下无法定位当前用户主目录")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("In server mode, the current user's home directory cannot be located"))
 	}
 	rel, err := filepath.Rel(filepath.Join(home, ".ssh"), path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("服务端模式下只能导入当前用户 .ssh 目录内的路径：%s", path))
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("In server mode, only paths inside the current user's .ssh directory can be imported: %s", path))
 	}
 	return nil
 }
@@ -580,7 +581,7 @@ func sshImportJumpChainProblem(hosts []sshconfig.HostPreview, canonical map[stri
 	hops := sshImportJumpHops(raw)
 	for _, hop := range hops {
 		if idx, ok := canonical[strings.ToLower(hop)]; ok && idx != self && hosts[idx].Action == sshconfig.PlanBlockedJump {
-			return fmt.Sprintf("跳板 %q 不可导入，该主机未导入", hop), nil
+			return msg.Sprintf("Jump host %q cannot be imported, so this host is not imported", hop), nil
 		}
 	}
 	if len(hops) <= 1 {
@@ -588,25 +589,25 @@ func sshImportJumpChainProblem(hosts []sshconfig.HostPreview, canonical map[stri
 	}
 	// The connector counts the target asset in its chain, so a host can have at most maxJumpAssetHops-1 jump hosts.
 	if maxHops := maxJumpAssetHops - 1; len(hops) > maxHops {
-		return fmt.Sprintf("多跳 ProxyJump %s 超过跳板链上限 %d；该主机未导入", raw, maxHops), nil
+		return msg.Sprintf("Multi-hop ProxyJump %s exceeds the jump chain limit of %d, so the host is not imported", raw, maxHops), nil
 	}
 	links := map[int]string{}
 	for k := 1; k < len(hops); k++ {
 		mid, prev := hops[k], hops[k-1]
 		idx, ok := canonical[strings.ToLower(mid)]
 		if !ok {
-			return fmt.Sprintf("多跳 ProxyJump %s 无法自动映射：中间跳板 %q 不是本次新增的主机；该主机未导入，可为 %q 配置跳板 %q 后改用单跳，或手动添加该主机", raw, mid, mid, prev), nil
+			return msg.Sprintf("Multi-hop ProxyJump %s cannot be mapped: intermediate jump host %q is not created by this import, so the host is not imported. Give %q the jump host %q and use a single hop, or add the host manually", raw, mid, mid, prev), nil
 		}
 		own := sshImportJumpHops(hosts[idx].ProxyJump)
 		if len(own) > 1 || len(own) == 1 && !strings.EqualFold(own[0], prev) {
-			return fmt.Sprintf("多跳 ProxyJump %s 无法自动映射：中间跳板 %q 自己的 ProxyJump 是 %s，而不是 %q；该主机未导入", raw, mid, hosts[idx].ProxyJump, prev), nil
+			return msg.Sprintf("Multi-hop ProxyJump %s cannot be mapped: intermediate jump host %q has its own ProxyJump %s instead of %q, so the host is not imported", raw, mid, hosts[idx].ProxyJump, prev), nil
 		}
 		lowerPrev := strings.ToLower(prev)
 		if want, ok := required[idx]; ok && want != lowerPrev {
-			return fmt.Sprintf("多跳 ProxyJump %s 无法自动映射：中间跳板 %q 已被另一台主机的多跳链要求经由 %q；该主机未导入", raw, mid, want), nil
+			return msg.Sprintf("Multi-hop ProxyJump %s cannot be mapped: another host's multi-hop chain already requires intermediate jump host %q to go through %q, so the host is not imported", raw, mid, want), nil
 		}
 		if want, ok := links[idx]; ok && want != lowerPrev {
-			return fmt.Sprintf("多跳 ProxyJump %s 无法自动映射：中间跳板 %q 在链中出现多次；该主机未导入", raw, mid), nil
+			return msg.Sprintf("Multi-hop ProxyJump %s cannot be mapped: intermediate jump host %q appears more than once, so the host is not imported", raw, mid), nil
 		}
 		links[idx] = lowerPrev
 	}
@@ -626,7 +627,7 @@ func sshImportJumpChainProblem(hosts []sshconfig.HostPreview, canonical map[stri
 	visited := map[int]bool{self: true}
 	for node, ok := next(self); ok; node, ok = next(node) {
 		if visited[node] {
-			return fmt.Sprintf("多跳 ProxyJump %s 无法自动映射：映射后的跳板链形成循环；该主机未导入", raw), nil
+			return msg.Sprintf("Multi-hop ProxyJump %s cannot be mapped: the resulting jump chain loops, so the host is not imported", raw), nil
 		}
 		visited[node] = true
 	}
@@ -777,7 +778,7 @@ func (p *sshImportPlanner) apply(ctx context.Context, input sshImportApplyReques
 		return result, err
 	}
 	if !p.vault.Status().Unlocked {
-		return result, ipc.NewError(ipc.CodeForbidden, "凭据库已锁定，请先解锁再导入")
+		return result, ipc.NewError(ipc.CodeForbidden, msg.T("The credential vault is locked; unlock it before importing"))
 	}
 	if err := p.prepareDestination(ctx, &input); err != nil {
 		return result, err
@@ -795,13 +796,13 @@ func (p *sshImportPlanner) apply(ctx context.Context, input sshImportApplyReques
 		if errors.Is(err, store.ErrWriteConflict) {
 			return result, sshImportPreviewChangedError()
 		}
-		return result, ipc.WrapError(ipc.CodeInternal, "导入失败，已回滚本次所有资产、凭据和审计写入: "+err.Error(), err)
+		return result, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Import failed; all asset, credential and audit writes of this import were rolled back: %s", err.Error()), err)
 	}
 	return result, nil
 }
 
 func sshImportPreviewChangedError() error {
-	return ipc.NewError(ipc.CodeBadParam, "导入预览已变化，请重新预览后再导入")
+	return ipc.NewError(ipc.CodeBadParam, msg.T("The import preview has changed; preview again before importing"))
 }
 
 func validateImportSelections(preview *sshconfig.ImportPreview, input sshImportApplyRequest) error {
@@ -956,13 +957,13 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		case selection.Action == "import" && item.Action == sshconfig.PlanAdd:
 			payload, stored, err := p.importKeyPayload(ctx, plan, item, input.CopyKeys, input.KeyPassphrases[selection.ID])
 			if err != nil {
-				return fmt.Errorf("第 %d 条密钥 %q 读取失败: %w", index+1, name, err)
+				return msg.Errorf("Failed to read key #%d %q: %w", index+1, name, err)
 			}
 			stored.ID, stored.Name = selection.ID, name
 			result.Keys = append(result.Keys, stored)
 			id, err := createProductionCredentialTx(ctx, p.vault, p.database, tx, name, vault.KindPrivateKey, payload)
 			if err != nil {
-				return fmt.Errorf("第 %d 条密钥 %q 写入失败: %w", index+1, name, err)
+				return msg.Errorf("Failed to write key #%d %q: %w", index+1, name, err)
 			}
 			if item.Fingerprint != "" {
 				credIDByKeyFP[item.Fingerprint] = id
@@ -972,28 +973,28 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		case selection.Action == "overwrite" && item.Action == sshconfig.PlanConflictAlias:
 			id := item.TargetID
 			if id == "" {
-				result.Warnings = append(result.Warnings, fmt.Sprintf("密钥 %q 的冲突对象已不存在，已跳过", name))
+				result.Warnings = append(result.Warnings, msg.Sprintf("The conflicting object for key %q no longer exists; skipped", name))
 				result.Skipped++
 				outcome.Action = "skipped"
 				break
 			}
 			if overwrittenCredIDs[id] {
-				result.Warnings = append(result.Warnings, fmt.Sprintf("凭据 %q 已在本次导入中覆盖，重复项已跳过（以首次覆盖为准）", name))
+				result.Warnings = append(result.Warnings, msg.Sprintf("Credential %q was overwritten in this import; the duplicate was skipped (the first overwrite wins)", name))
 				result.Skipped++
 				outcome.Action = "skipped"
 				break
 			}
 			if err := p.validateCredentialTarget(ctx, tx, item); err != nil {
-				return fmt.Errorf("第 %d 条密钥 %q 的冲突目标校验失败: %w", index+1, name, err)
+				return msg.Errorf("Failed to validate the conflict target of key #%d %q: %w", index+1, name, err)
 			}
 			payload, stored, err := p.importKeyPayload(ctx, plan, item, input.CopyKeys, input.KeyPassphrases[selection.ID])
 			if err != nil {
-				return fmt.Errorf("第 %d 条密钥 %q 读取失败: %w", index+1, name, err)
+				return msg.Errorf("Failed to read key #%d %q: %w", index+1, name, err)
 			}
 			stored.ID, stored.Name = selection.ID, name
 			result.Keys = append(result.Keys, stored)
 			if err := overwriteProductionCredentialTx(ctx, p.vault, p.database, tx, id, item.TargetUpdatedAt, name, vault.KindPrivateKey, payload); err != nil {
-				return fmt.Errorf("第 %d 条密钥 %q 写入失败: %w", index+1, name, err)
+				return msg.Errorf("Failed to write key #%d %q: %w", index+1, name, err)
 			}
 			invalidateCredentialFingerprints(id)
 			if item.Fingerprint != "" {
@@ -1030,18 +1031,18 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		outcome := hostOutcome{Alias: item.Alias}
 		switch {
 		case selection.Action == "import" && item.Action == sshconfig.PlanConflictEndpoint && createdIDByAlias[strings.ToLower(item.Alias)] != "":
-			result.Warnings = append(result.Warnings, fmt.Sprintf("主机 %q 已在本次导入中新增，同名的重复项已跳过", item.Alias))
+			result.Warnings = append(result.Warnings, msg.Sprintf("Host %q was already added in this import; the duplicate with the same name was skipped", item.Alias))
 			result.Skipped++
 			outcome.Action = "skipped"
 		// An endpoint conflict is the same address under another name; importing it keeps both assets.
 		case selection.Action == "import" && (item.Action == sshconfig.PlanAdd || item.Action == sshconfig.PlanConflictEndpoint):
 			groupID, err := groups.resolve(ctx, tx, item.Group)
 			if err != nil {
-				return fmt.Errorf("第 %d 条主机 %q 的分组 %q 创建失败: %w", index+1, item.Alias, item.Group, err)
+				return msg.Errorf("Host %d (%q): failed to create group %q: %w", index+1, item.Alias, item.Group, err)
 			}
 			id, err := p.importHost(ctx, tx, plan, item, credIDByKeyFP, result, groupID, input.Tags)
 			if err != nil {
-				return fmt.Errorf("第 %d 条主机 %q 写入失败: %w", index+1, item.Alias, err)
+				return msg.Errorf("Failed to write host #%d %q: %w", index+1, item.Alias, err)
 			}
 			applied = append(applied, appliedHost{item: item, assetID: id})
 			if _, ok := assetIDByAlias[strings.ToLower(item.Alias)]; !ok {
@@ -1055,30 +1056,30 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		case selection.Action == "overwrite" && item.Action == sshconfig.PlanConflictAlias:
 			id := item.TargetID
 			if id == "" {
-				result.Warnings = append(result.Warnings, fmt.Sprintf("主机 %q 的冲突对象已不存在，已跳过", item.Alias))
+				result.Warnings = append(result.Warnings, msg.Sprintf("The conflicting object for host %q no longer exists; skipped", item.Alias))
 				result.Skipped++
 				outcome.Action = "skipped"
 				break
 			}
 			if overwrittenAssetIDs[id] {
-				result.Warnings = append(result.Warnings, fmt.Sprintf("资产 %q 已在本次导入中覆盖，重复项已跳过（以首次覆盖为准）", item.Alias))
+				result.Warnings = append(result.Warnings, msg.Sprintf("Asset %q was already overwritten in this import, so the duplicate was skipped (the first overwrite wins)", item.Alias))
 				result.Skipped++
 				outcome.Action = "skipped"
 				break
 			}
 			if err := p.validateAssetTarget(ctx, tx, item); err != nil {
-				return fmt.Errorf("第 %d 条主机 %q 的冲突目标校验失败: %w", index+1, item.Alias, err)
+				return msg.Errorf("Failed to validate the conflict target of host #%d %q: %w", index+1, item.Alias, err)
 			}
 			// An overwrite keeps the asset's group unless a destination group was chosen.
 			groupID := input.GroupID
 			if groupID != nil {
 				var err error
 				if groupID, err = groups.resolve(ctx, tx, item.Group); err != nil {
-					return fmt.Errorf("第 %d 条主机 %q 的分组 %q 创建失败: %w", index+1, item.Alias, item.Group, err)
+					return msg.Errorf("Host %d (%q): failed to create group %q: %w", index+1, item.Alias, item.Group, err)
 				}
 			}
 			if err := p.overwriteHost(ctx, tx, plan, item, id, credIDByKeyFP, result, groupID, input.Tags); err != nil {
-				return fmt.Errorf("第 %d 条主机 %q 写入失败: %w", index+1, item.Alias, err)
+				return msg.Errorf("Failed to write host #%d %q: %w", index+1, item.Alias, err)
 			}
 			overwrittenAssetIDs[id] = true
 			if _, ok := assetIDByAlias[strings.ToLower(item.Alias)]; !ok {
@@ -1099,7 +1100,7 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 			continue
 		}
 		if err := p.mapProxyJump(ctx, tx, done.item, done.assetID, plan, assetIDByAlias, createdIDByAlias, result); err != nil {
-			return fmt.Errorf("主机 %q 的跳板映射写入失败: %w", done.item.Alias, err)
+			return msg.Errorf("Failed to write the jump host mapping for host %q: %w", done.item.Alias, err)
 		}
 	}
 
@@ -1118,7 +1119,7 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		"keys":               keyOutcomes,
 	}
 	if err := p.database.AuditInsertTx(ctx, tx, store.AuditInput{Source: "user", Kind: "ssh-import", Payload: auditPayload}); err != nil {
-		return fmt.Errorf("导入审计写入失败: %w", err)
+		return msg.Errorf("Failed to write the import audit: %w", err)
 	}
 	return nil
 }
@@ -1198,7 +1199,7 @@ func (p *sshImportPlanner) importKeyPayload(ctx context.Context, plan *sshImport
 	if item.Source == "termius" {
 		material, ok := plan.termiusKeys[item.Fingerprint]
 		if !ok {
-			return "", sshImportKeyResultDTO{}, ipc.NewError(ipc.CodeInternal, fmt.Sprintf("Termius 密钥 %q 的材料不可用", item.Aliases[0]))
+			return "", sshImportKeyResultDTO{}, ipc.NewError(ipc.CodeInternal, msg.Sprintf("The material for Termius key %q is unavailable", item.Aliases[0]))
 		}
 		return vault.InlinePrivateKey(material, nil).Encode(), sshImportKeyResultDTO{Outcome: "copied"}, nil
 	}
@@ -1214,28 +1215,28 @@ func (p *sshImportPlanner) importKeyPayload(ctx context.Context, plan *sshImport
 	}
 	data, err := productionReadKeyFileBounded(item.Path)
 	if err != nil {
-		return referenced("无法读取密钥文件，已按文件引用导入")
+		return referenced(msg.T("The key file cannot be read; imported by file reference"))
 	}
 	var stored *string
 	var signer gossh.Signer
 	if item.Encrypted {
 		if passphrase == "" {
-			return referenced("私钥受口令保护但未提供口令，已按文件引用导入")
+			return referenced(msg.T("The private key is protected by a passphrase but none was provided; imported by file reference"))
 		}
 		// The vault stores a passphrase without surrounding spaces, so the copy is only made when that form opens the key.
 		trimmed := strings.TrimSpace(passphrase)
 		if signer, err = gossh.ParsePrivateKeyWithPassphrase(data, []byte(trimmed)); err != nil {
 			if trimmed != passphrase {
-				return referenced("口令首尾带有空格，凭据库无法原样保存，已按文件引用导入")
+				return referenced(msg.T("The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference"))
 			}
-			return referenced("口令不正确，已按文件引用导入")
+			return referenced(msg.T("The passphrase is incorrect; imported by file reference"))
 		}
 		stored = &trimmed
 	} else if signer, err = gossh.ParsePrivateKey(data); err != nil {
-		return referenced("密钥文件无法解析，已按文件引用导入")
+		return referenced(msg.T("The key file cannot be parsed; imported by file reference"))
 	}
 	if item.Fingerprint != "" && gossh.FingerprintSHA256(signer.PublicKey()) != item.Fingerprint {
-		return referenced("密钥文件在预览后发生了变化，已按文件引用导入")
+		return referenced(msg.T("The key file changed after the preview; imported by file reference"))
 	}
 	return vault.InlinePrivateKey(string(data), stored).Encode(), sshImportKeyResultDTO{Outcome: "copied"}, nil
 }
@@ -1251,11 +1252,11 @@ func (p *sshImportPlanner) hostAuth(ctx context.Context, plan *sshImportPlan, it
 			}
 		}
 		if item.KeyName != "" || item.AuthMethod == "key" {
-			warnings = append(warnings, fmt.Sprintf("主机 %q 引用的密钥未导入（已跳过、无法解析或指纹不同），未绑定凭据", item.Alias))
+			warnings = append(warnings, msg.Sprintf("The key referenced by host %q was not imported (skipped, unparseable, or a different fingerprint); no credential bound", item.Alias))
 			return "key", "", "", warnings
 		}
 		if item.AuthMethod == "password" {
-			warnings = append(warnings, fmt.Sprintf("主机 %q 使用密码认证，请手动绑定凭据", item.Alias))
+			warnings = append(warnings, msg.Sprintf("Host %q uses password authentication; bind a credential manually", item.Alias))
 			return "password", "", "", warnings
 		}
 		return "agent", "", "", nil
@@ -1275,25 +1276,25 @@ func (p *sshImportPlanner) hostAuth(ctx context.Context, plan *sshImportPlan, it
 		}
 	}
 	if len(candidates) > 0 {
-		warnings = append(warnings, fmt.Sprintf("主机 %q 的 IdentityFile 未入库（被跳过或与同名凭据指纹不同）；已直接引用文件，若私钥有口令请绑定凭据", item.Alias))
+		warnings = append(warnings, msg.Sprintf("The IdentityFile of host %q was not stored (skipped, or its fingerprint differs from a credential of the same name); it is referenced directly as a file, and if the private key has a passphrase, bind a credential", item.Alias))
 		return "key", "", item.IdentityFiles[0], warnings
 	}
 	if len(item.IdentityFiles) > 0 {
-		warnings = append(warnings, fmt.Sprintf("主机 %q 的 IdentityFile 无法检查，已直接引用文件；若私钥有口令请绑定凭据", item.Alias))
+		warnings = append(warnings, msg.Sprintf("The IdentityFile of host %q cannot be checked and is referenced directly as a file; if the private key has a passphrase, bind a credential", item.Alias))
 		return "key", "", item.IdentityFiles[0], warnings
 	}
 	if item.AuthMethod == "password" {
-		warnings = append(warnings, fmt.Sprintf("主机 %q 使用密码认证，请手动绑定凭据", item.Alias))
+		warnings = append(warnings, msg.Sprintf("Host %q uses password authentication; bind a credential manually", item.Alias))
 		return "password", "", "", warnings
 	}
 	// Pasted config text names key files that were not read.
 	if item.AuthMethod == "key" {
-		warnings = append(warnings, fmt.Sprintf("主机 %q 的密钥未随粘贴的配置导入，请手动绑定凭据", item.Alias))
+		warnings = append(warnings, msg.Sprintf("The key of host %q was not imported with the pasted config. Bind a credential manually.", item.Alias))
 		return "key", "", "", warnings
 	}
 	// A multi-user server has no agent of the user's own: the asset asks for a password until a credential is bound.
 	if p.multiUser || ipc.OwnerID(ctx) != "" {
-		warnings = append(warnings, fmt.Sprintf("多用户服务端不支持 ssh-agent 认证，主机 %q 已设为密码认证，请绑定凭据", item.Alias))
+		warnings = append(warnings, msg.Sprintf("The multi-user server does not support ssh-agent authentication. Host %q was set to password authentication; bind a credential.", item.Alias))
 		return "password", "", "", warnings
 	}
 	return "agent", "", "", nil
@@ -1395,7 +1396,7 @@ func (p *sshImportPlanner) mapProxyJump(ctx context.Context, tx *gorm.DB, item *
 	last := hops[len(hops)-1]
 	jumpID, ok := resolve(last)
 	if !ok {
-		result.Warnings = append(result.Warnings, fmt.Sprintf("主机 %q 的跳板 %q 未能解析，已导入但未设置跳板", item.Alias, last))
+		result.Warnings = append(result.Warnings, msg.Sprintf("The jump host %q of host %q could not be resolved; imported without a jump host", item.Alias, last))
 		return nil
 	}
 	type link struct{ assetID, jumpID string }
@@ -1403,12 +1404,12 @@ func (p *sshImportPlanner) mapProxyJump(ctx context.Context, tx *gorm.DB, item *
 	for k := len(hops) - 1; k >= 1; k-- {
 		midID, created := createdIDByAlias[strings.ToLower(hops[k])]
 		if !created {
-			result.Warnings = append(result.Warnings, fmt.Sprintf("主机 %q 的多跳跳板 %q 未在本次导入中新增，已导入但未设置跳板", item.Alias, hops[k]))
+			result.Warnings = append(result.Warnings, msg.Sprintf("Host %q was imported without a jump host: its multi-hop jump host %q was not created by this import", item.Alias, hops[k]))
 			return nil
 		}
 		prevID, ok := resolve(hops[k-1])
 		if !ok {
-			result.Warnings = append(result.Warnings, fmt.Sprintf("主机 %q 的跳板 %q 未能解析，已导入但未设置跳板", item.Alias, hops[k-1]))
+			result.Warnings = append(result.Warnings, msg.Sprintf("The jump host %q of host %q could not be resolved; imported without a jump host", item.Alias, hops[k-1]))
 			return nil
 		}
 		links = append(links, link{assetID: midID, jumpID: prevID})
@@ -1469,7 +1470,7 @@ func sshImportJumpHops(raw string) []string {
 func (p *sshImportPlanner) generateKey(ctx context.Context, input vaultGenerateKeyRequest) (generatedKeyDTO, error) {
 	name := strings.TrimSpace(input.Name)
 	if name == "" {
-		return generatedKeyDTO{}, ipc.BadParam(fmt.Errorf("密钥名称不能为空"))
+		return generatedKeyDTO{}, ipc.BadParam(msg.Errorf("The key name cannot be empty"))
 	}
 	rows, err := p.database.CredentialList(ctx)
 	if err != nil {
@@ -1477,7 +1478,7 @@ func (p *sshImportPlanner) generateKey(ctx context.Context, input vaultGenerateK
 	}
 	for _, row := range rows {
 		if strings.EqualFold(row.Name, name) {
-			return generatedKeyDTO{}, ipc.BadParam(fmt.Errorf("已存在同名凭据 %q", row.Name))
+			return generatedKeyDTO{}, ipc.BadParam(msg.Errorf("A credential named %q already exists", row.Name))
 		}
 	}
 	algorithm := keys.Algorithm(strings.TrimSpace(input.Algorithm))

@@ -73,18 +73,18 @@ export interface KeyCombo {
 }
 
 export const KEY_COMBOS: readonly KeyCombo[] = [
-  { id: "cad", label: "Ctrl+Alt+Del", group: t("系统"), keys: ["ControlLeft", "AltLeft", "Delete"], hint: t("安全选项或登录") },
-  { id: "taskmgr", label: "Ctrl+Shift+Esc", group: t("系统"), keys: ["ControlLeft", "ShiftLeft", "Escape"], hint: t("任务管理器") },
-  { id: "win", label: "Win", group: t("系统"), keys: ["MetaLeft"], hint: t("开始菜单") },
-  { id: "winl", label: "Win+L", group: t("系统"), keys: ["MetaLeft", "KeyL"], hint: t("锁定远程会话") },
-  { id: "winr", label: "Win+R", group: t("系统"), keys: ["MetaLeft", "KeyR"], hint: t("运行") },
-  { id: "wine", label: "Win+E", group: t("系统"), keys: ["MetaLeft", "KeyE"], hint: t("资源管理器") },
-  { id: "wind", label: "Win+D", group: t("窗口"), keys: ["MetaLeft", "KeyD"], hint: t("显示桌面") },
-  { id: "alttab", label: "Alt+Tab", group: t("窗口"), keys: ["AltLeft", "Tab"], hint: t("切换窗口") },
-  { id: "altf4", label: "Alt+F4", group: t("窗口"), keys: ["AltLeft", "F4"], hint: t("关闭窗口") },
-  { id: "altesc", label: "Alt+Esc", group: t("窗口"), keys: ["AltLeft", "Escape"] },
-  { id: "ctrlesc", label: "Ctrl+Esc", group: t("窗口"), keys: ["ControlLeft", "Escape"], hint: t("开始菜单") },
-  { id: "prtsc", label: "PrintScreen", group: t("其他"), keys: ["PrintScreen"] },
+  { id: "cad", label: "Ctrl+Alt+Del", group: t("System"), keys: ["ControlLeft", "AltLeft", "Delete"], hint: t("Security options or sign-in") },
+  { id: "taskmgr", label: "Ctrl+Shift+Esc", group: t("System"), keys: ["ControlLeft", "ShiftLeft", "Escape"], hint: t("Task Manager") },
+  { id: "win", label: "Win", group: t("System"), keys: ["MetaLeft"], hint: t("Start menu") },
+  { id: "winl", label: "Win+L", group: t("System"), keys: ["MetaLeft", "KeyL"], hint: t("Lock remote session") },
+  { id: "winr", label: "Win+R", group: t("System"), keys: ["MetaLeft", "KeyR"], hint: t("Run") },
+  { id: "wine", label: "Win+E", group: t("System"), keys: ["MetaLeft", "KeyE"], hint: t("File Explorer") },
+  { id: "wind", label: "Win+D", group: t("Window"), keys: ["MetaLeft", "KeyD"], hint: t("Show desktop") },
+  { id: "alttab", label: "Alt+Tab", group: t("Window"), keys: ["AltLeft", "Tab"], hint: t("Switch window") },
+  { id: "altf4", label: "Alt+F4", group: t("Window"), keys: ["AltLeft", "F4"], hint: t("Close window") },
+  { id: "altesc", label: "Alt+Esc", group: t("Window"), keys: ["AltLeft", "Escape"] },
+  { id: "ctrlesc", label: "Ctrl+Esc", group: t("Window"), keys: ["ControlLeft", "Escape"], hint: t("Start menu") },
+  { id: "prtsc", label: "PrintScreen", group: t("Other"), keys: ["PrintScreen"] },
 ];
 
 export function filterCombos(query: string): KeyCombo[] {

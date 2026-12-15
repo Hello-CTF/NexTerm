@@ -165,7 +165,7 @@ func TestFSChunkedIPCCommitCleanupFailureCanBeRetried(t *testing.T) {
 	})
 	decodeFSTransferTest[fsChunkUploadProgressDTO](t, dispatchFSTransferTest(dispatcher, ctx, "fs_upload_chunk", chunkIPCRequest(input, 0, "abcd"), nil))
 	response := dispatchFSTransferTest(dispatcher, ctx, "fs_upload_commit", input, nil)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Error(), "cleanup blocked") || !strings.Contains(response.Error.Error(), "清理上传临时文件失败") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Error(), "cleanup blocked") || !strings.Contains(response.Error.Error(), "Failed to clean up the temporary upload file") {
 		t.Fatalf("commit cleanup error = %+v", response)
 	}
 	matches, err := filepath.Glob(filepath.Join(filepath.Dir(remote), "."+filepath.Base(remote)+".nexterm-*.manifest"))

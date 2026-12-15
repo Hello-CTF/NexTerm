@@ -152,7 +152,7 @@ describe("FileTree symbolic links", () => {
     const link = row("linkdir");
     expect(link.getAttribute("aria-expanded")).toBe("false");
     expect(row("broken").hasAttribute("data-broken-link")).toBe(true);
-    expect(row("broken").getAttribute("title")).toContain("无法解析链接目标");
+    expect(row("broken").getAttribute("title")).toContain("link target cannot be resolved");
     expect(link.hasAttribute("data-broken-link")).toBe(false);
 
     click(link.querySelector("button.nx-tree-caret")!);
@@ -166,8 +166,8 @@ describe("FileTree symbolic links", () => {
     keyDown(link, "Delete");
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/linkdir", false));
     const [message] = mocks.ask.mock.calls[0] as [string];
-    expect(message).toContain("只删除链接本身");
-    expect(message).not.toContain("递归删除");
+    expect(message).toContain("Only the link itself is deleted");
+    expect(message).not.toContain("deleted recursively");
   });
 });
 
@@ -176,15 +176,15 @@ describe("FileTree hidden entries", () => {
     await mountWith(POSIX_CAPS);
     expect(rows().some((r) => r.dataset.rowPath === "~/.secret")).toBe(false);
     const hiddenItem = async (): Promise<HTMLElement> => {
-      click(mounted!.container.querySelector('button[aria-label="更多文件操作"]')!);
+      click(mounted!.container.querySelector('button[aria-label="More file actions"]')!);
       await waitForRendered(() => expect(mounted!.container.querySelector('[role="menu"]')).not.toBeNull());
-      return [...mounted!.container.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("显示隐藏文件"))!;
+      return [...mounted!.container.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("Show hidden files"))!;
     };
     const toggle = await hiddenItem();
-    expect(toggle.textContent).toContain("关");
+    expect(toggle.textContent).toContain("Off");
     click(toggle);
     await waitForRendered(() => expect(row(".secret")).toBeTruthy());
-    expect((await hiddenItem()).textContent).toContain("开");
+    expect((await hiddenItem()).textContent).toContain("On");
     keyDown(document.activeElement as HTMLElement, "Escape");
 
     mounted!.unmount();
@@ -197,34 +197,34 @@ describe("FileTree capability-gated actions", () => {
   it("offers chmod, pack download and extract when the backend declares them", async () => {
     await mountWith(POSIX_CAPS);
     await openMenu("a.zip");
-    expect(menuLabels().some((l) => l.includes("权限…"))).toBe(true);
-    expect(menuLabels().some((l) => l.includes("解压"))).toBe(true);
+    expect(menuLabels().some((l) => l.includes("Permissions…"))).toBe(true);
+    expect(menuLabels().some((l) => l.includes("Extract"))).toBe(true);
     keyDown(document.activeElement as HTMLElement, "Escape");
     await openMenu("sub");
-    expect(menuLabels().some((l) => l.includes("打包下载当前目录"))).toBe(true);
+    expect(menuLabels().some((l) => l.includes("Download current directory as archive"))).toBe(true);
   });
 
   it("replaces chmod with a read-only toggle and hides pack and extract on a Windows-attribute backend", async () => {
     await mountWith({ chmod: "readonly", pack: false, extract: false, caseInsensitive: true });
     await openMenu("a.zip");
     const labels = menuLabels();
-    expect(labels.some((l) => l.includes("权限…"))).toBe(false);
-    expect(labels.some((l) => l.includes("解压"))).toBe(false);
+    expect(labels.some((l) => l.includes("Permissions…"))).toBe(false);
+    expect(labels.some((l) => l.includes("Extract"))).toBe(false);
     const item = [...mounted!.container.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("设为只读"),
+      b.textContent?.includes("Make read-only"),
     );
     expect(item).toBeTruthy();
     click(item!);
     await waitForRendered(() => expect(mocks.chmod).toHaveBeenCalledWith(SID, "~/a.zip", 0o444));
 
     await openMenu("sub");
-    expect(menuLabels().some((l) => l.includes("打包下载当前目录"))).toBe(false);
+    expect(menuLabels().some((l) => l.includes("Download current directory as archive"))).toBe(false);
   });
 
   it("offers no read-only toggle on a link, whose attribute change would reach the target", async () => {
     await mountWith({ chmod: "readonly", pack: false, extract: false, caseInsensitive: true });
     await openMenu("linkdir");
-    expect(menuLabels().some((l) => l.includes("设为只读") || l.includes("取消只读"))).toBe(false);
+    expect(menuLabels().some((l) => l.includes("Make read-only") || l.includes("Clear read-only"))).toBe(false);
   });
 
   it("forgets the declared capabilities when the session list is reset", async () => {
@@ -243,8 +243,8 @@ describe("FileTree capability-gated actions", () => {
     await mountWith({ chmod: "none", pack: false, extract: true, caseInsensitive: false });
     await openMenu("a.zip");
     const labels = menuLabels();
-    expect(labels.some((l) => l.includes("权限…") || l.includes("设为只读") || l.includes("取消只读"))).toBe(false);
-    expect(labels.some((l) => l.includes("解压"))).toBe(true);
+    expect(labels.some((l) => l.includes("Permissions…") || l.includes("Make read-only") || l.includes("Clear read-only"))).toBe(false);
+    expect(labels.some((l) => l.includes("Extract"))).toBe(true);
   });
 
   it("uses the declared case folding for upload conflicts of an SSH session", async () => {
@@ -311,7 +311,7 @@ describe("FileTree keyboard navigation", () => {
       target.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
       await Promise.resolve();
     });
-    expect(mocks.promptText).toHaveBeenCalledWith("重命名 ~/a.zip", "a.zip");
+    expect(mocks.promptText).toHaveBeenCalledWith("Rename ~/a.zip", "a.zip");
 
     const before = mocks.list.mock.calls.length;
     act(() => target.focus());
@@ -322,7 +322,7 @@ describe("FileTree keyboard navigation", () => {
 
   it("leaves Backspace to the path input while it is edited", async () => {
     await mountWith(POSIX_CAPS);
-    click(mounted!.container.querySelector('button[aria-label="输入路径跳转"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Go to path"]')!);
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     keyDown(input, "Backspace");
     await flush();
@@ -333,7 +333,7 @@ describe("FileTree keyboard navigation", () => {
 describe("FileTree typed path", () => {
   it("resolves a relative path against the shown directory", async () => {
     await mountWith(POSIX_CAPS);
-    click(mounted!.container.querySelector('button[aria-label="输入路径跳转"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Go to path"]')!);
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     setInputValue(input, "sub");
     keyDown(input, "Enter");

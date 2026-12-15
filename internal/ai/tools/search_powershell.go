@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -43,7 +44,7 @@ if($G -and $n -notmatch $G){continue};if($T -and $f.Name -notmatch $T){continue}
 
 func powerShellSearchScript(request searchRequest) (string, *Output) {
 	if request.multiline {
-		failure := searchFailure("multiline=true 需要主机上安装 ripgrep (rg)；Windows 主机用 PowerShell 搜索，不支持跨行匹配，请去掉 multiline 改用单行正则",
+		failure := searchFailure(msg.T("multiline=true requires ripgrep (rg) on the host; Windows hosts search with PowerShell, which does not support multiline matching; remove multiline and use a single-line regular expression"),
 			"multiline=true needs ripgrep (rg); Windows hosts are searched with PowerShell, which cannot match across lines, so drop multiline and use a single-line regex")
 		return "", &failure
 	}
@@ -94,11 +95,11 @@ func runPowerShellSearch(ctx context.Context, transport base.Transport, request 
 	header, data := splitSearchOutput(result.Stdout, "powershell")
 	switch {
 	case header.notDir:
-		return searchFailure(fmt.Sprintf("path 不是目录: %s", request.path), fmt.Sprintf("path is not a directory: %s", request.path))
+		return searchFailure(msg.Sprintf("path is not a directory: %s", request.path), fmt.Sprintf("path is not a directory: %s", request.path))
 	case header.missing:
-		return searchFailure(fmt.Sprintf("path 不存在: %s", request.path), fmt.Sprintf("path does not exist: %s", request.path))
+		return searchFailure(msg.Sprintf("path does not exist: %s", request.path), fmt.Sprintf("path does not exist: %s", request.path))
 	case header.failure != "":
-		return searchFailure(fmt.Sprintf("内容正则无效: %s", header.failure), fmt.Sprintf("invalid content regex: %s", header.failure))
+		return searchFailure(msg.Sprintf("Content regular expression is invalid: %s", header.failure), fmt.Sprintf("invalid content regex: %s", header.failure))
 	case header.backend == "":
 		detail := firstLine(result.Stderr)
 		if timedOut {
@@ -107,7 +108,7 @@ func runPowerShellSearch(ctx context.Context, transport base.Transport, request 
 		if detail == "" {
 			detail = "PowerShell did not run the search"
 		}
-		return searchFailure(fmt.Sprintf("无法在 %s 中搜索: %s", request.path, detail), fmt.Sprintf("cannot search in %s: %s", request.path, detail))
+		return searchFailure(msg.Sprintf("Cannot search in %s: %s", request.path, detail), fmt.Sprintf("cannot search in %s: %s", request.path, detail))
 	}
 	records := parseSearchRecords(request, data, true, true, result.Truncated || timedOut)
 	found := searchResult{backend: header.backend, root: header.root, file: header.file, records: records}

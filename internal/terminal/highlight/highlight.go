@@ -10,8 +10,6 @@ package highlight
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"regexp"
 	"regexp/syntax"
 	"strings"
@@ -19,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/staterule"
 )
 
@@ -75,7 +74,7 @@ func Normalize(raw []byte) (string, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	var settings Settings
 	if err := decoder.Decode(&settings); err != nil || decoder.More() {
-		return "", errors.New("关键词高亮设置格式无效")
+		return "", msg.New("Keyword highlight settings are malformed")
 	}
 	if settings.Presets == nil {
 		settings.Presets = []string{}
@@ -84,41 +83,41 @@ func Normalize(raw []byte) (string, error) {
 		settings.Rules = []Rule{}
 	}
 	if len(settings.Presets) > MaxPresets {
-		return "", fmt.Errorf("预设数量超出上限 %d", MaxPresets)
+		return "", msg.Errorf("More presets than the limit of %d", MaxPresets)
 	}
 	seenPresets := make(map[string]bool, len(settings.Presets))
 	for _, preset := range settings.Presets {
 		if !presetIDPattern.MatchString(preset) || seenPresets[preset] {
-			return "", fmt.Errorf("预设 %q 无效", preset)
+			return "", msg.Errorf("Invalid preset %q", preset)
 		}
 		seenPresets[preset] = true
 	}
 	if len(settings.Rules) > MaxRules {
-		return "", fmt.Errorf("规则数量超出上限 %d", MaxRules)
+		return "", msg.Errorf("More rules than the limit of %d", MaxRules)
 	}
 	seenRules := make(map[string]bool, len(settings.Rules))
 	total := 0
 	for i := range settings.Rules {
 		rule := &settings.Rules[i]
 		if !ruleIDPattern.MatchString(rule.ID) || seenRules[rule.ID] {
-			return "", fmt.Errorf("第 %d 条规则的 ID 无效", i+1)
+			return "", msg.Errorf("Rule %d has an invalid ID", i+1)
 		}
 		seenRules[rule.ID] = true
 		size, err := ProgramSize(*rule)
 		if err != nil {
-			return "", fmt.Errorf("第 %d 条规则: %w", i+1, err)
+			return "", msg.Errorf("Rule %d: %w", i+1, err)
 		}
 		total += size
 		if err := validateStyle(*rule); err != nil {
-			return "", fmt.Errorf("第 %d 条规则: %w", i+1, err)
+			return "", msg.Errorf("Rule %d: %w", i+1, err)
 		}
 		if len(rule.AssetIDs) > MaxAssets {
-			return "", fmt.Errorf("第 %d 条规则: 主机数量超出上限 %d", i+1, MaxAssets)
+			return "", msg.Errorf("Rule %d: more hosts than the limit of %d", i+1, MaxAssets)
 		}
 		seenAssets := make(map[string]bool, len(rule.AssetIDs))
 		for _, id := range rule.AssetIDs {
 			if !ids.Valid(id) || seenAssets[id] {
-				return "", fmt.Errorf("第 %d 条规则: 主机 ID 无效", i+1)
+				return "", msg.Errorf("Rule %d: invalid host ID", i+1)
 			}
 			seenAssets[id] = true
 		}
@@ -127,7 +126,7 @@ func Normalize(raw []byte) (string, error) {
 		}
 	}
 	if total > staterule.MaxSetProgram {
-		return "", fmt.Errorf("规则过于复杂: 编译后共 %d 条指令，超出上限 %d", total, staterule.MaxSetProgram)
+		return "", msg.Errorf("The rules are too complex: they compile to %d instructions, over the limit of %d", total, staterule.MaxSetProgram)
 	}
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
@@ -137,18 +136,18 @@ func Normalize(raw []byte) (string, error) {
 	}
 	canonical := strings.TrimSuffix(out.String(), "\n")
 	if len(canonical) > MaxValueBytes {
-		return "", fmt.Errorf("关键词高亮设置超出 %d KiB", MaxValueBytes>>10)
+		return "", msg.Errorf("Keyword highlight settings exceed %d KiB", MaxValueBytes>>10)
 	}
 	return canonical, nil
 }
 
 func validateStyle(rule Rule) error {
 	if rule.Foreground == "" && rule.Background == "" && !rule.Underline {
-		return errors.New("请至少选择一种样式")
+		return msg.New("Choose at least one style")
 	}
 	for _, color := range []string{rule.Foreground, rule.Background} {
 		if color != "" && !validColor(color) {
-			return fmt.Errorf("颜色 %q 无效", color)
+			return msg.Errorf("Invalid color %q", color)
 		}
 	}
 	return nil
@@ -181,32 +180,32 @@ func EffectivePattern(rule Rule) string {
 // program size.
 func ProgramSize(rule Rule) (int, error) {
 	if strings.TrimSpace(rule.Pattern) == "" {
-		return 0, errors.New("匹配模式不能为空")
+		return 0, msg.New("The pattern cannot be empty")
 	}
 	if len(rule.Pattern) > MaxPatternBytes {
-		return 0, fmt.Errorf("匹配模式超出 %d 字节", MaxPatternBytes)
+		return 0, msg.Errorf("The pattern exceeds %d bytes", MaxPatternBytes)
 	}
 	if !utf8.ValidString(rule.Pattern) || strings.IndexFunc(rule.Pattern, unicode.IsControl) >= 0 {
-		return 0, errors.New("匹配模式不能包含控制字符")
+		return 0, msg.New("The pattern cannot contain control characters")
 	}
 	pattern := EffectivePattern(rule)
 	parsed, err := syntax.Parse(pattern, syntax.Perl)
 	if err != nil {
-		return 0, fmt.Errorf("正则表达式无效: %v", err)
+		return 0, msg.Errorf("Invalid regular expression: %v", err)
 	}
 	program, err := syntax.Compile(parsed.Simplify())
 	if err != nil {
-		return 0, fmt.Errorf("正则表达式无效: %v", err)
+		return 0, msg.Errorf("Invalid regular expression: %v", err)
 	}
 	if len(program.Inst) > staterule.MaxProgram {
-		return 0, fmt.Errorf("正则表达式过于复杂: 编译后 %d 条指令，超出上限 %d", len(program.Inst), staterule.MaxProgram)
+		return 0, msg.Errorf("The regular expression is too complex: it compiles to %d instructions, over the limit of %d", len(program.Inst), staterule.MaxProgram)
 	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		return 0, fmt.Errorf("正则表达式无效: %v", err)
+		return 0, msg.Errorf("Invalid regular expression: %v", err)
 	}
 	if re.MatchString("") {
-		return 0, errors.New("匹配模式不能匹配空文本")
+		return 0, msg.New("The pattern cannot match empty text")
 	}
 	return len(program.Inst), nil
 }

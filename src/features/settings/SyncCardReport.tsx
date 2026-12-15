@@ -1,28 +1,48 @@
 import type { ImportReport, SkippedNewerEntry } from "../../ipc/types";
 import { t } from "../../i18n";
+import { joinClauses } from "../../ui/listText";
 
 const KIND_LABELS: Record<string, string> = {
-  asset: t("资产"),
-  credential: t("凭据"),
-  snippet: t("片段"),
+  asset: t("Assets"),
+  credential: t("Credentials"),
+  snippet: t("Snippets"),
 };
 
-function revisionLabels(dir?: "push" | "pull"): { local: string; remote: string } {
-  if (dir === "push") return { local: t("对端"), remote: t("本机") };
-  if (dir === "pull") return { local: t("本机"), remote: t("对端") };
-  return { local: t("本机"), remote: t("包内") };
+// skippedNewerText says why an entry was not overwritten: the side the data comes from (dir) decides which copy is
+// newer and what the other copy is (the remote device, or the bundle being imported).
+function skippedNewerText(entry: SkippedNewerEntry, dir?: "push" | "pull"): string {
+  const name = entry.name || entry.id;
+  const kind = KIND_LABELS[entry.kind] ?? entry.kind;
+  const { localRevision, remoteRevision } = entry;
+  if (entry.equalRevision) {
+    return dir
+      ? t("{name} ({kind}): this computer and the remote have the same revision ({localRevision}); decided by device identifier order", { name, kind, localRevision })
+      : t("{name} ({kind}): this computer and the bundle have the same revision ({localRevision}); decided by device identifier order", { name, kind, localRevision });
+  }
+  if (dir === "push") return t("{name} ({kind}): the remote revision {localRevision} is newer than this computer's revision {remoteRevision}; not overwritten", { name, kind, localRevision, remoteRevision });
+  if (dir === "pull") return t("{name} ({kind}): this computer's revision {localRevision} is newer than the remote revision {remoteRevision}; not overwritten", { name, kind, localRevision, remoteRevision });
+  return t("{name} ({kind}): this computer's revision {localRevision} is newer than the bundle's revision {remoteRevision}; not overwritten", { name, kind, localRevision, remoteRevision });
 }
 
-function SkippedNewerLine({ entry, labels }: { entry: SkippedNewerEntry; labels: { local: string; remote: string } }) {
-  return (
-    <li>
-      {entry.name || entry.id}
-      <span className="nx-hint">（{KIND_LABELS[entry.kind] ?? entry.kind}）</span>
-      {entry.equalRevision
-        ? t(" — {local}与{remote}修订号相同（{localRevision}），按设备标识排序决定", { local: labels.local, remote: labels.remote, localRevision: entry.localRevision })
-        : t(" — {local}修订 {localRevision} 较{remote}修订 {remoteRevision} 新，未覆盖", { local: labels.local, localRevision: entry.localRevision, remote: labels.remote, remoteRevision: entry.remoteRevision })}
-    </li>
+// importSummary lists what an import or sync changed, one clause per kind of content.
+function importSummary(data: ImportReport, dir?: "push" | "pull"): string {
+  const clauses = [
+    t("Assets: {created} created, {updated} updated", { created: data.assetsCreated, updated: data.assetsUpdated }),
+    data.credsDeleted > 0
+      ? t("Credentials: {created} created, {updated} updated, {deleted} deleted", { created: data.credsCreated, updated: data.credsUpdated, deleted: data.credsDeleted })
+      : t("Credentials: {created} created, {updated} updated", { created: data.credsCreated, updated: data.credsUpdated }),
+    t("Groups: {created} created, {updated} updated", { created: data.groupsCreated, updated: data.groupsUpdated }),
+  ];
+  if (data.snippetsCreated + data.snippetsUpdated > 0) {
+    clauses.push(t("Snippets: {created} created, {updated} updated", { created: data.snippetsCreated, updated: data.snippetsUpdated }));
+  }
+  clauses.push(
+    dir === "push"
+      ? t("Skipped because the remote copy is newer: {count}", { count: data.skippedNewer })
+      : t("Skipped because this computer's copy is newer: {count}", { count: data.skippedNewer }),
+    t("Refused: {count}", { count: data.refused }),
   );
+  return joinClauses(clauses);
 }
 
 export function ImportReportView({
@@ -44,25 +64,22 @@ export function ImportReportView({
     data.snippetsCreated +
     data.snippetsUpdated;
   const details = data.skippedNewerDetails ?? [];
-  const labels = revisionLabels(dir);
   return (
     <div className={`mt-3 nx-alert ${touched > 0 ? "" : "nx-alert-danger"}`}>
       <div className="mb-1 font-semibold">{title}</div>
       <div className="font-mono text-[11px]">
-        {t("资产：新建 {assetsCreated} / 更新 {assetsUpdated}；凭据：新建 {credsCreated} / 更新{value}{credsUpdated}{value2}；分组：新建 {groupsCreated} / 更新{value3}{groupsUpdated}{value4}；跳过（{value5}） {skippedNewer}；已拒绝 {refused}", { assetsCreated: data.assetsCreated, assetsUpdated: data.assetsUpdated, credsCreated: data.credsCreated, value: " ", credsUpdated: data.credsUpdated, value2: data.credsDeleted > 0 ? t(" / 删除 {credsDeleted}", { credsDeleted: data.credsDeleted }) : "", groupsCreated: data.groupsCreated, value3: " ", groupsUpdated: data.groupsUpdated, value4: data.snippetsCreated + data.snippetsUpdated > 0
-          ? t("；片段：新建 {snippetsCreated} / 更新 {snippetsUpdated}", { snippetsCreated: data.snippetsCreated, snippetsUpdated: data.snippetsUpdated })
-          : "", value5: dir === "push" ? t("对端较新") : t("本机较新"), skippedNewer: data.skippedNewer, refused: data.refused })}
+        {importSummary(data, dir)}
       </div>
       {details.length > 0 && (
         <ul className="mt-2 list-disc pl-4 text-[11.5px] text-neutral-300">
           {details.map((entry, i) => (
-            <SkippedNewerLine key={`${entry.kind}:${entry.id}:${i}`} entry={entry} labels={labels} />
+            <li key={`${entry.kind}:${entry.id}:${i}`}>{skippedNewerText(entry, dir)}</li>
           ))}
         </ul>
       )}
       {data.skippedNewer > 0 && (
         <p className="nx-hint mt-2 text-[11px]">
-          {t("冲突按最后修改时间判定，请保持各设备时钟准确。如需覆盖较新的版本，请在导入时勾选「强制覆盖较新的本机条目」。")}
+          {t("Conflicts are decided by last-modified time, so keep device clocks accurate. To overwrite newer versions, tick \"Overwrite newer local entries\" when importing.")}
         </p>
       )}
       {data.warnings.length > 0 && (

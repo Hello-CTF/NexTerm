@@ -181,7 +181,7 @@ func TestSinceSeqBeyondLatestIsRejected(t *testing.T) {
 	}
 }
 
-var sendAnchorPattern = regexp.MustCompile(`已发送（屏幕序号 ([0-9]+)）`)
+var sendAnchorPattern = regexp.MustCompile(`Sent \(screen sequence ([0-9]+)\)`)
 
 func TestSendKeysAnchorPrecedesImmediateOutput(t *testing.T) {
 	ring := newFakeRing(0, "$ ")

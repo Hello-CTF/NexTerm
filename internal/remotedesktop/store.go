@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -24,14 +25,14 @@ func NewStoreResolver(database *store.Store, decryptor credentialDecryptor) *Sto
 
 func (r *StoreResolver) ResolveAsset(ctx context.Context, id string) (Asset, error) {
 	if r == nil || r.store == nil {
-		return Asset{}, ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return Asset{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	stored, err := r.store.AssetGet(ctx, id)
 	if err != nil {
 		return Asset{}, err
 	}
 	if stored.DeletedAt != nil {
-		return Asset{}, ipc.NewError(ipc.CodeNotFound, "资产已删除")
+		return Asset{}, ipc.NewError(ipc.CodeNotFound, msg.T("The asset has been deleted"))
 	}
 	// Group defaults (username, password credential, jump route) are applied from the stored groups on every
 	// call, so a group edit reaches the next connection and the next secret release.
@@ -56,7 +57,7 @@ func (r *StoreResolver) ResolveAsset(ctx context.Context, id string) (Asset, err
 
 func (r *StoreResolver) ResolvePassword(ctx context.Context, id string) (string, error) {
 	if r == nil || r.store == nil {
-		return "", ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	row, err := r.store.AssetGetResolved(ctx, id)
 	if err != nil {
@@ -66,7 +67,7 @@ func (r *StoreResolver) ResolvePassword(ctx context.Context, id string) (string,
 		return "", nil
 	}
 	if r.decryptor == nil {
-		return "", ipc.NewError(ipc.CodeUnsupported, "凭据解密器未配置")
+		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("The credential decryptor is not configured"))
 	}
 	credential, err := r.store.CredentialGetRow(ctx, *row.CredID)
 	if err != nil {

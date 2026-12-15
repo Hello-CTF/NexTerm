@@ -189,7 +189,7 @@ describe("FileTree keyboard accessibility", () => {
   });
 
   it("exposes tree/treeitem roles, levels, selection state, and tabIndex on rows while keeping action buttons semantic", () => {
-    expect(mounted!.container.querySelector('[role="tree"][aria-label="文件"]')).not.toBeNull();
+    expect(mounted!.container.querySelector('[role="tree"][aria-label="Files"]')).not.toBeNull();
     expect(mounted!.container.querySelector('[role="option"]')).toBeNull();
     const rows = treeitems(mounted!.container);
     expect(rows.length).toBeGreaterThanOrEqual(3);
@@ -197,8 +197,8 @@ describe("FileTree keyboard accessibility", () => {
       expect(row.getAttribute("aria-level")).toBe("1");
       expect(row.getAttribute("aria-selected")).toBe("false");
       expect(row.tabIndex).toBe(0);
-      const more = row.querySelector('button[aria-label^="更多操作"]');
-      expect(more?.getAttribute("aria-label") ?? "").toContain("更多操作");
+      const more = row.querySelector('button[aria-label^="More actions"]');
+      expect(more?.getAttribute("aria-label") ?? "").toContain("More actions");
     }
   });
 
@@ -271,7 +271,7 @@ describe("FileTree keyboard accessibility", () => {
     act(() => {
       a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
 
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~/a.txt", "~/c.txt");
@@ -319,7 +319,7 @@ describe("FileTree keyboard accessibility", () => {
     keyDown(a, "Delete");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("删除 ~/a.txt"),
+      expect.stringContaining("Delete ~/a.txt"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.remove).not.toHaveBeenCalled();
@@ -337,7 +337,7 @@ describe("FileTree keyboard accessibility", () => {
     keyDown(sub, "Delete");
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/sub", true));
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("递归删除，不可恢复"),
+      expect.stringContaining("deleted recursively and cannot be recovered"),
       expect.objectContaining({ kind: "warning" }),
     );
   });
@@ -352,7 +352,7 @@ describe("FileTree keyboard accessibility", () => {
     expect(sub.getAttribute("aria-selected")).toBe("true");
     expect(
       [...mounted!.container.querySelectorAll('[role="menuitem"]')].some((b) =>
-        b.textContent?.includes("打包下载当前目录"),
+        b.textContent?.includes("Download current directory as archive"),
       ),
     ).toBe(true);
 
@@ -369,7 +369,7 @@ describe("FileTree keyboard accessibility", () => {
 
   it("does not open the row when Enter is pressed on its inline ⋯ button", () => {
     const a = itemByName(mounted!.container, "a.txt");
-    const more = a.querySelector<HTMLButtonElement>('button[aria-label="更多操作 a.txt"]');
+    const more = a.querySelector<HTMLButtonElement>('button[aria-label="More actions for a.txt"]');
     if (!more) throw new Error("more button not found");
     act(() => more.focus());
 
@@ -397,7 +397,7 @@ describe("FileTree keyboard accessibility", () => {
       keyDown(document.activeElement as HTMLElement, "Delete");
       await flush();
       expect(mocks.ask).toHaveBeenCalledWith(
-        expect.stringContaining("删除 ~/link"),
+        expect.stringContaining("Delete ~/link"),
         expect.objectContaining({ kind: "warning" }),
       );
       expect(globalHits).toEqual([]);
@@ -423,14 +423,14 @@ describe("useFileOps dialog copy (plain text)", () => {
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
       );
     });
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     await flush();
 
-    const notice = mocks.ask.mock.calls.find((c) => String(c[0]).includes("符号链接"));
+    const notice = mocks.ask.mock.calls.find((c) => String(c[0]).includes("symbolic link"));
     expect(notice).toBeTruthy();
     const message = String(notice![0]);
     expect(message).not.toContain("**");
-    expect(message).toContain("修改链接目标的权限");
+    expect(message).toContain("changes the permissions of the link target");
     expect(message).toContain("~/a.txt");
     expect(notice![1]).toEqual(expect.objectContaining({ kind: "warning" }));
   });
@@ -442,15 +442,15 @@ describe("useFileOps dialog copy (plain text)", () => {
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
       );
     });
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     await flush();
 
-    const confirm = mocks.ask.mock.calls.find((c) => String(c[0]).includes("所有者"));
+    const confirm = mocks.ask.mock.calls.find((c) => String(c[0]).includes("owner"));
     expect(confirm).toBeTruthy();
     const message = String(confirm![0]);
     expect(message).not.toContain("⚠");
     expect(message).toContain("~/a.txt");
-    expect(message).toContain("新权限会移除所有者的读取或写入权限");
+    expect(message).toContain("The new permissions remove the owner's read or write access");
     expect(confirm![1]).toEqual(expect.objectContaining({ kind: "warning" }));
   });
 });

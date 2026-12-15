@@ -38,7 +38,7 @@ function sendKeysConfirm(partial: Partial<ConfirmItem> = {}): ConfirmItem {
     callId: "call-1",
     tool: "send_keys",
     rendered: `send_keys ${COMMAND} <enter>`,
-    reason: "软件包管理操作",
+    reason: "Package management operations",
     risk: "needs_confirm",
     nonce: "n",
     ...partial,
@@ -94,43 +94,43 @@ describe("AI confirmation card", () => {
     const text = container.textContent ?? "";
     expect(occurrences(text, COMMAND)).toBe(1);
     expect(text).not.toContain("\\u0026");
-    expect(text).not.toContain("等待确认");
-    expect(text).not.toContain("工具执行中");
+    expect(text).not.toContain("Waiting for confirmation");
+    expect(text).not.toContain("Tool running");
     const group = container.querySelector('[role="group"]');
-    expect(group?.getAttribute("aria-label")).toBe("需要你确认：发送按键");
+    expect(group?.getAttribute("aria-label")).toBe("Needs your confirmation: Send keys");
     expect(group?.querySelector("pre")?.textContent).toBe(`${COMMAND} <enter>`);
-    expect(group?.textContent).toContain("软件包管理操作");
+    expect(group?.textContent).toContain("Package management operations");
     const buttons = [...(group?.querySelectorAll("button") ?? [])].map((button) => button.textContent);
-    expect(buttons).toEqual(expect.arrayContaining(["允许一次", "拒绝"]));
+    expect(buttons).toEqual(expect.arrayContaining(["Allow once", "Deny"]));
   });
 
   it("keeps a parser error behind the details disclosure", () => {
     const card = sendKeysConfirm({
       risk: "unknowable",
-      reason: "命令语法无法解析，无法判断会执行什么",
+      reason: "The command syntax cannot be parsed, so what it would run cannot be determined",
       reasonDetail: "1:1: `foo(` must be followed by `)`",
     });
     const container = renderStream([sendKeysCall(), card], card);
     const group = container.querySelector('[role="group"]');
-    expect(group?.textContent).toContain("无法判断影响，需要你确认");
-    expect(group?.textContent).toContain("命令语法无法解析，无法判断会执行什么");
+    expect(group?.textContent).toContain("The impact cannot be determined. Your confirmation is required.");
+    expect(group?.textContent).toContain("The command syntax cannot be parsed, so what it would run cannot be determined");
     const details = group?.querySelector("details");
     expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe("详情");
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
     expect(details?.querySelector("pre")?.textContent).toBe("1:1: `foo(` must be followed by `)`");
   });
 
   it("returns the call and the decision to the stream once resolved", () => {
     const container = renderStream(
       [
-        sendKeysCall({ summary: "已发送", text: "已发送", ok: true, exitCode: null }),
-        sendKeysConfirm({ resolution: "已允许一次" }),
+        sendKeysCall({ summary: "Sent", text: "Sent", ok: true, exitCode: null }),
+        sendKeysConfirm({ resolution: "Allowed once" }),
       ],
       null,
     );
     const text = container.textContent ?? "";
     expect(container.querySelector('[role="group"]')).toBeNull();
-    expect(text).toContain("发送按键 · 已允许一次");
+    expect(text).toContain("Send keys · Allowed once");
     expect(occurrences(text, COMMAND)).toBe(1);
   });
 

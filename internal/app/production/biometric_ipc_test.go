@@ -115,7 +115,7 @@ func TestBiometricEnableRequiresUnlockedVault(t *testing.T) {
 			if response.OK || response.Error == nil {
 				t.Fatalf("locked enable = %+v", response)
 			}
-			if response.Error.Code != ipc.CodeVaultLocked || response.Error.Message != "凭据库已锁定，请先解锁再启用生物识别" {
+			if response.Error.Code != ipc.CodeVaultLocked || response.Error.Message != "The credential vault is locked; unlock it before enabling biometrics" {
 				t.Fatalf("locked enable error = %+v", response.Error)
 			}
 			if !errors.Is(response.Error, errBiometricVaultLocked) {

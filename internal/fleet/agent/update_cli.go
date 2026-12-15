@@ -17,6 +17,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/Hello-CTF/NexTerm/internal/applog"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 	"github.com/Hello-CTF/NexTerm/internal/version"
 )
@@ -44,10 +45,10 @@ type taskStopper interface {
 
 const (
 	// The replace script waits for this command's process to exit, not for a fixed delay.
-	updateNoticeTaskRestart = "本命令退出后即替换程序文件并重新启动计划任务"
-	updateNoticeTaskManual  = "本命令退出后即替换程序文件；随后请重启设备代理的计划任务或服务，以载入新版本"
+	updateNoticeTaskRestart = "The program files are replaced and the scheduled task restarts once this command exits"
+	updateNoticeTaskManual  = "The program files are replaced once this command exits; then restart the device agent's scheduled task or service to load the new version"
 	// updateNoticeHealth follows a notice that the service restarts on its own: the replace script then waits for the new agent.
-	updateNoticeHealth = "新版本须在启动后 %d 秒内连上服务端，否则会自动恢复当前版本；结果记录在数据目录的 " + upgradeLogName
+	updateNoticeHealth = "The new version must connect to the server within %d seconds of starting, or the current version is restored automatically; the result is recorded in the data directory file " + upgradeLogName
 )
 
 // latestReleaseURL derives the "latest release" page from the fixed release download base.
@@ -75,7 +76,7 @@ func resolveLatestVersion(ctx context.Context, baseURL string) (string, error) {
 	location := response.Header.Get("Location")
 	index := strings.LastIndex(location, "/tag/v")
 	if response.StatusCode < 300 || response.StatusCode > 399 || index < 0 {
-		return "", fmt.Errorf("无法从 %s 解析最新版本 (HTTP %d)", latestReleaseURL(baseURL), response.StatusCode)
+		return "", msg.Errorf("Unable to parse the latest version from %s (HTTP %d)", latestReleaseURL(baseURL), response.StatusCode)
 	}
 	latest := location[index+len("/tag/v"):]
 	if err := validateReleaseVersion(latest); err != nil {
@@ -95,22 +96,22 @@ func compareReleaseVersions(current, target string) (int, bool) {
 
 func cliUpdate(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	set := newFlagSet("update", stderr)
-	target := set.String("version", "", "目标版本（默认为官方 release 的最新版本）")
+	target := set.String("version", "", "Target version (defaults to the latest official release)")
 	var yes, force bool
-	set.BoolVar(&yes, "yes", false, "跳过确认提示")
-	set.BoolVar(&yes, "y", false, "同 --yes")
-	set.BoolVar(&force, "force", false, "允许重装同版本或降级")
-	set.BoolVar(&force, "f", false, "同 --force")
-	check := set.Bool("check", false, "仅检查版本，不下载、不替换")
+	set.BoolVar(&yes, "yes", false, "Skip the confirmation prompt")
+	set.BoolVar(&yes, "y", false, "Same as --yes")
+	set.BoolVar(&force, "force", false, "Allow reinstalling the same version or downgrading")
+	set.BoolVar(&force, "f", false, "Same as --force")
+	check := set.Bool("check", false, "Check the version only; do not download or replace")
 	if err := set.Parse(args); err != nil {
 		return ExitUsage
 	}
 	if set.NArg() > 0 {
-		fmt.Fprintf(stderr, "agent update: 多余的参数 %q\n", applog.RedactText(set.Arg(0)))
+		fmt.Fprintf(stderr, "agent update: unexpected argument %q\n", applog.RedactText(set.Arg(0)))
 		return ExitUsage
 	}
 	if len(cliServicePrefix) > 0 {
-		fmt.Fprintln(stderr, "agent update: 内嵌发行版（nexterm-server agent）不支持 update，请升级 nexterm-server")
+		fmt.Fprintln(stderr, "agent update: the embedded distribution (nexterm-server agent) does not support update; upgrade nexterm-server instead")
 		return ExitError
 	}
 	wanted := strings.TrimPrefix(*target, "v")
@@ -140,66 +141,66 @@ func cliUpdate(args []string, getenv func(string) string, stdout, stderr io.Writ
 		latest, err := resolveLatestVersion(resolveCtx, upgrader.BaseURL)
 		resolveCancel()
 		if err != nil {
-			printCLIError(stderr, "agent update: 查询最新版本失败：", err)
+			printCLIError(stderr, msg.T("agent update: failed to query the latest version: "), err)
 			return ExitError
 		}
 		wanted = latest
 	}
 	cmp, comparable := compareReleaseVersions(current, wanted)
-	fmt.Fprintf(stdout, "当前版本: %s\n目标版本: %s\n", current, wanted)
+	fmt.Fprintf(stdout, "Current version: %s\nTarget version: %s\n", current, wanted)
 	if *check {
 		switch {
 		case !comparable:
-			fmt.Fprintln(stdout, "当前版本为非正式发行版本，无法与目标版本比较")
+			fmt.Fprintln(stdout, "The current version is not an official release and cannot be compared with the target version")
 		case cmp < 0:
-			fmt.Fprintf(stdout, "有可用更新: %s -> %s\n", current, wanted)
+			fmt.Fprintf(stdout, "Update available: %s -> %s\n", current, wanted)
 		case cmp == 0:
-			fmt.Fprintln(stdout, "已是最新版本")
+			fmt.Fprintln(stdout, "Already up to date")
 		default:
-			fmt.Fprintln(stdout, "当前版本高于目标版本")
+			fmt.Fprintln(stdout, "The current version is newer than the target version")
 		}
 		return ExitOK
 	}
 	switch {
 	case !comparable && !force:
-		fmt.Fprintln(stderr, "agent update: 当前版本为非正式发行版本，无法比较；如需替换，请添加 --force")
+		fmt.Fprintln(stderr, "agent update: the current version is not an official release and cannot be compared; add --force to replace it")
 		return ExitUsage
 	case comparable && cmp == 0 && !force:
-		fmt.Fprintf(stdout, "已是最新版本（%s），无需更新；如需重装，请添加 --force\n", current)
+		fmt.Fprintf(stdout, "Already up to date (%s); no update needed. To reinstall, add --force\n", current)
 		return ExitOK
 	case comparable && cmp > 0 && !force:
 		if *target == "" {
-			fmt.Fprintf(stdout, "当前版本 %s 不低于最新发行版 %s，无需更新\n", current, wanted)
+			fmt.Fprintf(stdout, "The current version %s is not lower than the latest release %s; no update needed\n", current, wanted)
 			return ExitOK
 		}
-		fmt.Fprintf(stderr, "agent update: 目标版本 %s 低于当前版本 %s；如需降级，请添加 --force\n", wanted, current)
+		fmt.Fprintf(stderr, "agent update: target version %s is lower than the current version %s; add --force to downgrade\n", wanted, current)
 		return ExitUsage
 	}
 	if !yes {
 		if !cliStdinIsTerminal() {
-			fmt.Fprintln(stderr, "agent update: 非交互环境下需添加 --yes 才能继续")
+			fmt.Fprintln(stderr, "agent update: --yes is required in a non-interactive environment to continue")
 			return ExitUsage
 		}
-		fmt.Fprintf(stdout, "将把设备代理从 %s 更新到 %s，并重启设备代理服务。是否继续？[y/N] ", current, wanted)
+		fmt.Fprintf(stdout, "This will update the device agent from %s to %s and restart the device agent service. Continue? [y/N] ", current, wanted)
 		line, _ := bufio.NewReader(cliStdin).ReadString('\n')
 		if answer := strings.ToLower(strings.TrimSpace(line)); answer != "y" && answer != "yes" {
-			fmt.Fprintln(stdout, "已取消")
+			fmt.Fprintln(stdout, "Canceled")
 			return ExitError
 		}
 	}
 	if err := checkWritableDir(filepath.Dir(upgrader.Executable)); err != nil {
-		fmt.Fprintf(stderr, "agent update: 无权写入 %s：%s\n请使用安装该程序的用户重新执行（以管理员或 root 安装的，需提升权限）\n", filepath.Dir(upgrader.Executable), applog.RedactText(err.Error()))
+		fmt.Fprintf(stderr, "agent update: no permission to write %s: %s\nRun it again as the user who installed the program (if installed as administrator or root, elevate privileges)\n", filepath.Dir(upgrader.Executable), applog.RedactText(err.Error()))
 		return ExitError
 	}
 	if upgrader.Logger == nil {
 		upgrader.Logger = slog.New(applog.NewRedactingHandler(slog.NewTextHandler(stderr, nil)))
 	}
-	fmt.Fprintf(stdout, "正在从官方 release 下载 %s 并校验 Minisign 签名与 SHA256SUMS...\n", wanted)
+	fmt.Fprintf(stdout, "Downloading %s from the official release and verifying the Minisign signature and SHA256SUMS...\n", wanted)
 	if err := upgrader.Upgrade(ctx, wanted); err != nil {
-		printCLIError(stderr, "agent update: 升级失败，当前版本保持不变：", err)
+		printCLIError(stderr, msg.T("agent update: upgrade failed, the current version is unchanged: "), err)
 		return ExitError
 	}
-	fmt.Fprintf(stdout, "升级已就绪: %s -> %s\n", current, wanted)
+	fmt.Fprintf(stdout, "Upgrade ready: %s -> %s\n", current, wanted)
 	manager := cliNewManager(getenv)
 	state := manager.Status(ctx)
 	switch {
@@ -208,11 +209,11 @@ func cliUpdate(args []string, getenv func(string) string, stdout, stderr io.Writ
 		// unless ending the task's job would also terminate a replace script that stayed inside it.
 		inJob, jobErr := cliProcessInJob()
 		if !upgrader.LastReplaceDetached() && (inJob || jobErr != nil) {
-			fmt.Fprintln(stderr, "agent update: 当前终端由设备代理的计划任务拉起，结束任务会一并终止替换脚本，已跳过；请在不经过设备代理的终端重新执行 agent update，或替换完成后手动重启计划任务")
+			fmt.Fprintln(stderr, "agent update: this terminal was launched by the device agent's scheduled task, and ending the task would also stop the replacement script, so it was skipped. Run agent update again from a terminal that does not go through the device agent, or restart the scheduled task manually after the replacement completes")
 			fmt.Fprintln(stdout, updateNoticeTaskManual)
 			break
 		}
-		var stopErr error = errors.New("当前服务管理器不支持结束计划任务")
+		var stopErr error = msg.New("The current service manager does not support ending scheduled tasks")
 		if stopper, ok := manager.(taskStopper); ok {
 			stopErr = stopper.Stop(ctx)
 		}
@@ -221,13 +222,13 @@ func cliUpdate(args []string, getenv func(string) string, stdout, stderr io.Writ
 			fmt.Fprintf(stdout, updateNoticeHealth+"\n", replaceHealthTimeoutSeconds)
 			break
 		}
-		printCLIError(stderr, "agent update: 无法结束正在运行的计划任务：", stopErr)
+		printCLIError(stderr, msg.T("agent update: failed to end the running scheduled task: "), stopErr)
 		fmt.Fprintln(stdout, updateNoticeTaskManual)
 	case state.Installed:
-		fmt.Fprintln(stdout, "本命令退出后即替换程序文件并自动重启设备代理服务")
+		fmt.Fprintln(stdout, "The program files are replaced and the device agent service restarts automatically once this command exits")
 		fmt.Fprintf(stdout, updateNoticeHealth+"\n", replaceHealthTimeoutSeconds)
 	default:
-		fmt.Fprintln(stdout, "本命令退出后即替换程序文件；设备代理服务未安装，如设备代理正在手动运行，请自行重启")
+		fmt.Fprintln(stdout, "The program files are replaced once this command exits. The device agent service is not installed; if the device agent is running manually, restart it yourself")
 	}
 	return ExitOK
 }

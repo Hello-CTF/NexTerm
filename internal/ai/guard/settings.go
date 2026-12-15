@@ -3,13 +3,13 @@ package guard
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const PermissionSettingKey = "ai.permission"
@@ -19,8 +19,8 @@ const DevicePermissionSettingKey = "ai.device_permission"
 // Sentinel validation errors for device permission modes; IPC layers classify
 // them with errors.Is instead of matching error text.
 var (
-	ErrDeviceModeInvalid        = errors.New("权限模式仅支持 read_only/read_write/silent/full_access/unattended")
-	ErrDeviceModeDeviceRequired = errors.New("设备权限模式缺少设备 ID")
+	ErrDeviceModeInvalid        = msg.New("Permission mode must be one of read_only/read_write/silent/full_access/unattended")
+	ErrDeviceModeDeviceRequired = msg.New("The device permission mode is missing the device ID")
 )
 
 func PermissionSettingKeyForUser(ctx context.Context) string {

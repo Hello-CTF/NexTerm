@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // ServerSSHFields lists the SSH settings that make the server process run a command or read a
@@ -21,33 +21,33 @@ type ServerSSHFields struct {
 	CertPath     string
 }
 
-const serverSSHAlternatives = "请改用跳板机或 SOCKS/HTTP 代理，私钥请上传私钥内容或使用凭据库中的私钥"
+var serverSSHAlternatives = msg.T("Use a jump host or a SOCKS/HTTP proxy instead. For private keys, upload the key content or use a key from the credential vault.")
 
 // RejectServerSSHFields returns an unsupported error naming the first restricted field that is set.
 func RejectServerSSHFields(fields ServerSSHFields) error {
 	reject := func(field, why string) error {
-		return ipc.NewError(ipc.CodeUnsupported, fmt.Sprintf("多用户服务端不支持 SSH 选项「%s」：%s。%s", field, why, serverSSHAlternatives))
+		return ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The multi-user server does not support the SSH option \"%s\": %s. %s", field, why, serverSSHAlternatives))
 	}
 	switch {
 	case strings.TrimSpace(fields.ProxyCommand) != "":
-		return reject("代理命令 proxyCommand", "它会在服务器上执行命令")
+		return reject(msg.T("proxy command proxyCommand"), msg.T("it would run commands on the server"))
 	case fields.AgentSocket != "":
-		return reject("Agent socket agentSocket", "它会让服务器进程读取服务器上的 SSH Agent")
+		return reject("Agent socket agentSocket", msg.T("it would let the server process read the SSH agent on the server"))
 	case fields.ForwardAgent:
-		return reject("转发 Agent forwardAgent", "它会使用服务器上的 SSH Agent")
+		return reject(msg.T("Agent forwarding forwardAgent"), msg.T("it would use the SSH agent on the server"))
 	case fields.AuthKind == "agent":
-		return reject("认证方式 agent", "它会使用服务器进程的 SSH Agent")
+		return reject(msg.T("Authentication method agent"), msg.T("it would use the server process's SSH agent"))
 	case fields.KeyPath != "":
-		return reject("私钥路径 keyPath", "它会读取服务器上的文件")
+		return reject(msg.T("Private key path keyPath"), msg.T("it would read files on the server"))
 	case fields.CertPath != "":
-		return reject("证书路径 certPath", "它会读取服务器上的文件")
+		return reject(msg.T("Certificate path certPath"), msg.T("it would read files on the server"))
 	}
 	return nil
 }
 
 // RejectServerSSHFile rejects a private-key credential that references a server file.
 func RejectServerSSHFile() error {
-	return ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持引用服务器文件的私钥凭据（会读取服务器上的文件）。"+serverSSHAlternatives)
+	return ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The multi-user server does not support private key credentials that reference files on the server (they would read files on the server).%s", serverSSHAlternatives))
 }
 
 // serverSSHFieldsFromJSON reads the restricted fields from stored asset options. Non-object payloads
@@ -133,7 +133,7 @@ func patchOptionalValue(value Optional[string]) *string {
 // server. Existing rows stay editable (the kind cannot change) and the connector refuses to open them.
 func checkServerLocalAssetKind(ctx context.Context, kind string) error {
 	if kind == "local" && ipc.OwnerID(ctx) != "" {
-		return ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持创建本地终端资产（会在服务器上启动 shell），请改用 SSH 资产或设备")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support creating local terminal assets (they would start a shell on the server); use an SSH asset or a device instead"))
 	}
 	return nil
 }
@@ -161,5 +161,5 @@ func ServerSSHAssetWarning(ctx context.Context, row AssetRow) string {
 	if errors.As(err, &appErr) {
 		message = appErr.Message
 	}
-	return fmt.Sprintf("资产「%s」已保存，但在服务端无法连接：%s", row.Name, message)
+	return msg.Sprintf("Asset \"%s\" was saved but cannot be connected from the server: %s", row.Name, message)
 }

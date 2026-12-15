@@ -15,6 +15,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
@@ -63,7 +64,7 @@ func registerAssetMaintenanceCommands(dispatcher *ipc.Dispatcher, database *stor
 		func() error {
 			return ipc.Register(dispatcher, "exec_batch_asset_edit", func(ctx context.Context, _ *ipc.Call, input AssetBulkEditIPCRequest) (AssetBulkEditIPCResponse, error) {
 				if database == nil {
-					return AssetBulkEditIPCResponse{}, ipc.NewError(ipc.CodeUnsupported, "资产批量编辑不可用")
+					return AssetBulkEditIPCResponse{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Bulk asset editing is unavailable"))
 				}
 				results, err := database.AssetBulkEdit(ctx, input.Targets, assetBulkEditStorePatch(input))
 				if err != nil {
@@ -84,7 +85,7 @@ func registerAssetMaintenanceCommands(dispatcher *ipc.Dispatcher, database *stor
 		func() error {
 			return ipc.Register(dispatcher, "exec_batch_deploy_public_key", func(ctx context.Context, _ *ipc.Call, input DeployPublicKeyRequest) (execbatch.Batch, error) {
 				if batches == nil {
-					return execbatch.Batch{}, ipc.NewError(ipc.CodeUnsupported, "公钥批量部署不可用")
+					return execbatch.Batch{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Bulk public key deployment is unavailable"))
 				}
 				command, err := buildPublicKeyDeployCommand(input.PublicKey, input.Path)
 				if err != nil {
@@ -104,7 +105,7 @@ func registerAssetMaintenanceCommands(dispatcher *ipc.Dispatcher, database *stor
 		func() error {
 			return ipc.RegisterNested(dispatcher, "exec_batch_test_login", func(ctx context.Context, _ *ipc.Call, input assetProbeBatchRequest) (assetProbeBatchDTO, error) {
 				if terminal == nil {
-					return assetProbeBatchDTO{}, ipc.NewError(ipc.CodeUnsupported, "批量连接测试不可用")
+					return assetProbeBatchDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Batch connection testing is unavailable"))
 				}
 				return terminal.testLoginAssetBatch(ctx, input)
 			})
@@ -148,7 +149,7 @@ func assetBulkEditResultError(err error) string {
 		return ""
 	}
 	if errors.Is(err, store.ErrWriteConflict) {
-		return "资产已被其他修改更新，请刷新后重试"
+		return msg.T("The asset was updated by another change. Refresh and try again.")
 	}
 	var appErr *ipc.Error
 	if errors.As(err, &appErr) {
@@ -160,11 +161,11 @@ func assetBulkEditResultError(err error) string {
 func buildPublicKeyDeployCommand(publicKey, path string) (string, error) {
 	publicKey = strings.TrimSpace(publicKey)
 	if publicKey == "" || len(publicKey) > maxPublicKeyBytes || strings.ContainsAny(publicKey, "\r\n\x00") {
-		return "", ipc.BadParam(fmt.Errorf("公钥必须是单行且不超过 16 KiB"))
+		return "", ipc.BadParam(msg.Errorf("The public key must be a single line of at most 16 KiB"))
 	}
 	_, _, _, rest, err := gossh.ParseAuthorizedKey([]byte(publicKey))
 	if err != nil || len(bytes.TrimSpace(rest)) != 0 {
-		return "", ipc.BadParam(fmt.Errorf("公钥不是有效的 OpenSSH authorized_keys 条目"))
+		return "", ipc.BadParam(msg.Errorf("The public key is not a valid OpenSSH authorized_keys entry"))
 	}
 	pathExpression, err := authorizedKeysPathExpression(path)
 	if err != nil {
@@ -189,7 +190,7 @@ func authorizedKeysPathExpression(path string) (string, error) {
 		path = "~/.ssh/authorized_keys"
 	}
 	if len(path) > 4096 || strings.ContainsAny(path, "\r\n\x00") {
-		return "", ipc.BadParam(fmt.Errorf("authorized_keys 路径无效"))
+		return "", ipc.BadParam(msg.Errorf("The authorized_keys path is invalid"))
 	}
 	if strings.HasPrefix(path, "/") {
 		return shellSingleQuote(path), nil
@@ -197,7 +198,7 @@ func authorizedKeysPathExpression(path string) (string, error) {
 	if strings.HasPrefix(path, "~/") && len(path) > 2 {
 		return "\"$HOME\"/" + shellSingleQuote(strings.TrimPrefix(path, "~/")), nil
 	}
-	return "", ipc.BadParam(fmt.Errorf("authorized_keys 路径必须是绝对路径或以 ~/ 开头"))
+	return "", ipc.BadParam(msg.Errorf("The authorized_keys path must be absolute or start with ~/"))
 }
 
 func shellSingleQuote(value string) string {
@@ -206,10 +207,10 @@ func shellSingleQuote(value string) string {
 
 func (s *terminalCommandService) testLoginAssetBatch(ctx context.Context, input assetProbeBatchRequest) (assetProbeBatchDTO, error) {
 	if len(input.AssetIDs) == 0 {
-		return assetProbeBatchDTO{}, ipc.BadParam(fmt.Errorf("连接测试至少需要选择一个资产"))
+		return assetProbeBatchDTO{}, ipc.BadParam(msg.Errorf("Select at least one asset for the connection test"))
 	}
 	if len(input.AssetIDs) > maxAssetProbeBatch {
-		return assetProbeBatchDTO{}, ipc.BadParam(fmt.Errorf("连接测试一次最多 %d 个资产", maxAssetProbeBatch))
+		return assetProbeBatchDTO{}, ipc.BadParam(msg.Errorf("A connection test can include at most %d assets at a time", maxAssetProbeBatch))
 	}
 	timeout := clampProbeTimeout(input.TimeoutMS, 5*time.Second)
 	limit := input.MaxConcurrent
@@ -266,7 +267,7 @@ func (s *terminalCommandService) testLoginAssetTarget(ctx context.Context, targe
 	}
 	if target.options.Host == "" {
 		result.Kind = "config"
-		result.Error = "资产没有填写主机地址，请先补全后再测试"
+		result.Error = msg.T("The asset has no host address. Fill it in before testing.")
 		return result
 	}
 	var err error
@@ -295,7 +296,7 @@ func (s *terminalCommandService) testLoginAssetTarget(ctx context.Context, targe
 		err = s.probeReachability(ctx, target, timeout)
 	default:
 		result.Kind = "unsupported"
-		result.Error = "这类资产暂不支持连接测试"
+		result.Error = msg.T("Connection tests are not supported for this type of asset yet")
 		return result
 	}
 	if err == nil {
@@ -303,7 +304,7 @@ func (s *terminalCommandService) testLoginAssetTarget(ctx context.Context, targe
 		if portOnly {
 			// Reachable without a login check; the UI must not present this as authenticated.
 			result.Kind = loginKindPortOnly
-			result.Error = "仅确认端口可以连通，没有验证账号和密码"
+			result.Error = msg.T("Only confirms that the port is reachable; the username and password were not verified")
 		}
 		return result
 	}
@@ -348,23 +349,23 @@ const loginKindPortOnly = "port_only"
 func describeNonConnectLoginFailure(err error) (kind, message string) {
 	switch probeFailureKind(err) {
 	case "vault":
-		return "vault", "凭据库尚未解锁，或该资产绑定的凭据无法读取。请先解锁凭据库，再检查资产绑定的凭据"
+		return "vault", msg.T("The credential vault is not unlocked, or the credential bound to the asset cannot be read. Unlock the credential vault first, then check the credential bound to the asset")
 	case "config":
 		// An inherited default names its group so the user can find and fix it; the text carries no secret.
 		var appErr *ipc.Error
-		if errors.As(err, &appErr) && strings.Contains(appErr.Message, "继承自分组") {
+		if errors.As(err, &appErr) && strings.Contains(appErr.Message, "inherited from group") {
 			return "config", appErr.Message
 		}
-		if errors.As(err, &appErr) && strings.HasPrefix(appErr.Message, "分组「") {
+		if errors.As(err, &appErr) && strings.Contains(appErr.Message, "of group \"") {
 			return "config", appErr.Message
 		}
-		return "config", "资产配置不完整或无效，请检查主机、端口、用户名和认证方式"
+		return "config", msg.T("The asset configuration is incomplete or invalid. Check the host, port, username, and authentication method.")
 	case "unsupported":
-		return "unsupported", "当前环境不支持连接测试"
+		return "unsupported", msg.T("The current environment does not support connection tests")
 	case "not_found":
-		return "not_found", "资产不存在，可能已被删除，请刷新后重试"
+		return "not_found", msg.T("The asset does not exist and may have been deleted. Refresh and try again.")
 	}
-	return "internal", "测试没有完成，请重试；如果反复出现，请查看应用日志"
+	return "internal", msg.T("The test did not finish. Try again; if it keeps happening, check the application logs.")
 }
 
 // localizedProbeFailure rewrites pre-resolved failures from the shared probe
@@ -372,10 +373,10 @@ func describeNonConnectLoginFailure(err error) (kind, message string) {
 func localizedProbeFailure(failure assetProbeResultDTO) assetProbeResultDTO {
 	switch failure.Kind {
 	case "not_found":
-		failure.Error = "资产不存在，可能已被删除，请刷新后重试"
+		failure.Error = msg.T("The asset does not exist and may have been deleted. Refresh and try again.")
 	case "config":
-		if !strings.Contains(failure.Error, "分组「") {
-			failure.Error = "资产配置不完整或无效，请检查主机、端口、用户名和认证方式"
+		if !strings.Contains(failure.Error, "group \"") {
+			failure.Error = msg.T("The asset configuration is incomplete or invalid. Check the host, port, username, and authentication method.")
 		}
 	}
 	return failure
@@ -387,7 +388,7 @@ func localizedProbeFailure(failure assetProbeResultDTO) assetProbeResultDTO {
 // ssh.TestLogin check never persists trust.
 func (s *terminalCommandService) testLoginSSHAsset(ctx context.Context, target assetProbeTarget, timeout time.Duration) error {
 	if s.sshConnector == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "SSH 连接测试不可用")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("SSH connection testing is unavailable"))
 	}
 	config, err := s.sshConnector.sshConfig(ctx, target.options, 0, []string{target.assetID})
 	if err != nil {
@@ -399,5 +400,5 @@ func (s *terminalCommandService) testLoginSSHAsset(ctx context.Context, target a
 }
 
 func canceledLoginResult(assetID string) assetProbeResultDTO {
-	return assetProbeResultDTO{AssetID: assetID, Kind: "canceled", Error: "已取消，没有测试"}
+	return assetProbeResultDTO{AssetID: assetID, Kind: "canceled", Error: msg.T("Canceled; no test was run")}
 }

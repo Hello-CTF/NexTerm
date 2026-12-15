@@ -172,7 +172,7 @@ describe("multi-step snippet steps that wait for output", () => {
     await settle();
     const second = await executeSnippet(waiting([{ command: "c", waitFor: "$ " }]));
     expect(second).toBe(false);
-    expect(mocks.toast).toHaveBeenLastCalledWith("info", expect.stringContaining("正在等待输出"));
+    expect(mocks.toast).toHaveBeenLastCalledWith("info", expect.stringContaining("already waiting for output"));
     snippetRuns()[0].cancel();
     expect(await first).toBe(false);
     expect(written()).toEqual(["a\r"]);

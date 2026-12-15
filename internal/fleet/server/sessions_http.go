@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // SessionListFunc lists the durable sessions on userID's devices, waiting up
@@ -48,14 +49,14 @@ func (s *Service) serveSessionList(w http.ResponseWriter, r *http.Request) {
 	list := s.sessionList.list
 	s.sessionList.mu.Unlock()
 	if list == nil {
-		writeFleetJSON(w, http.StatusNotImplemented, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, "服务端不提供会话列表")))
+		writeFleetJSON(w, http.StatusNotImplemented, ipc.Failure(ipc.NewError(ipc.CodeUnsupported, msg.T("The server does not provide a session list"))))
 		return
 	}
 	wait := time.Duration(0)
 	if raw := r.URL.Query().Get("wait_ms"); raw != "" {
 		ms, err := strconv.Atoi(raw)
 		if err != nil || ms < 0 {
-			writeFleetJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeBadParam, "wait_ms 无效")))
+			writeFleetJSON(w, http.StatusBadRequest, ipc.Failure(ipc.NewError(ipc.CodeBadParam, msg.T("wait_ms is invalid"))))
 			return
 		}
 		wait = min(time.Duration(ms)*time.Millisecond, sessionListMaxWait)
@@ -91,7 +92,7 @@ func (s *Service) auditSessionList(ctx context.Context, identity *account.Identi
 // that dial a device from an earlier device list.
 func (s *Service) CheckDeviceTerminal(ctx context.Context, userID, deviceID string) error {
 	if userID == "" {
-		return ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid or missing; sign in again"))
 	}
 	if _, err := s.canAccess(ctx, &account.Identity{UserID: userID}, deviceID); err != nil {
 		return err
@@ -101,7 +102,7 @@ func (s *Service) CheckDeviceTerminal(ctx context.Context, userID, deviceID stri
 		return err
 	}
 	if !desired.TerminalEnabled {
-		return ipc.NewError(ipc.CodeForbidden, "设备已关闭终端访问")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device has disabled terminal access"))
 	}
 	return nil
 }

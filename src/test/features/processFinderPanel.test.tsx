@@ -48,6 +48,8 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 vi.mock("../../app/store", () => ({ openTerminalTab: mocks.openTerminal }));
 
 import { ProcessFinderPanel } from "../../features/services/ProcessFinderPanel";
+import type { Catalog } from "../../i18n";
+import { applyEnglish } from "../english";
 import { resetOperationStoreForTests } from "../../features/services/execOperationStore";
 
 const sessions: SessionInfo[] = [
@@ -78,7 +80,7 @@ const finderBatch: FinderBatch = {
         process: { pid: 1201, user: "www-data", cpu: "1.2", memory: "2.3", elapsed: "01:00:00", name: "nginx", args: "nginx: master process" },
       }],
     },
-    { result: execResult("s2"), listenerTool: "netstat", listenerError: "缺少 ss 和 netstat，无法查询监听端口", processError: "sudo: a password is required", matches: [] },
+    { result: execResult("s2"), listenerTool: "netstat", listenerError: "ss and netstat are missing, so listening ports cannot be queried", processError: "sudo: a password is required", matches: [] },
   ],
 };
 
@@ -133,7 +135,7 @@ afterEach(() => {
 async function mountAndFind(selectedIds = ["s1", "s2"]): Promise<void> {
   mounted = mountWithClient(createElement(ProcessFinderPanel, { targets, sessions }));
   for (const id of selectedIds) click(target(id));
-  clickButton(panel().container, "查找");
+  clickButton(panel().container, "Find");
   const lastHost = selectedIds[selectedIds.length - 1];
   await flushUntil(() => panel().container.querySelector(`section[data-session-id="${lastHost}"]`) !== null);
 }
@@ -153,28 +155,47 @@ describe("ProcessFinderPanel", () => {
     expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({
       sessionIds: ["s1", "s2"], query: { kind: "process", value: "nginx" }, sudo: true,
     }));
-    expect(panel().container.textContent).toContain("监听器：netstat");
-    expect(panel().container.textContent).toContain("缺少 ss 和 netstat");
+    expect(panel().container.textContent).toContain("Listener: netstat");
+    expect(panel().container.textContent).toContain("ss and netstat are missing");
     expect(panel().container.textContent).toContain("sudo: a password is required");
     expect(panel().container.textContent).toContain("nginx: master process");
   });
 
+  it("shows the tool failures the backend wrote in the interface language", async () => {
+    const i18n = await import("../../i18n");
+    const zhServer = (await import("../../i18n/locales/zh-CN/server.json")).default as Catalog;
+    // English interface text keeps the controls findable; the server catalog translates the backend's messages.
+    i18n.applyLocale("zh-CN", i18n.ENGLISH_UI, zhServer);
+    try {
+      mocks.find.mockResolvedValue({
+        ...finderBatch,
+        hosts: [finderBatch.hosts[0], { ...finderBatch.hosts[1], processError: "Command ps failed (exit code 1)" }],
+      });
+      await mountAndFind();
+      const text = hostSection("s2").textContent ?? "";
+      expect(text).toContain(zhServer["ss and netstat are missing, so listening ports cannot be queried"] as string);
+      expect(text).toContain("命令 ps 执行失败（退出码 1）");
+    } finally {
+      applyEnglish();
+    }
+  });
+
   it("opens a terminal on the match host and saves a P-35 rule to the listener port", async () => {
     await mountAndFind();
-    clickButton(matchRow(), "终端");
-    await flushUntil(() => panel().container.textContent?.includes("已打开 web-one 的终端") ?? false);
+    clickButton(matchRow(), "Terminal");
+    await flushUntil(() => panel().container.textContent?.includes("Opened the terminal of web-one") ?? false);
     expect(mocks.openTerminal).toHaveBeenCalledWith(sessions[0]);
 
-    clickButton(matchRow(), "转发");
-    const listen = panel().container.querySelector<HTMLInputElement>('input[aria-label="本地监听端口"]');
+    clickButton(matchRow(), "Forward");
+    const listen = panel().container.querySelector<HTMLInputElement>('input[aria-label="Local listening port"]');
     if (!listen) throw new Error("listen input not found");
     setInputValue(listen, "18080");
-    clickButton(panel().container, "保存规则");
+    clickButton(panel().container, "Save rule");
     await flushUntil(() => mocks.saveForward.mock.calls.length === 1);
     expect(mocks.saveForward).toHaveBeenCalledWith({
       assetId: "a1", name: "web-one 127.0.0.1:8080", listenPort: 18080, targetHost: "127.0.0.1", targetPort: 8080,
     });
-    await flushUntil(() => panel().container.textContent?.includes("未自动启动") ?? false);
+    await flushUntil(() => panel().container.textContent?.includes("not started automatically") ?? false);
   });
 
   it("does not execute kill when ordinary confirmation is canceled", async () => {
@@ -209,17 +230,17 @@ describe("ProcessFinderPanel", () => {
     await act(async () => {
       await flush();
     });
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.kill).toHaveBeenCalledTimes(1);
     expect(mocks.kill.mock.calls[0][0]).toMatchObject({ batchId: "batch-2", sessionId: "s1", pid: 1201, sudo: true });
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]');
     if (!dialog) throw new Error("production dialog not found");
     expect(dialog.textContent).toContain("kill -TERM -- 1201");
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 web-one"]');
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name web-one"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     setInputValue(environmentInput, "prod");
-    clickButton(dialog, "确认执行（1）");
+    clickButton(dialog, "Confirm run (1)");
     await act(async () => {
       await flush();
     });
@@ -228,10 +249,10 @@ describe("ProcessFinderPanel", () => {
       batchId: "batch-2", productionConfirmation: { confirmed: true, targetSetHash, commandHash, environmentNames: ["prod"] },
     });
     await flushUntil(() =>
-      panel().container.textContent?.includes("结束进程结果（逐台）") === true &&
+      panel().container.textContent?.includes("Process end results (per host)") === true &&
       [...matchRow().querySelectorAll("button")].some((button) => button.textContent?.trim() === "kill" && !button.disabled),
     );
-    expect(panel().container.textContent).toContain("sudo 不可用或需要密码");
+    expect(panel().container.textContent).toContain("sudo is unavailable or requires a password");
   });
 
   it("retries the M15 typed production challenge with the typed environment names", async () => {
@@ -254,13 +275,13 @@ describe("ProcessFinderPanel", () => {
     }).mockResolvedValueOnce(failure);
     await mountAndFind();
     clickButton(matchRow(), "kill");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]')!;
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 web-one"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production run"]')!;
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name web-one"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);
@@ -285,10 +306,10 @@ describe("ProcessFinderPanel", () => {
     });
     await mountAndFind();
 
-    expect(hostSection("s1").textContent).not.toContain("输出截断");
-    expect(hostSection("s2").textContent).toContain("输出截断：该主机结果不完整");
-    expect(hostSection("s2").textContent).toContain("输出截断，无法确认是否还有匹配行");
-    expect(hostSection("s2").textContent).not.toContain("该主机没有匹配行");
+    expect(hostSection("s1").textContent).not.toContain("Output truncated");
+    expect(hostSection("s2").textContent).toContain("Output truncated: results for this host are incomplete");
+    expect(hostSection("s2").textContent).toContain("Output truncated; it is unclear whether more lines match.");
+    expect(hostSection("s2").textContent).not.toContain("No matching lines on this host");
   });
 
   it("distinguishes failed, truncated, and confirmed empty hosts", async () => {
@@ -304,12 +325,12 @@ describe("ProcessFinderPanel", () => {
     await mountAndFind(["s1", "s2", "s3"]);
 
     expect(hostSection("s1").textContent).toContain("transport reset");
-    expect(hostSection("s1").textContent).toContain("探测失败，无法确认是否存在匹配行");
-    expect(hostSection("s1").textContent).not.toContain("该主机没有匹配行");
-    expect(hostSection("s2").textContent).toContain("输出截断，无法确认是否还有匹配行");
-    expect(hostSection("s2").textContent).not.toContain("该主机没有匹配行");
-    expect(hostSection("s3").textContent).toContain("该主机没有匹配行");
-    expect(hostSection("s3").textContent).not.toContain("探测失败，无法确认是否存在匹配行");
-    expect(hostSection("s3").textContent).not.toContain("输出截断");
+    expect(hostSection("s1").textContent).toContain("Probe failed, so it cannot be confirmed whether any lines match.");
+    expect(hostSection("s1").textContent).not.toContain("No matching lines on this host");
+    expect(hostSection("s2").textContent).toContain("Output truncated; it is unclear whether more lines match.");
+    expect(hostSection("s2").textContent).not.toContain("No matching lines on this host");
+    expect(hostSection("s3").textContent).toContain("No matching lines on this host");
+    expect(hostSection("s3").textContent).not.toContain("Probe failed, so it cannot be confirmed whether any lines match.");
+    expect(hostSection("s3").textContent).not.toContain("Output truncated");
   });
 });

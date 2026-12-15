@@ -78,7 +78,7 @@ afterEach(() => {
 describe("TerminalCommandBlocks", () => {
   it("reruns the command in the given terminal", async () => {
     const c = view("tab-7");
-    await act(async () => button(c, "重新运行")!.click());
+    await act(async () => button(c, "Rerun")!.click());
     await flush();
     expect(mocks.write).toHaveBeenCalledTimes(1);
     expect(mocks.write.mock.calls[0][0]).toBe("tab-7");
@@ -86,13 +86,13 @@ describe("TerminalCommandBlocks", () => {
 
   it("has no rerun button without a kernel tab", () => {
     const c = view(null);
-    expect(button(c, "重新运行")).toBeNull();
-    expect(button(c, "保存为片段")).not.toBeNull();
+    expect(button(c, "Rerun")).toBeNull();
+    expect(button(c, "Save as snippet")).not.toBeNull();
   });
 
   it("queues the output as an AI text reference labelled with the source", async () => {
     const c = view("tab-7");
-    await act(async () => button(c, "让 AI 解释这段输出")!.click());
+    await act(async () => button(c, "Ask AI to explain this output")!.click());
     const refs = useUi.getState().aiPendingRefs;
     expect(refs).toHaveLength(1);
     expect(refs[0].kind).toBe("text");
@@ -101,7 +101,7 @@ describe("TerminalCommandBlocks", () => {
 
   it("saves the command as a snippet", async () => {
     const c = view("tab-7");
-    await act(async () => button(c, "保存为片段")!.click());
+    await act(async () => button(c, "Save as snippet")!.click());
     await flush();
     expect(mocks.snippetCreate).toHaveBeenCalledWith("my snippet", "ls -l");
   });

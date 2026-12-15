@@ -32,7 +32,7 @@ func TestSendKeysWaitReturnsExitCodeAndTail(t *testing.T) {
 	if result.ExitCode != 2 {
 		t.Fatalf("exit code = %d, want 2: %+v", result.ExitCode, result)
 	}
-	for _, want := range []string{"命令已完成", "退出码 2", "命令序号 4", "屏幕尾部"} {
+	for _, want := range []string{"Command completed", "exit code 2", "Command number 4", "End of screen"} {
 		if !strings.Contains(result.Text, want) {
 			t.Fatalf("text missing %q: %q", want, result.Text)
 		}
@@ -50,7 +50,7 @@ func TestSendKeysWaitWithoutOSC133ReportsUnverified(t *testing.T) {
 	if elapsed := time.Since(started); elapsed < 100*time.Millisecond {
 		t.Fatalf("capability present but no 133 seen: wait budget should be honored, returned after %v", elapsed)
 	}
-	if !strings.Contains(result.Text, "未观察到新命令开始") || !strings.Contains(result.Text, "结果未验证") {
+	if !strings.Contains(result.Text, "no new command start was observed") || !strings.Contains(result.Text, "the result is unverified") {
 		t.Fatalf("text missing unverified note: %q", result.Text)
 	}
 	if len(terminal.writes) != 1 {
@@ -68,7 +68,7 @@ func TestSendKeysWaitWithoutCommandStateCapabilityReturnsImmediately(t *testing.
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Fatalf("no capability should return immediately, waited %v", elapsed)
 	}
-	if !strings.Contains(result.Text, "不支持 OSC 133 命令跟踪") || !strings.Contains(result.Text, "wait_for") {
+	if !strings.Contains(result.Text, "does not support OSC 133 command tracking") || !strings.Contains(result.Text, "wait_for") {
 		t.Fatalf("fallback text missing explicit unverified note: %q", result.Text)
 	}
 }
@@ -89,7 +89,7 @@ func TestSendKeysWaitFirstCommandWithZeroSequence(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令已完成") || !strings.Contains(result.Text, "退出码 3") || result.ExitCode != 3 {
+	if !strings.Contains(result.Text, "Command completed") || !strings.Contains(result.Text, "exit code 3") || result.ExitCode != 3 {
 		t.Fatalf("first command not tracked: %+v", result)
 	}
 }
@@ -107,10 +107,10 @@ func TestSendKeysWaitTimeoutDoesNotBorrowPreviousExitCode(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令仍在运行") {
+	if !strings.Contains(result.Text, "the command is still running") {
 		t.Fatalf("text=%q", result.Text)
 	}
-	if strings.Contains(result.Text, "退出码") || result.ExitUnknown != true {
+	if strings.Contains(result.Text, "Exit code") || result.ExitUnknown != true {
 		t.Fatalf("stale exit code leaked into running timeout: %+v", result)
 	}
 }
@@ -132,10 +132,10 @@ func TestSendKeysWaitBareFinishDoesNotBorrowPreviousExitCode(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令已完成") {
+	if !strings.Contains(result.Text, "Command completed") {
 		t.Fatalf("text=%q", result.Text)
 	}
-	if strings.Contains(result.Text, "退出码") || result.ExitUnknown != true {
+	if strings.Contains(result.Text, "Exit code") || result.ExitUnknown != true {
 		t.Fatalf("bare D borrowed the previous exit code: %+v", result)
 	}
 }
@@ -153,7 +153,7 @@ func TestSendKeysWaitBusyReturnsShort(t *testing.T) {
 	if elapsed > 2*time.Second {
 		t.Fatalf("busy return burned the full wait: %v", elapsed)
 	}
-	if !strings.Contains(result.Text, "已有命令在运行") || !strings.Contains(result.Text, "仍在运行") {
+	if !strings.Contains(result.Text, "A command was already running") || !strings.Contains(result.Text, "it is still running") {
 		t.Fatalf("busy text=%q", result.Text)
 	}
 }
@@ -172,7 +172,7 @@ func TestSendKeysWaitBusyClearsWhenRunningCommandFinishes(t *testing.T) {
 	if !result.OK || result.ExitCode != 130 {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "该命令已结束") || !strings.Contains(result.Text, "退出码 130") {
+	if !strings.Contains(result.Text, "it has now ended") || !strings.Contains(result.Text, "exit code 130") {
 		t.Fatalf("text=%q", result.Text)
 	}
 }
@@ -185,7 +185,7 @@ func TestSendKeysWaitTimesOutWhenNoCommandStarts(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "未观察到新命令") {
+	if !strings.Contains(result.Text, "no new command start was observed") {
 		t.Fatalf("text=%q", result.Text)
 	}
 }
@@ -201,7 +201,7 @@ func TestSendKeysWaitStillRunningAtDeadline(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令仍在运行") {
+	if !strings.Contains(result.Text, "the command is still running") {
 		t.Fatalf("text=%q", result.Text)
 	}
 }
@@ -223,7 +223,7 @@ func TestSendKeysWithoutWaitKeepsFireAndForget(t *testing.T) {
 	terminal.commandState = CommandState{Sequence: 9, Running: true}
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond})
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"}, sendKeysCall(`{"keys":"ls","enter":true}`), nil)
-	if !result.OK || result.Text != "已发送" {
+	if !result.OK || result.Text != "Sent" {
 		t.Fatalf("result=%+v", result)
 	}
 }
@@ -236,17 +236,17 @@ func TestReadScreenIncludesCommandStateWhenTracked(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令状态：运行中，序号 7") {
+	if !strings.Contains(result.Text, "Command status: Running, number 7") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	terminal.setCommandState(CommandState{Sequence: 8, LastExitCode: 1, HasLastExitCode: true})
 	result = registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"}, Call{ID: "r2", Name: "read_screen", Args: json.RawMessage(`{}`)}, nil)
-	if !strings.Contains(result.Text, "命令状态：空闲，序号 8，上次退出码 1") {
+	if !strings.Contains(result.Text, "Command status: Idle, number 8, last exit code 1") {
 		t.Fatalf("text=%q", result.Text)
 	}
 	terminal.setCommandState(CommandState{})
 	result = registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"}, Call{ID: "r3", Name: "read_screen", Args: json.RawMessage(`{}`)}, nil)
-	if strings.Contains(result.Text, "命令状态") {
+	if strings.Contains(result.Text, "Command status") {
 		t.Fatalf("untracked terminal should not report command state: %q", result.Text)
 	}
 }
@@ -289,7 +289,7 @@ func TestSendKeysWaitZeroExitRecordedAsAccepted(t *testing.T) {
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond, Outcome: ledger})
 	call := Call{ID: "keys", Name: "send_keys", Args: json.RawMessage(`{"keys":"true","enter":true,"wait_ms":2000}`), AuthorizationID: "guard:test"}
 	result := registry.Execute(context.Background(), "job-1", Scope{SessionID: "s", TabID: "tab"}, call, nil)
-	if !result.OK || result.ExitUnknown || result.ExitCode != 0 || !strings.Contains(result.Text, "退出码 0") {
+	if !result.OK || result.ExitUnknown || result.ExitCode != 0 || !strings.Contains(result.Text, "exit code 0") {
 		t.Fatalf("result=%+v", result)
 	}
 	record := recordedOutcome(t, sqliteStore, OutcomeKey("job-1", "keys"))

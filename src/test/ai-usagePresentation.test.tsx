@@ -109,14 +109,14 @@ describe("UsageRing variants", () => {
     const view = mount(createElement(UsageRing, { loadSummary: () => Promise.resolve([]) }));
     const button = view.container.querySelector("button");
     expect(button).not.toBeNull();
-    expect(button!.getAttribute("title")).toBe("查看用量明细");
+    expect(button!.getAttribute("title")).toBe("View usage details");
     expect(button!.getAttribute("aria-expanded")).toBe("false");
     expect(button!.className).toContain("pointer-coarse:min-h-6");
     expect(button!.className).toContain("pointer-coarse:min-w-6");
     const img = button!.querySelector<HTMLElement>('span[role="img"]');
     expect(img).not.toBeNull();
     expect(img!.tabIndex).toBe(-1);
-    expect(img!.getAttribute("aria-label")).toBe("尚未产生用量");
+    expect(img!.getAttribute("aria-label")).toBe("No usage yet");
     view.unmount();
   });
 
@@ -130,7 +130,7 @@ describe("UsageRing variants", () => {
     const img = view.container.querySelector<HTMLElement>('span[role="img"]');
     expect(img).not.toBeNull();
     expect(img!.tabIndex).toBe(0);
-    expect(img!.getAttribute("aria-label")).toContain("上下文占用");
+    expect(img!.getAttribute("aria-label")).toContain("Context usage");
     expect(view.container.querySelector(".group-focus-within\\:block")).not.toBeNull();
     view.unmount();
   });
@@ -152,22 +152,22 @@ describe("UsageRing details", () => {
     click(button!);
     await flush();
     const text = view.container.textContent ?? "";
-    expect(text).toContain("用量明细");
-    expect(text).toContain("本对话 2 次回答");
-    expect(text).toContain("可重试错误 1");
-    expect(text).toContain("失败 1");
-    expect(text).toContain("对话 4 次");
-    expect(text).toContain("输入 400");
-    expect(text).toContain("标题 8 次");
-    expect(text).toContain("（单独统计）");
+    expect(text).toContain("Usage details");
+    expect(text).toContain("This conversation: 2 replies");
+    expect(text).toContain("retryable errors 1");
+    expect(text).toContain("failures 1");
+    expect(text).toContain("Chat 4 runs");
+    expect(text).toContain("input 400");
+    expect(text).toContain("Titles 8 runs");
+    expect(text).toContain("(counted separately)");
     expect(loadSummary).toHaveBeenCalledTimes(1);
     // The hover tooltip is replaced by the details popover while it is open.
     expect(view.container.querySelectorAll(".w-72")).toHaveLength(1);
-    expect(view.container.textContent ?? "").not.toContain("尚未产生用量");
+    expect(view.container.textContent ?? "").not.toContain("No usage yet");
 
     click(button!);
     await flush();
-    expect(view.container.textContent ?? "").not.toContain("用量明细");
+    expect(view.container.textContent ?? "").not.toContain("Usage details");
     view.unmount();
   });
 
@@ -190,7 +190,7 @@ describe("UsageRing details", () => {
     const view = mount(createElement(UsageRing, { loadSummary }));
     click(view.container.querySelector("button")!);
     await flush();
-    expect(view.container.textContent ?? "").toContain("未能加载用量汇总");
+    expect(view.container.textContent ?? "").toContain("Failed to load usage summary");
     expect(loadSummary).toHaveBeenCalledTimes(1);
     view.unmount();
   });
@@ -208,15 +208,15 @@ describe("UsageRing details", () => {
     );
     click(view.container.querySelector("button")!);
     await flush();
-    expect(view.container.textContent ?? "").toContain("未能加载用量汇总");
+    expect(view.container.textContent ?? "").toContain("Failed to load usage summary");
 
-    clickButton(view.container, "重试");
+    clickButton(view.container, "Retry");
     await flush();
     const text = view.container.textContent ?? "";
     expect(loadSummary).toHaveBeenCalledTimes(2);
-    expect(text).not.toContain("未能加载用量汇总");
-    expect(text).toContain("对话 4 次");
-    expect(text).toContain("（全部对话）");
+    expect(text).not.toContain("Failed to load usage summary");
+    expect(text).toContain("Chat 4 runs");
+    expect(text).toContain("(all conversations)");
     view.unmount();
   });
 
@@ -234,9 +234,9 @@ describe("UsageRing details", () => {
       }),
     );
     const text = view.container.textContent ?? "";
-    expect(text).toContain("对话请求 输入 120 · 输出 25 tokens");
-    expect(text).toContain("摘要：输入 120 · 输出 21 tokens");
-    expect(text).not.toContain("价格");
+    expect(text).toContain("Chat request input 120 · output 25 tokens");
+    expect(text).toContain("Context summary: input 120 · output 21 tokens");
+    expect(text).not.toMatch(/price/i);
     expect(text).not.toContain("¥");
     expect(text).not.toContain("$");
     view.unmount();

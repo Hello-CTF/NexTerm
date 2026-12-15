@@ -1,5 +1,7 @@
-import { t } from "../../i18n";
-const USER_REF_HEADER = t("[引用]");
+// The header is a protocol marker that the backend recognizes too (conversation titles skip the list), so it is never
+// translated. Messages stored before English became the source language start with the Chinese header.
+const USER_REF_HEADER = "[Reference]";
+const USER_REF_HEADERS = new Set([USER_REF_HEADER, "[引用]"]);
 
 // singleLine keeps a reference label on one line so the prefix stays parseable.
 function singleLine(value: string): string {
@@ -10,14 +12,14 @@ function singleLine(value: string): string {
 // user message keeps this prefix, so the chat can show the references after a reload.
 export function composeUserMessage(text: string, refList: { label: string; detail: string }[]): string {
   if (refList.length === 0) return text;
-  const list = refList.map((r) => `- ${singleLine(r.label)}（${singleLine(r.detail)}）`).join("\n");
+  const list = refList.map((r) => `- ${singleLine(r.label)} (${singleLine(r.detail)})`).join("\n");
   return `${USER_REF_HEADER}\n${list}\n\n${text}`;
 }
 
 // splitUserRefs is the inverse of composeUserMessage: text without a well-formed prefix is all body.
 export function splitUserRefs(text: string): { refs: string[]; body: string } {
   const lines = text.split("\n");
-  if (lines[0] !== USER_REF_HEADER) return { refs: [], body: text };
+  if (!USER_REF_HEADERS.has(lines[0])) return { refs: [], body: text };
   let index = 1;
   const refs: string[] = [];
   while (index < lines.length && lines[index].startsWith("- ")) {

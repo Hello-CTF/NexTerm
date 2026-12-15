@@ -205,38 +205,38 @@ describe("command palette snippet entries", () => {
     setTerminalWorkspace("kernel-1");
     const onClose = vi.fn();
     await mountPalette({ onClose });
-    expect(optionByText(mounted!.container, "插入片段 disk usage")).toBeTruthy();
+    expect(optionByText(mounted!.container, "Insert snippet disk usage")).toBeTruthy();
 
     setInputValue(searchInput(mounted!.container), "disk");
-    click(optionByText(mounted!.container, "插入片段 disk usage"));
+    click(optionByText(mounted!.container, "Insert snippet disk usage"));
     await waitForRendered(() => expect(mocks.write).toHaveBeenCalled());
     expect(mocks.write).toHaveBeenCalledWith("kernel-1", new TextEncoder().encode("df -h && du -sh /data/*"));
     expect(mocks.ask).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已插入「disk usage」"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Inserted \"disk usage\""));
     expect(onClose).toHaveBeenCalled();
   });
 
   it("shows a toast and does not write to a terminal when no terminal is active", async () => {
     await mountPalette({ onClose: vi.fn() });
-    expect(optionByText(mounted!.container, "插入片段 disk usage")).toBeTruthy();
+    expect(optionByText(mounted!.container, "Insert snippet disk usage")).toBeTruthy();
 
     setInputValue(searchInput(mounted!.container), "disk");
-    click(optionByText(mounted!.container, "插入片段 disk usage"));
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("终端")));
+    click(optionByText(mounted!.container, "Insert snippet disk usage"));
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Open a terminal first")));
     expect(mocks.write).not.toHaveBeenCalled();
   });
 
   it("requires safety confirmation for snippets with line breaks and does not write when cancelled", async () => {
     setTerminalWorkspace("kernel-1");
     await mountPalette({ onClose: vi.fn() });
-    expect(optionByText(mounted!.container, "插入片段 multi-line restart")).toBeTruthy();
+    expect(optionByText(mounted!.container, "Insert snippet multi-line restart")).toBeTruthy();
 
     setInputValue(searchInput(mounted!.container), "multi-line");
     mocks.ask.mockResolvedValueOnce(false);
-    click(optionByText(mounted!.container, "插入片段 multi-line restart"));
+    click(optionByText(mounted!.container, "Insert snippet multi-line restart"));
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalled());
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("回车或换行"),
+      expect.stringContaining("carriage returns or line breaks"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.write).not.toHaveBeenCalled();
@@ -245,11 +245,11 @@ describe("command palette snippet entries", () => {
   it("writes snippets with line breaks unchanged after confirmation", async () => {
     setTerminalWorkspace("kernel-1");
     await mountPalette({ onClose: vi.fn() });
-    expect(optionByText(mounted!.container, "插入片段 multi-line restart")).toBeTruthy();
+    expect(optionByText(mounted!.container, "Insert snippet multi-line restart")).toBeTruthy();
 
     setInputValue(searchInput(mounted!.container), "multi-line");
     mocks.ask.mockResolvedValueOnce(true);
-    click(optionByText(mounted!.container, "插入片段 multi-line restart"));
+    click(optionByText(mounted!.container, "Insert snippet multi-line restart"));
     await waitForRendered(() =>
       expect(mocks.write).toHaveBeenCalledWith(
         "kernel-1",
@@ -266,7 +266,7 @@ describe("command palette asset secondary actions", () => {
 
     setInputValue(searchInput(mounted!.container), "web-01");
     expect(hostOption(mounted!.container, "web-01")).toBeTruthy();
-    for (const label of ["编辑资产 web-01", "复制资产 web-01", "隐藏资产 web-01"]) {
+    for (const label of ["Edit asset web-01", "Copy asset web-01", "Hide asset web-01"]) {
       expect(optionByText(mounted!.container, label)).toBeTruthy();
     }
   });
@@ -282,8 +282,8 @@ describe("command palette asset secondary actions", () => {
     expect(hostOption(mounted!.container, "web-01")).toBeTruthy();
     expect(hostOption(mounted!.container, "docker-prod")).toBeUndefined();
     expect(hostOption(mounted!.container, "ops/api-0")).toBeUndefined();
-    expect(options.some((text) => text.includes("编辑资产 docker-prod"))).toBe(true);
-    expect(options.some((text) => text.includes("编辑资产 ops/api-0"))).toBe(true);
+    expect(options.some((text) => text.includes("Edit asset docker-prod"))).toBe(true);
+    expect(options.some((text) => text.includes("Edit asset ops/api-0"))).toBe(true);
     await waitForRendered(() => expect(mocks.probeBatch).toHaveBeenCalledTimes(1));
     expect(mocks.probeBatch.mock.calls[0]![0]).toEqual(["a1"]);
     expect(mocks.connect).not.toHaveBeenCalled();
@@ -296,7 +296,7 @@ describe("command palette asset secondary actions", () => {
     await mountPalette({ onClose: vi.fn() });
 
     const options = [...mounted!.container.querySelectorAll('[role="option"]')];
-    expect(options.some((option) => option.textContent?.includes("打开数据库工作台"))).toBe(false);
+    expect(options.some((option) => option.textContent?.includes("Open database workbench"))).toBe(false);
     expect(hostOption(mounted!.container, "db-01")).toBeTruthy();
   });
 
@@ -305,8 +305,8 @@ describe("command palette asset secondary actions", () => {
     await mountPalette({ onClose: vi.fn(), onEditAsset });
     expect(hostOption(mounted!.container, "web-01")).toBeTruthy();
 
-    setInputValue(searchInput(mounted!.container), "编辑资产 web-01");
-    click(optionByText(mounted!.container, "编辑资产 web-01"));
+    setInputValue(searchInput(mounted!.container), "Edit asset web-01");
+    click(optionByText(mounted!.container, "Edit asset web-01"));
     expect(onEditAsset).toHaveBeenCalledWith(expect.objectContaining({ id: "a1", name: "web-01" }));
   });
 
@@ -314,21 +314,21 @@ describe("command palette asset secondary actions", () => {
     await mountPalette({ onClose: vi.fn() });
     expect(hostOption(mounted!.container, "web-01")).toBeTruthy();
 
-    setInputValue(searchInput(mounted!.container), "复制资产 web-01");
-    click(optionByText(mounted!.container, "复制资产 web-01"));
+    setInputValue(searchInput(mounted!.container), "Copy asset web-01");
+    click(optionByText(mounted!.container, "Copy asset web-01"));
     await waitForRendered(() => expect(mocks.create).toHaveBeenCalled());
     expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "web-01 副本", credId: "cred-1", keyPath: null }),
+      expect.objectContaining({ name: "web-01 copy", credId: "cred-1", keyPath: null }),
     );
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("web-01 副本"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("web-01 copy"));
   });
 
   it("hiding removes the asset from the palette without modifying data", async () => {
     await mountPalette({ onClose: vi.fn() });
     expect(hostOption(mounted!.container, "web-01")).toBeTruthy();
 
-    setInputValue(searchInput(mounted!.container), "隐藏资产 web-01");
-    click(optionByText(mounted!.container, "隐藏资产 web-01"));
+    setInputValue(searchInput(mounted!.container), "Hide asset web-01");
+    click(optionByText(mounted!.container, "Hide asset web-01"));
     await flush();
     expect(useAssetVisibility.getState().hiddenIds).toContain("a1");
     expect(mocks.create).not.toHaveBeenCalled();
@@ -338,7 +338,7 @@ describe("command palette asset secondary actions", () => {
     expect(
       // The ask-AI row repeats the query on purpose; it is not a host row.
       [...mounted!.container.querySelectorAll('[role="option"]')].some((o) =>
-        o.textContent?.includes("web-01") && !o.textContent.includes("问 AI"),
+        o.textContent?.includes("web-01") && !o.textContent.includes("Ask AI"),
       ),
     ).toBe(false);
   });
@@ -347,13 +347,13 @@ describe("command palette asset secondary actions", () => {
     useAssetVisibility.getState().hide("a1");
     useAssetVisibility.getState().setShowHidden(true);
     await mountPalette({ onClose: vi.fn() });
-    expect(optionByText(mounted!.container, "取消隐藏资产 web-01")).toBeTruthy();
+    expect(optionByText(mounted!.container, "Unhide asset web-01")).toBeTruthy();
 
-    setInputValue(searchInput(mounted!.container), "取消隐藏");
-    click(optionByText(mounted!.container, "取消隐藏资产 web-01"));
+    setInputValue(searchInput(mounted!.container), "Unhide");
+    click(optionByText(mounted!.container, "Unhide asset web-01"));
     await flush();
     expect(useAssetVisibility.getState().hiddenIds).not.toContain("a1");
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已取消隐藏"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Unhide canceled"));
   });
 });
 
@@ -367,9 +367,10 @@ describe("command palette workspace actions", () => {
 
     const firstOption = mounted!.container.querySelector('[role="option"]');
     expect(firstOption?.getAttribute("aria-selected")).toBe("true");
-    expect(mounted!.container.querySelectorAll('[data-command-section="已打开的工作区"]')).toHaveLength(1);
-    expect(optionByText(mounted!.container, "alpha-workspace").textContent).toContain("当前");
-    setInputValue(searchInput(mounted!.container), "已打开的工作区");
+    expect(mounted!.container.querySelectorAll('[data-command-section="Open workspaces"]')).toHaveLength(1);
+    const alpha = [...mounted!.container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith("alpha-workspace"));
+    expect(alpha?.textContent).toContain("Current");
+    setInputValue(searchInput(mounted!.container), "Open workspaces");
     expect(mounted!.container.querySelectorAll('[role="option"]')).toHaveLength(2);
 
     click(optionByText(mounted!.container, "beta-workspace"));
@@ -389,7 +390,7 @@ describe("command palette workspace actions", () => {
     });
     await mountPalette({ onClose: vi.fn() });
 
-    click(optionByText(mounted!.container, "打开端口转发"));
+    click(optionByText(mounted!.container, "Open port forwarding"));
     await flush();
 
     expect(allTabs().filter((tab) => tab.kind === "forward")).toEqual([
@@ -402,7 +403,7 @@ describe("command palette workspace actions", () => {
     useUi.setState({ workspaces: [], activeWorkspaceId: null, addTab: realAddTab });
     await mountPalette({ onClose: vi.fn() });
 
-    click(optionByText(mounted!.container, "查看全部端口转发"));
+    click(optionByText(mounted!.container, "View all port forwarding"));
     await flush();
 
     const forwards = allTabs().filter((tab) => tab.kind === "forward");
@@ -423,7 +424,7 @@ describe("command palette workspace actions", () => {
     });
     await mountPalette({ onClose: vi.fn() });
 
-    click(optionByText(mounted!.container, "打开后台会话"));
+    click(optionByText(mounted!.container, "Open background sessions"));
     await flush();
 
     expect(allTabs().filter((tab) => tab.kind === "background")).toEqual([
@@ -447,15 +448,15 @@ describe("command palette workspace actions", () => {
       });
       await mountPalette({ onClose: vi.fn() });
 
-      click(optionByText(mounted!.container, "打开端口转发"));
+      click(optionByText(mounted!.container, "Open port forwarding"));
       await flush();
       mounted?.unmount();
       mounted = undefined;
       await mountPalette({ onClose: vi.fn() });
-      expect(mounted!.container.textContent).not.toContain("打开后台会话");
+      expect(mounted!.container.textContent).not.toContain("Open background sessions");
 
       expect(allTabs().filter((tab) => tab.kind === "forward" || tab.kind === "background")).toEqual([]);
-      expect(mocks.toast).toHaveBeenCalledWith("info", "请先连接主机（双击左侧资产）");
+      expect(mocks.toast).toHaveBeenCalledWith("info", "Connect a host first (double-click an asset on the left)");
     },
   );
 
@@ -465,18 +466,18 @@ describe("command palette workspace actions", () => {
     useUi.setState({ workspaces: [workspace], activeWorkspaceId: workspace.id });
     await mountPalette({ onClose: vi.fn() });
 
-    expect(mounted!.container.textContent).not.toContain("打开后台会话");
+    expect(mounted!.container.textContent).not.toContain("Open background sessions");
   });
 
   it("opens ordinary history without an asset filter override", async () => {
     await mountPalette({ onClose: vi.fn() });
 
-    click(optionByText(mounted!.container, "打开终端历史"));
+    click(optionByText(mounted!.container, "Open terminal history"));
 
     expect(mocks.addTab).toHaveBeenCalledWith({
       id: "history",
       kind: "history",
-      title: "终端历史",
+      title: "Terminal history",
       closable: true,
     });
   });
@@ -484,12 +485,12 @@ describe("command palette workspace actions", () => {
   it("opens the batch execution tool", async () => {
     await mountPalette({ onClose: vi.fn() });
 
-    click(optionByText(mounted!.container, "批量执行命令"));
+    click(optionByText(mounted!.container, "Run batch command"));
 
     expect(mocks.addTab).toHaveBeenCalledWith({
       id: "exec-batch",
       kind: "execBatch",
-      title: "批量执行",
+      title: "Batch run",
       closable: true,
     });
   });
@@ -497,12 +498,12 @@ describe("command palette workspace actions", () => {
   it("opens the multi-host log tail as a dedicated log tab", async () => {
     await mountPalette({ onClose: vi.fn() });
 
-    click(optionByText(mounted!.container, "多主机日志合并"));
+    click(optionByText(mounted!.container, "Merge multi-host logs"));
 
     expect(mocks.addTab).toHaveBeenCalledWith({
       id: expect.stringMatching(/^multi-host-log-tail:/),
       kind: "log",
-      title: "多主机日志",
+      title: "Multi-host logs",
       closable: true,
     });
   });
@@ -512,14 +513,14 @@ describe("command palette workspace actions", () => {
     const second = workspaceOf("ws-b", "session", "s2");
     useUi.setState({ workspaces: [first, second], activeWorkspaceId: first.id, addTab: realAddTab });
     await mountPalette({ onClose: vi.fn() });
-    click(optionByText(mounted!.container, "多主机日志合并"));
+    click(optionByText(mounted!.container, "Merge multi-host logs"));
     await flush();
     mounted?.unmount();
     mounted = undefined;
 
     useUi.setState({ activeWorkspaceId: second.id });
     await mountPalette({ onClose: vi.fn() });
-    click(optionByText(mounted!.container, "多主机日志合并"));
+    click(optionByText(mounted!.container, "Merge multi-host logs"));
     await flush();
 
     const { workspaces } = useUi.getState();
@@ -548,7 +549,7 @@ describe("command palette tab-to-new-pane actions", () => {
   it("moves the current tab to a new pane on the right or below", async () => {
     setPaneTabs([fileTab("a"), fileTab("b"), fileTab("c")], "b");
     await mountPalette({ onClose: vi.fn() });
-    click(optionByText(mounted!.container, "移到右侧新窗格"));
+    click(optionByText(mounted!.container, "Move to new pane on the right"));
     expect(panes()).toHaveLength(2);
     const right = useUi.getState().workspaces[0].activePaneId;
     expect(panes().find((pane) => pane.id === right)?.tabs.map((tab) => tab.id)).toEqual(["b"]);
@@ -557,7 +558,7 @@ describe("command palette tab-to-new-pane actions", () => {
 
     useUi.getState().setActivePane("p1", "ws-a");
     await mountPalette({ onClose: vi.fn() });
-    click(optionByText(mounted!.container, "移到下方新窗格"));
+    click(optionByText(mounted!.container, "Move to new pane below"));
     expect(panes()).toHaveLength(3);
     expect(panes().find((pane) => pane.id === "p1")?.tabs).toHaveLength(1);
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -566,14 +567,14 @@ describe("command palette tab-to-new-pane actions", () => {
   it("explains why nothing moved when the pane has one tab or none", async () => {
     setPaneTabs([fileTab("a")], "a");
     await mountPalette({ onClose: vi.fn() });
-    click(optionByText(mounted!.container, "移到右侧新窗格"));
+    click(optionByText(mounted!.container, "Move to new pane on the right"));
     expect(panes()).toHaveLength(1);
-    expect(mocks.toast).toHaveBeenLastCalledWith("info", expect.stringContaining("只有一个标签页"));
+    expect(mocks.toast).toHaveBeenLastCalledWith("info", expect.stringContaining("only one tab"));
     mounted?.unmount();
 
     setPaneTabs([], null);
     await mountPalette({ onClose: vi.fn() });
-    click(optionByText(mounted!.container, "移到下方新窗格"));
-    expect(mocks.toast).toHaveBeenLastCalledWith("info", "当前窗格无标签页");
+    click(optionByText(mounted!.container, "Move to new pane below"));
+    expect(mocks.toast).toHaveBeenLastCalledWith("info", "The current pane has no tabs");
   });
 });

@@ -1,8 +1,7 @@
 package remotedesktop
 
 import (
-	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // RDCleanPath PDU as defined by crates/ironrdp-rdcleanpath (Devolutions IronRDP): a DER SEQUENCE whose fields use
@@ -128,7 +127,7 @@ func (p *rdCleanPathPDU) marshal() []byte {
 	return derTLV(derSequence, body)
 }
 
-var errDER = errors.New("RDCleanPath DER 格式无效")
+var errDER = msg.New("RDCleanPath DER format is invalid")
 
 // derRead returns tag, content and the remaining bytes of the first TLV in data.
 func derRead(data []byte) (tag byte, content, rest []byte, err error) {
@@ -164,7 +163,7 @@ func derExpect(data []byte, want byte) (content, rest []byte, err error) {
 		return nil, nil, err
 	}
 	if tag != want {
-		return nil, nil, fmt.Errorf("%w: 期望标签 0x%02x，实际 0x%02x", errDER, want, tag)
+		return nil, nil, msg.Errorf("%w: expected tag 0x%02x, got 0x%02x", errDER, want, tag)
 	}
 	return content, rest, nil
 }

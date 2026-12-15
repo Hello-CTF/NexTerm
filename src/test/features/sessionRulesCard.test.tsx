@@ -122,29 +122,29 @@ describe("state rules settings card", () => {
     await render();
     expect(rows()).toEqual(["R1", "R2"]);
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("仅 web-1");
-    expect(text).toContain("窗口标题");
+    expect(text).toContain("web-1 only");
+    expect(text).toContain("Window title");
     const statuses = [...mounted!.container.querySelectorAll("[data-status]")].map((item) => item.textContent ?? "");
     expect(statuses[0]).toContain("web-1");
-    expect(statuses[0]).toContain("已生效");
-    expect(statuses[0]).toContain("跳过无效规则：thinking");
-    expect(statuses[1]).toContain("等待连接");
+    expect(statuses[0]).toContain("In effect");
+    expect(statuses[0]).toContain("Skipped invalid rules: thinking");
+    expect(statuses[1]).toContain("Waiting to connect");
     expect(statuses[1]).toContain("helper unavailable");
   });
 
   it("reorders, toggles and deletes through the backend", async () => {
     await render();
-    click(button("下移 review"));
+    click(button("Move review down"));
     await flush();
     expect(mocks.reorder).toHaveBeenCalledWith(["R2", "R1"]);
     expect(rows()).toEqual(["R2", "R1"]);
 
-    click(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="启用 review"]')!);
+    click(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Enable review"]')!);
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ id: "R1", enabled: false, scope: "host", assetId: "A1" }));
 
     mocks.ask.mockResolvedValue(false);
-    click(button("删除 thinking"));
+    click(button("Delete thinking"));
     await flush();
     expect(mocks.remove).not.toHaveBeenCalled();
     mocks.ask.mockResolvedValue(true);
@@ -152,7 +152,7 @@ describe("state rules settings card", () => {
       rules = rules.filter((item) => item.id !== id);
       return Promise.resolve();
     });
-    click(button("删除 thinking"));
+    click(button("Delete thinking"));
     await flush();
     expect(mocks.remove).toHaveBeenCalledWith("R2");
     expect(rows()).toEqual(["R1"]);
@@ -160,35 +160,35 @@ describe("state rules settings card", () => {
 
   it("filters by search and holds the order while filtered", async () => {
     await render();
-    const search = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="搜索状态规则"]')!;
+    const search = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Search status rules"]')!;
     setInputValue(search, "think");
     expect(rows()).toEqual(["R2"]);
-    expect(button("上移 thinking").disabled).toBe(true);
+    expect(button("Move thinking up").disabled).toBe(true);
   });
 
   it("exports a file that imports back and rejects a broken file before sending it", async () => {
     const exported = { format: "nexterm.state-rules", version: 1, rules };
     mocks.exportRules.mockResolvedValue(exported);
     await render();
-    clickButton(mounted!.container, "导出");
+    clickButton(mounted!.container, "Export");
     await flush();
     const blob = mocks.saveBlob.mock.calls[0][1] as Blob;
     const text = await blob.text();
 
     mocks.importRules.mockResolvedValue({ created: 0, updated: 0, unchanged: 2 });
     mocks.pickFile.mockResolvedValue(new File([text], "rules.json"));
-    clickButton(mounted!.container, "导入");
+    clickButton(mounted!.container, "Import");
     await flush();
     await flush();
     expect(mocks.importRules).toHaveBeenCalledWith(exported);
 
     mocks.importRules.mockClear();
     mocks.pickFile.mockResolvedValue(new File(['{"format":"other","version":1,"rules":[]}'], "x.json"));
-    clickButton(mounted!.container, "导入");
+    clickButton(mounted!.container, "Import");
     await flush();
     await flush();
     expect(mocks.importRules).not.toHaveBeenCalled();
-    expect(alerts().some((alert) => alert.includes("不是可识别的状态规则文件"))).toBe(true);
+    expect(alerts().some((alert) => alert.includes("Not a recognizable status rules file"))).toBe(true);
   });
 
   it("tests a rule on the screen of a chosen terminal tab", async () => {
@@ -207,11 +207,11 @@ describe("state rules settings card", () => {
     });
     mocks.snapshot.mockResolvedValue({ text: "", lines: ["working", "Waiting for review"], cursorRow: 1, cursorCol: 0, cols: 80, rows: 2, altScreen: false, lastOutputMsAgo: 0 });
     await render();
-    click(button("编辑 review"));
+    click(button("Edit review"));
     await flush();
     const editor = mounted!.container.querySelector("[data-rule-editor]")!;
-    chooseSelectOption(editor, "选择要测试的终端", "agent");
-    clickButton(editor, "读取屏幕并测试");
+    chooseSelectOption(editor, "Choose the terminal to test", "agent");
+    clickButton(editor, "Read screen and test");
     await flush();
     expect(mocks.snapshot).toHaveBeenCalledWith("backend-1");
     await act(async () => {

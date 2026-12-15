@@ -6,11 +6,11 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
-	"fmt"
 	"io"
 	"runtime"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -36,7 +36,7 @@ type secretKey struct {
 func readRandom(reader io.Reader, buffer []byte) error {
 	if _, err := io.ReadFull(reader, buffer); err != nil {
 		clear(buffer)
-		return ipc.WrapError(ipc.CodeCrypto, "加密错误: 生成安全随机数失败", err)
+		return ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate secure random numbers"), err)
 	}
 	return nil
 }
@@ -75,7 +75,7 @@ func (k *secretKey) destroy() {
 
 func deriveMasterKey(password string, salt []byte) (*secretKey, error) {
 	if len(salt) < 16 {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: salt 过短")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the salt is too short"))
 	}
 	// The master key records no parameters, so the cost must stay fixed for
 	// the whole process; it only differs inside an opted-in test binary.
@@ -87,15 +87,15 @@ func deriveMasterKey(password string, salt []byte) (*secretKey, error) {
 
 func newAEAD(key *secretKey) (cipher.AEAD, error) {
 	if key == nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: 密钥不存在")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the key does not exist"))
 	}
 	block, err := aes.NewCipher(key.bytes[:])
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	return aead, nil
 }
@@ -114,7 +114,7 @@ func seal(key *secretKey, plaintext, aad []byte) ([]byte, []byte, error) {
 
 func open(key *secretKey, nonce, ciphertext, aad []byte) ([]byte, error) {
 	if len(nonce) != nonceLength {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: nonce 长度不合法")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: invalid nonce length"))
 	}
 	aead, err := newAEAD(key)
 	if err != nil {
@@ -122,7 +122,7 @@ func open(key *secretKey, nonce, ciphertext, aad []byte) ([]byte, error) {
 	}
 	plaintext, err := aead.Open(nil, nonce, ciphertext, aad)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDecrypt, "凭据解密失败（密钥不匹配或数据损坏）", err)
+		return nil, ipc.WrapError(ipc.CodeDecrypt, msg.T("Credential decryption failed (key mismatch or corrupted data)"), err)
 	}
 	return plaintext, nil
 }
@@ -137,11 +137,11 @@ func sealDEK(kek, dek *secretKey) ([]byte, error) {
 
 func openDEK(kek *secretKey, envelope []byte) (*secretKey, error) {
 	if len(envelope) != nonceLength+DEKLength+16 {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: 密钥信封长度不合法")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: invalid key envelope length"))
 	}
 	plaintext, err := open(kek, envelope[:nonceLength], envelope[nonceLength:], dekAAD)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeBadMasterPass, "保护密码错误", err)
+		return nil, ipc.WrapError(ipc.CodeBadMasterPass, msg.T("Incorrect protection password"), err)
 	}
 	dek := &secretKey{}
 	copy(dek.bytes[:], plaintext)
@@ -168,7 +168,7 @@ func openCredential(dek *secretKey, nonce, blob []byte) ([]byte, error) {
 
 func decodeDEK(plaintext []byte) (*secretKey, error) {
 	if len(plaintext) != DEKLength {
-		return nil, ipc.NewError(ipc.CodeDecrypt, fmt.Sprintf("凭据解密失败: 密钥长度为 %d，应为 %d", len(plaintext), DEKLength))
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.Sprintf("Credential decryption failed: key length is %d, expected %d", len(plaintext), DEKLength))
 	}
 	dek := &secretKey{}
 	copy(dek.bytes[:], plaintext)
@@ -188,14 +188,14 @@ func sealKeyCheck(dek *secretKey) (string, error) {
 func verifyKeyCheck(dek *secretKey, raw string) error {
 	decoded, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil || len(decoded) <= nonceLength {
-		return ipc.NewError(ipc.CodeCrypto, "加密错误：密钥校验值已损坏")
+		return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the key check value is corrupted"))
 	}
 	plaintext, err := open(dek, decoded[:nonceLength], decoded[nonceLength:], keyCheckAAD)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(plaintext, keyCheckPlaintext) {
-		return ipc.NewError(ipc.CodeCrypto, "加密错误：密钥校验值不匹配")
+		return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the key check value does not match"))
 	}
 	return nil
 }

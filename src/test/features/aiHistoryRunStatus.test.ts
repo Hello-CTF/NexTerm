@@ -134,7 +134,7 @@ describe("AiSidebar history conversation run status", () => {
   }
 
   async function openHistory() {
-    const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="终端历史"]');
+    const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Terminal history"]');
     if (!btn) throw new Error("history button not found");
     click(btn);
     await flush();
@@ -142,14 +142,14 @@ describe("AiSidebar history conversation run status", () => {
 
   it("shows a running badge for in-flight conversations and no badge for idle conversations", async () => {
     await openHistory();
-    await flushUntil(() => text().includes("运行中"));
+    await flushUntil(() => text().includes("Running"));
     expect(text()).toContain("在途会话");
     expect(text()).toContain("空闲会话");
     const badges = [...mounted!.container.querySelectorAll(".nx-badge")].map(
       (b) => b.textContent?.trim(),
     );
-    expect(badges).toContain("运行中");
-    expect(badges).not.toContain("待恢复");
+    expect(badges).toContain("Running");
+    expect(badges).not.toContain("Pending resume");
   });
 
   it("shows a resume-pending badge for unfinished interrupted conversations", async () => {
@@ -157,12 +157,12 @@ describe("AiSidebar history conversation run status", () => {
       id === "c-1" ? [runOf({ status: "interrupted" })] : [],
     );
     await openHistory();
-    await flushUntil(() => text().includes("待恢复"));
+    await flushUntil(() => text().includes("Pending resume"));
   });
 
   it("keeps badges out of the open button text", async () => {
     await openHistory();
-    await flushUntil(() => text().includes("运行中"));
+    await flushUntil(() => text().includes("Running"));
     const row = [...mounted!.container.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "在途会话",
     );
@@ -171,11 +171,11 @@ describe("AiSidebar history conversation run status", () => {
 
   it("blocks deleting conversations with in-flight runs without asking for confirmation", async () => {
     await openHistory();
-    await flushUntil(() => text().includes("运行中"));
+    await flushUntil(() => text().includes("Running"));
 
-    click(mounted!.container.querySelector('button[title="删除「在途会话」"]')!);
+    click(mounted!.container.querySelector(`button[title='Delete "在途会话"']`)!);
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("正在此对话中工作"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("The AI is working in this conversation."));
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.conversationDelete).not.toHaveBeenCalled();
     expect(text()).toContain("在途会话");
@@ -186,20 +186,20 @@ describe("AiSidebar history conversation run status", () => {
       id === "c-1" ? [runOf({ status: "interrupted" })] : [],
     );
     await openHistory();
-    await flushUntil(() => text().includes("待恢复"));
+    await flushUntil(() => text().includes("Pending resume"));
 
-    click(mounted!.container.querySelector('button[title="删除「在途会话」"]')!);
+    click(mounted!.container.querySelector(`button[title='Delete "在途会话"']`)!);
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("被中断的 AI 任务"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("This conversation has an interrupted AI task."));
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.conversationDelete).not.toHaveBeenCalled();
   });
 
   it("still confirms deletion for idle conversations", async () => {
     await openHistory();
-    await flushUntil(() => text().includes("运行中"));
+    await flushUntil(() => text().includes("Running"));
 
-    click(mounted!.container.querySelector('button[title="删除「空闲会话」"]')!);
+    click(mounted!.container.querySelector(`button[title='Delete "空闲会话"']`)!);
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("空闲会话"), expect.anything());
     await flushUntil(() => mocks.conversationDelete.mock.calls.length > 0);
@@ -212,23 +212,23 @@ describe("AiSidebar history conversation run status", () => {
     await openHistory();
     await flush();
 
-    click(mounted!.container.querySelector('button[title="删除「在途会话」"]')!);
+    click(mounted!.container.querySelector(`button[title='Delete "在途会话"']`)!);
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("未删除"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Could not check whether an AI task is running in this conversation; not deleted"));
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.conversationDelete).not.toHaveBeenCalled();
     expect(text()).toContain("在途会话");
   });
 
   it("shows the backend's refusal to delete a conversation with an active run", async () => {
-    mocks.conversationDelete.mockRejectedValueOnce({ code: "forbidden", message: "该对话仍有任务在运行或等待确认，请在任务结束后再删除" });
+    mocks.conversationDelete.mockRejectedValueOnce({ code: "forbidden", message: "This conversation still has a task running or awaiting confirmation; stop it or wait for it to finish before deleting" });
     await openHistory();
-    await flushUntil(() => text().includes("运行中"));
+    await flushUntil(() => text().includes("Running"));
 
-    click(mounted!.container.querySelector('button[title="删除「空闲会话」"]')!);
+    click(mounted!.container.querySelector(`button[title='Delete "空闲会话"']`)!);
     await flushUntil(() => mocks.conversationDelete.mock.calls.length > 0);
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("仍有任务在运行"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("still has a task running"));
     expect(text()).toContain("空闲会话");
   });
 });

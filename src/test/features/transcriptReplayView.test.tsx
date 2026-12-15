@@ -186,11 +186,11 @@ describe("TranscriptReplayView", () => {
     });
     const terminal = terminalMocks.instances[0];
     const playButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "开始回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Start replay",
     );
     expect(playButton).toBeDefined();
 
-    chooseSelectOption(mounted.container, "回放倍速", "5x");
+    chooseSelectOption(mounted.container, "Replay speed", "5x");
     act(() => {
       playButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -206,7 +206,7 @@ describe("TranscriptReplayView", () => {
       { cols: 120, rows: 40 },
     ]);
     const pauseButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "暂停回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Pause playback",
     );
     expect(pauseButton).toBeUndefined();
     const clock = mounted.container.querySelector("[data-testid='replay-clock']");
@@ -221,7 +221,7 @@ describe("TranscriptReplayView", () => {
     });
     const terminal = terminalMocks.instances[0];
     const playButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "开始回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Start replay",
     );
     act(() => {
       playButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -232,7 +232,7 @@ describe("TranscriptReplayView", () => {
     expect(writtenText(terminal)).toContain("world");
 
     const resetsBefore = terminal.resets;
-    const range = mounted.container.querySelector("input[aria-label='回放进度']") as HTMLInputElement;
+    const range = mounted.container.querySelector("input[aria-label='Replay progress']") as HTMLInputElement;
     setInputValue(range, "0");
     await act(async () => {
       await Promise.resolve();
@@ -250,7 +250,7 @@ describe("TranscriptReplayView", () => {
     await flush();
     expect(terminal.pendingWrites).toBe(1);
     const resetsBefore = terminal.resets;
-    const range = mounted.container.querySelector("input[aria-label='回放进度']") as HTMLInputElement;
+    const range = mounted.container.querySelector("input[aria-label='Replay progress']") as HTMLInputElement;
     for (let i = 1; i <= 20; i += 1) setInputValue(range, String(i * 50));
     expect(terminal.resets).toBe(resetsBefore);
     // Outside the indexed range the seek waits for the drag to pause, then starts exactly one replay.
@@ -283,7 +283,7 @@ describe("TranscriptReplayView", () => {
     mocks.transcriptRead.mockRejectedValue(new Error("boom"));
     mounted = mount(<TranscriptReplayView transcriptId="t-1" />);
     await flush();
-    expect(mounted.container.textContent).toContain("未能加载回放数据");
+    expect(mounted.container.textContent).toContain("Could not load replay data");
   });
 
   it("advances playback using real elapsed time instead of fixed ticks", async () => {
@@ -296,7 +296,7 @@ describe("TranscriptReplayView", () => {
     });
     const terminal = terminalMocks.instances[0];
     const playButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "开始回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Start replay",
     );
     act(() => {
       playButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -318,10 +318,10 @@ describe("TranscriptReplayView", () => {
     await flush();
 
     expect(mocks.transcriptRead).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("仅保留元数据");
-    expect(mounted.container.textContent).not.toContain("没有任何可回放的内容");
+    expect(mounted.container.textContent).toContain("Metadata only");
+    expect(mounted.container.textContent).not.toContain("This record has nothing to replay");
     expect(
-      mounted.container.querySelector<HTMLButtonElement>('button[aria-label="开始回放"]')?.disabled,
+      mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Start replay"]')?.disabled,
     ).toBe(true);
   });
 
@@ -359,7 +359,7 @@ describe("TranscriptReplayView", () => {
     expect(writtenText(terminal)).toContain("world");
     const seek = mounted.container.querySelector<HTMLInputElement>("[data-testid='replay-seek']")!;
     expect(seek.value).toBe("1000");
-    expect(mounted.container.querySelector("button[aria-label='开始回放']")).not.toBeNull();
+    expect(mounted.container.querySelector("button[aria-label='Start replay']")).not.toBeNull();
   });
 
   it("clamps an initialTs outside the recording", async () => {
@@ -390,7 +390,7 @@ describe("TranscriptReplayView with server keyframes and idle skipping", () => {
     const builder = terminalMocks.offscreen[0];
     expect(builder.content.startsWith("SERVER-STATE")).toBe(true);
     expect(builder.content).not.toContain("hello");
-    const range = mounted.container.querySelector("input[aria-label='回放进度']") as HTMLInputElement;
+    const range = mounted.container.querySelector("input[aria-label='Replay progress']") as HTMLInputElement;
     setInputValue(range, "1000");
     await act(async () => {
       await Promise.resolve();

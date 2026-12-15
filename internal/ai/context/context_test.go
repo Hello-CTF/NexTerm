@@ -49,21 +49,20 @@ func TestDisconnectedTriggerMatchesActualToolResult(t *testing.T) {
 	if !strings.Contains(prompt, `if a result says "disconnected"`) {
 		t.Fatalf("system prompt lacks the disconnected trigger: %s", prompt)
 	}
-	message := schema.ToolMessage(`{"ok":false,"text":"连接已断开：数据库服务已关闭，请重新连接","exitCode":1,"truncated":false}`, "call-1")
+	const actual = "Disconnected: the database service has shut down. Reconnect."
+	message := schema.ToolMessage(`{"ok":false,"text":"`+actual+`","exitCode":1,"truncated":false}`, "call-1")
 	message.ToolName = "db_query"
 	projected := provider.ProjectModelMessages([]*schema.Message{message})
 	var envelope map[string]any
 	if err := json.Unmarshal([]byte(projected[0].Content), &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if envelope["text"] != "disconnected: database service is closed; reconnect" {
+	text, _ := envelope["text"].(string)
+	if text != actual {
 		t.Fatalf("actual disconnect projection = %v", envelope["text"])
 	}
-	if message.Content == projected[0].Content {
-		t.Fatal("disconnect projection did not clone and change the model message")
-	}
-	if !strings.Contains(message.Content, "连接已断开：数据库服务已关闭，请重新连接") {
-		t.Fatalf("source disconnect text changed: %s", message.Content)
+	if !strings.Contains(strings.ToLower(text), "disconnected") {
+		t.Fatalf("the model-facing disconnect result does not say \"disconnected\", so the system prompt trigger never fires: %q", text)
 	}
 }
 

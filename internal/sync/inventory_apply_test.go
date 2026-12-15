@@ -70,7 +70,7 @@ func TestApplyObjectsRejectsInventoryForgeryAndHighRevisionTampering(t *testing.
 	tampered.Host = testPtr("attacker.example")
 	tampered.UpdatedAt = managed.UpdatedAt + 1000
 	tamperedResult := mustApplyObjects(t, instance, ApplyObject{ID: managed.ID, Kind: KindAsset, Payload: applyPayload(t, inventoryApplyAssetObject(tampered))})
-	if tamperedResult.Applied != 0 || tamperedResult.Skipped != 1 || !strings.Contains(tamperedResult.Objects[0].Warning, "只读") {
+	if tamperedResult.Applied != 0 || tamperedResult.Skipped != 1 || !strings.Contains(tamperedResult.Objects[0].Warning, "is a read-only field") {
 		t.Fatalf("tampered apply result = %+v", tamperedResult)
 	}
 	current, err := instance.db.AssetGet(context.Background(), managed.ID)

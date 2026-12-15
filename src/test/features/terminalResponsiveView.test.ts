@@ -384,7 +384,7 @@ describe("XtermView production grid lifecycle", () => {
     await show(props());
 
     expect(harness.attach).toHaveBeenCalledWith("session", 36, 20, expect.anything());
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("无法读取资产终端模式"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Cannot read the asset's terminal mode"))).toBe(true);
   });
 
   it("opens a regular shell when the tab requested one because the durable helper was not ready", async () => {
@@ -410,12 +410,12 @@ describe("XtermView production grid lifecycle", () => {
   it("reports the durable fallback notice with the attach info", async () => {
     harness.attach.mockResolvedValue({
       tabId: "tab-new", sessionId: "session", cols: 36, rows: 20, sizeOwner: "me", subscribers: 1, viewers: 1,
-      exited: false, shell: "posix", retainable: false, durable: false, fallbackNotice: "持久终端不可用",
+      exited: false, shell: "posix", retainable: false, durable: false, fallbackNotice: "Persistent terminal is unavailable",
     });
     const notices: Array<[string | undefined, boolean | undefined]> = [];
     await show(props({ onAttachInfo: (info) => notices.push([info.fallbackNotice, info.durableRequested]) }));
 
-    expect(notices).toEqual([["持久终端不可用", true]]);
+    expect(notices).toEqual([["Persistent terminal is unavailable", true]]);
   });
 
   it("reports that a regular shell was requested", async () => {
@@ -664,7 +664,7 @@ describe("XtermView terminal interaction", () => {
     vi.mocked(ask).mockResolvedValue(true);
     firePaste(host, "echo one\necho two");
     await flushWork();
-    expect(vi.mocked(ask).mock.calls[0]?.[0]).toContain("2 行");
+    expect(vi.mocked(ask).mock.calls[0]?.[0]).toContain("About to paste 2 lines");
     expect(writtenText()).toEqual(["echo one\necho two"]);
 
     term.modes.bracketedPasteMode = true;
@@ -698,7 +698,7 @@ describe("XtermView terminal interaction", () => {
     });
     await flushWork();
     const button = container?.querySelector("button");
-    expect(button?.textContent).toContain("回到底部");
+    expect(button?.textContent).toContain("Back to bottom");
     expect(button?.textContent).toContain("30");
 
     await act(async () => {
@@ -838,7 +838,7 @@ describe("XtermView stream anchors", () => {
     });
     expect(writes).toEqual([
       "<11 bytes>",
-      "<51 bytes>",
+      `<${new TextEncoder().encode("\u001b[33m[Output history expired; the screen was refreshed]\u001b[0m\n").length} bytes>`,
       "<1 bytes>",
     ]);
   });
@@ -936,7 +936,7 @@ describe("XtermView stream anchors", () => {
     expect(harness.blockClearCount).toBe(1);
     expect(written).toEqual([
       ...Array.from(new TextEncoder().encode(replay)),
-      ...Array.from(new TextEncoder().encode("\x1b[33m[输出历史已过期，已刷新屏幕]\x1b[0m\n")),
+      ...Array.from(new TextEncoder().encode("\u001b[33m[Output history expired; the screen was refreshed]\u001b[0m\n")),
       7,
     ]);
     expect(clipboard).not.toHaveBeenCalled();
@@ -1048,6 +1048,6 @@ describe("XtermView stream anchors", () => {
     await flushWork();
 
     expect(onAttachFailed).toHaveBeenCalledWith(code);
-    expect(written.join("").includes("连接失败")).toBe(shown);
+    expect(written.join("").includes("Connection failed")).toBe(shown);
   });
 });

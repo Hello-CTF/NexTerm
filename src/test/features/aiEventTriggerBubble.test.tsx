@@ -31,13 +31,13 @@ afterEach(() => {
 describe("terminal event trigger", () => {
   it("shows the fixed trigger note as a notice without edit or resend", () => {
     const shown = mountUser({ id: "h1", attempt: null, role: "user", text: "[NexTerm terminal event] ...", messageId: "m1", event: true });
-    expect(shown.container.querySelector('[data-testid="ai-event-trigger"]')?.textContent).toContain("由终端事件触发的运行");
-    expect(shown.container.querySelector('button[aria-label="编辑并重新发送"]')).toBeNull();
+    expect(shown.container.querySelector('[data-testid="ai-event-trigger"]')?.textContent).toContain("Run triggered by a terminal event");
+    expect(shown.container.querySelector('button[aria-label="Edit and resend"]')).toBeNull();
   });
 
   it("keeps a typed message as a user bubble with edit", () => {
     const shown = mountUser({ id: "h2", attempt: null, role: "user", text: "看下负载", messageId: "m2" });
     expect(shown.container.querySelector('[data-testid="ai-event-trigger"]')).toBeNull();
-    expect(shown.container.querySelector('button[aria-label="编辑并重新发送"]')).not.toBeNull();
+    expect(shown.container.querySelector('button[aria-label="Edit and resend"]')).not.toBeNull();
   });
 });

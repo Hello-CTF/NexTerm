@@ -143,13 +143,13 @@ function sectionLabel(row: JumpRow): string {
   switch (row.kind) {
     case "quick":
     case "asset":
-      return t("主机");
+      return t("Host");
     case "session":
-      return t("会话");
+      return t("Sessions");
     case "command":
-      return row.command.section ?? t("命令");
+      return row.command.section ?? t("Commands");
     case "setting":
-      return t("设置");
+      return t("Settings");
     case "ai":
       return "AI";
   }
@@ -157,22 +157,22 @@ function sectionLabel(row: JumpRow): string {
 
 const SCOPE_TEXT: Record<JumpScope, { title: string; input: string; placeholder: string; list: string }> = {
   all: {
-    title: t("跳转面板"),
-    input: t("搜索会话、主机或命令"),
-    placeholder: t("搜索会话、主机或命令，或输入 user@host:port"),
-    list: t("跳转结果"),
+    title: t("Jump palette"),
+    input: t("Search sessions, hosts or commands"),
+    placeholder: t("Search sessions, hosts or commands, or enter user@host:port"),
+    list: t("Jump results"),
   },
   hosts: {
-    title: t("快速连接"),
-    input: t("资产搜索"),
-    placeholder: t("搜索资产，或输入 user@host:port 快速连接"),
-    list: t("资产连接"),
+    title: t("Quick connect"),
+    input: t("Asset search"),
+    placeholder: t("Search assets, or enter user@host:port to connect quickly"),
+    list: t("Asset connections"),
   },
   database: {
-    title: t("选择数据库"),
-    input: t("数据库资产搜索"),
-    placeholder: t("搜索数据库资产"),
-    list: t("数据库资产连接"),
+    title: t("Choose database"),
+    input: t("Search database assets"),
+    placeholder: t("Search database assets"),
+    list: t("Connect to database asset"),
   },
 };
 
@@ -267,7 +267,7 @@ export function JumpPalette({
   const changeScope = useCallback((next: JumpScope) => {
     setScope(next);
     setConnectError(null);
-    setAnnouncement(next === "hosts" ? t("只看主机") : t("显示全部会话、主机和命令"));
+    setAnnouncement(next === "hosts" ? t("Hosts only") : t("Show all sessions, hosts and commands"));
   }, []);
   const showHosts = useCallback(() => {
     changeScope("hosts");
@@ -513,11 +513,11 @@ export function JumpPalette({
 
   const connect = async (asset: ConnectAssetInput) => {
     if (databaseOnly && dbKindOf(asset.kind) === null) {
-      useUi.getState().pushToast("info", t("这里只能连接数据库资产"));
+      useUi.getState().pushToast("info", t("Only database assets can be connected here"));
       return;
     }
     if (mobile && asset.kind === "local") {
-      useUi.getState().pushToast("info", t("移动端不支持本机终端，请双击资产连接远程主机"));
+      useUi.getState().pushToast("info", t("Local terminals are not supported on mobile. Double-click an asset to connect to a remote host."));
       return;
     }
     if (useUi.getState().connectingAssetIds.includes(asset.id)) return;
@@ -535,7 +535,7 @@ export function JumpPalette({
     if (outcome.canceled) return;
     setConnectError({
       label: asset.name,
-      message: outcome.error ?? t("连接失败"),
+      message: outcome.error ?? t("Connection failed"),
       retry: () => void connect(asset),
     });
   };
@@ -582,7 +582,7 @@ export function JumpPalette({
       if (outcome.canceled) return;
       setConnectError({
         label: row.label,
-        message: outcome.error ?? t("连接失败"),
+        message: outcome.error ?? t("Connection failed"),
         retry: () => retryAsset ? void connect(retryAsset) : void runQuick(row),
       });
     } finally {
@@ -618,7 +618,7 @@ export function JumpPalette({
     if (closedRef.current) return;
     closeOverlay();
     hideMobileHome();
-    useUi.getState().addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true });
+    useUi.getState().addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true });
     showSettingsSection(result.sectionId, result.kind === "item" ? result.itemId : undefined);
   };
 
@@ -665,7 +665,7 @@ export function JumpPalette({
       return;
     }
     if (row.kind === "session" || row.kind === "asset") {
-      st.pushToast("info", t("只能将当前工作区的终端或同一主机分屏到右侧，已直接打开"));
+      st.pushToast("info", t("Only terminals in the current workspace or on the same host can be split to the right, so it was opened directly"));
     }
     activate(row);
   };
@@ -806,8 +806,8 @@ export function JumpPalette({
       return (
         <button {...optionProps}>
           <IconSparkles size={15} className="shrink-0 text-neutral-400" />
-          <span className="min-w-0 flex-1 truncate">{t("问 AI：{query}", { query: row.text })}</span>
-          <span className="nx-command-hint shrink-0 text-[11px]">{t("填入 AI 输入框")}</span>
+          <span className="min-w-0 flex-1 truncate">{t("Ask AI: {query}", { query: row.text })}</span>
+          <span className="nx-command-hint shrink-0 text-[11px]">{t("Fill in the AI composer")}</span>
           {numberHint}
         </button>
       );
@@ -819,16 +819,16 @@ export function JumpPalette({
         <button {...optionProps}>
           <Icon size={15} className="shrink-0 text-neutral-400" />
           <span className="min-w-0 flex-1 truncate">
-            {row.mode === "temporary" ? t("临时连接 {label}", { label: row.label }) : t("保存为资产并连接 {label}", { label: row.label })}
+            {row.mode === "temporary" ? t("Temporary connection {label}", { label: row.label }) : t("Save as asset and connect {label}", { label: row.label })}
           </span>
           {pending ? (
             <span className="flex shrink-0 items-center gap-1 text-[11px] text-neutral-400">
               <IconLoader size={11} className="animate-spin" />
-              {t("连接中…")}
+              {t("Connecting…")}
             </span>
           ) : (
             <span className="nx-command-hint shrink-0 text-[11px]">
-              {row.mode === "temporary" ? t("不保存资产") : t("存入资产树")}
+              {row.mode === "temporary" ? t("Do not save asset") : t("Save to asset tree")}
             </span>
           )}
           {numberHint}
@@ -878,14 +878,14 @@ export function JumpPalette({
           {identity && <span className="block break-all text-[11px] leading-tight text-neutral-400">{identity}</span>}
         </span>
         {asset.kind === "local" || asset.builtin ? (
-          <span className="nx-badge nx-badge-blue shrink-0">{t("本机")}</span>
+          <span className="nx-badge nx-badge-blue shrink-0">{t("This computer")}</span>
         ) : (
           <ReachabilityDot entry={reachEntries[asset.id]} />
         )}
         {connecting ? (
           <span className="flex shrink-0 items-center gap-1 text-[11px] text-neutral-400">
             <IconLoader size={11} className="animate-spin" />
-            {t("连接中…")}
+            {t("Connecting…")}
           </span>
         ) : null}
         {numberHint}
@@ -913,7 +913,7 @@ export function JumpPalette({
           onRetry();
         }}
       >
-        {t("重试")}
+        {t("Retry")}
       </button>
     </div>
   );
@@ -952,7 +952,7 @@ export function JumpPalette({
             }}
           />
           {!databaseOnly && (
-            <div className="flex shrink-0 items-center gap-1" role="group" aria-label={t("跳转范围")}>
+            <div className="flex shrink-0 items-center gap-1" role="group" aria-label={t("Jump scope")}>
               {(["all", "hosts"] as const).map((value) => (
                 <button
                   key={value}
@@ -966,7 +966,7 @@ export function JumpPalette({
                     inputRef.current?.focus({ preventScroll: true });
                   }}
                 >
-                  {value === "all" ? t("全部") : t("主机")}
+                  {value === "all" ? t("All") : t("Host")}
                 </button>
               ))}
             </div>
@@ -1016,18 +1016,18 @@ export function JumpPalette({
             <div className="nx-command-empty px-4 py-8 text-center text-xs">
               <div role="status">
                 {firstConnect
-                  ? t("暂无远程资产，请选择一种方式开始")
+                  ? t("No remote assets yet. Choose a way to get started.")
                   : databaseOnly
                     ? query.trim()
-                      ? t("没有匹配的数据库资产")
+                      ? t("No matching database assets")
                       : hiddenDatabaseCount > 0 && !showHidden
-                        ? t("数据库资产已隐藏")
-                        : t("暂无数据库资产，请先在资产树中新建一个")
+                        ? t("Database asset is hidden")
+                        : t("No database assets yet. Create one in the asset tree first.")
                   : showAll
-                    ? t("没有匹配的会话、主机或命令")
+                    ? t("No matching sessions, hosts or commands")
                   : query.trim()
-                    ? t("没有匹配的资产")
-                    : t("暂无可连接的资产")}
+                    ? t("No matching assets")
+                    : t("No assets to connect to")}
               </div>
               {databaseOnly && hiddenDatabaseCount > 0 && (
                 <button
@@ -1035,18 +1035,18 @@ export function JumpPalette({
                   className="nx-btn nx-btn-outline nx-btn-sm mt-4"
                   onClick={() => setShowHidden(!showHidden)}
                 >
-                  {showHidden ? t("收起已隐藏的资产") : t("显示隐藏资产（{hiddenDatabaseCount}）", { hiddenDatabaseCount })}
+                  {showHidden ? t("Collapse hidden assets") : t("Show hidden assets ({hiddenDatabaseCount})", { hiddenDatabaseCount })}
                 </button>
               )}
               {scope === "hosts" && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2" role="group" aria-label={t("连接操作")}>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2" role="group" aria-label={t("Connection actions")}>
                 <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => setCreating(true)}>
                   <IconPlus size={13} />
-                  {t("新建连接")}
+                  {t("New connection")}
                 </button>
                 <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => setImporting(true)}>
                   <IconDownload size={13} />
-                  {t("导入 SSH 配置")}
+                  {t("Import SSH config")}
                 </button>
                 {localAsset && (
                   <button
@@ -1060,7 +1060,7 @@ export function JumpPalette({
                     ) : (
                       <IconTerminal size={13} />
                     )}
-                    {connectingIds.includes(localAsset.id) ? t("连接中…") : t("打开本机终端")}
+                    {connectingIds.includes(localAsset.id) ? t("Connecting…") : t("Open local terminal")}
                   </button>
                 )}
               </div>
@@ -1072,14 +1072,14 @@ export function JumpPalette({
         {connectError && (
           <div className="nx-command-error" role="alert">
             <span className="min-w-0 flex-1 truncate" title={connectError.message}>
-              {t("「{label}」连接失败：{message}", { label: connectError.label, message: connectError.message })}
+              {t("Failed to connect to \"{label}\": {message}", { label: connectError.label, message: connectError.message })}
             </span>
             <button
               type="button"
               className="nx-link shrink-0"
               onClick={() => void connectError.retry()}
             >
-              {t("重试")}
+              {t("Retry")}
             </button>
           </div>
         )}
@@ -1091,15 +1091,15 @@ export function JumpPalette({
           />
         )}
         {!connectError && batchError &&
-          errorBanner(t("可达性检测失败：{batchError}", { batchError }), () => void useAssetReachability.getState().probe(probeKey.split("\n")))}
+          errorBanner(t("Reachability check failed: {batchError}", { batchError }), () => void useAssetReachability.getState().probe(probeKey.split("\n")))}
         {assetsQuery.isError &&
-          errorBanner(t("资产列表加载失败：{value}", { value: describeError(assetsQuery.error) }), () => void assetsQuery.refetch())}
+          errorBanner(t("Failed to load the asset list: {value}", { value: describeError(assetsQuery.error) }), () => void assetsQuery.refetch())}
         {showAll && snippetsQuery.isError &&
-          errorBanner(t("片段列表加载失败：{value}", { value: describeError(snippetsQuery.error) }), () => void snippetsQuery.refetch())}
+          errorBanner(t("Failed to load snippet list: {value}", { value: describeError(snippetsQuery.error) }), () => void snippetsQuery.refetch())}
         {showAll && background.unlisted > 0 && (
           <div className="nx-command-error" role="status">
             <span className="min-w-0 flex-1 truncate">
-              {t("有 {unlisted} 处后台会话未能列出，原因见「后台会话」页", { unlisted: background.unlisted })}
+              {t("{unlisted} background session locations could not be listed; see the \"Background sessions\" page for the reason", { unlisted: background.unlisted })}
             </span>
           </div>
         )}
@@ -1108,30 +1108,30 @@ export function JumpPalette({
         <div id={helpId} className="nx-command-help flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/70 bg-neutral-950/40 px-4 py-2 text-[10.5px]">
           <span className="flex items-center gap-1.5">
             <span className="nx-kbd">↑</span>
-            <span className="nx-kbd">↓</span> {t("选择")}
+            <span className="nx-kbd">↓</span> {t("Select")}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="nx-kbd">Enter</span> {showAll ? t("打开") : t("连接")}
+            <span className="nx-kbd">Enter</span> {showAll ? t("Open") : t("Connect")}
           </span>
           {tabSwitchesScope && (
             <span className="flex items-center gap-1.5">
-              <span className="nx-kbd">Tab</span> {showAll ? t("只看主机") : t("全部")}
+              <span className="nx-kbd">Tab</span> {showAll ? t("Hosts only") : t("All")}
             </span>
           )}
           <span className="flex items-center gap-1.5">
             <span className="nx-kbd">{isMac() ? "⌥" : "Alt"}</span>
-            <span className="nx-kbd">1-9</span> {t("直达")}
+            <span className="nx-kbd">1-9</span> {t("Go to")}
           </span>
           <span className="flex items-center gap-1.5">
             <span className="nx-kbd">Shift</span>
-            <span className="nx-kbd">Enter</span> {t("右侧分屏")}
+            <span className="nx-kbd">Enter</span> {t("Split to the right")}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="nx-kbd">Esc</span> {t("关闭")}
+            <span className="nx-kbd">Esc</span> {t("Close")}
           </span>
           {showAll && (
             <span className="flex items-center gap-1.5">
-              <span className="nx-kbd">&gt;</span> {t("搜索命令历史")}
+              <span className="nx-kbd">&gt;</span> {t("Search command history")}
             </span>
           )}
         </div>

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceCaptureError, type AudioCapture } from "../../../features/voice/audioCapture";
 import type { BrowserRecognizer } from "../../../features/voice/browserSpeech";
-import type { VoiceApi, VoiceSettings } from "../../../features/voice/voiceApi";
+import { defaultVoiceSettings, type VoiceApi, type VoiceSettings } from "../../../features/voice/voiceApi";
 import {
   INITIAL_VOICE_STATE,
+  pcmDbfs,
   VoiceController,
   voiceReducer,
   voiceText,
@@ -12,20 +13,13 @@ import {
 } from "../../../features/voice/voiceSession";
 
 const SETTINGS: VoiceSettings = {
+  ...defaultVoiceSettings(),
   provider: "dashscope",
-  profileId: "",
-  baseUrl: "",
   apiKey: "",
-  appId: "",
-  model: "",
-  region: "",
-  resourceId: "",
   language: "zh",
   cleanup: "off",
-  cleanupProfileId: "",
-  chatStyle: "prompt",
-  terminalStyle: "prompt",
-  terminalEnter: false,
+  // The tiny sample values these tests push count as sound; the silence gate has tests of its own.
+  silenceThresholdDb: -120,
 };
 
 function deferred<T>() {
@@ -66,18 +60,19 @@ function decode(audio: string): number[] {
 
 function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal" = "chat") {
   const capture = new FakeCapture();
-  const started = deferred<{ sessionId: string; provider: string; streaming: boolean }>();
+  const started = deferred<{ sessionId: string; provider: string; streaming: boolean; maxSeconds?: number }>();
   const appends: { seq: number; samples: number[]; reply: ReturnType<typeof deferred<{ partial: string; limit: boolean }>> }[] = [];
   const api = {
     settings: vi.fn(async () => ({ ...SETTINGS, ...settings })),
     saveSettings: vi.fn(),
-    start: vi.fn(() => started.promise),
+    start: vi.fn(() => started.promise.then((value) => ({ maxSeconds: 0, ...value }))),
     append: vi.fn((_id: string, seq: number, audio: string) => {
       const reply = deferred<{ partial: string; limit: boolean }>();
       appends.push({ seq, samples: decode(audio), reply });
       return reply.promise;
     }),
     stop: vi.fn(async () => ({ text: "  hello world  " })),
+    finalize: vi.fn(async (text: string) => ({ text: text.replace("cube cuttle", "kubectl") })),
     cancel: vi.fn(async () => ({ canceled: true })),
     cleanup: vi.fn(async () => ({ text: "Hello, world.", applied: true })),
   } satisfies VoiceApi;
@@ -176,12 +171,15 @@ describe("voice state machine", () => {
   });
 
   it("tidies automatically and switches between raw and tidied text", async () => {
-    const { controller, capture, started, phases, api } = setup({ cleanup: "auto" }, "terminal");
+    const { controller, capture, started, phases, api, appends } = setup({ cleanup: "auto" }, "terminal");
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(phases).toEqual(["starting", "recording", "transcribing", "cleaning", "done"]);
     expect(api.cleanup).toHaveBeenCalledWith("hello world", "terminal", "prompt");
@@ -193,13 +191,16 @@ describe("voice state machine", () => {
   });
 
   it("keeps the raw text and says why when the tidied answer is rejected", async () => {
-    const { controller, capture, started, api } = setup({ cleanup: "auto" });
+    const { controller, capture, started, api, appends } = setup({ cleanup: "auto" });
     api.cleanup.mockResolvedValueOnce({ text: "", applied: false, reason: "added_content" } as never);
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(controller.state.cleaned).toBeNull();
     expect(controller.state.cleanupNote).toBe("added_content");
@@ -207,12 +208,15 @@ describe("voice state machine", () => {
   });
 
   it("tidies on request in ask mode", async () => {
-    const { controller, capture, started, api } = setup({ cleanup: "ask" });
+    const { controller, capture, started, api, appends } = setup({ cleanup: "ask" });
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(api.cleanup).not.toHaveBeenCalled();
     const first = controller.state.resultId;
@@ -299,14 +303,17 @@ describe("voice state machine", () => {
     expect(api.stop).not.toHaveBeenCalled();
   });
 
-  it("reports silence as an empty result", async () => {
-    const { controller, capture, started, api } = setup();
+  it("reports an empty transcript of audible audio as empty", async () => {
+    const { controller, capture, started, api, appends } = setup();
     api.stop.mockResolvedValueOnce({ text: "   " });
     void controller.start();
     await settle();
     capture.opened.resolve();
     started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
     await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
     await controller.stop();
     expect(controller.state.error?.kind).toBe("empty");
   });
@@ -330,5 +337,293 @@ describe("voiceReducer", () => {
   it("does not offer a tidied version that does not exist", () => {
     const state = { ...INITIAL_VOICE_STATE, phase: "done" as const, raw: "x" };
     expect(voiceReducer(state, { type: "show", version: "cleaned" })).toBe(state);
+  });
+});
+
+describe("silence gate", () => {
+  const second = (value: number) => new Array<number>(16000).fill(value);
+  async function recording(settings: Partial<VoiceSettings>) {
+    const context = setup({ silenceThresholdDb: -50, ...settings });
+    void context.controller.start();
+    await settle();
+    context.capture.opened.resolve();
+    context.started.resolve({ sessionId: "s1", provider: "openai", streaming: false });
+    await settle();
+    return context;
+  }
+
+  it("measures RMS level in dBFS", () => {
+    expect(pcmDbfs(new Int16Array(4))).toBe(-Infinity);
+    expect(pcmDbfs(Int16Array.from([0x4000, -0x4000]))).toBeCloseTo(-6.02, 1);
+    expect(pcmDbfs(new Int16Array(0))).toBe(-Infinity);
+  });
+
+  it("never sends a recording that stayed below the threshold", async () => {
+    const { controller, capture, api, appends } = await recording({ silenceAutoStopSeconds: 0 });
+    capture.push([5, -5, 3]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    await controller.stop();
+    expect(controller.state.phase).toBe("error");
+    expect(controller.state.error?.kind).toBe("no-speech");
+    expect(api.stop).not.toHaveBeenCalled();
+    expect(api.cancel).toHaveBeenCalledWith("s1");
+  });
+
+  it("stops by itself when nothing is heard from the start", async () => {
+    const { controller, capture, api } = await recording({ silenceAutoStopSeconds: 2 });
+    capture.push(second(0));
+    await settle();
+    expect(controller.state.phase).toBe("recording");
+    capture.push(second(0));
+    await settle(10);
+    expect(controller.state.error?.kind).toBe("no-speech");
+    expect(controller.state.silenceStopped).toBe(true);
+    expect(api.stop).not.toHaveBeenCalled();
+  });
+
+  it("stops after a long pause mid-recording and transcribes what was said", async () => {
+    const { controller, capture, api, appends } = await recording({ silenceAutoStopSeconds: 1 });
+    capture.push(second(8000));
+    await settle();
+    appends[0].reply.resolve({ partial: "", limit: false });
+    await settle();
+    capture.push(second(2));
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    await settle(20);
+    expect(api.stop).toHaveBeenCalledWith("s1");
+    expect(controller.state.phase).toBe("done");
+    expect(controller.state.silenceStopped).toBe(true);
+    expect(controller.state.raw).toBe("hello world");
+  });
+
+  it("keeps recording through silence when the auto-stop is off", async () => {
+    const { controller, capture, appends } = await recording({ silenceAutoStopSeconds: 0 });
+    for (let i = 0; i < 10; i += 1) {
+      capture.push(second(0));
+      await settle();
+      for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    }
+    expect(controller.state.phase).toBe("recording");
+  });
+
+  it("ends a browser recording when the transcript stops changing and reports no speech when nothing came", async () => {
+    const { controller, recognizer } = setup({ provider: "browser", silenceAutoStopSeconds: 3 });
+    const deps = (controller as unknown as { deps: VoiceDeps }).deps;
+    deps.browserSpeechAvailable = () => true;
+    const timers: { callback: () => void; ms: number }[] = [];
+    deps.setTimeout = (callback, ms) => {
+      timers.push({ callback, ms });
+      return timers.length;
+    };
+    deps.clearTimeout = () => undefined;
+    vi.mocked(recognizer.stop).mockResolvedValueOnce("");
+    await controller.start();
+    const silence = timers.find((timer) => timer.ms === 3000)!;
+    silence.callback();
+    await settle();
+    expect(controller.state.silenceStopped).toBe(true);
+    expect(controller.state.error?.kind).toBe("no-speech");
+  });
+
+  it("re-arms the browser silence timer on every partial and keeps an empty-but-heard result as empty", async () => {
+    const { controller, recognizer } = setup({ provider: "browser", silenceAutoStopSeconds: 3 });
+    const deps = (controller as unknown as { deps: VoiceDeps }).deps;
+    deps.browserSpeechAvailable = () => true;
+    let armed = 0;
+    deps.setTimeout = (_callback, ms) => {
+      if (ms === 3000) armed += 1;
+      return armed;
+    };
+    deps.clearTimeout = () => undefined;
+    vi.mocked(recognizer.stop).mockResolvedValueOnce("");
+    await controller.start();
+    const onPartial = vi.mocked(recognizer.start).mock.calls[0][1];
+    onPartial("hi");
+    onPartial("hi there");
+    expect(armed).toBe(3);
+    await controller.stop();
+    expect(controller.state.error?.kind).toBe("empty");
+  });
+});
+
+describe("recording length limit", () => {
+  function clocked(settings: Partial<VoiceSettings> = {}) {
+    const context = setup(settings);
+    const deps = (context.controller as unknown as { deps: VoiceDeps }).deps;
+    let now = 0;
+    const timers: { at: number; callback: () => void; handle: number }[] = [];
+    let next = 0;
+    deps.now = () => now;
+    deps.setTimeout = (callback, ms) => {
+      next += 1;
+      timers.push({ at: now + ms, callback, handle: next });
+      return next;
+    };
+    deps.clearTimeout = (handle) => {
+      const index = timers.findIndex((timer) => timer.handle === handle);
+      if (index >= 0) timers.splice(index, 1);
+    };
+    // Runs every timer due by the target time, in order, as the clock reaches it.
+    const advance = (ms: number) => {
+      const target = now + ms;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        const due = timers[0];
+        if (!due || due.at > target) break;
+        timers.shift();
+        now = due.at;
+        due.callback();
+      }
+      now = target;
+    };
+    return { ...context, advance };
+  }
+
+  it("counts down the last minute from the provider limit and stops at it, transcribing what was said", async () => {
+    const { controller, capture, started, appends, api, advance } = clocked();
+    void controller.start();
+    await settle();
+    capture.opened.resolve();
+    started.resolve({ sessionId: "s1", provider: "openai", streaming: false, maxSeconds: 90 });
+    await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    advance(29_000);
+    expect(controller.state.remaining).toBeNull();
+    advance(1_000);
+    expect(controller.state.remaining).toBe(60);
+    advance(50_000);
+    expect(controller.state.remaining).toBe(10);
+    advance(10_000);
+    await settle(10);
+    expect(controller.state.limited).toBe(true);
+    expect(api.stop).toHaveBeenCalledWith("s1");
+    expect(controller.state.phase).toBe("done");
+    expect(controller.state.remaining).toBeNull();
+  });
+
+  it("applies the user's cap to the browser engine", async () => {
+    const { controller, recognizer, advance } = clocked({ provider: "browser", maxRecordingSeconds: 20, silenceAutoStopSeconds: 0 });
+    (controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    await controller.start();
+    expect(controller.state.remaining).toBe(20);
+    advance(20_000);
+    await settle();
+    expect(recognizer.stop).toHaveBeenCalled();
+    expect(controller.state.limited).toBe(true);
+  });
+});
+
+describe("chimes", () => {
+  async function run(sounds: boolean) {
+    const context = setup({ sounds });
+    const chime = vi.fn();
+    (context.controller as unknown as { deps: VoiceDeps }).deps.chime = chime;
+    void context.controller.start();
+    await settle();
+    context.capture.opened.resolve();
+    context.started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
+    await settle();
+    context.capture.push([3000, -3000]);
+    await settle();
+    for (const append of context.appends) append.reply.resolve({ partial: "", limit: false });
+    await context.controller.stop();
+    void context.controller.start();
+    await settle();
+    context.controller.cancel();
+    return chime;
+  }
+
+  it("plays start, stop and cancel tones when sounds are on", async () => {
+    const chime = await run(true);
+    expect(chime.mock.calls.map((call) => call[0])).toEqual(["start", "stop", "start", "cancel"]);
+  });
+
+  it("stays silent when sounds are off", async () => {
+    expect(await run(false)).not.toHaveBeenCalled();
+  });
+});
+
+describe("browser engine corrections", () => {
+  it("applies the correction table to the browser's transcript through the backend", async () => {
+    const { controller, recognizer, api } = setup({ provider: "browser", corrections: [{ from: "cube cuttle", to: "kubectl" }] });
+    (controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    vi.mocked(recognizer.stop).mockResolvedValueOnce("cube cuttle get pods");
+    await controller.start();
+    await controller.stop();
+    expect(api.finalize).toHaveBeenCalledWith("cube cuttle get pods");
+    expect(controller.state.raw).toBe("kubectl get pods");
+  });
+
+  it("keeps the transcript when there is nothing to correct or the call fails", async () => {
+    const plain = setup({ provider: "browser" });
+    (plain.controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    await plain.controller.start();
+    await plain.controller.stop();
+    expect(plain.api.finalize).not.toHaveBeenCalled();
+    const failing = setup({ provider: "browser", corrections: [{ from: "a", to: "b" }] });
+    (failing.controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    failing.api.finalize.mockRejectedValueOnce(new Error("offline"));
+    await failing.controller.start();
+    await failing.controller.stop();
+    expect(failing.controller.state.raw).toBe("browser text");
+  });
+});
+
+describe("context", () => {
+  async function record(settings: Partial<VoiceSettings>) {
+    const context = setup({ cleanup: "auto", ...settings });
+    context.controller.contextSource = vi.fn(() => "$ git status\nOn branch main");
+    void context.controller.start();
+    await settle();
+    context.capture.opened.resolve();
+    context.started.resolve({ sessionId: "s1", provider: "volcengine", streaming: true });
+    await settle();
+    context.capture.push([3000, -3000]);
+    await settle();
+    for (const append of context.appends) append.reply.resolve({ partial: "", limit: false });
+    await context.controller.stop();
+    return context;
+  }
+
+  it("sends recent output with the recording and the cleanup only when the settings allow it", async () => {
+    const on = await record({ useContext: true });
+    expect(on.api.start).toHaveBeenCalledWith({ context: "$ git status\nOn branch main" });
+    expect(on.api.cleanup).toHaveBeenCalledWith("hello world", "chat", "prompt", "$ git status\nOn branch main");
+    const off = await record({ useContext: false });
+    expect(off.controller.contextSource).not.toHaveBeenCalled();
+    expect(off.api.start).toHaveBeenCalledWith();
+    expect(off.api.cleanup).toHaveBeenCalledWith("hello world", "chat", "prompt");
+  });
+
+  it("records without context when reading it fails", async () => {
+    const context = setup({ useContext: true });
+    context.controller.contextSource = () => {
+      throw new Error("buffer gone");
+    };
+    void context.controller.start();
+    await settle();
+    expect(context.api.start).toHaveBeenCalledWith();
+  });
+});
+
+describe("rule-based cleanup fallback", () => {
+  it("uses the rule-based text and says the AI did not succeed", async () => {
+    const { controller, capture, started, appends, api } = setup({ cleanup: "auto" });
+    api.cleanup.mockResolvedValueOnce({ text: "hello world.", applied: true, reason: "failed", rules: true } as never);
+    void controller.start();
+    await settle();
+    capture.opened.resolve();
+    started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
+    await settle();
+    capture.push([3000, -3000]);
+    await settle();
+    for (const append of appends) append.reply.resolve({ partial: "", limit: false });
+    await controller.stop();
+    expect(controller.state.cleaned).toBe("hello world.");
+    expect(controller.state.cleanupNote).toBe("rules");
   });
 });

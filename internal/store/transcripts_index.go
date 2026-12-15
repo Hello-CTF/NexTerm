@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -230,7 +231,7 @@ func (s *Store) transcriptContentGen(ctx context.Context, tx *gorm.DB, transcrip
 		return 0, dbError(result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return 0, notFound("会话记录")
+		return 0, notFound(msg.T("Session recording"))
 	}
 	return gen, nil
 }

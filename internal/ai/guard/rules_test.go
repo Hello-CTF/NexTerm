@@ -85,7 +85,7 @@ func TestGrantRuleCoversOnlyScopedActionAndPath(t *testing.T) {
 	if rule.ID == "" || rule.CreatedAt == 0 || rule.ExpiresAt != 0 {
 		t.Fatalf("rule = %+v", rule)
 	}
-	confirm := Confirm(KindWriteFS, "写入或编辑文件")
+	confirm := Confirm(KindWriteFS, "Write or edit files")
 	allow := Config{Mode: ReadWrite}
 	if decision := grants.EvaluateResource(ctx, allow, confirm, nil, "device-a", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/app.log"}); decision.Action != ActionAllow {
 		t.Fatalf("scoped write decision = %+v", decision)
@@ -96,11 +96,11 @@ func TestGrantRuleCoversOnlyScopedActionAndPath(t *testing.T) {
 	if decision := grants.EvaluateResource(ctx, allow, confirm, nil, "device-b", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/app.log"}); decision.Action != ActionAsk {
 		t.Fatalf("cross-device write decision = %+v", decision)
 	}
-	edit := Confirm(KindWriteFS, "写入或编辑文件")
+	edit := Confirm(KindWriteFS, "Write or edit files")
 	if decision := grants.EvaluateResource(ctx, allow, edit, nil, "device-a", "edit_file", "run-1", Resource{Action: "edit_file", Path: "/var/log/app.log"}); decision.Action != ActionAsk {
 		t.Fatalf("cross-action write decision = %+v", decision)
 	}
-	danger := Dangerous("删除容器需要始终确认")
+	danger := Dangerous("Deleting a container always requires confirmation")
 	if decision := grants.EvaluateResource(ctx, allow, danger, nil, "device-a", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/app.log"}); decision.Action != ActionAsk {
 		t.Fatalf("danger covered by rule = %+v", decision)
 	}
@@ -116,7 +116,7 @@ func TestGrantRuleActionWideCoversOldEvaluate(t *testing.T) {
 	if _, err := grants.AddRule(ctx, "device-a", "send_keys", "", RuleScope{Kinds: []Kind{KindProcess}}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	if decision := grants.Evaluate(ctx, Config{Mode: ReadWrite}, ruling, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionAllow {
 		t.Fatalf("action-wide rule via Evaluate = %+v", decision)
 	}
@@ -131,7 +131,7 @@ func TestGrantRuleExpiry(t *testing.T) {
 	if _, err := grants.AddRule(ctx, "device-a", "exec_commands", "", RuleScope{Kinds: []Kind{KindWriteFS}}, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindWriteFS, "写入或编辑文件")
+	ruling := Confirm(KindWriteFS, "Write or edit files")
 	resource := Resource{Action: "exec_commands"}
 	if decision := grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, ruling, nil, "device-a", "exec_commands", "run-1", resource); decision.Action != ActionAllow {
 		t.Fatalf("unexpired rule decision = %+v", decision)
@@ -152,7 +152,7 @@ func TestGrantRuleAuditAndRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindWriteFS, "写入或编辑文件")
+	ruling := Confirm(KindWriteFS, "Write or edit files")
 	grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, ruling, nil, "device-a", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/app.log"})
 	if err := grants.RevokeRule(ctx, rule.ID); err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func TestGrantRuleSameScopeUpdatesInsteadOfDuplicating(t *testing.T) {
 	if rules := mustGrantRules(t, grants); len(rules) != 1 {
 		t.Fatalf("rules duplicated: %+v", rules)
 	}
-	ruling := Confirm(KindWriteFS, "写入或编辑文件")
+	ruling := Confirm(KindWriteFS, "Write or edit files")
 	if decision := grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, ruling, nil, "device-a", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/app.log"}); decision.Action != ActionAllow {
 		t.Fatalf("revived rule decision = %+v", decision)
 	}
@@ -259,14 +259,14 @@ func TestMemoryPathRules(t *testing.T) {
 		t.Fatal("path rule covers empty path")
 	}
 	memory.AddPathRule("write_file", "/var/log/**")
-	ruling := Confirm(KindWriteFS, "写入或编辑文件")
+	ruling := Confirm(KindWriteFS, "Write or edit files")
 	if decision := DecideResource(Config{Mode: ReadWrite}, ruling, memory, Resource{Action: "write_file", Path: "/var/log/app.log"}); decision.Action != ActionAllow {
 		t.Fatalf("session path rule decision = %+v", decision)
 	}
 	if decision := DecideResource(Config{Mode: ReadWrite}, ruling, memory, Resource{Action: "write_file", Path: "/etc/app.log"}); decision.Action != ActionAsk {
 		t.Fatalf("out-of-scope session decision = %+v", decision)
 	}
-	danger := Dangerous("删除容器需要始终确认")
+	danger := Dangerous("Deleting a container always requires confirmation")
 	if decision := DecideResource(Config{Mode: ReadWrite}, danger, memory, Resource{Action: "write_file", Path: "/var/log/app.log"}); decision.Action != ActionAsk {
 		t.Fatalf("danger covered by session path rule = %+v", decision)
 	}

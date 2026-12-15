@@ -1,13 +1,13 @@
 package guard
 
 import (
-	"fmt"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -43,7 +43,7 @@ type classifier struct {
 // UnparsableCommandReason is the reason given when the shell parser rejects
 // a command: what would run cannot be determined, so the user decides. The
 // parser's message is kept in Ruling.Detail.
-const UnparsableCommandReason = "命令语法无法解析，无法判断会执行什么"
+var UnparsableCommandReason = msg.T("The command syntax cannot be parsed, so what it would run cannot be determined")
 
 func ClassifyCommand(command string, rules []string) Ruling {
 	nodes := 0
@@ -53,13 +53,13 @@ func ClassifyCommand(command string, rules []string) Ruling {
 func classifyCommandText(command string, rules []string, depth int, nodes *int) (result Ruling) {
 	result = Allow()
 	if matchDangerRule(command, rules) {
-		result = CustomRuleHit("命中自定义危险规则")
+		result = CustomRuleHit(msg.T("Matches a custom dangerous rule"))
 	}
 	if depth > maxClassifyDepth {
-		return Worst(result, Indeterminate("命令嵌套过深，无法安全分析"))
+		return Worst(result, Indeterminate(msg.T("The command is nested too deeply to analyze safely")))
 	}
 	if len(command) > maxCommandBytes {
-		return Worst(result, Indeterminate("命令超出分析预算，无法安全分析"))
+		return Worst(result, Indeterminate(msg.T("The command exceeds the analysis budget and cannot be analyzed safely")))
 	}
 	file, err := syntax.NewParser().Parse(strings.NewReader(command), "")
 	if err != nil {
@@ -70,7 +70,7 @@ func classifyCommandText(command string, rules []string, depth int, nodes *int) 
 	c := &classifier{rules: rules, depth: depth, nodes: nodes}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			result = Worst(result, Indeterminate("命令结构异常，无法安全分析"))
+			result = Worst(result, Indeterminate(msg.T("The command structure is abnormal and cannot be analyzed safely")))
 		}
 	}()
 	return Worst(result, c.classifyStmts(file.Stmts, pipeInput{}))
@@ -102,7 +102,7 @@ func (c *classifier) classifyStmts(stmts []*syntax.Stmt, pipeIn pipeInput) Rulin
 
 func (c *classifier) classifyStmt(stmt *syntax.Stmt, pipeIn pipeInput) Ruling {
 	if c.overBudget() {
-		return Indeterminate("命令结构超出分析预算")
+		return Indeterminate(msg.T("The command structure exceeds the analysis budget"))
 	}
 	if stmt == nil {
 		return Allow()
@@ -134,18 +134,18 @@ func (c *classifier) classifyStmt(stmt *syntax.Stmt, pipeIn pipeInput) Ruling {
 		result = Worst(result, c.classifyCaseClause(cmd, pipeIn))
 	case *syntax.FuncDecl:
 
-		result = Worst(result, Indeterminate("函数定义会使后续调用无法审查"))
+		result = Worst(result, Indeterminate(msg.T("A function definition would make later calls impossible to review")))
 	case *syntax.ArithmCmd:
 
 		ruling := Allow()
 		c.classifyArithmExpr(cmd.X, &ruling)
-		result = Worst(result, ruling, Indeterminate("算术命令无法安全分析"))
+		result = Worst(result, ruling, Indeterminate(msg.T("The arithmetic command cannot be analyzed safely")))
 	case *syntax.LetClause:
 		ruling := Allow()
 		for _, expr := range cmd.Exprs {
 			c.classifyArithmExpr(expr, &ruling)
 		}
-		result = Worst(result, ruling, Indeterminate("算术命令无法安全分析"))
+		result = Worst(result, ruling, Indeterminate(msg.T("The arithmetic command cannot be analyzed safely")))
 	case *syntax.TestClause:
 
 		result = Worst(result, c.classifyTestExpr(cmd.X))
@@ -159,7 +159,7 @@ func (c *classifier) classifyStmt(stmt *syntax.Stmt, pipeIn pipeInput) Ruling {
 
 		result = Worst(result, c.classifyStmt(cmd.Stmt, pipeInput{kind: stdinPipe}))
 	default:
-		result = Worst(result, Indeterminate("命令结构无法识别"))
+		result = Worst(result, Indeterminate(msg.T("The command structure is not recognized")))
 	}
 	return result
 }
@@ -178,7 +178,7 @@ func (c *classifier) classifyTestExpr(expr syntax.TestExpr) Ruling {
 		result = Worst(result, c.classifyTestExpr(e.X))
 	case *syntax.Word:
 		if _, ok := c.literalWord(e, &result); !ok {
-			result = Worst(result, Indeterminate("测试表达式包含动态替换"))
+			result = Worst(result, Indeterminate(msg.T("The test expression contains dynamic substitution")))
 		}
 	}
 	return result
@@ -198,7 +198,7 @@ func (c *classifier) classifyForClause(clause *syntax.ForClause, pipeIn pipeInpu
 		for _, item := range loop.Items {
 			ruling := Allow()
 			if _, ok := c.literalWord(item, &ruling); !ok {
-				result = Worst(result, Indeterminate("循环迭代值包含动态替换"), ruling)
+				result = Worst(result, Indeterminate(msg.T("The loop iteration value contains dynamic substitution")), ruling)
 			}
 		}
 	case *syntax.CStyleLoop:
@@ -207,9 +207,9 @@ func (c *classifier) classifyForClause(clause *syntax.ForClause, pipeIn pipeInpu
 		c.classifyArithmExpr(loop.Init, &ruling)
 		c.classifyArithmExpr(loop.Cond, &ruling)
 		c.classifyArithmExpr(loop.Post, &ruling)
-		result = Worst(result, ruling, Indeterminate("C 风格循环无法安全分析"))
+		result = Worst(result, ruling, Indeterminate(msg.T("C-style loops cannot be analyzed safely")))
 	default:
-		result = Worst(result, Indeterminate("C 风格循环无法安全分析"))
+		result = Worst(result, Indeterminate(msg.T("C-style loops cannot be analyzed safely")))
 	}
 	return result
 }
@@ -218,14 +218,14 @@ func (c *classifier) classifyCaseClause(clause *syntax.CaseClause, pipeIn pipeIn
 	result := Allow()
 	ruling := Allow()
 	if _, ok := c.literalWord(clause.Word, &ruling); !ok {
-		result = Worst(result, Indeterminate("case 取值包含动态替换"), ruling)
+		result = Worst(result, Indeterminate(msg.T("case value contains dynamic substitution")), ruling)
 	}
 	for _, item := range clause.Items {
 
 		for _, pattern := range item.Patterns {
 			ruling := Allow()
 			if _, ok := c.literalWord(pattern, &ruling); !ok {
-				result = Worst(result, Indeterminate("case 模式包含动态替换"), ruling)
+				result = Worst(result, Indeterminate(msg.T("case pattern contains dynamic substitution")), ruling)
 			}
 		}
 		for _, body := range item.Stmts {
@@ -237,7 +237,7 @@ func (c *classifier) classifyCaseClause(clause *syntax.CaseClause, pipeIn pipeIn
 
 func (c *classifier) classifyBinaryCmd(cmd *syntax.BinaryCmd, pipeIn pipeInput) Ruling {
 	if c.overBudget() {
-		return Indeterminate("命令结构超出分析预算")
+		return Indeterminate(msg.T("The command structure exceeds the analysis budget"))
 	}
 	switch cmd.Op {
 	case syntax.AndStmt, syntax.OrStmt:
@@ -248,7 +248,7 @@ func (c *classifier) classifyBinaryCmd(cmd *syntax.BinaryCmd, pipeIn pipeInput) 
 		right := c.classifyStmt(cmd.Y, pipeInput{kind: stdinPipe, text: text, ok: ok})
 		return Worst(left, right)
 	}
-	return Indeterminate("无法识别的命令连接符")
+	return Indeterminate(msg.T("Unrecognized command connector"))
 }
 
 func (c *classifier) pipeProducer(stmt *syntax.Stmt) (string, bool) {
@@ -455,7 +455,7 @@ func (c *classifier) classifyRedirects(redirs []*syntax.Redirect) (Ruling, *pipe
 	}
 
 	if writes > 0 && !(writes == 1 && lastWriteTarget == "/dev/null") {
-		result = Worst(result, Confirm(KindWriteFS, "会把输出写入文件"))
+		result = Worst(result, Confirm(KindWriteFS, msg.T("Writes output to a file")))
 	}
 	return result, stdin
 }
@@ -468,91 +468,91 @@ func (c *classifier) classifyRedirect(r *syntax.Redirect) (Ruling, bool, string,
 		result := Allow()
 		text, ok := c.literalWord(r.Word, &result)
 		if !ok {
-			result = Worst(result, Indeterminate("here-string 包含动态替换"))
+			result = Worst(result, Indeterminate(msg.T("The here-string contains dynamic substitution")))
 		}
 		return result, false, "", &pipeInput{kind: stdinHeredoc, text: text + "\n", ok: ok}
 	case syntax.RdrIn:
 		target, ruling := c.redirectTarget(r)
 		if isNetworkDevice(target) {
-			return Worst(ruling, Dangerous("重定向到网络设备")), false, "", nil
+			return Worst(ruling, Dangerous(msg.T("Redirection to a network device"))), false, "", nil
 		}
 		return ruling, false, "", &pipeInput{kind: stdinFile, empty: target == "/dev/null"}
 	case syntax.RdrInOut:
 		target, ruling := c.redirectTarget(r)
 		if isNetworkDevice(target) {
-			return Worst(ruling, Dangerous("重定向到网络设备")), false, "", nil
+			return Worst(ruling, Dangerous(msg.T("Redirection to a network device"))), false, "", nil
 		}
 		return Worst(ruling, writeTargetRuling(target)), true, target, nil
 	case syntax.RdrOut, syntax.AppOut, syntax.ClbOut, syntax.RdrAll, syntax.AppAll:
 		target, ruling := c.redirectTarget(r)
 		if isNetworkDevice(target) {
-			return Worst(ruling, Dangerous("重定向到网络设备")), false, "", nil
+			return Worst(ruling, Dangerous(msg.T("Redirection to a network device"))), false, "", nil
 		}
 		return Worst(ruling, writeTargetRuling(target)), true, target, nil
 	case syntax.DplOut:
 		result := Allow()
 		word, ok := c.literalWord(r.Word, &result)
 		if !ok {
-			return Worst(result, Indeterminate("重定向目标包含动态替换")), false, "", nil
+			return Worst(result, Indeterminate(msg.T("The redirection target contains dynamic substitution"))), false, "", nil
 		}
 		if word == "-" || isNumeric(word) {
 			return result, false, "", nil
 		}
 
 		if isNetworkDevice(word) {
-			return Worst(result, Dangerous("重定向到网络设备")), false, "", nil
+			return Worst(result, Dangerous(msg.T("Redirection to a network device"))), false, "", nil
 		}
 		return Worst(result, writeTargetRuling(word)), true, word, nil
 	case syntax.DplIn:
 		result := Allow()
 		word, ok := c.literalWord(r.Word, &result)
 		if !ok {
-			return Worst(result, Indeterminate("重定向目标包含动态替换")), false, "", nil
+			return Worst(result, Indeterminate(msg.T("The redirection target contains dynamic substitution"))), false, "", nil
 		}
 		if word == "-" || isNumeric(word) {
 			return result, false, "", nil
 		}
 		return result, false, "", &pipeInput{kind: stdinFile}
 	}
-	return Indeterminate("无法识别的重定向"), false, "", nil
+	return Indeterminate(msg.T("Unrecognized redirection")), false, "", nil
 }
 
 func (c *classifier) classifyHeredoc(r *syntax.Redirect) (Ruling, bool, string, *pipeInput) {
 	if r.N != nil && r.N.Value != "" && r.N.Value != "0" {
-		return Indeterminate("非常规文件描述符重定向无法安全分析"), false, "", nil
+		return Indeterminate(msg.T("File descriptor redirection other than the standard ones cannot be analyzed safely")), false, "", nil
 	}
 	if r.Hdoc == nil {
-		return Indeterminate("here-document 内容缺失"), false, "", nil
+		return Indeterminate(msg.T("The here-document content is missing")), false, "", nil
 	}
 	result := Allow()
 	text, ok := c.literalWord(r.Hdoc, &result)
 	if !ok {
-		result = Worst(result, Indeterminate("here-document 包含动态替换"))
+		result = Worst(result, Indeterminate(msg.T("The here-document contains dynamic substitution")))
 	}
 	return result, false, "", &pipeInput{kind: stdinHeredoc, text: text, ok: ok}
 }
 
 func (c *classifier) redirectTarget(r *syntax.Redirect) (string, Ruling) {
 	if r.N != nil && r.N.Value != "" && !isNumeric(r.N.Value) {
-		return "", Indeterminate("非常规文件描述符重定向无法安全分析")
+		return "", Indeterminate(msg.T("File descriptor redirection other than the standard ones cannot be analyzed safely"))
 	}
 	result := Allow()
 	target, ok := c.literalWord(r.Word, &result)
 	if !ok {
-		return "", Worst(result, Indeterminate("重定向目标包含动态替换"))
+		return "", Worst(result, Indeterminate(msg.T("The redirection target contains dynamic substitution")))
 	}
 	if strings.ContainsAny(target, "*?[") {
-		return "", Worst(result, Indeterminate("重定向目标包含通配符"))
+		return "", Worst(result, Indeterminate(msg.T("The redirection target contains wildcards")))
 	}
 	return target, result
 }
 
 func writeTargetRuling(target string) Ruling {
 	if isCriticalWriteTarget(target) {
-		return Deny("禁止写入关键系统路径")
+		return Deny(msg.T("Writing to critical system paths is not allowed"))
 	}
 	if isBlockDevice(target) {
-		return Deny("禁止直接写入块设备")
+		return Deny(msg.T("Writing directly to block devices is not allowed"))
 	}
 	return Allow()
 }
@@ -578,7 +578,7 @@ func (c *classifier) literalArgv(words []*syntax.Word) ([]string, bool, Ruling) 
 		argv = append(argv, text)
 	}
 	if !provable {
-		result = Worst(Indeterminate("命令里有 $(…)、变量拼出的命令名等动态内容，执行前无法确定实际会运行什么"), result)
+		result = Worst(Indeterminate(msg.T("The command contains dynamic content such as $(…) or variable-built command names, so what will actually run cannot be determined beforehand")), result)
 	}
 	return argv, provable, result
 }
@@ -701,16 +701,16 @@ func (c *classifier) classifyAssign(assign *syntax.Assign) Ruling {
 				c.literalWord(elem.Value, &ruling)
 			}
 		}
-		return Worst(ruling, Indeterminate("数组或下标赋值无法安全分析"))
+		return Worst(ruling, Indeterminate(msg.T("Array or subscript assignment cannot be analyzed safely")))
 	}
 	result := Allow()
 	if assign.Value != nil {
 		if _, ok := c.literalWord(assign.Value, &result); !ok {
-			result = Worst(Indeterminate("赋值包含动态替换，无法安全分析"), result)
+			result = Worst(Indeterminate(msg.T("The assignment contains dynamic substitution and cannot be analyzed safely")), result)
 		}
 	}
 	if assign.Name != nil && dangerousEnvAssignments[assign.Name.Value] {
-		result = Worst(result, Dangerous("赋值注入可执行环境变量"))
+		result = Worst(result, Dangerous(msg.T("Assignment injects executable environment variables")))
 	}
 	return result
 }
@@ -735,7 +735,7 @@ func (c *classifier) classifyCallExpr(cmd *syntax.CallExpr, stdin pipeInput) Rul
 	}
 
 	if argv[0] != "[" && strings.ContainsAny(argv[0], "*?[") {
-		return Worst(result, Indeterminate("命令名包含通配符"))
+		return Worst(result, Indeterminate(msg.T("The command name contains wildcards")))
 	}
 	return Worst(result, c.classifyArgv(argv, stdin))
 }
@@ -762,7 +762,7 @@ func (c *classifier) plainReaderCall(words []*syntax.Word) bool {
 
 func (c *classifier) classifyArgv(argv []string, stdin pipeInput) Ruling {
 	if c.depth > maxClassifyDepth {
-		return Indeterminate("命令嵌套过深，无法安全分析")
+		return Indeterminate(msg.T("The command is nested too deeply to analyze safely"))
 	}
 	if len(argv) == 0 {
 		return Allow()
@@ -798,7 +798,7 @@ func (c *classifier) classifySudo(name string, args []string, stdin pipeInput) R
 		if strings.HasPrefix(arg, "--") {
 			option, _, attached, ok := resolveGNULongOption(arg, sudoLongOptions)
 			if !ok {
-				return Indeterminate(name + " 包含无法识别的长选项")
+				return Indeterminate(msg.Sprintf("%s contains unrecognized long options", name))
 			}
 			if option.name == "edit" {
 				edit = true
@@ -831,7 +831,7 @@ func (c *classifier) classifySudo(name string, args []string, stdin pipeInput) R
 					}
 					letters = letters[1:]
 				default:
-					return Indeterminate(name + " 包含无法识别的选项")
+					return Indeterminate(msg.Sprintf("%s contains unrecognized options", name))
 				}
 			}
 			continue
@@ -839,26 +839,26 @@ func (c *classifier) classifySudo(name string, args []string, stdin pipeInput) R
 		rest = args[index:]
 		break
 	}
-	result := Confirm(KindSudo, "包含权限提升")
+	result := Confirm(KindSudo, msg.T("Includes privilege escalation"))
 	if edit {
 		for _, target := range rest {
 			if isCriticalWriteTarget(target) {
-				return Deny("禁止以 root 编辑关键系统路径")
+				return Deny(msg.T("Editing critical system paths as root is not allowed"))
 			}
 		}
-		return Worst(result, Dangerous("以 root 编辑文件"))
+		return Worst(result, Dangerous(msg.T("Edit files as root")))
 	}
 	if len(rest) == 0 {
 		if nonExec {
 			return result
 		}
-		return Worst(result, Dangerous(name+" 启动特权会话"))
+		return Worst(result, Dangerous(msg.Sprintf("%s starts a privileged session", name)))
 	}
 	return Worst(result, c.child().classifyArgv(rest, stdin))
 }
 
 func (c *classifier) classifySu(args []string, stdin pipeInput) Ruling {
-	result := Confirm(KindSudo, "包含身份切换")
+	result := Confirm(KindSudo, msg.T("Includes identity switching"))
 	code := ""
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
@@ -871,7 +871,7 @@ func (c *classifier) classifySu(args []string, stdin pipeInput) Ruling {
 		if strings.HasPrefix(arg, "--") {
 			option, value, attached, ok := resolveGNULongOption(arg, suLongOptions)
 			if !ok {
-				return Indeterminate("su 包含无法识别的长选项")
+				return Indeterminate(msg.T("su contains unrecognized long options"))
 			}
 			switch option.name {
 			case "command", "session-command":
@@ -908,7 +908,7 @@ func (c *classifier) classifySu(args []string, stdin pipeInput) Ruling {
 					}
 					letters = ""
 				default:
-					return Indeterminate("su 包含无法识别的选项")
+					return Indeterminate(msg.T("su contains unrecognized options"))
 				}
 			}
 			continue
@@ -920,11 +920,11 @@ func (c *classifier) classifySu(args []string, stdin pipeInput) Ruling {
 	}
 	if stdin.kind == stdinPipe || stdin.kind == stdinHeredoc {
 		if !stdin.ok {
-			return Worst(result, Dangerous("管道把内容交给解释器执行，NexTerm 无法审查这些内容"))
+			return Worst(result, Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content")))
 		}
-		return Worst(result, Confirm(KindSudo, "su 从标准输入执行命令"), c.classifyText(stdin.text))
+		return Worst(result, Confirm(KindSudo, msg.T("su runs commands from standard input")), c.classifyText(stdin.text))
 	}
-	return Worst(result, Dangerous("su 启动身份切换会话"))
+	return Worst(result, Dangerous(msg.T("su starts an identity-switching session")))
 }
 
 func (c *classifier) classifyEnv(args []string, stdin pipeInput) Ruling {
@@ -938,13 +938,13 @@ func (c *classifier) classifyEnv(args []string, stdin pipeInput) Ruling {
 		if strings.HasPrefix(arg, "--") {
 			option, value, attached, ok := resolveGNULongOption(arg, envLongOptions)
 			if !ok {
-				return Indeterminate("env 包含无法识别的长选项")
+				return Indeterminate(msg.T("env contains unrecognized long options"))
 			}
 			if option.name == "split-string" {
 				if !attached {
 					index++
 					if index >= len(args) {
-						return Indeterminate("env 字符串拆分结果为空")
+						return Indeterminate(msg.T("The env string split result is empty"))
 					}
 					value = args[index]
 				}
@@ -972,13 +972,13 @@ func (c *classifier) classifyEnv(args []string, stdin pipeInput) Ruling {
 					if payload == "" {
 						index++
 						if index >= len(args) {
-							return Indeterminate("env 字符串拆分结果为空")
+							return Indeterminate(msg.T("The env string split result is empty"))
 						}
 						payload = args[index]
 					}
 					return c.classifyEnvSplitString(payload, args[index+1:])
 				default:
-					return Indeterminate("env 包含无法识别的选项")
+					return Indeterminate(msg.T("env contains unrecognized options"))
 				}
 			}
 			index++
@@ -986,7 +986,7 @@ func (c *classifier) classifyEnv(args []string, stdin pipeInput) Ruling {
 		}
 		if isAssignment(arg) {
 			if dangerousAssignmentName(arg) {
-				return Dangerous("赋值注入可执行环境变量")
+				return Dangerous(msg.T("Assignment injects executable environment variables"))
 			}
 			index++
 			continue
@@ -1006,7 +1006,7 @@ func (c *classifier) classifyEnvSplitString(payload string, rest []string) Rulin
 	for _, extra := range rest {
 		payload += " " + quoteShellToken(extra)
 	}
-	return Worst(Confirm(KindUnknown, "env 拆分并执行字符串需要确认"), c.classifyText(payload))
+	return Worst(Confirm(KindUnknown, msg.T("env split-and-run string requires confirmation")), c.classifyText(payload))
 }
 
 func isAssignment(value string) bool {
@@ -1059,7 +1059,7 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 		return ruling
 	}
 	if matchDangerRule(strings.Join(argv, " "), c.rules) {
-		return CustomRuleHit("命中自定义危险规则")
+		return CustomRuleHit(msg.T("Matches a custom dangerous rule"))
 	}
 	if ruling, ok := classifyStateChangingBuiltins(name, args); ok {
 		return ruling
@@ -1067,31 +1067,31 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 	switch name {
 	case "rm", "rmdir", "mv", "cp", "dd", "mkfs", "mkfs.ext4", "mkfs.xfs", "shred", "truncate":
 		if writesCriticalTarget(name, args) {
-			return Deny("禁止写入关键系统路径")
+			return Deny(msg.T("Writing to critical system paths is not allowed"))
 		}
-		return Confirm(KindWriteFS, "文件系统写操作")
+		return Confirm(KindWriteFS, msg.T("File system write operation"))
 	case "touch", "mkdir", "install", "ln", "unlink", "tee":
 		if writesCriticalTarget(name, args) {
-			return Deny("禁止写入关键系统路径")
+			return Deny(msg.T("Writing to critical system paths is not allowed"))
 		}
-		return Confirm(KindWriteFS, "文件系统写操作")
+		return Confirm(KindWriteFS, msg.T("File system write operation"))
 	case "reboot", "shutdown", "poweroff", "halt":
-		return Dangerous("系统关机或重启")
+		return Dangerous(msg.T("System shutdown or restart"))
 	case "init", "telinit":
 		if containsAny(args, "0", "6") {
-			return Dangerous("系统关机或重启")
+			return Dangerous(msg.T("System shutdown or restart"))
 		}
-		return Confirm(KindService, "系统运行级别变更")
+		return Confirm(KindService, msg.T("System runlevel changes"))
 	case "systemctl", "service", "rc-service", "launchctl", "sc", "net", "ufw", "firewall-cmd", "iptables", "nft":
 		return classifyService(name, args)
 	case "apt", "apt-get", "yum", "dnf", "zypper", "pacman", "dpkg", "rpm", "apk", "brew", "choco", "winget":
 		return classifyPackage(args)
 	case "kill", "pkill", "killall":
-		return Dangerous("进程终止")
+		return Dangerous(msg.T("Process termination"))
 	case "chmod", "chown", "chgrp", "chattr", "setfacl":
-		return Confirm(KindPermission, "权限或账户变更")
+		return Confirm(KindPermission, msg.T("Permission or account changes"))
 	case "useradd", "userdel", "usermod", "passwd":
-		return Dangerous("账户变更")
+		return Dangerous(msg.T("Account changes"))
 	case "crontab":
 		return classifyCrontab(args)
 	case "docker", "podman":
@@ -1103,14 +1103,14 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 	case "redis-cli", "valkey-cli":
 		result := classifyRedis(args)
 		if stdin.kind == stdinFile && !stdin.empty {
-			return Worst(result, Dangerous("Redis 客户端执行重定向的命令文件，内容无法验证"))
+			return Worst(result, Dangerous(msg.T("Redis client runs a redirected command file whose content cannot be verified")))
 		}
 		if stdin.kind == stdinPipe || stdin.kind == stdinHeredoc {
 
 			if !stdin.ok {
-				return Worst(result, Dangerous("管道把内容交给解释器执行，NexTerm 无法审查这些内容"))
+				return Worst(result, Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content")))
 			}
-			result = Worst(result, Confirm(KindUnknown, "Redis 客户端从标准输入执行命令"))
+			result = Worst(result, Confirm(KindUnknown, msg.T("Redis client runs commands from standard input")))
 			for _, line := range strings.Split(stdin.text, "\n") {
 				if fields := strings.Fields(line); len(fields) > 0 {
 					result = Worst(result, classifyRedis(fields))
@@ -1123,9 +1123,9 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 	case "sed":
 		return classifySed(argv[0], args)
 	case "awk", "gawk", "mawk":
-		return ConfirmProgram(programKey(argv[0]), "awk 程序可以执行系统命令或写文件")
+		return ConfirmProgram(programKey(argv[0]), msg.T("awk programs can run system commands or write files"))
 	case "ed", "vim", "vi", "nano", "emacs":
-		return Confirm(KindUnknown, "编辑器可以修改文件或执行命令")
+		return Confirm(KindUnknown, msg.T("Editors can modify files or run commands"))
 	case "hostnamectl", "timedatectl", "localectl":
 		return classifySystemSetting(args)
 	case "mount":
@@ -1141,29 +1141,29 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 	case "tar":
 		return c.classifyTar(args)
 	case "gzip", "gunzip", "bzip2", "xz", "zip":
-		return Confirm(KindWriteFS, "压缩工具可能修改文件")
+		return Confirm(KindWriteFS, msg.T("Archive tools may modify files"))
 	case "unzip":
 		if containsAny(args, "-l", "-Z", "--list") {
 			return Allow()
 		}
-		return Confirm(KindWriteFS, "解压会写入文件")
+		return Confirm(KindWriteFS, msg.T("Extraction writes files"))
 	case "curl", "wget":
 		return classifyDownload(name, args)
 	case "nc", "ncat", "netcat", "socat":
 		for _, arg := range args {
 			lower := strings.ToLower(arg)
 			if lower == "--exec" || strings.HasPrefix(lower, "--exec=") || lower == "--sh-exec" || strings.HasPrefix(lower, "--sh-exec=") || lower == "--lua-exec" || strings.HasPrefix(lower, "--lua-exec=") {
-				return Dangerous("网络工具执行命令")
+				return Dangerous(msg.T("Network tool runs a command"))
 			}
 			if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.ContainsAny(arg[1:], "ec") {
 
-				return Dangerous("网络工具执行命令")
+				return Dangerous(msg.T("Network tool runs a command"))
 			}
 			if strings.HasPrefix(lower, "exec:") || strings.HasPrefix(lower, "system:") || strings.HasPrefix(lower, "shell") {
-				return Dangerous("网络工具执行命令")
+				return Dangerous(msg.T("Network tool runs a command"))
 			}
 		}
-		return ConfirmProgram(programKey(argv[0]), "网络工具可以收发任意数据")
+		return ConfirmProgram(programKey(argv[0]), msg.T("Network tools can send and receive arbitrary data"))
 	case "ssh":
 		return c.classifySSH(args)
 	case "scp", "sftp", "rsync":
@@ -1174,31 +1174,31 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 		return classifyNinja(args)
 	case "cmake":
 		if containsAny(args, "--build", "--install") {
-			return Dangerous("cmake 执行构建或安装脚本，内容无法验证")
+			return Dangerous(msg.T("cmake runs build or install scripts whose content cannot be verified"))
 		}
-		return Confirm(KindWriteFS, "cmake 生成构建文件")
+		return Confirm(KindWriteFS, msg.T("cmake generates build files"))
 	case "alias":
 		if len(args) == 0 {
 			return Allow()
 		}
 
-		return Dangerous("别名定义会使后续命令无法审查")
+		return Dangerous(msg.T("An alias definition would make later commands impossible to review"))
 	case "unalias":
-		return Dangerous("别名删除会改变命令解析")
+		return Dangerous(msg.T("Deleting an alias changes command resolution"))
 	}
 	if flag, ok := programRunningFlag(name, args); ok {
-		return Dangerous(fmt.Sprintf("%s 的 %s 选项会运行任意程序", name, flag))
+		return Dangerous(msg.Sprintf("%s: the %s option runs arbitrary programs", name, flag))
 	}
 	if safeFirstToken[name] {
 		return Allow()
 	}
 	if stdin.kind == stdinPipe || stdin.kind == stdinHeredoc {
-		return Indeterminate("管道输入进入无法识别的命令，无法安全分析")
+		return Indeterminate(msg.T("The piped input goes into an unrecognized command and cannot be analyzed safely"))
 	}
 	if versionQuery(args) && !strings.ContainsAny(argv[0], `/\`) {
 		return Allow()
 	}
-	return ConfirmProgram(programKey(argv[0]), "NexTerm 没有 "+name+" 的规则，无法确定它是否会修改系统")
+	return ConfirmProgram(programKey(argv[0]), msg.Sprintf("NexTerm has no %s rule, so it cannot be determined whether it modifies the system", name))
 }
 
 var safeFirstToken = func() map[string]bool {
@@ -1258,43 +1258,43 @@ func (c *classifier) classifyInterpreter(name string, args []string, stdin pipeI
 	}
 	if len(codes) > 0 {
 		if shell {
-			result := Confirm(KindUnknown, "会运行脚本或解释器代码")
+			result := Confirm(KindUnknown, msg.T("Runs scripts or interpreter code"))
 			for _, code := range codes {
 				result = Worst(result, c.classifyText(code))
 			}
 			return result
 		}
-		return Worst(Dangerous("解释器内联执行任意代码"), dangerousInterpreterText(strings.Join(codes, " "), c.rules))
+		return Worst(Dangerous(msg.T("The interpreter runs arbitrary code inline")), dangerousInterpreterText(strings.Join(codes, " "), c.rules))
 	}
 	if stdin.kind != stdinNone {
 		if stdin.kind == stdinFile {
-			return Dangerous(name + " 执行文件中的代码，内容无法验证")
+			return Dangerous(msg.Sprintf("%s runs code from a file whose content cannot be verified", name))
 		}
 		if !stdin.ok {
-			return Dangerous("管道把内容交给解释器执行，NexTerm 无法审查这些内容")
+			return Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content"))
 		}
 		if shell {
-			return Worst(Confirm(KindUnknown, "会运行脚本或解释器代码"), c.classifyText(stdin.text))
+			return Worst(Confirm(KindUnknown, msg.T("Runs scripts or interpreter code")), c.classifyText(stdin.text))
 		}
-		return Dangerous(name + " 从标准输入执行代码")
+		return Dangerous(msg.Sprintf("%s runs code from standard input", name))
 	}
 	for _, arg := range args {
 		if arg == "-" {
-			return Dangerous(name + " 从标准输入执行代码")
+			return Dangerous(msg.Sprintf("%s runs code from standard input", name))
 		}
 		if !strings.HasPrefix(arg, "-") {
-			return Confirm(KindUnknown, "会运行脚本或解释器代码")
+			return Confirm(KindUnknown, msg.T("Runs scripts or interpreter code"))
 		}
 	}
-	return Dangerous("会打开可执行任意代码的解释器")
+	return Dangerous(msg.T("Opens an interpreter that can run arbitrary code"))
 }
 
 func dangerousInterpreterText(value string, rules []string) Ruling {
 	if matchDangerRule(value, rules) {
-		return CustomRuleHit("解释器代码包含危险操作")
+		return CustomRuleHit(msg.T("The interpreter code contains dangerous operations"))
 	}
 	if containsDestructiveText(value) {
-		return Dangerous("解释器代码包含危险操作")
+		return Dangerous(msg.T("The interpreter code contains dangerous operations"))
 	}
 	return Allow()
 }
@@ -1310,21 +1310,21 @@ func containsDestructiveText(value string) bool {
 }
 
 func (c *classifier) classifyDatabaseClient(name string, args []string, stdin pipeInput) Ruling {
-	result := Confirm(KindDBWrite, "数据库客户端可能修改数据")
+	result := Confirm(KindDBWrite, msg.T("Database clients may modify data"))
 	var payloads []string
 	if stdin.kind == stdinFile && !stdin.empty {
-		return Dangerous("数据库客户端执行重定向 SQL 文件")
+		return Dangerous(msg.T("The database client runs a redirected SQL file"))
 	}
 	if stdin.kind == stdinPipe || stdin.kind == stdinHeredoc {
 
 		if !stdin.ok {
-			return Dangerous("管道把内容交给解释器执行，NexTerm 无法审查这些内容")
+			return Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content"))
 		}
 		result = Worst(result, ClassifySQL(stdin.text, c.rules))
 	}
 	for i, arg := range args {
 		if name == "psql" && (arg == "-f" || arg == "--file") {
-			return Dangerous("psql 执行 SQL 文件，内容无法验证")
+			return Dangerous(msg.T("psql runs a SQL file whose content cannot be verified"))
 		}
 		payload := ""
 		switch {
@@ -1387,9 +1387,9 @@ func classifyDatabaseMetaCommand(name, payload string, c *classifier) Ruling {
 		lower := strings.ToLower(trimmed)
 		switch {
 		case strings.HasPrefix(trimmed, `\!`):
-			return Worst(Dangerous("psql 执行 shell 转义命令"), c.classifyText(strings.TrimSpace(trimmed[2:])))
+			return Worst(Dangerous(msg.T("psql runs shell escape commands")), c.classifyText(strings.TrimSpace(trimmed[2:])))
 		case strings.HasPrefix(lower, `\i`) || strings.HasPrefix(lower, `\include`):
-			return Dangerous("psql 执行 SQL 文件，内容无法验证")
+			return Dangerous(msg.T("psql runs a SQL file whose content cannot be verified"))
 		}
 		return Allow()
 	}
@@ -1398,9 +1398,9 @@ func classifyDatabaseMetaCommand(name, payload string, c *classifier) Ruling {
 		lower := strings.ToLower(trimmed)
 		switch {
 		case lower == "source" || strings.HasPrefix(lower, "source ") || strings.HasPrefix(trimmed, `\.`):
-			return Dangerous("mysql 执行 SQL 文件，内容无法验证")
+			return Dangerous(msg.T("mysql runs a SQL file whose content cannot be verified"))
 		case lower == "system" || strings.HasPrefix(lower, "system "):
-			return Worst(Dangerous("mysql 执行 shell 转义命令"), c.classifyText(strings.TrimSpace(trimmed[len("system"):])))
+			return Worst(Dangerous(msg.T("mysql runs shell escape commands")), c.classifyText(strings.TrimSpace(trimmed[len("system"):])))
 		}
 	}
 	return Allow()
@@ -1408,7 +1408,7 @@ func classifyDatabaseMetaCommand(name, payload string, c *classifier) Ruling {
 
 func forbiddenCommand(name string, args []string) (Ruling, bool) {
 	if strings.HasPrefix(name, "mkfs") {
-		return Deny("禁止格式化文件系统"), true
+		return Deny(msg.T("Formatting file systems is not allowed")), true
 	}
 	if name == "rm" {
 		recursive := false
@@ -1419,14 +1419,14 @@ func forbiddenCommand(name string, args []string) (Ruling, bool) {
 		}
 		for _, arg := range args {
 			if recursive && isCriticalRoot(arg) {
-				return Deny("禁止递归删除系统根目录或关键目录"), true
+				return Deny(msg.T("Recursively deleting the system root or critical directories is not allowed")), true
 			}
 		}
 	}
 	if name == "dd" {
 		for _, arg := range args {
 			if strings.HasPrefix(arg, "of=") && isBlockDevice(strings.TrimPrefix(arg, "of=")) {
-				return Deny("禁止直接覆写块设备"), true
+				return Deny(msg.T("Overwriting block devices directly is not allowed")), true
 			}
 		}
 	}
@@ -1437,7 +1437,7 @@ func dangerousCommand(name string, args []string) (Ruling, bool) {
 	if name == "chmod" && containsAny(args, "-R", "--recursive") && containsAny(args, "777", "0777", "a+rwx", "ugo+rwx", "7777") {
 		for _, arg := range args {
 			if isCriticalRoot(arg) {
-				return Dangerous("递归放开关键目录权限"), true
+				return Dangerous(msg.T("Recursively opening up permissions on critical directories")), true
 			}
 		}
 	}
@@ -1566,7 +1566,7 @@ func (c *classifier) classifyFind(args []string) Ruling {
 		arg := args[index]
 		switch arg {
 		case "-delete":
-			return Dangerous("find -delete 递归删除")
+			return Dangerous(msg.T("find -delete deletes recursively"))
 		case "-fprint", "-fprint0", "-fprintf", "-fls":
 			writeAction = true
 		case "-exec", "-execdir", "-ok", "-okdir":
@@ -1579,13 +1579,13 @@ func (c *classifier) classifyFind(args []string) Ruling {
 				}
 			}
 			if index+1 < end {
-				result = Worst(result, Dangerous("find 执行外部命令"), c.classifyText(strings.Join(args[index+1:end], " ")))
+				result = Worst(result, Dangerous(msg.T("find runs external commands")), c.classifyText(strings.Join(args[index+1:end], " ")))
 			}
 			index = end
 		}
 	}
 	if writeAction {
-		return Worst(result, Confirm(KindWriteFS, "find 包含写入或执行动作"))
+		return Worst(result, Confirm(KindWriteFS, msg.T("find contains write or execute actions")))
 	}
 	return result
 }
@@ -1599,19 +1599,19 @@ func classifyCrontab(args []string) Ruling {
 			index++
 		case "-i":
 		case "-r", "-e":
-			return Dangerous("crontab 变更计划任务")
+			return Dangerous(msg.T("crontab changes scheduled tasks"))
 		default:
-			return Dangerous("crontab 安装计划任务")
+			return Dangerous(msg.T("crontab installs scheduled tasks"))
 		}
 	}
-	return Dangerous("crontab 从标准输入安装计划任务")
+	return Dangerous(msg.T("crontab installs scheduled tasks from standard input"))
 }
 
 const sshValueShorts = "BbcDeEFIiJLlmOoPpQRSWw"
 const sshFlagShorts = "46ACfGgKkMNnqstTVvXxYy"
 
 func (c *classifier) classifySSH(args []string) Ruling {
-	result := Confirm(KindUnknown, "远程传输或执行需要确认")
+	result := Confirm(KindUnknown, msg.T("Remote transfer or execution requires confirmation"))
 	index := 0
 	for index < len(args) && strings.HasPrefix(args[index], "-") {
 		arg := args[index]
@@ -1621,7 +1621,7 @@ func (c *classifier) classifySSH(args []string) Ruling {
 		}
 		if strings.HasPrefix(arg, "--") {
 
-			return Worst(result, Indeterminate("ssh 包含无法识别的长选项"))
+			return Worst(result, Indeterminate(msg.T("ssh contains unrecognized long options")))
 		}
 		index++
 		letters := arg[1:]
@@ -1648,7 +1648,7 @@ func (c *classifier) classifySSH(args []string) Ruling {
 			case strings.IndexByte(sshFlagShorts, letter) >= 0:
 				letters = letters[1:]
 			default:
-				return Worst(result, Indeterminate("ssh 包含无法识别的选项"))
+				return Worst(result, Indeterminate(msg.T("ssh contains unrecognized options")))
 			}
 		}
 	}
@@ -1677,10 +1677,10 @@ func (c *classifier) classifySSHConfigValue(value string) Ruling {
 		if command == "" || strings.EqualFold(command, "none") {
 			return Allow()
 		}
-		return Worst(Dangerous("ssh 选项执行本地或远端命令"), c.classifyText(command))
+		return Worst(Dangerous(msg.T("An ssh option runs local or remote commands")), c.classifyText(command))
 	case "include":
 
-		return Dangerous("ssh Include 引入配置文件，内容无法验证")
+		return Dangerous(msg.T("ssh Include pulls in a config file whose content cannot be verified"))
 	}
 	return Allow()
 }
@@ -1707,7 +1707,7 @@ func classifyMake(args []string) Ruling {
 				file = value
 			case "eval":
 
-				return Dangerous("make --eval 内联执行代码")
+				return Dangerous(msg.T("make --eval runs inline code"))
 			case "directory", "include-dir", "jobs", "load-average", "old-file", "assume-old", "what-if", "assume-new":
 				if !attached {
 					index++
@@ -1716,7 +1716,7 @@ func classifyMake(args []string) Ruling {
 				sawTouch = true
 			case "just-print", "dry-run", "recon", "question", "no-print-directory", "warn-undefined-variables", "no-builtin-rules", "no-builtin-variables", "environment-overrides", "ignore-errors", "keep-going", "silent", "quiet", "always-make", "print-directory", "debug", "print-data-base", "trace", "help", "version":
 			default:
-				return Indeterminate("make 包含无法识别的长选项")
+				return Indeterminate(msg.T("make contains unrecognized long options"))
 			}
 			continue
 		}
@@ -1744,7 +1744,7 @@ func classifyMake(args []string) Ruling {
 				case strings.IndexByte(makeFlagShorts, letter) >= 0:
 					letters = letters[1:]
 				default:
-					return Indeterminate("make 包含无法识别的选项")
+					return Indeterminate(msg.T("make contains unrecognized options"))
 				}
 			}
 			continue
@@ -1753,11 +1753,11 @@ func classifyMake(args []string) Ruling {
 	}
 	if file != "" {
 		if sawTouch {
-			return Confirm(KindWriteFS, "make -t 仅更新文件时间戳，不执行配方")
+			return Confirm(KindWriteFS, msg.T("make -t only updates file timestamps and does not run recipes"))
 		}
-		return Confirm(KindUnknown, "执行 Makefile 配方")
+		return Confirm(KindUnknown, msg.T("Run Makefile recipes"))
 	}
-	return Dangerous("make 执行 Makefile 配方，内容无法验证")
+	return Dangerous(msg.T("make runs Makefile recipes whose content cannot be verified"))
 }
 
 func classifyNinja(args []string) Ruling {
@@ -1777,28 +1777,28 @@ func classifyNinja(args []string) Ruling {
 			case "-t", "--tool":
 				if index+1 < len(args) {
 					if args[index+1] == "clean" {
-						return Confirm(KindWriteFS, "ninja -t clean 删除构建产物")
+						return Confirm(KindWriteFS, msg.T("ninja -t clean deletes build artifacts"))
 					}
-					return Confirm(KindUnknown, "ninja 子工具执行")
+					return Confirm(KindUnknown, msg.T("ninja runs a subtool"))
 				}
 			case "-C", "-j", "-l", "-k", "-d", "-w":
 				index++
 			case "-n", "--dry-run", "-v", "--verbose", "--version":
 			default:
-				return Indeterminate("ninja 包含无法识别的选项")
+				return Indeterminate(msg.T("ninja contains unrecognized options"))
 			}
 			continue
 		}
 
 	}
 	if file != "" {
-		return Confirm(KindUnknown, "执行 ninja 构建规则")
+		return Confirm(KindUnknown, msg.T("Run ninja build rules"))
 	}
-	return Dangerous("ninja 执行 build.ninja 规则，内容无法验证")
+	return Dangerous(msg.T("ninja runs build.ninja rules whose content cannot be verified"))
 }
 
 func (c *classifier) classifyRemoteTransfer(name string, args []string) Ruling {
-	result := Confirm(KindUnknown, "远程传输或执行需要确认")
+	result := Confirm(KindUnknown, msg.T("Remote transfer or execution requires confirmation"))
 	external := func(kind, value string) Ruling {
 		return Worst(Confirm(KindUnknown, kind), c.classifyText(value))
 	}
@@ -1823,10 +1823,10 @@ func (c *classifier) classifyRemoteTransfer(name string, args []string) Ruling {
 				index++
 			}
 			if value != "" {
-				result = Worst(result, external("scp 替换传输程序", value))
+				result = Worst(result, external(msg.T("scp replaces the transfer program"), value))
 			}
 		case name == "sftp" && (arg == "-b" || strings.HasPrefix(arg, "-b") && len(arg) > 2):
-			return Dangerous("sftp 执行批处理文件，内容无法验证")
+			return Dangerous(msg.T("sftp runs a batch file whose content cannot be verified"))
 		case name == "sftp" && (arg == "-D" || strings.HasPrefix(arg, "-D") && len(arg) > 2):
 			value := arg[2:]
 			if value == "" && index+1 < len(args) {
@@ -1834,24 +1834,24 @@ func (c *classifier) classifyRemoteTransfer(name string, args []string) Ruling {
 				index++
 			}
 			if value != "" {
-				result = Worst(result, external("sftp 直接执行服务器程序", value))
+				result = Worst(result, external(msg.T("sftp runs a server program directly"), value))
 			}
 		case name == "rsync" && (arg == "-e" || lower == "--rsh"):
 			if index+1 < len(args) {
-				result = Worst(result, external("rsync 执行传输 shell", args[index+1]))
+				result = Worst(result, external(msg.T("rsync runs a transfer shell"), args[index+1]))
 				index++
 			}
 		case name == "rsync" && strings.HasPrefix(arg, "-e") && len(arg) > 2:
-			result = Worst(result, external("rsync 执行传输 shell", arg[2:]))
+			result = Worst(result, external(msg.T("rsync runs a transfer shell"), arg[2:]))
 		case name == "rsync" && strings.HasPrefix(lower, "--rsh="):
-			result = Worst(result, external("rsync 执行传输 shell", arg[len("--rsh="):]))
+			result = Worst(result, external(msg.T("rsync runs a transfer shell"), arg[len("--rsh="):]))
 		case name == "rsync" && lower == "--rsync-path":
 			if index+1 < len(args) {
-				result = Worst(result, external("rsync 执行远端程序", args[index+1]))
+				result = Worst(result, external(msg.T("rsync runs a remote program"), args[index+1]))
 				index++
 			}
 		case name == "rsync" && strings.HasPrefix(lower, "--rsync-path="):
-			result = Worst(result, external("rsync 执行远端程序", arg[len("--rsync-path="):]))
+			result = Worst(result, external(msg.T("rsync runs a remote program"), arg[len("--rsync-path="):]))
 		}
 	}
 	return result
@@ -1870,7 +1870,7 @@ func classifyService(name string, args []string) Ruling {
 			if strings.HasPrefix(arg, "--") {
 				option, _, attached, ok := resolveGNULongOption(arg, systemctlLongOptions)
 				if !ok {
-					return Indeterminate("systemctl 包含无法识别的全局选项")
+					return Indeterminate(msg.T("systemctl contains unrecognized global options"))
 				}
 				index++
 				if option.name == "failed" {
@@ -1890,7 +1890,7 @@ func classifyService(name string, args []string) Ruling {
 					}
 					letters = ""
 				default:
-					return Indeterminate("systemctl 包含无法识别的全局选项")
+					return Indeterminate(msg.T("systemctl contains unrecognized global options"))
 				}
 			}
 			index++
@@ -1899,19 +1899,19 @@ func classifyService(name string, args []string) Ruling {
 			if sawFailed {
 				return Allow()
 			}
-			return Confirm(KindService, "服务或防火墙配置变更")
+			return Confirm(KindService, msg.T("Service or firewall configuration changes"))
 		}
 		switch args[index] {
 		case "status", "show", "list-units", "list-unit-files", "is-active", "is-enabled", "list-dependencies", "cat":
 			return Allow()
 		case "stop", "mask", "kill", "isolate", "poweroff", "reboot", "halt":
-			return Dangerous("系统服务停止或隔离")
+			return Dangerous(msg.T("System service stop or isolation"))
 		}
 	}
 	if name == "service" && len(args) > 1 && args[1] == "status" {
 		return Allow()
 	}
-	return Confirm(KindService, "服务或防火墙配置变更")
+	return Confirm(KindService, msg.T("Service or firewall configuration changes"))
 }
 
 func classifyPackage(args []string) Ruling {
@@ -1921,7 +1921,7 @@ func classifyPackage(args []string) Ruling {
 			return Allow()
 		}
 	}
-	return Confirm(KindPackage, "软件包管理操作")
+	return Confirm(KindPackage, msg.T("Package management operations"))
 }
 
 var dockerValueGlobals = []string{"host", "config", "context", "log-level", "tlscacert", "tlscert", "tlskey"}
@@ -1961,14 +1961,14 @@ func dockerGlobalEnd(args []string) (int, bool) {
 
 func (c *classifier) classifyDocker(args []string, stdin pipeInput) Ruling {
 	if len(args) == 0 {
-		return Confirm(KindUnknown, "docker 子命令不明确")
+		return Confirm(KindUnknown, msg.T("The docker subcommand is ambiguous"))
 	}
 	index, ok := dockerGlobalEnd(args)
 	if !ok {
-		return Indeterminate("docker 包含无法识别的全局选项")
+		return Indeterminate(msg.T("docker contains unrecognized global options"))
 	}
 	if index >= len(args) {
-		return Allow("docker 全局信息查询")
+		return Allow(msg.T("docker global info query"))
 	}
 	sub := strings.ToLower(args[index])
 	rest := args[index+1:]
@@ -1979,36 +1979,36 @@ func (c *classifier) classifyDocker(args []string, stdin pipeInput) Ruling {
 		if containsAny(rest, "--no-stream") {
 			return Allow()
 		}
-		return Confirm(KindUnknown, "持续读取 Docker 统计信息需要确认")
+		return Confirm(KindUnknown, msg.T("Continuously reading Docker stats requires confirmation"))
 	case "exec":
-		result := Confirm(KindDockerMutate, "容器内执行命令")
+		result := Confirm(KindDockerMutate, msg.T("Run commands inside a container"))
 		if commandIndex, ok := dockerExecCommandIndex(rest); !ok {
-			return Worst(result, Indeterminate("docker exec 包含无法识别的选项"))
+			return Worst(result, Indeterminate(msg.T("docker exec contains unrecognized options")))
 		} else if commandIndex < len(rest) {
 			result = Worst(result, c.child().classifyArgv(rest[commandIndex:], stdin))
 		}
 		return result
 	case "run", "create", "start", "stop", "restart", "rm", "kill", "pause", "unpause", "rename", "update", "cp", "commit", "import", "load", "pull", "push", "build", "tag", "rmi", "save", "attach":
-		return Confirm(KindDockerMutate, "Docker 资源变更")
+		return Confirm(KindDockerMutate, msg.T("Docker resource change"))
 	case "prune":
-		return Dangerous("Docker 清理会删除资源")
+		return Dangerous(msg.T("Docker cleanup deletes resources"))
 	case "system", "container", "image", "volume", "network", "compose", "builder", "buildx":
 		if len(rest) == 0 {
-			return Confirm(KindDockerMutate, "Docker 资源操作")
+			return Confirm(KindDockerMutate, msg.T("Docker resource operation"))
 		}
 		nested := strings.ToLower(rest[0])
 		switch nested {
 		case "ls", "inspect", "ps", "config", "logs", "version", "df", "top", "history":
 			return Allow()
 		case "prune":
-			return Dangerous("Docker 清理会删除资源")
+			return Dangerous(msg.T("Docker cleanup deletes resources"))
 		case "exec", "run":
 			return c.classifyDocker(append([]string{nested}, rest[1:]...), stdin)
 		default:
-			return Confirm(KindDockerMutate, "Docker 资源变更")
+			return Confirm(KindDockerMutate, msg.T("Docker resource change"))
 		}
 	default:
-		return Confirm(KindUnknown, "未知 Docker 子命令")
+		return Confirm(KindUnknown, msg.T("Unknown Docker subcommand"))
 	}
 }
 
@@ -2156,7 +2156,7 @@ func kubectlExecOptions(args []string, index int) (int, bool) {
 func (c *classifier) classifyKubectl(args []string, stdin pipeInput) Ruling {
 	index, ok := kubectlGlobalEnd(args)
 	if !ok {
-		return Indeterminate("kubectl 包含无法识别的全局选项")
+		return Indeterminate(msg.T("kubectl contains unrecognized global options"))
 	}
 	args = args[index:]
 	if len(args) > 0 {
@@ -2170,13 +2170,13 @@ func (c *classifier) classifyKubectl(args []string, stdin pipeInput) Ruling {
 					return Allow()
 				}
 			}
-			return Confirm(KindService, "kubectl 配置变更")
+			return Confirm(KindService, msg.T("kubectl configuration change"))
 		case "exec":
 
 			index := 1
 			next, ok := kubectlExecOptions(args, index)
 			if !ok {
-				return Indeterminate("kubectl exec 包含无法识别的选项")
+				return Indeterminate(msg.T("kubectl exec contains unrecognized options"))
 			}
 			index = next
 			doubleDash := false
@@ -2185,13 +2185,13 @@ func (c *classifier) classifyKubectl(args []string, stdin pipeInput) Ruling {
 				index++
 			}
 			if index >= len(args) {
-				return Confirm(KindService, "Kubernetes 资源或工作负载变更")
+				return Confirm(KindService, msg.T("Kubernetes resource or workload change"))
 			}
 			index++
 			if !doubleDash {
 				next, ok = kubectlExecOptions(args, index)
 				if !ok {
-					return Indeterminate("kubectl exec 包含无法识别的选项")
+					return Indeterminate(msg.T("kubectl exec contains unrecognized options"))
 				}
 				index = next
 				if index < len(args) && args[index] == "--" {
@@ -2200,14 +2200,14 @@ func (c *classifier) classifyKubectl(args []string, stdin pipeInput) Ruling {
 			}
 			if index < len(args) {
 
-				return Worst(Confirm(KindService, "Kubernetes 资源或工作负载变更"), c.child().classifyArgv(args[index:], stdin))
+				return Worst(Confirm(KindService, msg.T("Kubernetes resource or workload change")), c.child().classifyArgv(args[index:], stdin))
 			}
-			return Confirm(KindService, "Kubernetes 资源或工作负载变更")
+			return Confirm(KindService, msg.T("Kubernetes resource or workload change"))
 		case "delete", "drain", "cordon", "uncordon", "apply", "create", "replace", "patch", "scale", "rollout", "port-forward", "cp", "edit", "set", "label", "annotate", "taint":
-			return Confirm(KindService, "Kubernetes 资源或工作负载变更")
+			return Confirm(KindService, msg.T("Kubernetes resource or workload change"))
 		}
 	}
-	return Confirm(KindUnknown, "未知 kubectl 子命令")
+	return Confirm(KindUnknown, msg.T("Unknown kubectl subcommand"))
 }
 
 func (c *classifier) classifyGit(args []string) Ruling {
@@ -2249,7 +2249,7 @@ func (c *classifier) classifyGit(args []string) Ruling {
 			name, value, attached := strings.Cut(arg[2:], "=")
 			if name == "exec-path" {
 
-				return Dangerous("git --exec-path 重定向子命令执行")
+				return Dangerous(msg.T("git --exec-path redirects subcommand execution"))
 			}
 			if name == "config-env" {
 
@@ -2276,14 +2276,14 @@ func (c *classifier) classifyGit(args []string) Ruling {
 				index++
 				continue
 			}
-			return Indeterminate("git 包含无法识别的全局选项")
+			return Indeterminate(msg.T("git contains unrecognized global options"))
 		}
 		if strings.HasPrefix(arg, "-") {
 			if containsString(gitFlagGlobals, arg) {
 				index++
 				continue
 			}
-			return Indeterminate("git 包含无法识别的全局选项")
+			return Indeterminate(msg.T("git contains unrecognized global options"))
 		}
 		break
 	}
@@ -2294,7 +2294,7 @@ func (c *classifier) classifyGit(args []string) Ruling {
 	for _, arg := range rest[1:] {
 		lower := strings.ToLower(arg)
 		if lower == "--output" || lower == "-o" || lower == "--exec" || strings.HasPrefix(lower, "--output=") || strings.HasPrefix(lower, "--exec=") || strings.HasPrefix(lower, "-o") && len(lower) > 2 {
-			return Confirm(KindWriteFS, "Git 输出文件或扩展命令")
+			return Confirm(KindWriteFS, msg.T("Git output file or extension command"))
 		}
 	}
 	switch rest[0] {
@@ -2309,7 +2309,7 @@ func (c *classifier) classifyGit(args []string) Ruling {
 			case "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--list", "--show-current":
 			default:
 				if !strings.HasPrefix(arg, "-") || arg == "-d" || arg == "-D" || arg == "-m" || arg == "-M" || arg == "-c" || arg == "-C" {
-					return Confirm(KindWriteFS, "Git 分支创建、删除或改名")
+					return Confirm(KindWriteFS, msg.T("Git branch creation, deletion or rename"))
 				}
 			}
 		}
@@ -2318,23 +2318,23 @@ func (c *classifier) classifyGit(args []string) Ruling {
 		if len(rest) == 1 || len(rest) == 2 && (rest[1] == "-v" || rest[1] == "--verbose" || rest[1] == "show" || rest[1] == "get-url") {
 			return Allow()
 		}
-		return Confirm(KindWriteFS, "Git 远端配置变更")
+		return Confirm(KindWriteFS, msg.T("Git remote configuration change"))
 	case "push":
 		if containsAnyFold(rest[1:], "--force", "-f", "--force-with-lease") {
-			return Confirm(KindWriteFS, "Git 强制推送")
+			return Confirm(KindWriteFS, msg.T("Git force push"))
 		}
-		return Confirm(KindWriteFS, "Git 推送")
+		return Confirm(KindWriteFS, msg.T("Git push"))
 	case "clean":
 		return classifyGitClean(rest[1:])
 	case "reset":
 		if containsAnyFold(rest[1:], "--hard") {
-			return Dangerous("git reset --hard 丢弃提交与修改")
+			return Dangerous(msg.T("git reset --hard discards commits and changes"))
 		}
-		return Confirm(KindWriteFS, "Git 仓库或远端变更")
+		return Confirm(KindWriteFS, msg.T("Git repository or remote change"))
 	case "checkout", "switch", "restore", "rm", "mv", "commit", "merge", "rebase", "cherry-pick", "revert", "am", "apply", "config", "clone", "fetch", "pull", "submodule", "worktree", "stash", "tag", "add":
-		return Confirm(KindWriteFS, "Git 仓库或远端变更")
+		return Confirm(KindWriteFS, msg.T("Git repository or remote change"))
 	default:
-		return Confirm(KindUnknown, "未知 Git 子命令")
+		return Confirm(KindUnknown, msg.T("Unknown Git subcommand"))
 	}
 }
 
@@ -2382,7 +2382,7 @@ func classifyGitClean(args []string) Ruling {
 	if dryRun {
 		return Allow()
 	}
-	return Dangerous("git clean 删除未跟踪文件")
+	return Dangerous(msg.T("git clean deletes untracked files"))
 }
 
 func (c *classifier) gitConfigInjection(value string) (Ruling, bool) {
@@ -2400,10 +2400,10 @@ func (c *classifier) gitConfigInjection(value string) (Ruling, bool) {
 			command = strings.TrimSpace(command[1:])
 		}
 		if command != "" {
-			return Worst(Dangerous("git -c 注入可执行配置"), c.classifyText(command)), true
+			return Worst(Dangerous(msg.T("git -c injects executable configuration")), c.classifyText(command)), true
 		}
 	}
-	return Dangerous("git -c 注入可执行配置"), true
+	return Dangerous(msg.T("git -c injects executable configuration")), true
 }
 
 const curlValueShorts = "odFTDcKQXAbeHuUxmYyzw"
@@ -2433,22 +2433,22 @@ func classifyDownload(name string, args []string) Ruling {
 	for i, arg := range args {
 		lower := strings.ToLower(arg)
 		if arg == "-K" || lower == "--config" || strings.HasPrefix(lower, "--config=") {
-			return Confirm(KindWriteFS, "curl 配置文件可指定任意选项")
+			return Confirm(KindWriteFS, msg.T("A curl config file can specify arbitrary options"))
 		}
 		if lower == "--etag-save" || strings.HasPrefix(lower, "--etag-save=") {
-			return Confirm(KindWriteFS, "curl 保存 ETag 文件")
+			return Confirm(KindWriteFS, msg.T("curl saves an ETag file"))
 		}
 		if arg == "-J" || lower == "--remote-header-name" || lower == "--remote-name-all" {
-			return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+			return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 		}
 		if lower == "--libcurl" || strings.HasPrefix(lower, "--libcurl=") {
 			if (lower == "--libcurl" && i+1 < len(args) && args[i+1] == "-") || strings.HasPrefix(lower, "--libcurl=-") {
 				continue
 			}
-			return Confirm(KindWriteFS, "curl 写入本地缓存或代码文件")
+			return Confirm(KindWriteFS, msg.T("curl writes to a local cache or code file"))
 		}
 		if lower == "--alt-svc" || strings.HasPrefix(lower, "--alt-svc=") || lower == "--hsts" || strings.HasPrefix(lower, "--hsts=") {
-			return Confirm(KindWriteFS, "curl 写入本地缓存或代码文件")
+			return Confirm(KindWriteFS, msg.T("curl writes to a local cache or code file"))
 		}
 		if name == "wget" && (lower == "--output-document" || arg == "-O") {
 			if i+1 < len(args) && args[i+1] == "-" {
@@ -2459,64 +2459,64 @@ func classifyDownload(name string, args []string) Ruling {
 			continue
 		}
 		if arg == "-Q" || lower == "--quote" || strings.HasPrefix(lower, "--quote=") {
-			return Confirm(KindWriteFS, "curl 在服务器端执行命令")
+			return Confirm(KindWriteFS, msg.T("curl runs commands on the server side"))
 		}
 		if lower == "--stderr" {
 			if i+1 < len(args) && args[i+1] != "-" {
-				return Confirm(KindWriteFS, "curl 将错误输出写入文件")
+				return Confirm(KindWriteFS, msg.T("curl writes error output to a file"))
 			}
 		}
 		if strings.HasPrefix(lower, "--stderr=") && strings.TrimPrefix(lower, "--stderr=") != "-" {
-			return Confirm(KindWriteFS, "curl 将错误输出写入文件")
+			return Confirm(KindWriteFS, msg.T("curl writes error output to a file"))
 		}
 		if arg == "-D" || arg == "--dump-header" || arg == "--trace" || arg == "--trace-ascii" || strings.HasPrefix(arg, "-D") && len(arg) > 2 && arg != "-D-" || strings.HasPrefix(lower, "--dump-header=") || strings.HasPrefix(lower, "--trace=") || strings.HasPrefix(lower, "--trace-ascii=") {
-			return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+			return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 		}
 		switch arg {
 		case "-o", "-O", "-F", "-T", "-c":
-			return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+			return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 		case "-d":
 			if !getMode {
-				return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+				return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 			}
 		}
 		switch lower {
 		case "--remote-name", "--cookie-jar", "--output", "--output-document", "--form", "--form-string", "--upload-file", "--post-data", "--post-file", "--method", "--json":
-			return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+			return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 		case "--data", "--data-binary", "--data-raw", "--data-ascii", "--data-urlencode":
 			if !getMode {
-				return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+				return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 			}
 		case "-X", "--request":
 			if i+1 < len(args) && !strings.EqualFold(args[i+1], "GET") {
-				return Confirm(KindWriteFS, "非 GET 网络请求")
+				return Confirm(KindWriteFS, msg.T("Non-GET network request"))
 			}
 		}
 		if strings.HasPrefix(lower, "--request=") && !strings.EqualFold(strings.TrimPrefix(lower, "--request="), "get") {
-			return Confirm(KindWriteFS, "非 GET 网络请求")
+			return Confirm(KindWriteFS, msg.T("Non-GET network request"))
 		}
 		for _, prefix := range []string{"--cookie-jar=", "--form=", "--form-string=", "--json=", "--output=", "--upload-file=", "--output-document=", "--post-data=", "--post-file=", "--method="} {
 			if strings.HasPrefix(lower, prefix) {
-				return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+				return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 			}
 		}
 		if !getMode {
 			for _, prefix := range []string{"--data=", "--data-binary=", "--data-raw=", "--data-ascii=", "--data-urlencode="} {
 				if strings.HasPrefix(lower, prefix) {
-					return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+					return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 				}
 			}
 		}
 		write, nonGet := curlShortOptionRisk(arg, getMode)
 		if write {
-			return Confirm(KindWriteFS, "下载保存或 HTTP 写入")
+			return Confirm(KindWriteFS, msg.T("download save or HTTP write"))
 		}
 		if nonGet {
-			return Confirm(KindWriteFS, "非 GET 网络请求")
+			return Confirm(KindWriteFS, msg.T("Non-GET network request"))
 		}
 	}
 	if name == "wget" && !wgetWritesStdout(args) && !containsAny(args, "-qO-", "-O-", "--spider", "--server-response", "-S") {
-		return Confirm(KindWriteFS, "wget 默认会保存文件")
+		return Confirm(KindWriteFS, msg.T("wget saves files by default"))
 	}
 	return Allow()
 }
@@ -2685,16 +2685,16 @@ func (c *classifier) classifyTar(args []string) Ruling {
 		}
 		option, value, attached, ok := resolveGNULongOption(arg, tarLongOptions)
 		if !ok {
-			return Indeterminate("tar 包含无法识别的长选项")
+			return Indeterminate(msg.T("tar contains unrecognized long options"))
 		}
 		if tarExecutingOptions[option.name] {
 			if !attached && option.takesValue && index+1 < len(args) {
 				value = args[index+1]
 			}
 			if value == "" {
-				return Indeterminate("tar 外部程序选项缺少值")
+				return Indeterminate(msg.T("A tar external program option is missing its value"))
 			}
-			return Worst(Confirm(KindUnknown, "tar 包含外部命令执行"), c.classifyTarAction(value))
+			return Worst(Confirm(KindUnknown, msg.T("tar contains external command execution")), c.classifyTarAction(value))
 		}
 		if option.takesValue && !attached && !option.optionalValue {
 			index++
@@ -2715,9 +2715,9 @@ func (c *classifier) classifyTar(args []string) Ruling {
 					value = args[index+1]
 				}
 				if value == "" {
-					return Indeterminate("tar -" + string(letter) + " 缺少外部程序")
+					return Indeterminate(msg.Sprintf("tar -%s requires an external program that is missing", string(letter)))
 				}
-				return Worst(Confirm(KindUnknown, "tar 包含外部命令执行"), c.classifyTarAction(value))
+				return Worst(Confirm(KindUnknown, msg.T("tar contains external command execution")), c.classifyTarAction(value))
 			}
 			if strings.IndexByte(tarValueShorts, letter) >= 0 {
 
@@ -2730,15 +2730,15 @@ func (c *classifier) classifyTar(args []string) Ruling {
 	for index, arg := range args {
 		if arg == "-C" || arg == "--directory" {
 			if index+1 < len(args) && isCriticalRoot(args[index+1]) {
-				return Dangerous("tar 解包到关键路径")
+				return Dangerous(msg.T("tar extracts to a critical path"))
 			}
 		}
 		if strings.HasPrefix(arg, "--directory=") && isCriticalRoot(strings.TrimPrefix(arg, "--directory=")) {
-			return Dangerous("tar 解包到关键路径")
+			return Dangerous(msg.T("tar extracts to a critical path"))
 		}
 	}
 	if !containsAny(args, "-t", "-tf", "--list") && !hasShortFlag(args, 't') {
-		return Confirm(KindWriteFS, "压缩包解包或创建需要确认")
+		return Confirm(KindWriteFS, msg.T("Extracting or creating an archive requires confirmation"))
 	}
 	return Allow()
 }
@@ -2765,18 +2765,18 @@ func classifyRedis(args []string) Ruling {
 		if strings.HasPrefix(arg, "-") {
 			switch arg {
 			case "--rdb", "--functions-rdb":
-				mode = Worst(mode, Dangerous("redis-cli 把 RDB 快照写入本地文件"))
+				mode = Worst(mode, Dangerous(msg.T("redis-cli writes an RDB snapshot to a local file")))
 				i++
 			case "--eval":
-				mode = Worst(mode, Dangerous("redis-cli 执行 Lua 脚本文件，内容无法验证"))
+				mode = Worst(mode, Dangerous(msg.T("redis-cli runs a Lua script file whose content cannot be verified")))
 				i++
 			case "--pipe":
-				mode = Worst(mode, Dangerous("redis-cli --pipe 从标准输入批量执行命令，内容无法验证"))
+				mode = Worst(mode, Dangerous(msg.T("redis-cli --pipe runs commands in bulk from standard input; the content cannot be verified")))
 			case "--lru-test":
-				mode = Worst(mode, Confirm(KindDBWrite, "redis-cli --lru-test 会向 Redis 批量写入测试键"))
+				mode = Worst(mode, Confirm(KindDBWrite, msg.T("redis-cli --lru-test writes test keys to Redis in bulk")))
 				i++
 			case "--replica", "--slave":
-				mode = Worst(mode, Confirm(KindUnknown, "redis-cli 以副本身份同步会触发服务端全量复制"))
+				mode = Worst(mode, Confirm(KindUnknown, msg.T("redis-cli syncing as a replica triggers a full replication on the server")))
 			case "--cluster":
 				cluster = true
 				if i+1 < len(args) {
@@ -2789,7 +2789,7 @@ func classifyRedis(args []string) Ruling {
 				scan = true
 			case "--no-raw", "--raw", "--csv", "--json", "--quoted-json", "--quoted-input", "--stat", "--bigkeys", "--hotkeys", "--memkeys", "--keystats", "--latency", "--latency-history", "--latency-dist", "--trip", "--ldb", "--ldb-sync-mode", "--tls", "--insecure", "--verbose", "--no-auth-warning", "--askpass", "-2", "-3", "-4", "-6", "-c", "-e", "-v", "-x":
 			default:
-				return Indeterminate("redis-cli 包含无法识别的选项")
+				return Indeterminate(msg.T("redis-cli contains unrecognized options"))
 			}
 			continue
 		}
@@ -2815,27 +2815,27 @@ func classifyRedis(args []string) Ruling {
 func classifyRedisCluster(command string, args []string) Ruling {
 	switch command {
 	case "check", "info", "help":
-		return Confirm(KindUnknown, "Redis 集群管理需要确认")
+		return Confirm(KindUnknown, msg.T("Redis cluster management requires confirmation"))
 	case "call":
-		inner := Confirm(KindUnknown, "交互式 Redis 客户端需要确认")
+		inner := Confirm(KindUnknown, msg.T("Interactive Redis client requires confirmation"))
 		if len(args) > 1 {
 			inner = classifyRedisCommand(args[1:])
 		}
-		return Worst(Confirm(KindDBWrite, "redis-cli --cluster call 在所有节点执行命令"), inner)
+		return Worst(Confirm(KindDBWrite, msg.T("redis-cli --cluster call runs a command on every node")), inner)
 	default:
-		return Dangerous("Redis 集群拓扑、槽位或数据迁移操作")
+		return Dangerous(msg.T("Redis cluster topology, slot, or data migration operation"))
 	}
 }
 
 func classifyRedisCommand(filtered []string) Ruling {
 	if len(filtered) == 0 {
-		return Confirm(KindUnknown, "交互式 Redis 客户端需要确认")
+		return Confirm(KindUnknown, msg.T("Interactive Redis client requires confirmation"))
 	}
 	command := strings.ToUpper(filtered[0])
 	switch command {
 	case "PING", "INFO", "DBSIZE", "EXISTS", "TYPE", "TTL", "PTTL", "GET", "MGET", "GETRANGE", "STRLEN", "HGET", "HGETALL", "HMGET", "HLEN", "HKEYS", "HVALS", "HEXISTS", "LRANGE", "LLEN", "LINDEX", "SMEMBERS", "SISMEMBER", "SMISMEMBER", "SCARD", "SRANDMEMBER", "ZRANGE", "ZREVRANGE", "ZRANGEBYSCORE", "ZREVRANGEBYSCORE", "ZRANGEBYLEX", "ZREVRANGEBYLEX", "ZRANK", "ZREVRANK", "ZSCORE", "ZCARD", "ZCOUNT", "XRANGE", "XREVRANGE", "XLEN", "SCAN", "SSCAN", "HSCAN", "ZSCAN", "RANDOMKEY", "TIME", "OBJECT", "DUMP", "DEBUG":
 		if command == "DEBUG" {
-			return Confirm(KindDBWrite, "Redis DEBUG 可能改变服务状态")
+			return Confirm(KindDBWrite, msg.T("Redis DEBUG may change service state"))
 		}
 		return Allow()
 	case "CLIENT":
@@ -2845,16 +2845,16 @@ func classifyRedisCommand(filtered []string) Ruling {
 				return Allow()
 			}
 		}
-		return Confirm(KindDBWrite, "Redis CLIENT 子命令需要确认")
+		return Confirm(KindDBWrite, msg.T("Redis CLIENT subcommand requires confirmation"))
 	case "MEMORY":
 		if len(filtered) > 1 && (strings.EqualFold(filtered[1], "USAGE") || strings.EqualFold(filtered[1], "STATS") || strings.EqualFold(filtered[1], "DOCTOR")) {
 			return Allow()
 		}
-		return Confirm(KindDBWrite, "Redis MEMORY 子命令需要确认")
+		return Confirm(KindDBWrite, msg.T("Redis MEMORY subcommand requires confirmation"))
 	case "FLUSHALL", "FLUSHDB", "SHUTDOWN":
-		return Dangerous("Redis 数据或服务破坏性操作")
+		return Dangerous(msg.T("Redis destructive operation on data or the service"))
 	default:
-		return Confirm(KindDBWrite, "Redis 写入或未知命令")
+		return Confirm(KindDBWrite, msg.T("Redis write or unknown command"))
 	}
 }
 

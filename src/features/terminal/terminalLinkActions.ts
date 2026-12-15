@@ -60,7 +60,7 @@ export function terminalLinkDeps(
     canOpenFile: isOpenableFile,
     openFile: openFileTab,
     // Directories are browsed in the host workspace's file tree sidebar; there is no file browser tab to open.
-    openDirectory: (_id, path) => useUi.getState().pushToast("info", t("「{path}」是目录，可在左侧文件树中浏览", { path })),
+    openDirectory: (_id, path) => useUi.getState().pushToast("info", t("\"{path}\" is a directory; you can browse it in the file tree on the left", { path })),
     describeError,
     linkOpenMode: () => getTerminalPrefs().linkOpenMode,
     // Present only while the in-app browser is registered (it is not on mobile).
@@ -68,11 +68,11 @@ export function terminalLinkDeps(
       return terminalIntegrations().openInApp;
     },
     chooseLinkTarget: async () => {
-      const key = await askChoice(t("要在哪里打开这个链接？"), {
-        title: t("打开链接"),
+      const key = await askChoice(t("Where do you want to open this link?"), {
+        title: t("Open link"),
         choices: [
-          { key: "system", label: t("系统浏览器"), primary: true },
-          { key: "app", label: t("在 NexTerm 中打开") },
+          { key: "system", label: t("System browser"), primary: true },
+          { key: "app", label: t("Open in NexTerm") },
         ],
       });
       return key === "system" || key === "app" ? key : null;

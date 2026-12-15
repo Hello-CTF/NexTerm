@@ -11,6 +11,7 @@ import (
 	"errors"
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"log/slog"
 	"math/rand/v2"
 	"strconv"
@@ -168,7 +169,7 @@ func (e *Engine) verifySessionDEK(ctx context.Context, config RemoteConfig, sess
 	matches := subtle.ConstantTimeCompare(currentDEK, session.dek) == 1
 	clear(currentDEK)
 	if !matches {
-		return ipc.NewError(ipc.CodeForbidden, "账号数据密钥已变化，请重新连接同步账号")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The account data key has changed. Reconnect the sync account."))
 	}
 	session.envelopeHash = currentHash
 	e.persistSession(ctx, config, session)
@@ -328,7 +329,7 @@ func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncRepor
 			return report, err
 		}
 	}
-	err := ipc.NewError(ipc.CodeForbidden, "同步冲突次数过多，请稍后重试")
+	err := ipc.NewError(ipc.CodeForbidden, msg.T("Too many sync conflicts; try again later"))
 	e.logSyncRound(userID, report, err)
 	return report, err
 }
@@ -630,7 +631,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		if err := e.saveCursor(ctx, userID, cursor); err != nil {
 			return false, err
 		}
-		return false, ipc.NewError(ipc.CodeDisconnected, "同步数据不完整（部分条目未返回），请稍后重试")
+		return false, ipc.NewError(ipc.CodeDisconnected, msg.T("The sync data is incomplete (some entries were not returned); try again later"))
 	}
 	objects, err := e.collectLocalObjects(ctx, report, optIn, session.userID)
 	if err != nil {
@@ -692,7 +693,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	if completed, err := e.pullAllAndApply(ctx, session, &cursor, nil, report, optIn); err != nil {
 		return false, err
 	} else if !completed {
-		report.warnf("收尾拉取超过页数上限，剩余条目将在下次同步时处理")
+		report.warnf("%s", msg.T("The final pull exceeded the page limit; the remaining entries will be handled in the next sync"))
 		report.leftPending = true
 	}
 	if !report.leftPending {
@@ -842,7 +843,7 @@ func (e *Engine) loadCursor(ctx context.Context, userID string) (syncCursor, err
 func (e *Engine) saveCursor(ctx context.Context, userID string, cursor syncCursor) error {
 	encoded, err := json.Marshal(cursor)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "无法编码同步游标", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the sync cursor"), err)
 	}
 	if err := e.store.SettingSet(ctx, cursorSettingKey(userID), string(encoded)); err != nil {
 		return err
@@ -862,7 +863,7 @@ func (e *Engine) syncStateMap(ctx context.Context, userID string) (map[string]sy
 	state := e.store.Query().SyncState
 	rows, err := state.WithContext(ctx).Where(state.UserID.Eq(userID)).Find()
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	result := make(map[string]syncStateSnapshot, len(rows))
 	for _, row := range rows {
@@ -885,7 +886,7 @@ func (e *Engine) syncStateGet(ctx context.Context, userID, objectID string) (pay
 		return "", "", false, nil
 	}
 	if err != nil {
-		return "", "", false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return "", "", false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	if row.PayloadHash != nil {
 		payloadHash = string(row.PayloadHash)
@@ -902,7 +903,7 @@ func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payl
 		Columns:   []clause.Column{{Name: "user_id"}, {Name: "object_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"payload_hash", "blob_hash"}),
 	}).Create(&store.SyncState{UserID: userID, ObjectID: objectID, PayloadHash: payload, BlobHash: blobHash[:]}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -926,7 +927,7 @@ func (e *Engine) syncTombstoneList(ctx context.Context, includeAI ...bool) ([]sy
 		Order(tombstone.ID).
 		Scan(&result)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return result, nil
 }
@@ -941,7 +942,7 @@ func (e *Engine) syncTombstoneGet(ctx context.Context, objectID string) (syncTom
 		return syncTombstoneRow{}, false, nil
 	}
 	if err != nil {
-		return syncTombstoneRow{}, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return syncTombstoneRow{}, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return syncTombstoneRow{ID: row.ID, Kind: row.Kind, DeletedAt: row.DeletedAt}, true, nil
 }
@@ -954,7 +955,7 @@ func (e *Engine) syncTombstonePut(ctx context.Context, objectID, kind string, de
 		}),
 		Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 	}).Create(&store.SyncTombstone{ID: objectID, Kind: kind, DeletedAt: deletedAt, OwnerID: ipc.OwnerID(ctx)}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -989,7 +990,7 @@ func (e *Engine) snippetUpsertTxBound(ctx context.Context, tx *gorm.DB, row stor
 		Where(tombstone.ID.Eq(row.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }

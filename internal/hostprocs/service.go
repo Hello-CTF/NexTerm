@@ -3,7 +3,6 @@ package hostprocs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -65,17 +65,17 @@ func (s *Service) rememberPlatform(sessionID, platform string) {
 
 func (s *Service) target(ctx context.Context, sessionID string) (Target, error) {
 	if strings.TrimSpace(sessionID) == "" {
-		return Target{}, ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return Target{}, ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	if s.resolve == nil {
-		return Target{}, ipc.NewError(ipc.CodeUnsupported, "进程视图未配置")
+		return Target{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The process view is not configured"))
 	}
 	target, err := s.resolve(ctx, sessionID)
 	if err != nil {
 		return Target{}, err
 	}
 	if target.Runner == nil {
-		return Target{}, ipc.NewError(ipc.CodeUnsupported, "当前会话不支持独立命令通道")
+		return Target{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session does not support a separate command channel"))
 	}
 	return target, nil
 }
@@ -136,13 +136,13 @@ func (s *Service) run(ctx context.Context, target Target, command string) (Proce
 
 func listError(err error) error {
 	if errors.Is(err, ErrNoSentinel) {
-		return ipc.NewError(ipc.CodeUnsupported, "无法识别该主机的进程列表命令输出")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Unable to recognize the output of the process list command on this host"))
 	}
 	var ipcErr *ipc.Error
 	if errors.As(err, &ipcErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeIO, "获取进程列表失败: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to get the process list: %s", err.Error()), err)
 }
 
 // killPlatform resolves the platform the kill commands must be written for.
@@ -155,7 +155,7 @@ func (s *Service) killPlatform(ctx context.Context, sessionID string, target Tar
 	}
 	res, err := target.Runner.Exec(ctx, posixPlatformProbe, base.ExecOptions{Timeout: killTimeout})
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeIO, "探测主机平台失败: "+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Failed to probe the host platform: %s", err.Error()), err)
 	}
 	platform := platformWindows
 	if strings.Contains(res.Stdout, sentinelPrefix+"posix") {
@@ -166,7 +166,7 @@ func (s *Service) killPlatform(ctx context.Context, sessionID string, target Tar
 }
 
 // errSystemProcess is returned for processes the platform policy never lets a caller end.
-var errSystemProcess = errors.New("不允许结束该系统进程")
+var errSystemProcess = msg.New("Ending this system process is not allowed")
 
 func validPID(platform string, pid int) bool {
 	if pid <= 1 || pid > math.MaxInt32 {
@@ -180,16 +180,16 @@ func validPID(platform string, pid int) bool {
 // reused.
 func (s *Service) Kill(ctx context.Context, args ProcessKillArgs) (ProcessKillResult, error) {
 	if args.PID <= 1 || args.PID > math.MaxInt32 {
-		return ProcessKillResult{}, ipc.BadParam(errors.New("进程 ID 无效"))
+		return ProcessKillResult{}, ipc.BadParam(msg.New("The process ID is invalid"))
 	}
 	if strings.TrimSpace(args.Name) == "" {
-		return ProcessKillResult{}, ipc.BadParam(errors.New("进程名不能为空"))
+		return ProcessKillResult{}, ipc.BadParam(msg.New("The process name cannot be empty"))
 	}
 	if len(args.Name) > maxIdentityBytes || len(args.Started) > maxIdentityBytes {
-		return ProcessKillResult{}, ipc.BadParam(errors.New("进程名或启动时间过长"))
+		return ProcessKillResult{}, ipc.BadParam(msg.New("The process name or start time is too long"))
 	}
 	if args.PPID < 0 {
-		return ProcessKillResult{}, ipc.BadParam(errors.New("父进程 ID 无效"))
+		return ProcessKillResult{}, ipc.BadParam(msg.New("Invalid parent process ID"))
 	}
 	target, err := s.target(ctx, args.SessionID)
 	if err != nil {
@@ -222,7 +222,7 @@ func (s *Service) Kill(ctx context.Context, args ProcessKillArgs) (ProcessKillRe
 	checked, err := target.Runner.Exec(ctx, identityCommand(platform, args.PID), base.ExecOptions{Timeout: killTimeout})
 	if err != nil {
 		event.Result, event.Output = "error", truncateOutput(err.Error())
-		return ProcessKillResult{}, s.refuse(ctx, event, ipc.CodeIO, "复核进程失败: "+err.Error(), started)
+		return ProcessKillResult{}, s.refuse(ctx, event, ipc.CodeInternal, msg.Sprintf("Failed to recheck the process: %s", err.Error()), started)
 	}
 	current, found := parseIdentity(checked.Stdout)
 	if found && platform == platformWindows && isWindowsCritical(current.Name) {
@@ -231,7 +231,7 @@ func (s *Service) Kill(ctx context.Context, args ProcessKillArgs) (ProcessKillRe
 	}
 	if !found || !identityMatches(platform, current, args) {
 		event.Result = "refused"
-		return ProcessKillResult{}, s.refuse(ctx, event, ipc.CodeNotFound, "进程已结束或 PID 已被其他进程占用，请刷新后重试", started)
+		return ProcessKillResult{}, s.refuse(ctx, event, ipc.CodeNotFound, msg.T("The process has ended or its PID is now used by another process. Refresh and try again."), started)
 	}
 
 	started = time.Now()
@@ -281,7 +281,7 @@ func identityMatches(platform string, current identity, args ProcessKillArgs) bo
 func (s *Service) refuse(ctx context.Context, event AuditEvent, code ipc.Code, message string, started time.Time) error {
 	event.Duration = time.Since(started)
 	if auditErr := s.audit(ctx, event); auditErr != nil {
-		message += fmt.Sprintf("（审计记录写入失败：%s）", auditErr)
+		message += msg.Sprintf(" (failed to write the audit record: %s)", auditErr)
 	}
 	return ipc.NewError(code, message)
 }

@@ -88,16 +88,16 @@ describe("circuit runtime state classification and copy", () => {
 
   it("renders accurate copy per state", () => {
     expect(circuitStatusText({ consecutiveFailures: 0, openUntil: null }, now)).toBe(
-      "运行正常：暂无连续失败",
+      "Running normally: no consecutive failures",
     );
     expect(circuitStatusText({ consecutiveFailures: 2, openUntil: null }, now)).toBe(
-      "运行中：最近连续失败 2 次",
+      "Running: 2 consecutive failures recently",
     );
     expect(circuitStatusText({ consecutiveFailures: 5, openUntil: now + 60_000 }, now)).toBe(
-      "已暂停：连续失败 5 次，60 秒后自动恢复",
+      "Paused: 5 consecutive failures; resumes automatically in 60 seconds",
     );
     expect(circuitStatusText({ consecutiveFailures: 5, openUntil: now - 1 }, now)).toBe(
-      "暂停已结束：连续失败 5 次，下次请求时恢复",
+      "Pause ended after 5 consecutive failures; it will resume on the next request",
     );
   });
 

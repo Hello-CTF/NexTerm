@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	redisDriver "github.com/redis/go-redis/v9"
 )
 
@@ -79,7 +80,7 @@ func connectRedis(ctx context.Context, config RedisConfig) (*redisConnection, er
 	cancel()
 	if err != nil {
 		_ = client.Close()
-		return nil, internalError("Redis 连接失败", err)
+		return nil, internalError(msg.T("Redis connection failed"), err)
 	}
 
 	consoleOptions := *options
@@ -129,7 +130,7 @@ func (s *Service) RedisScan(ctx context.Context, connID string, cursor uint64, p
 	}
 	keys, next, err := connection.client.Scan(ctx, cursor, pattern, int64(count)).Result()
 	if err != nil {
-		return RedisScanResult{}, internalError("Redis SCAN 失败", err)
+		return RedisScanResult{}, internalError(msg.T("Redis SCAN failed"), err)
 	}
 	if keys == nil {
 		keys = []string{}
@@ -145,11 +146,11 @@ func (s *Service) RedisInspect(ctx context.Context, connID, key string) (RedisKe
 	view := RedisKeyView{Key: key}
 	view.KeyType, err = connection.client.Type(ctx, key).Result()
 	if err != nil {
-		return RedisKeyView{}, internalError("Redis TYPE 失败", err)
+		return RedisKeyView{}, internalError(msg.T("Redis TYPE failed"), err)
 	}
 	ttl, err := connection.client.TTL(ctx, key).Result()
 	if err != nil {
-		return RedisKeyView{}, internalError("Redis TTL 失败", err)
+		return RedisKeyView{}, internalError(msg.T("Redis TTL failed"), err)
 	}
 	if ttl < 0 {
 		view.TTL = int64(ttl)
@@ -212,7 +213,7 @@ func (s *Service) RedisInspect(ctx context.Context, connID, key string) (RedisKe
 		view.Value = "<" + view.KeyType + ">"
 	}
 	if err != nil {
-		return RedisKeyView{}, internalError("Redis 读取键值失败", err)
+		return RedisKeyView{}, internalError(msg.T("Failed to read the Redis key value"), err)
 	}
 	return view, nil
 }
@@ -228,7 +229,7 @@ func (s *Service) RedisSetTTL(ctx context.Context, connID, key string, seconds i
 	}
 	_, err = connection.client.Do(ctx, args...).Int64()
 	if err != nil {
-		return internalError("Redis 设置 TTL 失败", err)
+		return internalError(msg.T("Failed to set the Redis TTL"), err)
 	}
 	return nil
 }
@@ -239,7 +240,7 @@ func (s *Service) RedisCommand(ctx context.Context, connID string, args []string
 		return "", err
 	}
 	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-		return "", badParam(errors.New("Redis 命令为空"))
+		return "", badParam(msg.New("Redis command is empty"))
 	}
 	argv := make([]any, len(args))
 	for i, arg := range args {
@@ -253,7 +254,7 @@ func (s *Service) RedisCommand(ctx context.Context, connID string, args []string
 		return "(nil)", nil
 	}
 	if err != nil {
-		return "", internalError("Redis 命令失败", err)
+		return "", internalError(msg.T("Redis command failed"), err)
 	}
 	return formatRedisValue(value), nil
 }

@@ -82,7 +82,7 @@ function workspace(tabs: AppTab[], activeTabId: string | null = tabs[tabs.length
   return {
     id: "ws",
     kind: "tools",
-    title: "工具",
+    title: "Tools",
     panes: [{ id: "pane", tabs, activeTabId }],
     activePaneId: "pane",
     closable: true,
@@ -90,7 +90,7 @@ function workspace(tabs: AppTab[], activeTabId: string | null = tabs[tabs.length
 }
 
 function deviceTabs(): AppTab[] {
-  return [panelTab("devices", "devices", "设备管理"), panelTab("settings", "settings", "Settings")];
+  return [panelTab("devices", "devices", "Devices"), panelTab("settings", "settings", "Settings")];
 }
 
 function persistedLayout(workspaces: Workspace[]): PersistedLayout {
@@ -154,13 +154,13 @@ describe("device tabs in the layout pane contract", () => {
     const pane = parsed?.workspaces[0].panes[0];
     expect(pane?.tabs.map((t) => t.kind)).toEqual(["devices", "settings"]);
     expect(pane?.activeTabId).toBe("devices");
-    expect(pane?.tabs.find((t) => t.id === "devices")?.title).toBe("设备管理");
+    expect(pane?.tabs.find((t) => t.id === "devices")?.title).toBe("Devices");
   });
 
   it("sanitizeLayout keeps a pane whose only tab is the device list", async () => {
     const { layout } = await openTab();
     const parsed = layout.sanitizeLayout(
-      persistedLayout([workspace([panelTab("devices", "devices", "设备管理")], "devices")]),
+      persistedLayout([workspace([panelTab("devices", "devices", "Devices")], "devices")]),
     );
     expect(parsed?.workspaces).toHaveLength(1);
     expect(parsed?.workspaces[0].panes[0].tabs.map((t) => t.kind)).toEqual(["devices"]);
@@ -173,7 +173,7 @@ describe("device tabs in the layout pane contract", () => {
     const raw = persistedLayout([
       workspace(
         [
-          panelTab("devices", "devices", "设备管理"),
+          panelTab("devices", "devices", "Devices"),
           { id: "devterm-1", kind: "deviceTerminal", title: "Terminal · build-box", deviceId: "device-1", closable: true } as unknown as AppTab,
           panelTab("settings", "settings", "Settings"),
         ],
@@ -189,7 +189,7 @@ describe("device tabs in the layout pane contract", () => {
   it("sanitizeLayout never restores a legacy deviceTerminal tab, even as the pane's only tab", async () => {
     const { layout } = await openTab();
     const raw = persistedLayout([
-      workspace([panelTab("devices", "devices", "设备管理")], "devices"),
+      workspace([panelTab("devices", "devices", "Devices")], "devices"),
       {
         ...workspace([
           { id: "devterm-missing", kind: "deviceTerminal", title: "Terminal · missing", closable: true } as unknown as AppTab,
@@ -211,7 +211,7 @@ describe("device tabs in the layout pane contract", () => {
     const raw = persistedLayout([
       workspace(
         [
-          panelTab("devices", "devices", "设备管理"),
+          panelTab("devices", "devices", "Devices"),
           { id: "devterm-1", kind: "deviceTerminal", title: "Terminal · build-box", deviceId: "device-1", closable: true } as unknown as AppTab,
           panelTab("settings", "settings", "Settings"),
         ],
@@ -224,7 +224,7 @@ describe("device tabs in the layout pane contract", () => {
     const pane = store.getState().workspaces[0]?.panes[0];
     expect(pane?.tabs.map((t) => t.kind)).toEqual(["devices", "settings"]);
     expect(pane?.activeTabId).toBe("settings");
-    expect(findTab(store.getState(), "devices")?.title).toBe("设备管理");
+    expect(findTab(store.getState(), "devices")?.title).toBe("Devices");
     expect(findTab(store.getState(), "devterm-1")).toBeUndefined();
   });
 
@@ -238,7 +238,7 @@ describe("device tabs in the layout pane contract", () => {
     layout.onRemoteChange({ revision: 1 });
 
     await vi.waitFor(() => {
-      expect(findTab(store.getState(), "devices")?.title).toBe("设备管理");
+      expect(findTab(store.getState(), "devices")?.title).toBe("Devices");
     });
     const pane = store.getState().workspaces[0]?.panes[0];
     expect(pane?.tabs.map((t) => t.kind)).toEqual(["devices", "settings"]);

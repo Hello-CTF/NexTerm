@@ -146,7 +146,7 @@ export function CommandHistorySearch({
 
   const openReplay = (entry: CommandSearchItem) => {
     if (!entry.transcriptId) {
-      useUi.getState().pushToast("info", t("该命令没有对应的终端记录"));
+      useUi.getState().pushToast("info", t("This command has no matching terminal record"));
       return;
     }
     openTranscriptFocus({ assetId: entry.assetId, transcriptId: entry.transcriptId, ts: entry.startedAt });
@@ -157,22 +157,24 @@ export function CommandHistorySearch({
     const pushToast = useUi.getState().pushToast;
     const target = terminalTarget();
     if ("blocked" in target) {
-      pushToast("info", t("{blocked}，才能填入命令", { blocked: target.blocked }));
+      pushToast("info", target.blocked === "no_terminal"
+        ? t("Open a terminal first to insert the command")
+        : t("The current terminal is disconnected or has ended; open a connected terminal to insert the command"));
       return;
     }
     if (insertRisk(entry.command) !== "none") {
-      pushToast("info", t("命令包含换行或控制字符，未填入终端"), {
-        label: t("复制命令"),
+      pushToast("info", t("The command contains line breaks or control characters and was not inserted into the terminal"), {
+        label: t("Copy command"),
         onSelect: () => {
           void copyText(entry.command).catch((cause: unknown) => {
-            useUi.getState().pushToast("error", t("复制失败：{value}", { value: describeError(cause) }));
+            useUi.getState().pushToast("error", t("Copy failed: {value}", { value: describeError(cause) }));
           });
         },
       });
       return;
     }
     void terminalApi.write(target.tabId, new TextEncoder().encode(entry.command)).catch((cause: unknown) => {
-      useUi.getState().pushToast("error", t("填入终端失败：{value}", { value: describeError(cause) }));
+      useUi.getState().pushToast("error", t("Failed to insert into terminal: {value}", { value: describeError(cause) }));
     });
     onClose();
   };
@@ -208,7 +210,7 @@ export function CommandHistorySearch({
   };
 
   const hostOptions = [
-    { value: "", label: t("全部主机") },
+    { value: "", label: t("All hosts") },
     ...assets
       .filter((asset) => TERMINAL_ASSET_KINDS.has(asset.kind))
       .map((asset) => ({ value: asset.id, label: asset.name })),
@@ -219,7 +221,7 @@ export function CommandHistorySearch({
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800/70 px-3 py-2">
         <Select
           className="w-[180px] max-w-full"
-          ariaLabel={t("命令历史主机")}
+          ariaLabel={t("Command history host")}
           value={cwdFilter ? cwdFilter.assetId : hostId}
           options={hostOptions}
           onChange={setHostId}
@@ -227,7 +229,7 @@ export function CommandHistorySearch({
         />
         <Select
           className="w-[150px] max-w-full"
-          ariaLabel={t("命令历史时间范围")}
+          ariaLabel={t("Command history time range")}
           value={range}
           options={COMMAND_RANGE_OPTIONS}
           onChange={(value) => setRange(value as CommandRange)}
@@ -237,14 +239,14 @@ export function CommandHistorySearch({
           className={`nx-btn nx-btn-sm ${cwdFilter ? "nx-btn-primary" : "nx-btn-outline"}`}
           aria-pressed={cwdFilter !== null}
           disabled={!here}
-          title={here ? here.cwd : t("当前终端没有报告工作目录")}
+          title={here ? here.cwd : t("The current terminal has not reported its working directory")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setCwdOnly((value) => !value)}
         >
-          {t("仅当前目录")}
+          {t("Current directory only")}
         </button>
       </div>
-      <div ref={listRef} id={listId} className="max-h-[340px] overflow-y-auto p-1.5" role="listbox" aria-label={t("命令历史结果")} tabIndex={-1}>
+      <div ref={listRef} id={listId} className="max-h-[340px] overflow-y-auto p-1.5" role="listbox" aria-label={t("Command history results")} tabIndex={-1}>
         {items.map((entry, index) => (
           <button
             key={entry.id}
@@ -275,11 +277,11 @@ export function CommandHistorySearch({
             </span>
             <span className="nx-command-hint shrink-0 text-[11px]">{formatTranscriptTime(entry.startedAt)}</span>
             {entry.exitCode === null ? (
-              <span className="nx-command-hint w-6 shrink-0 text-center text-[11px]" title={t("没有记录退出码")}>—</span>
+              <span className="nx-command-hint w-6 shrink-0 text-center text-[11px]" title={t("No exit code recorded")}>—</span>
             ) : (
               <span
                 className={`shrink-0 text-center text-[11px] ${entry.exitCode === 0 ? "nx-command-hint w-6" : "nx-badge nx-badge-red"}`}
-                title={t("退出码 {exitCode}", { exitCode: entry.exitCode })}
+                title={t("Exit code {exitCode}", { exitCode: entry.exitCode })}
               >
                 {entry.exitCode}
               </span>
@@ -289,23 +291,23 @@ export function CommandHistorySearch({
         {loading && (
           <div role="status" className="nx-command-empty flex items-center justify-center gap-2 px-4 py-6 text-xs">
             <IconLoader size={12} className="animate-spin" />
-            {t("正在搜索命令历史…")}
+            {t("Searching command history…")}
           </div>
         )}
         {!loading && error && (
           <div role="alert" className="px-4 py-6 text-center text-xs text-red-300">
-            {t("命令历史搜索失败：{error}", { error })}
+            {t("Command history search failed: {error}", { error })}
           </div>
         )}
         {!loading && !error && items.length === 0 && (
           <div role="status" className="nx-command-empty px-4 py-6 text-center text-xs">
-            {text ? t("没有匹配的命令") : t("暂无命令历史")}
+            {text ? t("No matching commands") : t("No command history")}
           </div>
         )}
         {!loading && hasMore && (
           <div className="flex justify-center py-2">
             <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={loadingMore} onClick={loadMore}>
-              {loadingMore ? t("加载中…") : t("加载更多")}
+              {loadingMore ? t("Loading...") : t("Load more")}
             </button>
           </div>
         )}
@@ -313,17 +315,17 @@ export function CommandHistorySearch({
       <div id={helpId} className="nx-command-help flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/70 bg-neutral-950/40 px-4 py-2 text-[10.5px]">
         <span className="flex items-center gap-1.5">
           <span className="nx-kbd">↑</span>
-          <span className="nx-kbd">↓</span> {t("选择")}
+          <span className="nx-kbd">↓</span> {t("Select")}
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="nx-kbd">Enter</span> {t("打开回放")}
+          <span className="nx-kbd">Enter</span> {t("Open replay")}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="nx-kbd">Shift</span>
-          <span className="nx-kbd">Enter</span> {t("填入终端")}
+          <span className="nx-kbd">Enter</span> {t("Insert into terminal")}
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="nx-kbd">Esc</span> {t("关闭")}
+          <span className="nx-kbd">Esc</span> {t("Close")}
         </span>
       </div>
     </>

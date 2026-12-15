@@ -71,8 +71,8 @@ describe("registered device list", () => {
     const text = () => view.container.textContent ?? "";
     expect(text()).toContain("device-1");
     expect(text()).not.toContain("device-2");
-    expect(text()).toContain("显示已撤销（2）");
-    const toggle = Array.from(view.container.querySelectorAll("label")).find((l) => l.textContent?.includes("显示已撤销"))!
+    expect(text()).toContain("Show revoked (2)");
+    const toggle = Array.from(view.container.querySelectorAll("label")).find((l) => l.textContent?.includes("Show revoked"))!
       .querySelector("input")!;
     act(() => toggle.click());
     await flush();
@@ -85,12 +85,12 @@ describe("registered device list", () => {
     const view = mountCard();
     await flush();
     const text = () => view.container.textContent ?? "";
-    expect(text()).toContain("第 1 / 2 页");
+    expect(text()).toContain("Page 1 / 2");
     expect(text()).toContain("device-8");
     expect(text()).not.toContain("device-9");
-    clickButton(view.container, "下一页");
+    clickButton(view.container, "Next page");
     await flush();
     expect(text()).toContain("device-9");
-    expect(text()).toContain("第 2 / 2 页");
+    expect(text()).toContain("Page 2 / 2");
   });
 });

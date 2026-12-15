@@ -279,10 +279,10 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     mocks.ask.mockResolvedValue(false);
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
-    expect(mocks.ask.mock.calls[0]?.[0]).toContain("首次连接 10.0.0.8:22");
-    await waitForRendered(() => expect(toastTexts()).toContain("已取消重新连接"));
+    expect(mocks.ask.mock.calls[0]?.[0]).toContain("First connection to 10.0.0.8:22");
+    await waitForRendered(() => expect(toastTexts()).toContain("Reconnect canceled"));
     expect(mocks.reconnect).not.toHaveBeenCalled();
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
   });
@@ -301,11 +301,11 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     mocks.reconnect.mockResolvedValue(true);
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
 
     const question = String(mocks.ask.mock.calls[0]?.[0] ?? "");
-    expect(question).toContain("主机 10.0.0.8:22 的密钥已变更");
+    expect(question).toContain("The key of host 10.0.0.8:22 has changed");
     expect(question).toContain("SHA256:oldfp");
     expect(question).toContain("SHA256:newfp");
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
@@ -328,7 +328,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     mocks.reconnect.mockResolvedValue(true);
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
@@ -349,11 +349,11 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     mocks.ask.mockResolvedValue(false);
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
-    expect(mocks.ask.mock.calls[0]?.[0]).toContain("首次连接 jump.example:22");
+    expect(mocks.ask.mock.calls[0]?.[0]).toContain("First connection to jump.example:22");
     expect(mocks.ask.mock.calls[0]?.[0]).toContain("SHA256:jumpfp");
-    await waitForRendered(() => expect(toastTexts()).toContain("已取消重新连接"));
+    await waitForRendered(() => expect(toastTexts()).toContain("Reconnect canceled"));
     expect(mocks.reconnect).not.toHaveBeenCalled();
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
   });
@@ -376,11 +376,11 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     mocks.reconnect.mockResolvedValue(true);
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
 
     const question = String(mocks.ask.mock.calls[0]?.[0] ?? "");
-    expect(question).toContain("主机 jump.example:22 的密钥已变更");
+    expect(question).toContain("The key of host jump.example:22 has changed");
     expect(question).toContain("SHA256:jumpold");
     expect(question).toContain("SHA256:jumpnew");
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
@@ -397,7 +397,7 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     mocks.reconnect.mockResolvedValue(true);
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
     expect(mocks.ask).not.toHaveBeenCalled();
   });
@@ -412,16 +412,16 @@ describe("Host key confirmation for TerminalPane menu reconnect (reconnectSessio
     });
     mocks.reconnect.mockRejectedValue({
       code: "not_found",
-      message: "会话不存在或已关闭，请刷新后重试",
+      message: "The session does not exist or has been closed; refresh and try again",
     });
     await flush();
 
-    await clickTerminalMenuItem("重新连接");
+    await clickTerminalMenuItem("Reconnect");
     await waitForRendered(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
-    await waitForRendered(() => expect(toastTexts()).toContain("原连接已失效"));
-    expect(toastTexts()).not.toContain("请刷新后重试");
+    await waitForRendered(() => expect(toastTexts()).toContain("The original connection is no longer valid"));
+    expect(toastTexts()).not.toContain("refresh and try again");
     expect(
-      useUi.getState().toasts.some((t) => t.kind === "error" && t.text.includes("原连接已失效")),
+      useUi.getState().toasts.some((t) => t.kind === "error" && t.text.includes("The original connection is no longer valid")),
     ).toBe(true);
   });
 });

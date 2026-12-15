@@ -242,7 +242,7 @@ async function openTerminalMenu(): Promise<void> {
 }
 
 async function openToolbarOverflow(): Promise<void> {
-  const button = mounted?.container.querySelector<HTMLElement>('button[aria-label="更多终端操作"]');
+  const button = mounted?.container.querySelector<HTMLElement>('button[aria-label="More terminal actions"]');
   if (!button) throw new Error("toolbar overflow button not found");
   await act(async () => {
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -333,7 +333,7 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     expect(harness.props?.sessionConnected).toBe(false);
-    expect(hostWait()).toContain("等待主机连接");
+    expect(hostWait()).toContain("Waiting for the host to connect");
 
     act(() =>
       useUi.setState({
@@ -355,14 +355,14 @@ describe("terminal dead-tab overlay", () => {
     await flush();
 
     expect(recoveryPanel()).toBeNull();
-    expect(hostWait()).toContain("主机连接已断开。持久终端仍在主机上运行");
-    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.includes("重新连接"))).toBe(false);
+    expect(hostWait()).toContain("Disconnected from the host. The persistent terminal keeps running there");
+    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.includes("Reconnect"))).toBe(false);
     expect(storeTab()?.dead).not.toBe(true);
     expect(storeTab()?.tabId).toBe("kernel-1");
     expect(mocks.connect).not.toHaveBeenCalled();
 
     setSessionStatus("reconnecting");
-    expect(hostWait()).toContain("主机重新连接中，连上后自动恢复此终端");
+    expect(hostWait()).toContain("Reconnecting to the host; this terminal resumes once it is back");
     setSessionStatus("connected");
     expect(hostWait()).toBeNull();
     expect(harness.props?.sessionConnected).toBe(true);
@@ -381,7 +381,7 @@ describe("terminal dead-tab overlay", () => {
     failAttach("disconnected");
     await waitFor(() => expect(recoveryPanel()?.dataset.phase).toBe("retrying"));
 
-    clickButton(mounted.container, "关闭标签页（转入后台）");
+    clickButton(mounted.container, "Close tab (move to background)");
 
     await waitFor(() => expect(mocks.closeTab).toHaveBeenCalledWith(...expected));
     expect(mocks.closeTab).not.toHaveBeenCalledWith("kernel-1", "kill", expect.anything());
@@ -396,21 +396,21 @@ describe("terminal dead-tab overlay", () => {
     await flush();
     failAttach("disconnected");
     await flush();
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("未能恢复原持久终端"))).toBe(false);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Failed to restore the original persistent terminal"))).toBe(false);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
     });
 
     await exhaustRestore("disconnected", 1);
     expect(overlay()?.dataset.phase).toBe("exhausted");
-    expect(overlay()?.textContent).toContain("暂时无法恢复此终端");
+    expect(overlay()?.textContent).toContain("This terminal cannot be restored right now");
 
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
     await flush();
-    const notice = useUi.getState().toasts.find((toast) => toast.text.includes("未能恢复原持久终端"));
-    expect(notice?.action?.label).toBe("查看选项");
+    const notice = useUi.getState().toasts.find((toast) => toast.text.includes("Failed to restore the original persistent terminal"));
+    expect(notice?.action?.label).toBe("View options");
     act(() => notice?.action?.onSelect());
-    clickButton(mounted.container, "新建临时终端");
+    clickButton(mounted.container, "New temporary terminal");
 
     await waitFor(() => expect(harness.props?.forceRegular).toBe(true));
     expect(harness.props?.resumeTabId).toBeUndefined();
@@ -434,10 +434,10 @@ describe("terminal dead-tab overlay", () => {
     failAttach("disconnected");
     await waitFor(() => expect(recoveryPanel()).not.toBeNull());
 
-    clickButton(mounted.container, "关闭标签页（转入后台）");
+    clickButton(mounted.container, "Close tab (move to background)");
 
     await waitFor(() => expect(storeTab()).toBeUndefined());
-    expect(toastTexts()).toContain("远端持久终端可能仍在运行");
+    expect(toastTexts()).toContain("The remote persistent terminal may still be running");
   });
 
   it("closes a dead remote tab while keeping unknown survival visible on disconnected", async () => {
@@ -449,10 +449,10 @@ describe("terminal dead-tab overlay", () => {
     failAttach("disconnected");
     await waitFor(() => expect(recoveryPanel()).not.toBeNull());
 
-    clickButton(mounted.container, "关闭标签页（转入后台）");
+    clickButton(mounted.container, "Close tab (move to background)");
 
     await waitFor(() => expect(storeTab()).toBeUndefined());
-    expect(toastTexts()).toContain("远端持久终端可能仍在运行");
+    expect(toastTexts()).toContain("The remote persistent terminal may still be running");
   });
 
   it.each([false, true])("synchronizes attach info with exited=%s and clears stale close state", async (exited) => {
@@ -516,7 +516,7 @@ describe("terminal dead-tab overlay", () => {
     await flush();
     expect(recoveryPanel()?.dataset.phase).toBe("retrying");
     expect(recoveryPanel()?.getAttribute("role")).toBe("status");
-    expect(recoveryPanel()?.textContent).toContain("正在恢复终端（第 1 次，1 秒后重试）");
+    expect(recoveryPanel()?.textContent).toContain("Restoring terminal (attempt 1, retrying in 1s)");
     const firstView = harness.props;
 
     await act(async () => {
@@ -524,7 +524,7 @@ describe("terminal dead-tab overlay", () => {
     });
     expect(harness.props).not.toBe(firstView);
     expect(harness.props?.resumeTabId).toBe("kernel-1");
-    expect(recoveryPanel()?.textContent).toContain("正在恢复终端…");
+    expect(recoveryPanel()?.textContent).toContain("Restoring terminal…");
 
     succeedAttach();
     await flush();
@@ -546,7 +546,7 @@ describe("terminal dead-tab overlay", () => {
     await flush();
     const before = harness.props;
 
-    clickButton(mounted.container, "立即重试");
+    clickButton(mounted.container, "Retry now");
     await flush();
     expect(harness.props).not.toBe(before);
     expect(harness.props?.resumeTabId).toBe("kernel-1");
@@ -577,10 +577,10 @@ describe("terminal dead-tab overlay", () => {
     failAttach("not_found");
 
     await waitFor(() => expect(overlay()?.dataset.phase).toBe("ended"));
-    expect(overlay()?.textContent).toContain("终端进程已结束");
-    expect(overlay()?.textContent).toContain("主机上已找不到该终端，进程已结束");
+    expect(overlay()?.textContent).toContain("The terminal process has ended");
+    expect(overlay()?.textContent).toContain("The host no longer has this terminal; its process has ended");
     expect(storeTab()).toMatchObject({ exited: true, exitConfirmed: true });
-    expect(mounted.container.textContent).not.toContain("立即重试");
+    expect(mounted.container.textContent).not.toContain("Retry now");
   });
 
   it("asks the host again about a terminal it does not list, and never calls a miss an ended process", async () => {
@@ -602,8 +602,8 @@ describe("terminal dead-tab overlay", () => {
     failAttach("not_found");
     await flush();
     expect(overlay()?.dataset.phase).toBe("exhausted");
-    expect(overlay()?.textContent).toContain("主机上已找不到该终端，进程可能已结束");
-    expect(overlay()?.textContent).toContain("立即重试");
+    expect(overlay()?.textContent).toContain("This terminal can no longer be found on the host; the process may have ended");
+    expect(overlay()?.textContent).toContain("Retry now");
     expect(storeTab()?.exitConfirmed).toBeUndefined();
     expect(mocks.listDurable).toHaveBeenCalledTimes(2);
   });
@@ -639,13 +639,13 @@ describe("terminal dead-tab overlay", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ATTACH_RETRY_DELAYS_MS[0]);
     });
-    expect(recoveryPanel()?.textContent).toContain("正在恢复终端…");
+    expect(recoveryPanel()?.textContent).toContain("Restoring terminal…");
 
     failAttach("durable_unrecoverable");
     await flush();
 
     expect(overlay()?.dataset.phase).toBe("exhausted");
-    const button = [...(overlay()?.querySelectorAll("button") ?? [])].find((candidate) => candidate.textContent?.includes("立即重试"));
+    const button = [...(overlay()?.querySelectorAll("button") ?? [])].find((candidate) => candidate.textContent?.includes("Retry now"));
     expect(button?.disabled).toBe(false);
     const view = harness.props;
     await act(async () => {
@@ -672,7 +672,7 @@ describe("terminal dead-tab overlay", () => {
 
     expect(recoveryPanel()?.dataset.phase).toBe("retrying");
     expect(storeTab()?.tabId).toBe("kernel-1");
-    expect(toastTexts()).not.toContain("原终端已不存在");
+    expect(toastTexts()).not.toContain("The original terminal no longer exists");
   });
 
   it("opens a new local terminal once the local helper confirms the old one is gone", async () => {
@@ -695,7 +695,7 @@ describe("terminal dead-tab overlay", () => {
     expect(storeTab()?.tabId).toBeUndefined();
     expect(harness.props?.resumeTabId).toBeUndefined();
     expect(recoveryPanel()).toBeNull();
-    expect(toastTexts()).toContain("原终端已不存在，已为你打开新终端");
+    expect(toastTexts()).toContain("The original terminal no longer exists; a new terminal was opened for you");
   });
 
   it("retries a restored tab when the initial session list arrives after the layout", async () => {
@@ -706,7 +706,7 @@ describe("terminal dead-tab overlay", () => {
     failAttach("not_found");
     await flush();
     expect(recoveryPanel()).toBeNull();
-    expect(hostWait()).toContain("等待主机连接");
+    expect(hostWait()).toContain("Waiting for the host to connect");
     act(() => {
       useUi.getState().setSessions([{
         id: "s1", assetId: "asset-1", name: "web-01", kind: "ssh",
@@ -731,8 +731,8 @@ describe("terminal dead-tab overlay", () => {
       useUi.setState({ sessions: [], sessionResyncCompleted: true });
     });
 
-    expect(hostWait()).toContain("主机连接已断开。持久终端仍在主机上运行");
-    expect(hostWait()).not.toContain("等待主机连接");
+    expect(hostWait()).toContain("Disconnected from the host. The persistent terminal keeps running there");
+    expect(hostWait()).not.toContain("Waiting for the host to connect");
     expect(mounted.container.querySelector('[data-testid="terminal-host-wait"] .animate-spin')).toBeNull();
     expect(recoveryPanel()).toBeNull();
     expect(storeTab()?.dead).not.toBe(true);
@@ -799,7 +799,7 @@ describe("terminal dead-tab overlay", () => {
     await flush();
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(storeTab()?.sessionId).toBe("s-dev"));
     expect(mocks.connectDevice).toHaveBeenCalledWith("d-1", "build-box");
@@ -859,7 +859,7 @@ describe("terminal dead-tab overlay", () => {
 
     failAttach("not_found");
 
-    await waitFor(() => expect(mounted?.container.textContent).toContain("容器内的命令已中断"));
+    await waitFor(() => expect(mounted?.container.textContent).toContain("The command in the container was interrupted"));
     expect(storeTab()?.dead).not.toBe(true);
     expect(storeTab()?.exited).toBe(true);
     expect(storeTab()?.tabId).toBe("kernel-1");
@@ -883,11 +883,11 @@ describe("terminal dead-tab overlay", () => {
     });
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("首次连接 127.0.0.1:22");
-    await waitFor(() => expect(toastTexts()).toContain("已取消重新连接"));
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("First connection to 127.0.0.1:22");
+    await waitFor(() => expect(toastTexts()).toContain("Reconnect canceled"));
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
     expect(storeTab()?.tabId).toBe("kernel-1");
@@ -901,7 +901,7 @@ describe("terminal dead-tab overlay", () => {
     await flush();
     mocks.connect.mockRejectedValue({
       code: "host_key_pending",
-      message: "主机密钥已变更",
+      message: "The host key has changed",
       detail: {
         host: "127.0.0.1",
         port: 22,
@@ -913,7 +913,7 @@ describe("terminal dead-tab overlay", () => {
     });
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
     await flush();
@@ -931,7 +931,7 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
+    await clickMenuItem("Persistent terminal component…");
     act(() => {
       useUi.getState().setHelperProgress({
         sessionId: "s1",
@@ -971,7 +971,7 @@ describe("terminal dead-tab overlay", () => {
 
     expect(useUi.getState().helperOperations.operations.t1).toBeUndefined();
     expect(mounted.container.textContent).not.toContain("stale-release");
-    expect(mounted.container.textContent).not.toContain("持久终端组件");
+    expect(mounted.container.textContent).not.toContain("Persistent terminal component");
   });
 
   it("keeps only the newest same-session status result when update finishes first", async () => {
@@ -1003,13 +1003,13 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
 
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
+    await clickMenuItem("Persistent terminal component…");
     mocks.ask.mockResolvedValueOnce(true);
-    clickButton(mounted.container, "中断活动进程并更新");
+    clickButton(mounted.container, "Interrupt active processes and update");
     await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true));
     await waitFor(() => expect(mounted?.container.querySelector('[role="dialog"]')).toBeNull());
 
@@ -1040,15 +1040,15 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
     expect(mounted.container.querySelector("details")?.open).toBe(false);
-    clickButton(mounted.container, "稍后更新");
+    clickButton(mounted.container, "Update later");
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
     expect(mocks.helperUpdate).not.toHaveBeenCalled();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -1065,11 +1065,11 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
-    clickButton(mounted.container, "中断活动进程并更新");
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
+    clickButton(mounted.container, "Interrupt active processes and update");
     await flush();
-    expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("无法恢复"), expect.objectContaining({ kind: "warning" }));
+    expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("cannot be recovered"), expect.objectContaining({ kind: "warning" }));
     expect(mocks.helperUpdate).not.toHaveBeenCalled();
     expect(mounted.container.querySelector('[role="dialog"]')).not.toBeNull();
   });
@@ -1088,13 +1088,13 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
-    clickButton(mounted.container, "更新组件");
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
+    clickButton(mounted.container, "Update component");
     await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false));
     await flush();
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes(status === "current" ? "最新版本" : "更新已延后"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes(status === "current" ? "is up to date" : "postponed"))).toBe(true);
   });
 
   it("stays quiet while the helper deploys and offers a durable tab when ready", async () => {
@@ -1109,13 +1109,13 @@ describe("terminal dead-tab overlay", () => {
     const hint = () => mounted?.container.querySelector<HTMLElement>('[data-testid="persistence-hint"]');
     expect(hint()).toBeNull();
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(mounted.container.textContent).not.toContain("尝试次数");
+    expect(mounted.container.textContent).not.toContain("Attempts");
     act(() => useUi.getState().setHelperProgress({ ...progress, stage: "ready", done: true }));
     await flush();
-    expect(hint()?.textContent).toContain("该主机的持久终端已就绪");
-    expect([...(hint()?.querySelectorAll("button") ?? [])].map((button) => button.textContent)).toContain("新建持久终端");
+    expect(hint()?.textContent).toContain("The persistent terminal for this host is ready");
+    expect([...(hint()?.querySelectorAll("button") ?? [])].map((button) => button.textContent)).toContain("New persistent terminal");
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("持久终端已就绪"))).toBe(false);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Persistent terminal ready"))).toBe(false);
     expect(mocks.helperOperation).not.toHaveBeenCalled();
   });
 
@@ -1133,23 +1133,23 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
+    await clickMenuItem("Persistent terminal component…");
     await flush();
-    clickButton(mounted.container, "更新组件");
+    clickButton(mounted.container, "Update component");
     await flush();
-    expect(mounted.container.textContent).toContain("正在更新持久终端组件");
-    const close = mounted.container.querySelector<HTMLButtonElement>('[aria-label="关闭持久终端组件窗口"]');
+    expect(mounted.container.textContent).toContain("Updating persistent terminal component");
+    const close = mounted.container.querySelector<HTMLButtonElement>('[aria-label="Close persistent terminal component window"]');
     if (!close) throw new Error("Missing close button");
     act(() => close.click());
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
+    await clickMenuItem("Persistent terminal component…");
     await flush();
     expect(mocks.helperOperation).toHaveBeenCalledTimes(1);
-    expect(mounted.container.textContent).toContain("正在更新持久终端组件");
+    expect(mounted.container.textContent).toContain("Updating persistent terminal component");
     finishUpdate?.({ ...status, action: "update", update: { status: "updated", updated: true } });
     await flush();
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("持久终端组件已更新"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Persistent terminal component updated"))).toBe(true);
   });
 
   it("shows real helper versions and sends explicit default/interrupt update actions", async () => {
@@ -1176,26 +1176,26 @@ describe("terminal dead-tab overlay", () => {
     await flush();
 
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
+    await clickMenuItem("Persistent terminal component…");
 
     await waitFor(() => expect(mounted?.container.textContent).toContain("v1.4.0"));
     expect(mounted.container.textContent).toContain("local-commit");
     expect(mounted.container.textContent).toContain(localSHA);
     expect(mounted.container.textContent).toContain("v1.3.9");
     expect(mounted.container.textContent).toContain(runningSHA);
-    expect(mounted.container.textContent).toContain("协议兼容，可继续使用；有可用更新");
+    expect(mounted.container.textContent).toContain("Protocol compatible; you can keep using it");
     expect(mocks.helperOperation).toHaveBeenCalledWith("s1", "", "status");
 
-    clickButton(mounted.container, "更新组件");
+    clickButton(mounted.container, "Update component");
     await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false));
     await waitFor(() => expect(mounted?.container.querySelector('[role="dialog"]')).toBeNull());
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("持久终端组件已更新"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Persistent terminal component updated"))).toBe(true);
 
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
     mocks.ask.mockResolvedValueOnce(true);
-    clickButton(mounted.container, "中断活动进程并更新");
+    clickButton(mounted.container, "Interrupt active processes and update");
     await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true));
   });
 
@@ -1229,15 +1229,15 @@ describe("terminal dead-tab overlay", () => {
     mounted = mountPane();
     await flush();
     await openToolbarOverflow();
-    await clickMenuItem("持久终端组件…");
-    await waitFor(() => expect(mounted?.container.textContent).toContain("持久终端组件有可用更新"));
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
 
-    clickButton(mounted.container, "更新组件");
+    clickButton(mounted.container, "Update component");
 
     await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false));
-    await waitFor(() => expect(mounted?.container.textContent).toContain("已恢复为更新前的版本"));
-    expect(mounted.container.textContent).toContain("更新失败，已恢复为原版本");
-    expect(mounted.container.textContent).toContain("操作未成功，请稍后重试");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("Restored the pre-update version"));
+    expect(mounted.container.textContent).toContain("The update failed and the original version was restored.");
+    expect(mounted.container.textContent).toContain("The operation did not succeed. Try again later");
   });
 
   it("requires an explicit offline SHA confirmation through the real terminal menu", async () => {
@@ -1264,14 +1264,14 @@ describe("terminal dead-tab overlay", () => {
     await flush();
 
     await openToolbarOverflow();
-    await clickMenuItem("导入离线组件文件…");
+    await clickMenuItem("Import offline component file…");
 
     await waitFor(() => expect(mounted?.container.textContent).toContain(sha256));
-    expect(mounted.container.textContent).toContain("协议兼容；发布版本不同不妨碍继续");
-    clickButton(mounted.container, "确认 SHA-256 并信任离线文件");
+    expect(mounted.container.textContent).toContain("Protocol compatible; a different release version does not prevent continuing.");
+    clickButton(mounted.container, "Confirm SHA-256 and trust the offline file");
 
     await waitFor(() => expect(mocks.helperOffline).toHaveBeenCalledWith("s1", "/tmp/offline-helper", sha256, true));
-    await waitFor(() => expect(mounted?.container.textContent).not.toContain("确认 SHA-256 并信任离线文件"));
+    await waitFor(() => expect(mounted?.container.textContent).not.toContain("Confirm SHA-256 and trust the offline file"));
   });
 });
 
@@ -1308,9 +1308,9 @@ describe("terminal dead-tab context menu reconnect", () => {
     await flush();
 
     await openTerminalMenu();
-    expect(menuLabels().filter((t) => t.includes("重新连接"))).toHaveLength(1);
+    expect(menuLabels().filter((t) => t.includes("Reconnect"))).toHaveLength(1);
 
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1"));
     await waitFor(() => expect(storeTab()?.sessionId).toBe("s2"));
@@ -1322,7 +1322,7 @@ describe("terminal dead-tab context menu reconnect", () => {
     expect(st.workspaces[0]?.panes[0]?.tabs).toHaveLength(1);
     expect(storeTab()?.dead).toBe(false);
     expect(storeTab()?.tabId).toBe("kernel-1");
-    expect(toastTexts()).not.toContain("已重新连接");
+    expect(toastTexts()).not.toContain("reconnected");
   });
 
   it("restores the terminal after the session reconnects from the menu", async () => {
@@ -1343,14 +1343,14 @@ describe("terminal dead-tab context menu reconnect", () => {
     await flush();
 
     await openTerminalMenu();
-    expect(menuLabels().some((t) => t.includes("重新连接"))).toBe(true);
-    await clickMenuItem("重新连接");
+    expect(menuLabels().some((t) => t.includes("Reconnect"))).toBe(true);
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.reconnect).toHaveBeenCalledWith("s1"));
     await waitFor(() => expect(harness.props?.resumeTabId).toBe("kernel-1"));
     expect(storeTab()?.tabId).toBe("kernel-1");
     expect(useUi.getState().sessions.find((s) => s.id === "s1")?.status).toBe("connected");
-    expect(toastTexts()).not.toContain("已重新连接");
+    expect(toastTexts()).not.toContain("reconnected");
 
     // A terminal the reconnected host does not attach yet is restored by id, not declared lost.
     failAttach("not_found");
@@ -1369,11 +1369,11 @@ describe("terminal dead-tab context menu reconnect", () => {
     await flush();
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
-    await waitFor(() => expect(toastTexts()).toContain("重新连接失败：重新连接未能启动"));
+    await clickMenuItem("Reconnect");
+    await waitFor(() => expect(toastTexts()).toContain("Reconnect failed: Reconnecting could not start"));
     expect(useUi.getState().workspaceRuntime.ws1?.problems?.[0]).toMatchObject({
       connectionKey: assetConnectionProblemKey("asset-1"),
-      summary: "重新连接未能启动",
+      summary: "Reconnecting could not start",
     });
 
     mocks.listSessions.mockResolvedValue([
@@ -1388,9 +1388,9 @@ describe("terminal dead-tab context menu reconnect", () => {
       },
     ]);
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
     await flush();
-    expect(toastTexts()).not.toContain("已重新连接");
+    expect(toastTexts()).not.toContain("reconnected");
     expect(useUi.getState().workspaceRuntime.ws1?.problems ?? []).toEqual([]);
   });
 
@@ -1402,11 +1402,11 @@ describe("terminal dead-tab context menu reconnect", () => {
     mocks.connect.mockRejectedValue(CHANGED_HOST_KEY);
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("主机 127.0.0.1:22 的密钥已变更");
-    await waitFor(() => expect(toastTexts()).toContain("已取消重新连接"));
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("The key of host 127.0.0.1:22 has changed");
+    await waitFor(() => expect(toastTexts()).toContain("Reconnect canceled"));
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(storeTab()?.sessionId).toBe("s1");
@@ -1421,10 +1421,10 @@ describe("terminal dead-tab context menu reconnect", () => {
     mocks.ask.mockResolvedValue(true);
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(2));
-    expect(toastTexts()).not.toContain("已重新连接");
+    expect(toastTexts()).not.toContain("reconnected");
     expect(mocks.knownHostAccept).toHaveBeenCalledWith("127.0.0.1", 22, "ssh-ed25519", "SHA256:new", "ZmFrZS1kZWFkLXRhYi1rZXk=");
     expect(mocks.connect).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(storeTab()?.sessionId).toBe("s2"));
@@ -1444,9 +1444,9 @@ describe("terminal dead-tab context menu reconnect", () => {
     mocks.connect.mockRejectedValue(new Error("dial tcp 127.0.0.1:22: connect: connection refused"));
 
     await openTerminalMenu();
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
-    await waitFor(() => expect(toastTexts()).toContain("重新连接失败"));
+    await waitFor(() => expect(toastTexts()).toContain("Reconnect failed"));
     expect(mocks.reconnect).not.toHaveBeenCalled();
     expect(storeTab()?.sessionId).toBe("s1");
     expect(storeTab()?.tabId).toBe("kernel-1");
@@ -1459,9 +1459,9 @@ describe("terminal dead-tab context menu reconnect", () => {
     await flush();
 
     await openTerminalMenu();
-    expect(menuLabels().filter((t) => t.includes("重新连接"))).toHaveLength(1);
+    expect(menuLabels().filter((t) => t.includes("Reconnect"))).toHaveLength(1);
 
-    await clickMenuItem("重新连接");
+    await clickMenuItem("Reconnect");
 
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledWith("asset-1"));
     expect(mocks.reconnect).not.toHaveBeenCalled();
@@ -1482,7 +1482,7 @@ describe("terminal dead-tab context menu reconnect", () => {
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, status: "reconnecting" as const })) }));
     });
-    await waitFor(() => expect(mounted?.container.textContent).toContain("容器内的命令已中断"));
+    await waitFor(() => expect(mounted?.container.textContent).toContain("The command in the container was interrupted"));
     expect(storeTab()?.exited).toBe(true);
     expect(mocks.closeTab).toHaveBeenCalledWith("exec-1", "kill", "s1");
     act(() => {
@@ -1493,9 +1493,9 @@ describe("terminal dead-tab context menu reconnect", () => {
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, status: "connected" as const })) }));
     });
-    expect(mounted.container.textContent).toContain("原进程和输入无法恢复");
+    expect(mounted.container.textContent).toContain("the original process and input cannot be recovered");
     expect(storeTab()?.tabId).toBe("exec-1");
-    clickButton(mounted.container, "重新打开");
+    clickButton(mounted.container, "Reopen");
     await waitFor(() => expect(storeTab()?.exited).toBeUndefined());
     expect(storeTab()?.tabId).toBeUndefined();
   });
@@ -1509,12 +1509,12 @@ describe("terminal dead-tab context menu reconnect", () => {
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, assetId: "asset-2" })) }));
     });
-    await waitFor(() => expect(mounted?.container.textContent).toContain("原主机已改变"));
-    const retry = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.includes("重新打开"));
+    await waitFor(() => expect(mounted?.container.textContent).toContain("The original host has changed"));
+    const retry = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.includes("Reopen"));
     expect(retry?.disabled).toBe(true);
   });
   it("switches to the workspace that already shows the durable terminal and never closes it from here", async () => {
-    seedTab({ tabId: "durable-1" }, { assetId: "local", assetKind: "local", title: "当前设备" });
+    seedTab({ tabId: "durable-1" }, { assetId: "local", assetKind: "local", title: "This device" });
     const state = useUi.getState();
     useUi.setState({
       workspaces: [
@@ -1539,6 +1539,6 @@ describe("terminal dead-tab context menu reconnect", () => {
     await waitFor(() => expect(useUi.getState().activeWorkspaceId).toBe("ws-agent"));
     expect(useUi.getState().workspaces.flatMap((w) => w.panes).flatMap((p) => p.tabs).some((t) => t.id === "t1")).toBe(false);
     expect(mocks.closeTab).not.toHaveBeenCalled();
-    expect(toastTexts()).toContain("「build-box」工作区打开");
+    expect(toastTexts()).toContain('already open in workspace "build-box"');
   });
 });

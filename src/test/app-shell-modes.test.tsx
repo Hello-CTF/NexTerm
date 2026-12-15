@@ -169,7 +169,7 @@ function button(label: string): HTMLButtonElement | null {
 }
 
 async function openAssetsSidebar(): Promise<void> {
-  act(() => button("资产")?.click());
+  act(() => button("Assets")?.click());
   await flush();
 }
 
@@ -309,16 +309,16 @@ describe("app shell modes", () => {
     mounted = mountApp();
     await flush();
 
-    expect(button("最小化窗口")).not.toBeNull();
-    expect(button("关闭窗口")).not.toBeNull();
+    expect(button("Minimize window")).not.toBeNull();
+    expect(button("Close window")).not.toBeNull();
     doubleClickHeaderBlank();
     expect(mocks.toggleMaximiseWindow).toHaveBeenCalledTimes(1);
 
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
-    expect(button("收起侧栏")).toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
+    expect(button("Collapse sidebar")).toBeNull();
     expect(document.documentElement.querySelector(".nx-app.is-compact")).toBeNull();
-    expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("打开本机终端"))).toBe(true);
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Open local terminal"))).toBe(true);
   });
 
   it("compact: the desktop chrome stays but sidebars open as overlays", async () => {
@@ -326,27 +326,27 @@ describe("app shell modes", () => {
     mounted = mountApp();
     await flush();
 
-    expect(button("最小化窗口")).not.toBeNull();
+    expect(button("Minimize window")).not.toBeNull();
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
-    const backdrop = button("收起侧栏");
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
+    const backdrop = button("Collapse sidebar");
     expect(backdrop).not.toBeNull();
     act(() => backdrop?.click());
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).toBeNull();
   });
 
   it("compact: the jump palette opens the AI sidebar as the overlay drawer", async () => {
     stubDevice(NARROW_WINDOW);
     mounted = mountApp();
     await flush();
-    expect(button("AI 助手")?.getAttribute("aria-pressed")).toBe("false");
+    expect(button("AI assistant")?.getAttribute("aria-pressed")).toBe("false");
 
-    act(() => document.querySelector<HTMLButtonElement>('button[aria-label^="跳转面板"]')?.click());
+    act(() => document.querySelector<HTMLButtonElement>('button[aria-label^="Jump palette"]')?.click());
     await flushUntil(() => document.querySelector("[data-palette-ask-ai]") !== null);
     act(() => document.querySelector<HTMLButtonElement>("[data-palette-ask-ai]")!.click());
     await flush();
 
-    expect(button("AI 助手")?.getAttribute("aria-pressed")).toBe("true");
+    expect(button("AI assistant")?.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector(".nx-right-dock:not(.is-hidden)")).not.toBeNull();
   });
 
@@ -355,17 +355,17 @@ describe("app shell modes", () => {
     mounted = mountApp();
     await flush();
 
-    expect(button("最小化窗口")).toBeNull();
-    expect(button("最大化或还原窗口")).toBeNull();
-    expect(button("关闭窗口")).toBeNull();
+    expect(button("Minimize window")).toBeNull();
+    expect(button("Maximize or restore window")).toBeNull();
+    expect(button("Close window")).toBeNull();
     doubleClickHeaderBlank();
     expect(mocks.toggleMaximiseWindow).not.toHaveBeenCalled();
 
     expect(document.querySelector(".nx-app.is-compact")).not.toBeNull();
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
-    expect(button("收起侧栏")).not.toBeNull();
-    expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("打开本机终端"))).toBe(false);
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
+    expect(button("Collapse sidebar")).not.toBeNull();
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Open local terminal"))).toBe(false);
   });
 
   it("mobile: launches on the status wall in the workspace area; the docks stay usable and the rail overview button toggles it", async () => {
@@ -375,14 +375,14 @@ describe("app shell modes", () => {
 
     const wall = () => document.querySelector("[data-status-wall]");
     const area = () => document.querySelector("[data-workspace-area]");
-    const home = () => button("终端总览");
+    const home = () => button("Terminal overview");
     expect(wall()).not.toBeNull();
     expect(area()?.classList.contains("hidden")).toBe(true);
     expect(home()?.getAttribute("aria-pressed")).toBe("true");
     // The asset drawer opens over the wall without closing it.
     await openAssetsSidebar();
     expect(wall()).not.toBeNull();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
     act(() => home()?.click());
     expect(wall()).toBeNull();
     expect(area()?.classList.contains("hidden")).toBe(false);
@@ -402,7 +402,7 @@ describe("app shell modes", () => {
           id: "pane",
           tabs: [
             { id: "t1", kind: "terminal", title: "构建", sessionId: "s1", tabId: "T1", closable: true },
-            { id: "t2", kind: "terminal", title: "日志", sessionId: "s1", tabId: "T2", closable: true },
+            { id: "t2", kind: "terminal", title: "Logs", sessionId: "s1", tabId: "T2", closable: true },
           ],
           activeTabId: "t1",
         }],
@@ -445,11 +445,11 @@ describe("app shell modes", () => {
     await flush();
     const wall = () => document.querySelector("[data-status-wall]");
     expect(wall()).toBeNull();
-    expect(button("终端总览")?.getAttribute("aria-pressed")).toBe("false");
-    act(() => button("终端总览")?.click());
+    expect(button("Terminal overview")?.getAttribute("aria-pressed")).toBe("false");
+    act(() => button("Terminal overview")?.click());
     expect(wall()).not.toBeNull();
-    expect(button("终端总览")?.getAttribute("aria-pressed")).toBe("true");
-    act(() => button("终端总览")?.click());
+    expect(button("Terminal overview")?.getAttribute("aria-pressed")).toBe("true");
+    act(() => button("Terminal overview")?.click());
     expect(wall()).toBeNull();
   });
 
@@ -458,13 +458,13 @@ describe("app shell modes", () => {
     mounted = mountApp();
     await flush();
     const wall = () => document.querySelector("[data-status-wall]");
-    for (const panel of ["资产", "凭据"]) {
-      act(() => button("终端总览")?.click());
+    for (const panel of ["Assets", "Credentials"]) {
+      act(() => button("Terminal overview")?.click());
       expect(wall()).not.toBeNull();
       act(() => button(panel)?.click());
       await flush();
       expect(wall()).toBeNull();
-      expect(button("终端总览")?.getAttribute("aria-pressed")).toBe("false");
+      expect(button("Terminal overview")?.getAttribute("aria-pressed")).toBe("false");
     }
   });
 
@@ -472,7 +472,7 @@ describe("app shell modes", () => {
     stubDevice(NARROW_WINDOW);
     mounted = mountApp();
     await flush();
-    act(() => button("终端总览")?.click());
+    act(() => button("Terminal overview")?.click());
     expect(document.querySelector("[data-status-wall]")).not.toBeNull();
     act(() => openCredentialsTab());
     await flush();
@@ -484,10 +484,10 @@ describe("app shell modes", () => {
     mounted = mountApp();
     await flush();
 
-    expect(button("最小化窗口")).toBeNull();
+    expect(button("Minimize window")).toBeNull();
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
-    expect(button("收起侧栏")).toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
+    expect(button("Collapse sidebar")).toBeNull();
   });
 
   it("mobile: entering a terminal tab collapses the overlay sidebar and leaving it restores the sidebar", async () => {
@@ -496,13 +496,13 @@ describe("app shell modes", () => {
       workspaces: [{
         id: "ws",
         kind: "tools",
-        title: "工具",
+        title: "Tools",
         closable: true,
         panes: [{
           id: "pane",
           tabs: [
-            { id: "settings", kind: "settings", title: "设置", closable: true },
-            { id: "term", kind: "terminal", title: "终端", closable: true },
+            { id: "settings", kind: "settings", title: "Settings", closable: true },
+            { id: "term", kind: "terminal", title: "Terminal", closable: true },
           ],
           activeTabId: "settings",
         }],
@@ -514,11 +514,11 @@ describe("app shell modes", () => {
     await flush();
 
     await openAssetsSidebar();
-    expect(button("收起侧栏")).not.toBeNull();
+    expect(button("Collapse sidebar")).not.toBeNull();
     act(() => useUi.getState().setActiveTab("term"));
-    expect(button("收起侧栏")).toBeNull();
+    expect(button("Collapse sidebar")).toBeNull();
     act(() => useUi.getState().setActiveTab("settings"));
-    expect(button("收起侧栏")).not.toBeNull();
+    expect(button("Collapse sidebar")).not.toBeNull();
   });
 
   it("compact on a non-mobile device does not collapse the overlay sidebar for terminal tabs", async () => {
@@ -527,13 +527,13 @@ describe("app shell modes", () => {
       workspaces: [{
         id: "ws",
         kind: "tools",
-        title: "工具",
+        title: "Tools",
         closable: true,
         panes: [{
           id: "pane",
           tabs: [
-            { id: "settings", kind: "settings", title: "设置", closable: true },
-            { id: "term", kind: "terminal", title: "终端", closable: true },
+            { id: "settings", kind: "settings", title: "Settings", closable: true },
+            { id: "term", kind: "terminal", title: "Terminal", closable: true },
           ],
           activeTabId: "settings",
         }],
@@ -546,6 +546,6 @@ describe("app shell modes", () => {
 
     await openAssetsSidebar();
     act(() => useUi.getState().setActiveTab("term"));
-    expect(button("收起侧栏")).not.toBeNull();
+    expect(button("Collapse sidebar")).not.toBeNull();
   });
 });

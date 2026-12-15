@@ -51,19 +51,19 @@ describe("AI chat privacy indicator", () => {
   it("shows the guard is active", async () => {
     mocks.status.mockResolvedValue(status({}));
     mounted = mount(createElement(Probe));
-    await waitForRendered(() => expect(mounted!.container.querySelector('[aria-label="脱敏已开启"]')).not.toBeNull());
+    await waitForRendered(() => expect(mounted!.container.querySelector('[aria-label="Masking on"]')).not.toBeNull());
     // A lone shield: the wording is the tooltip, not text on the toolbar.
-    const shield = mounted.container.querySelector<HTMLElement>('[aria-label="脱敏已开启"]')!;
+    const shield = mounted.container.querySelector<HTMLElement>('[aria-label="Masking on"]')!;
     expect(shield.textContent).toBe("");
-    expect(shield.title).toContain("脱敏已开启");
+    expect(shield.title).toContain("Masking on");
     expect(shield.querySelector("svg")).not.toBeNull();
   });
 
   it("links a broken guard to the privacy settings", async () => {
-    mocks.status.mockResolvedValue(status({ selection: { available: false, error: "本地隐私模型文件缺失" } }));
+    mocks.status.mockResolvedValue(status({ selection: { available: false, error: "The local privacy model file is missing" } }));
     mounted = mount(createElement(Probe));
-    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="脱敏不可用"]')).not.toBeNull());
-    const link = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="脱敏不可用"]')!;
+    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="Masking unavailable"]')).not.toBeNull());
+    const link = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Masking unavailable"]')!;
     expect(link.textContent).toBe("");
     click(link);
     expect(mocks.addTab).toHaveBeenCalledWith(expect.objectContaining({ kind: "settings" }));
@@ -76,7 +76,7 @@ describe("AI chat privacy indicator", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(start);
     try {
       mounted = mount(createElement("div", null, createElement(Probe), createElement(Probe), createElement(ChatProbe)));
-      await waitForRendered(() => expect(mounted!.container.querySelectorAll('[aria-label="脱敏已开启"]').length).toBe(3));
+      await waitForRendered(() => expect(mounted!.container.querySelectorAll('[aria-label="Masking on"]').length).toBe(3));
       expect(mocks.status).toHaveBeenCalledTimes(1);
 
       now.mockReturnValue(start + 5_000);
@@ -96,7 +96,7 @@ describe("AI chat privacy indicator", () => {
     mocks.status.mockRejectedValue(new Error("forbidden"));
     mounted = mount(createElement(Probe));
     await waitForRendered(() => expect(mocks.status).toHaveBeenCalled());
-    expect(mounted.container.querySelector('[aria-label^="脱敏"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label^="Masking"]')).toBeNull();
   });
 });
 
@@ -130,7 +130,7 @@ describe("chat redaction switch", () => {
     click(shield());
     await waitForRendered(() => expect(shield().getAttribute("aria-pressed")).toBe("false"));
     expect(chatPrivacyChoice("tab-1")).toBe("off");
-    expect(shield().title).toContain("本对话临时设置");
+    expect(shield().title).toContain("temporary for this chat");
     click(shield());
     await waitForRendered(() => expect(shield().getAttribute("aria-pressed")).toBe("true"));
     // Back to what the global setting gives: the temporary choice is cleared, not pinned to "on".
@@ -151,7 +151,7 @@ describe("chat redaction switch", () => {
     mocks.status.mockResolvedValue(off({ config: { enabled: false, precision: "fp32", revision: "", version: "" } }));
     mounted = mount(createElement(ChatProbe));
     await waitForRendered(() => expect(shield()).not.toBeNull());
-    expect(shield().title).toContain("脱敏未配置");
+    expect(shield().title).toContain("Masking not set up");
     click(shield());
     expect(chatPrivacyChoice("tab-1")).toBeUndefined();
     expect(mocks.show).toHaveBeenCalledWith("settings-ai-privacy");
@@ -160,7 +160,7 @@ describe("chat redaction switch", () => {
   it("lets a broken guard be turned off for the chat", async () => {
     mocks.status.mockResolvedValue(status({ selection: { available: false, error: "missing" } }));
     mounted = mount(createElement(ChatProbe));
-    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="脱敏不可用"]')).not.toBeNull());
+    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="Masking unavailable"]')).not.toBeNull());
     click(shield());
     expect(chatPrivacyChoice("tab-1")).toBe("off");
   });

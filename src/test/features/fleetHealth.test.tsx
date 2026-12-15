@@ -195,7 +195,7 @@ describe("FleetHealthPanel", () => {
     expect(mocks.healthProbe).not.toHaveBeenCalled();
     expect(mounted!.container.textContent).not.toContain("foreign.example.test");
 
-    clickButton(mounted!.container, "刷新");
+    clickButton(mounted!.container, "Refresh");
     await flushUntil(() => (mounted?.container.textContent ?? "").includes("42.0%"));
 
     expect(mocks.healthProbe).toHaveBeenCalledTimes(1);
@@ -209,9 +209,9 @@ describe("FleetHealthPanel", () => {
     expect(text).toContain("0.10 / 0.20 / 0.30");
     expect(text).toContain("70.0%");
     expect(text).toContain("1.00 GB");
-    expect(text).toContain("非零退出");
+    expect(text).toContain("Non-zero exit");
     expect(text).toContain("connection refused");
-    expect(text).toContain("暂无");
+    expect(text).toContain("None yet");
   });
 
   it("coalesces manual refresh clicks while a probe is in flight", async () => {
@@ -220,7 +220,7 @@ describe("FleetHealthPanel", () => {
     mountPanel();
     await waitForHosts();
 
-    const button = clickButton(mounted!.container, "刷新");
+    const button = clickButton(mounted!.container, "Refresh");
     click(button);
     await flushUntil(() => mocks.healthProbe.mock.calls.length === 1);
     expect(mocks.healthProbe).toHaveBeenCalledTimes(1);
@@ -234,11 +234,11 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const interval = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="自动刷新间隔（分钟）"]');
+    const interval = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Auto refresh interval (minutes)"]');
     if (!interval) throw new Error("interval input not found");
     setInputValue(interval, "0");
     expect(interval.value).toBe("1");
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await waitFor(() => expect(mocks.healthProbe).toHaveBeenCalledTimes(1));
@@ -259,7 +259,7 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await waitFor(() => expect(mocks.healthProbe).toHaveBeenCalledTimes(1));
@@ -286,7 +286,7 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await waitFor(() => expect(mocks.healthProbe).toHaveBeenCalledTimes(1));
@@ -315,7 +315,7 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await flushUntil(() => mocks.healthProbe.mock.calls.length === 1);
@@ -359,7 +359,7 @@ describe("fleet health tab identity across workspaces", () => {
       {
         id: "ws-2",
         kind: "tools",
-        title: "工具",
+        title: "Tools",
         panes: [{ id: "ws-2-pane", tabs: [], activeTabId: null }],
         activePaneId: "ws-2-pane",
         closable: true,
@@ -369,7 +369,7 @@ describe("fleet health tab identity across workspaces", () => {
   }
 
   function openFleetHealthInActiveWorkspace(id: string): void {
-    useUi.getState().addTab({ id, kind: "log", title: "主机概览", closable: true });
+    useUi.getState().addTab({ id, kind: "log", title: "Host overview", closable: true });
   }
 
   beforeEach(() => {
@@ -438,7 +438,7 @@ describe("fleet health tab identity across workspaces", () => {
   });
 
   it("disambiguates duplicate legacy tabs toward the calling workspace for activation and close", async () => {
-    const legacyTab = () => ({ id: FLEET_HEALTH_TAB_ID, kind: "log" as const, title: "主机概览", closable: true });
+    const legacyTab = () => ({ id: FLEET_HEALTH_TAB_ID, kind: "log" as const, title: "Host overview", closable: true });
     const workspaces: Workspace[] = [
       {
         id: "ws-1",
@@ -454,7 +454,7 @@ describe("fleet health tab identity across workspaces", () => {
       {
         id: "ws-2",
         kind: "tools",
-        title: "工具",
+        title: "Tools",
         panes: [{ id: "ws-2-pane", tabs: [legacyTab()], activeTabId: FLEET_HEALTH_TAB_ID }],
         activePaneId: "ws-2-pane",
         closable: true,
@@ -533,7 +533,7 @@ describe("fleet health palette entry", () => {
         {
           id: "ws-palette",
           kind: "tools",
-          title: "工具",
+          title: "Tools",
           panes: [{ id: "ws-palette-pane", tabs: [], activeTabId: null }],
           activePaneId: "ws-palette-pane",
           closable: true,
@@ -555,7 +555,7 @@ describe("fleet health palette entry", () => {
     const firstPalette = mountPalette();
     await flush();
     await flush();
-    click(paletteOption(firstPalette, "主机概览"));
+    click(paletteOption(firstPalette, "Host overview"));
     await flush();
     firstPalette.unmount();
     palette = undefined;
@@ -563,7 +563,7 @@ describe("fleet health palette entry", () => {
     const secondPalette = mountPalette();
     await flush();
     await flush();
-    click(paletteOption(secondPalette, "主机概览"));
+    click(paletteOption(secondPalette, "Host overview"));
     await flush();
     secondPalette.unmount();
     palette = undefined;

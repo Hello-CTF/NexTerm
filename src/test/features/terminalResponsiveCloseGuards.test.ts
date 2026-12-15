@@ -106,7 +106,7 @@ describe("close = detach (M111)", () => {
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "detach", "s");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).toContain("已转入后台");
+    expect(toastText()).toContain("was moved to the background");
   });
 
   it("does not wait forever on a host whose listing never answers", async () => {
@@ -159,7 +159,7 @@ describe("close = detach (M111)", () => {
     const tab = { ...terminal(), exited: true, exitCode: 0 };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }]);
     mocks.listLive.mockResolvedValueOnce([liveTab("kernel-terminal", true)]);
-    mocks.closeTab.mockRejectedValueOnce({ code: "timeout", message: "操作超时，请重试" });
+    mocks.closeTab.mockRejectedValueOnce({ code: "timeout", message: "The operation timed out; try again" });
 
     await requestCloseTab(tab.id);
 
@@ -188,7 +188,7 @@ describe("close = detach (M111)", () => {
     expect(remaining).toHaveLength(1);
     expect(remaining[0]).toMatchObject({ ...tab, closeError: "boom" });
     expect(remaining[0].exited).toBeUndefined();
-    expect(toastText()).toContain("终端操作失败");
+    expect(toastText()).toContain("Terminal action failed");
   });
 
   it("asks before closing a docker exec tab and kills on confirm", async () => {
@@ -200,7 +200,7 @@ describe("close = detach (M111)", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("不支持转入后台");
+    expect(message).toContain("cannot be moved to the background");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-exec", "kill");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
   });
@@ -228,7 +228,7 @@ describe("close = detach (M111)", () => {
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t2", "detach", "s");
     expect(useUi.getState().workspaces).toEqual([]);
-    expect(toastText()).toContain("2 个终端转入后台");
+    expect(toastText()).toContain("2 terminals moved to the background");
   });
 
   it("confirms before killing docker exec tabs on workspace close, cancel keeps everything with zero IPC", async () => {
@@ -240,9 +240,9 @@ describe("close = detach (M111)", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("1 个");
-    expect(message).toContain("容器 exec");
-    expect(message).toContain("将结束进程");
+    expect(message).toContain("· 1 ");
+    expect(message).toContain("Container exec");
+    expect(message).toContain("its process will end");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(useUi.getState().workspaces).toHaveLength(1);
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual(tabs);
@@ -253,7 +253,7 @@ describe("close = detach (M111)", () => {
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-e1", "kill");
     expect(useUi.getState().workspaces).toEqual([]);
-    expect(toastText()).toContain("1 个进程已结束");
+    expect(toastText()).toContain("1 process ended");
   });
 
   it.each([
@@ -378,7 +378,7 @@ describe("workspace and pane reclaim follow terminal close preferences", () => {
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t2", "detach");
-    expect(toastText()).toContain("2 个终端转入后台");
+    expect(toastText()).toContain("2 terminals moved to the background");
   });
 
   it("kills workspace terminals after one direct-close choice", async () => {
@@ -392,7 +392,7 @@ describe("workspace and pane reclaim follow terminal close preferences", () => {
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "kill");
-    expect(toastText()).not.toContain("转入后台");
+    expect(toastText()).not.toContain("Move to background");
   });
 
   it("reports a failed workspace close under the current workspace title", async () => {
@@ -406,8 +406,8 @@ describe("workspace and pane reclaim follow terminal close preferences", () => {
 
     await useUi.getState().closeWorkspace("ws");
 
-    expect(toastText()).toContain("关闭「renamed」");
-    expect(toastText()).not.toContain("关闭「workspace」");
+    expect(toastText()).toContain("Close \"renamed\"");
+    expect(toastText()).not.toContain("Close \"workspace\"");
   });
 
   it("keeps failed workspace tabs with closeError and removes only successful detach operations", async () => {
@@ -421,7 +421,7 @@ describe("workspace and pane reclaim follow terminal close preferences", () => {
     const remaining = useUi.getState().workspaces[0]?.panes[0]?.tabs;
     expect(remaining).toHaveLength(1);
     expect(remaining?.[0]).toMatchObject({ id: "t2", closeError: "boom" });
-    expect(toastText()).not.toContain("转入后台");
+    expect(toastText()).not.toContain("Move to background");
   });
 
 });
@@ -440,65 +440,65 @@ describe("kill danger actions", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0];
-    expect(message).toContain("结束");
+    expect(message).toContain("End");
     expect(options.kind).toBe("warning");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill", "s");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).toContain("已结束");
+    expect(toastText()).toContain("Ended");
   });
 
   it("requestKillTab on an unreachable host closes locally and never claims the process ended", async () => {
     const tab = { ...terminal(), durable: true };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }]);
-    mocks.closeTab.mockRejectedValueOnce({ code: "disconnected", message: "持久终端组件暂时无法访问" });
+    mocks.closeTab.mockRejectedValueOnce({ code: "disconnected", message: "The persistent terminal component is temporarily unreachable" });
 
     await requestKillTab(tab.id);
 
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill", "s");
     expect(mocks.closeTab).toHaveBeenLastCalledWith("kernel-terminal", "detach", "s");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).toContain("远端进程未能结束");
-    expect(toastText()).toContain("后台会话");
-    expect(toastText()).not.toContain("已结束「");
+    expect(toastText()).toContain("the remote process could not be ended");
+    expect(toastText()).toContain("Background sessions");
+    expect(toastText()).not.toContain("Ended the processes of");
   });
 
   it("requestKillTab closes locally when the host's helper does not answer in time", async () => {
     const tab = { ...terminal(), durable: true };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }]);
     mocks.closeTab
-      .mockRejectedValueOnce({ code: "timeout", message: "操作超时，请重试" })
-      .mockRejectedValueOnce({ code: "not_found", message: "资源不存在或已删除" });
+      .mockRejectedValueOnce({ code: "timeout", message: "The operation timed out; try again" })
+      .mockRejectedValueOnce({ code: "not_found", message: "The resource does not exist or has been deleted" });
 
     await requestKillTab(tab.id);
 
     expect(mocks.closeTab).toHaveBeenLastCalledWith("kernel-terminal", "detach", "s");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).toContain("远端进程未能结束");
-    expect(toastText()).not.toContain("已结束「");
+    expect(toastText()).toContain("the remote process could not be ended");
+    expect(toastText()).not.toContain("Ended the processes of");
   });
 
   it("requestKillTab never reports a kill the backend could not send to the host", async () => {
     const tab = { ...terminal(), durable: true };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }]);
-    mocks.closeTab.mockRejectedValueOnce({ code: "not_found", message: "会话不存在", detail: { killSkipped: true } });
+    mocks.closeTab.mockRejectedValueOnce({ code: "not_found", message: "The session does not exist", detail: { killSkipped: true } });
 
     await requestKillTab(tab.id);
 
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).toContain("远端进程未能结束");
-    expect(toastText()).not.toContain("已结束「");
+    expect(toastText()).toContain("the remote process could not be ended");
+    expect(toastText()).not.toContain("Ended the processes of");
   });
 
   it("requestKillTab keeps a regular remote tab when its kill fails as disconnected", async () => {
     const tab = { ...terminal(), durable: false, retainable: false };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }]);
-    mocks.closeTab.mockRejectedValueOnce({ code: "disconnected", message: "会话已断开，请重新连接" });
+    mocks.closeTab.mockRejectedValueOnce({ code: "disconnected", message: "The session is disconnected; reconnect" });
 
     await requestKillTab(tab.id);
 
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
-    expect(useUi.getState().workspaces[0].panes[0].tabs[0]?.closeError).toContain("会话已断开");
+    expect(useUi.getState().workspaces[0].panes[0].tabs[0]?.closeError).toContain("The session is disconnected");
   });
 
   it("requestKillTab cancel keeps the tab and the process", async () => {
@@ -520,7 +520,7 @@ describe("kill danger actions", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("2 个终端");
+    expect(message).toContain("of 2 terminals");
     expect(mocks.closeTab).toHaveBeenCalledTimes(2);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "kill", "s");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t2", "kill", "s");
@@ -553,8 +553,8 @@ describe("kill danger actions", () => {
     expect(remaining[0]).toMatchObject({ id: "t1", exited: true });
     expect(remaining[1]).toMatchObject({ id: "t2", closeError: "boom" });
     expect(remaining[1].exited).not.toBe(true);
-    expect(toastText()).toContain("1/2 个终端结束失败");
-    expect(toastText()).not.toContain("已结束 2 个终端进程");
+    expect(toastText()).toContain("1/2 terminals failed to end");
+    expect(toastText()).not.toContain("Ended 2 terminal processes");
   });
 
   it("requestKillWorkspaceTerminals with nothing running only toasts", async () => {
@@ -565,7 +565,7 @@ describe("kill danger actions", () => {
 
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).not.toHaveBeenCalled();
-    expect(toastText()).toContain("没有正在运行的终端");
+    expect(toastText()).toContain("No terminals are running");
   });
 });
 
@@ -584,10 +584,10 @@ describe("telnet tabs are temporary terminals", () => {
 
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
-    expect(message).toContain("临时终端");
+    expect(message).toContain("temporary terminal");
     expect(options.choices.map((choice: { key: string }) => choice.key)).toEqual(["kill"]);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill");
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 });
 
@@ -606,11 +606,11 @@ describe("winrm ephemeral line tabs share the no-detach path", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("WinRM 非交互");
-    expect(message).toContain("不支持转入后台");
+    expect(message).toContain("WinRM non-interactive");
+    expect(message).toContain("cannot be moved to the background");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 
   it("close cancel keeps the tab with zero IPC", async () => {
@@ -638,8 +638,8 @@ describe("winrm ephemeral line tabs share the no-detach path", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("1 个");
-    expect(message).toContain("WinRM 非交互");
+    expect(message).toContain("· 1 ");
+    expect(message).toContain("WinRM non-interactive");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(useUi.getState().workspaces).toHaveLength(1);
 
@@ -653,16 +653,16 @@ describe("winrm ephemeral line tabs share the no-detach path", () => {
 
   it("closeTabHint reflects detach capability per tab kind", () => {
     seed([{ id: "p", tabs: [], activeTabId: null }], "winrm");
-    expect(closeTabHint(terminal())).toBe("关闭标签页（结束 WinRM 命令）");
-    expect(closeActionHint(terminal())).toBe("结束 WinRM 命令");
-    expect(closeActionHint(execTerminal())).toBe("结束容器内命令进程");
+    expect(closeTabHint(terminal())).toBe("Close tab (end the WinRM command)");
+    expect(closeActionHint(terminal())).toBe("End WinRM command");
+    expect(closeActionHint(execTerminal())).toBe("End command process in container");
     seed([{ id: "p", tabs: [], activeTabId: null }], "ssh");
-    expect(closeTabHint(terminal())).toBe("关闭标签页（转入后台）");
-    expect(closeActionHint(terminal())).toBe("转入后台");
+    expect(closeTabHint(terminal())).toBe("Close tab (move to background)");
+    expect(closeActionHint(terminal())).toBe("Move to background");
     expect(closeActionHint({ ...terminal(), exited: true })).toBeUndefined();
-    expect(closeTabHint({ ...terminal(), exited: true, exitCode: 0 })).toBe("关闭标签页（进程已结束）");
-    expect(closeTabHint({ ...terminal(), exited: true })).toBe("关闭标签页（转入后台）");
-    expect(closeTabHint({ id: "x", kind: "files", title: "x", closable: true })).toBe("关闭标签页");
+    expect(closeTabHint({ ...terminal(), exited: true, exitCode: 0 })).toBe("Close tab (process ended)");
+    expect(closeTabHint({ ...terminal(), exited: true })).toBe("Close tab (move to background)");
+    expect(closeTabHint({ id: "x", kind: "files", title: "x", closable: true })).toBe("Close tab");
   });
 });
 
@@ -685,16 +685,16 @@ describe("detach capability without session metadata", () => {
     const tab = terminal();
     seedAssetKind([{ id: "p", tabs: [tab], activeTabId: tab.id }], "winrm");
 
-    expect(closeActionHint(tab)).toBe("结束 WinRM 命令");
+    expect(closeActionHint(tab)).toBe("End WinRM command");
 
     await requestCloseTab(tab.id);
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("WinRM 非交互");
+    expect(message).toContain("WinRM non-interactive");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 
   it("workspace close with missing sessions treats assetKind winrm tabs as blocked", async () => {
@@ -711,8 +711,8 @@ describe("detach capability without session metadata", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("1 个");
-    expect(message).toContain("WinRM 非交互");
+    expect(message).toContain("· 1 ");
+    expect(message).toContain("WinRM non-interactive");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(useUi.getState().workspaces).toHaveLength(1);
 
@@ -728,15 +728,15 @@ describe("detach capability without session metadata", () => {
     const tab = { ...terminal(), retainable: undefined };
     seedAssetKind([{ id: "p", tabs: [tab], activeTabId: tab.id }], undefined);
 
-    expect(closeActionHint(tab)).toBe("结束进程");
-    expect(closeTabHint(tab)).toBe("关闭标签页（结束进程）");
+    expect(closeActionHint(tab)).toBe("End process");
+    expect(closeTabHint(tab)).toBe("Close tab (end the process)");
 
     await requestCloseTab(tab.id);
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("其他");
+    expect(message).toContain("Other");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill");
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 });

@@ -40,7 +40,7 @@ let vaultLocked = true;
 let hasMaterial = true;
 
 function lockedBanner(): HTMLElement | null {
-  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='凭据库已锁定']") ?? null;
+  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='Credential vault locked']") ?? null;
 }
 
 function passwordInput(): HTMLInputElement | null {
@@ -88,26 +88,26 @@ afterEach(() => {
 describe("mobile biometric unlock", () => {
   it("uses the password only after successful iOS biometric verification", async () => {
     mounted = mountWithClient(createElement(DekUnlockBanner));
-    await flushUntil(() => hasButton("用面容 ID解锁"));
+    await flushUntil(() => hasButton("Unlock with Face ID"));
 
-    clickButton(mounted.container, "用面容 ID解锁");
+    clickButton(mounted.container, "Unlock with Face ID");
     await flushUntil(() => mocks.vaultUnlock.mock.calls.length === 1);
-    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "已解锁，正在恢复同步"));
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "Unlocked; resuming sync"));
     await flushUntil(() => lockedBanner() === null);
 
     expect(mocks.bioUnlock).toHaveBeenCalledTimes(1);
     expect(mocks.vaultUnlock).toHaveBeenCalledWith("stored-master-password");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已解锁，正在恢复同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Unlocked; resuming sync");
   });
 
   it("keeps the Android password prompt after cancellation without calling vault unlock", async () => {
     mocks.platform.mockResolvedValue("android");
-    mocks.bioUnlock.mockResolvedValue({ ok: false, message: "用户取消" });
+    mocks.bioUnlock.mockResolvedValue({ ok: false, message: "Canceled by user" });
     mounted = mountWithClient(createElement(DekUnlockBanner));
-    await flushUntil(() => hasButton("用生物识别解锁"));
+    await flushUntil(() => hasButton("Unlock with Biometrics"));
 
-    clickButton(mounted.container, "用生物识别解锁");
-    await flushUntil(() => mounted?.container.querySelector("[role='status']")?.textContent === "用户取消");
+    clickButton(mounted.container, "Unlock with Biometrics");
+    await flushUntil(() => mounted?.container.querySelector("[role='status']")?.textContent === "Canceled by user");
 
     expect(mocks.vaultUnlock).not.toHaveBeenCalled();
     expect(passwordInput()).not.toBeNull();
@@ -121,23 +121,23 @@ describe("mobile biometric unlock", () => {
     await flushUntil(() => lockedBanner() !== null && passwordInput() !== null);
 
     setInputValue(passwordInput()!, "new-master-password");
-    clickButton(mounted.container, "解锁");
-    await flushUntil(() => hasButton("启用面容 ID"));
-    clickButton(mounted.container, "启用面容 ID");
-    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "已启用面容 ID快捷解锁"));
+    clickButton(mounted.container, "Unlock");
+    await flushUntil(() => hasButton("Enable Face ID"));
+    clickButton(mounted.container, "Enable Face ID");
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "Quick unlock with Face ID turned on"));
 
     expect(mocks.vaultUnlock).toHaveBeenCalledWith("new-master-password");
     expect(mocks.bioEnable).toHaveBeenCalledWith("new-master-password");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已启用面容 ID快捷解锁");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Quick unlock with Face ID turned on");
   });
 
   it("disables quick unlock and removes its enrolled material", async () => {
     mounted = mountWithClient(createElement(DekUnlockBanner));
-    await flushUntil(() => hasButton("关闭面容 ID"));
+    await flushUntil(() => hasButton("Turn off Face ID"));
 
-    clickButton(mounted.container, "关闭面容 ID");
-    clickButton(mounted.container, "确认关闭");
-    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "已关闭面容 ID快捷解锁"));
+    clickButton(mounted.container, "Turn off Face ID");
+    clickButton(mounted.container, "Confirm turning off");
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "Quick unlock with Face ID turned off"));
 
     expect(mocks.bioDisable).toHaveBeenCalledTimes(1);
     expect(mocks.vaultUnlock).not.toHaveBeenCalled();

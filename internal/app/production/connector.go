@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
@@ -61,7 +62,7 @@ func rejectServerSSHOptions(options productionAssetOptions) error {
 	if store.RejectServerSSHFields(fields) != nil {
 		return err
 	}
-	return inheritedError(options, store.InheritAuth, "认证方式", err)
+	return inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 }
 
 type productionAssetOptions struct {
@@ -121,15 +122,15 @@ func annotateInheritedConnectError(options productionAssetOptions, err error) er
 	}
 	var parts []string
 	for _, field := range []struct{ key, label string }{
-		{store.InheritUsername, "用户名"}, {store.InheritAuth, "认证方式"}, {store.InheritJump, "跳板机"},
+		{store.InheritUsername, msg.T("Username")}, {store.InheritAuth, msg.T("Authentication method")}, {store.InheritJump, msg.T("Jump host")},
 	} {
 		if group := options.InheritedFrom[field.key]; group != "" {
-			parts = append(parts, fmt.Sprintf("%s继承自分组「%s」", field.label, group))
+			parts = append(parts, msg.Sprintf("%s inherited from group \"%s\"", field.label, group))
 		}
 	}
-	note := "该资产的" + strings.Join(parts, "，") + "，请检查分组的连接默认值"
+	note := msg.Sprintf("This asset's %s. Check the connection defaults of the group", strings.Join(parts, ", "))
 	if connectErr.Hint != "" {
-		connectErr.Hint += "。" + note
+		connectErr.Hint += ". " + note
 	} else {
 		connectErr.Hint = note
 	}
@@ -142,7 +143,7 @@ func inheritedError(options productionAssetOptions, field, what string, err erro
 	if err == nil || group == "" {
 		return err
 	}
-	message := fmt.Sprintf("%s继承自分组「%s」，请检查该分组的连接默认值: %s", what, group, err.Error())
+	message := msg.Sprintf("%s inherited from group \"%s\"; check the group's connection defaults: %s", what, group, err.Error())
 	var appErr *ipc.Error
 	if errors.As(err, &appErr) {
 		return ipc.WrapError(appErr.Code, message, err)
@@ -166,7 +167,7 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 			return nil, ipc.BadParam(err)
 		}
 		if err := json.Unmarshal(raw, &options); err != nil {
-			return nil, ipc.BadParam(fmt.Errorf("会话资产选项无效: %w", err))
+			return nil, ipc.BadParam(msg.Errorf("The session asset options are invalid: %w", err))
 		}
 	}
 	if ipc.OwnerID(ctx) == "" && options.UserID != "" && asset.StoreBacked && (asset.Kind == session.KindSSH || asset.Kind == session.KindDocker) {
@@ -176,7 +177,7 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 			return nil, err
 		}
 		if ownerID != options.UserID {
-			return nil, ipc.NewError(ipc.CodeForbidden, "会话资产所有者无效")
+			return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The session asset owner is invalid"))
 		}
 		ctx = ipc.WithUserID(ctx, ownerID)
 	}
@@ -184,16 +185,16 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	var err error
 	if options.Encoding != "" {
 		if _, err := terminal.ParseEncoding(options.Encoding); err != nil {
-			return nil, ipc.BadParam(fmt.Errorf("资产终端编码无效: %w", err))
+			return nil, ipc.BadParam(msg.Errorf("The asset terminal encoding is invalid: %w", err))
 		}
 	}
 	if strings.TrimSpace(options.StartupCommand) != "" && asset.Kind != session.KindSSH && asset.Kind != session.KindDocker {
-		return nil, ipc.BadParam(fmt.Errorf("仅 SSH 资产支持启动命令，当前资产类型为 %s", asset.Kind))
+		return nil, ipc.BadParam(msg.Errorf("Only SSH assets support startup commands; this asset type is %s", asset.Kind))
 	}
 	switch asset.Kind {
 	case session.KindLocal:
 		if c.restricted(ctx) {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持本地终端资产（会在服务器上启动 shell），请改用 SSH 资产或设备")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support local terminal assets (they would start a shell on the server); use an SSH asset or a device instead"))
 		}
 		if err := store.ValidateShellArgs(options.ShellArgs); err != nil {
 			return nil, ipc.BadParam(err)
@@ -209,7 +210,7 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	case session.KindTelnet:
 		transport, err = connectTelnet(ctx, options)
 	case session.KindRDP, session.KindVNC:
-		err = ipc.NewError(ipc.CodeUnsupported, "RDP/VNC 资产不支持终端连接，请使用远程桌面打开")
+		err = ipc.NewError(ipc.CodeUnsupported, msg.T("RDP/VNC assets do not support terminal connections; open them with remote desktop"))
 	default:
 		err = fmt.Errorf("%w: %s transport", session.ErrUnsupported, asset.Kind)
 	}
@@ -242,7 +243,7 @@ func (c *productionConnector) reportInitialCommandFailure(ctx context.Context, c
 	if cause == nil {
 		cause = fmt.Errorf("exit code %d: %s", *result.ExitCode, truncatedInitialCommandStderr(result.Stderr))
 	}
-	reportAppError(ctx, c.events, "session", "初始命令执行失败，未在会话中运行，请检查资产的初始命令配置", fmt.Errorf("command %q: %w", command, cause))
+	reportAppError(ctx, c.events, "session", msg.T("The startup command failed and did not run in the session; check the asset's startup command configuration"), fmt.Errorf("command %q: %w", command, cause))
 }
 
 func truncatedInitialCommandStderr(stderr string) string {
@@ -292,7 +293,7 @@ func (c *productionConnector) sshConfigHop(ctx context.Context, options producti
 		}
 	}
 	if options.Host == "" {
-		return ssh.Config{}, ipc.BadParam(errors.New("SSH 资产缺少主机地址"))
+		return ssh.Config{}, ipc.BadParam(msg.New("The SSH asset has no host address"))
 	}
 	if options.Port == 0 {
 		options.Port = 22
@@ -301,7 +302,7 @@ func (c *productionConnector) sshConfigHop(ctx context.Context, options producti
 		options.Username = "root"
 	}
 	if (options.ForwardAgent || options.AuthKind == "agent") && options.AgentSocket == "" && os.Getenv("SSH_AUTH_SOCK") == "" {
-		return ssh.Config{}, ipc.NewError(ipc.CodeBadParam, "已启用 SSH Agent，但未配置其 socket，且环境变量 SSH_AUTH_SOCK 为空")
+		return ssh.Config{}, ipc.NewError(ipc.CodeBadParam, msg.T("The SSH agent is enabled but its socket is not configured, and the SSH_AUTH_SOCK environment variable is empty"))
 	}
 	strict = strict || options.StrictHostKey
 	config := ssh.Config{
@@ -315,31 +316,31 @@ func (c *productionConnector) sshConfigHop(ctx context.Context, options producti
 	case "password":
 		secret, err := c.passwordSecret(ctx, options)
 		if err != nil {
-			return ssh.Config{}, inheritedError(options, store.InheritAuth, "认证方式", err)
+			return ssh.Config{}, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 		}
 		config.Auth = ssh.AuthConfig{Method: ssh.AuthPassword, Password: secret}
 	case "keyboard-interactive":
 		secret, _, err := c.secret(ctx, options.CredID)
 		if err != nil {
-			return ssh.Config{}, inheritedError(options, store.InheritAuth, "认证方式", err)
+			return ssh.Config{}, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 		}
 		config.Auth = ssh.AuthConfig{Method: ssh.AuthKeyboardInteractive, Password: secret}
 	case "key":
 		auth, err := c.keyAuth(ctx, options)
 		if err != nil {
-			return ssh.Config{}, inheritedError(options, store.InheritAuth, "认证方式", err)
+			return ssh.Config{}, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 		}
 		config.Auth = auth
 	case "agent":
 		config.Auth = ssh.AuthConfig{Method: ssh.AuthAgent, AgentSocket: options.AgentSocket}
 	default:
-		return ssh.Config{}, ipc.BadParam(errors.New("SSH 资产缺少认证方式"))
+		return ssh.Config{}, ipc.BadParam(msg.New("The SSH asset has no authentication method"))
 	}
 	config.Auth.AgentSocket = options.AgentSocket
 	if options.JumpAssetID != "" {
 		jump, err := c.jumpConfigHop(ctx, options.JumpAssetID, generation, chain, strict)
 		if err != nil {
-			return ssh.Config{}, inheritedError(options, store.InheritJump, "跳板机", err)
+			return ssh.Config{}, inheritedError(options, store.InheritJump, msg.T("Jump host"), err)
 		}
 		config.Jump = &jump
 	}
@@ -353,25 +354,25 @@ func (c *productionConnector) jumpConfig(ctx context.Context, jumpAssetID string
 func (c *productionConnector) jumpConfigHop(ctx context.Context, jumpAssetID string, generation uint64, chain []string, strict bool) (ssh.Config, error) {
 	for _, visited := range chain {
 		if visited == jumpAssetID {
-			return ssh.Config{}, ipc.BadParam(fmt.Errorf("SSH 跳板资产形成循环: %s", strings.Join(append(chain, jumpAssetID), " -> ")))
+			return ssh.Config{}, ipc.BadParam(msg.Errorf("SSH jump assets form a cycle: %s", strings.Join(append(chain, jumpAssetID), " -> ")))
 		}
 	}
 	if len(chain) >= maxJumpAssetHops {
-		return ssh.Config{}, ipc.BadParam(fmt.Errorf("SSH 跳板链超过 %d 个资产", maxJumpAssetHops))
+		return ssh.Config{}, ipc.BadParam(msg.Errorf("The SSH jump chain exceeds %d assets", maxJumpAssetHops))
 	}
 	row, err := c.database.AssetGetResolved(ctx, jumpAssetID)
 	if err != nil {
 		var appErr *ipc.Error
 		if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
-			return ssh.Config{}, ipc.BadParam(fmt.Errorf("SSH 跳板资产 %s 不存在", jumpAssetID))
+			return ssh.Config{}, ipc.BadParam(msg.Errorf("SSH jump asset %s does not exist", jumpAssetID))
 		}
 		return ssh.Config{}, fmt.Errorf("load SSH jump asset: %w", err)
 	}
 	if row.DeletedAt != nil {
-		return ssh.Config{}, ipc.BadParam(fmt.Errorf("SSH 跳板资产「%s」已删除", row.Name))
+		return ssh.Config{}, ipc.BadParam(msg.Errorf("SSH jump asset \"%s\" has been deleted", row.Name))
 	}
 	if row.Kind != session.KindSSH && row.Kind != session.KindDocker {
-		return ssh.Config{}, ipc.BadParam(fmt.Errorf("SSH 跳板资产「%s」必须是 SSH 资产", row.Name))
+		return ssh.Config{}, ipc.BadParam(msg.Errorf("SSH jump asset \"%s\" must be an SSH asset", row.Name))
 	}
 	options, err := productionAssetOptionsFromRow(row)
 	if err != nil {
@@ -437,7 +438,7 @@ func productionAssetOptionsFromRow(row store.ResolvedAsset) (productionAssetOpti
 		return options, ipc.BadParam(err)
 	}
 	if err := json.Unmarshal(raw, &options); err != nil {
-		return options, ipc.BadParam(fmt.Errorf("SSH 资产连接选项无效: %w", err))
+		return options, ipc.BadParam(msg.Errorf("Invalid SSH asset connection options: %w", err))
 	}
 	return options, nil
 }
@@ -446,7 +447,7 @@ func (c *productionConnector) keyAuth(ctx context.Context, options productionAss
 	auth := ssh.AuthConfig{Method: ssh.AuthKey, KeyPath: options.KeyPath, CertPath: options.CertPath}
 	if options.CredID == "" {
 		if auth.KeyPath == "" {
-			return auth, ipc.BadParam(errors.New("SSH 私钥认证需要私钥路径或私钥凭据"))
+			return auth, ipc.BadParam(msg.New("SSH key authentication needs a private key path or a private-key credential"))
 		}
 		return auth, nil
 	}
@@ -461,7 +462,7 @@ func (c *productionConnector) keyAuth(ctx context.Context, options productionAss
 		return auth, nil
 	}
 	if row.Kind != vault.KindPrivateKey {
-		return auth, ipc.BadParam(fmt.Errorf("凭据「%s」不是私钥", row.Name))
+		return auth, ipc.BadParam(msg.Errorf("Credential \"%s\" is not a private key", row.Name))
 	}
 	payload := vault.ParsePrivateKeyPayload(secret)
 	auth.Passphrase = stringValue(payload.Passphrase)
@@ -473,7 +474,7 @@ func (c *productionConnector) keyAuth(ctx context.Context, options productionAss
 		return auth, nil
 	}
 	if payload.Key == nil || strings.TrimSpace(*payload.Key) == "" {
-		return auth, ipc.BadParam(fmt.Errorf("私钥凭据「%s」没有私钥内容或路径", row.Name))
+		return auth, ipc.BadParam(msg.Errorf("Private-key credential \"%s\" has no key content or path", row.Name))
 	}
 	auth.KeyPEM = []byte(*payload.Key)
 	return auth, nil
@@ -481,7 +482,7 @@ func (c *productionConnector) keyAuth(ctx context.Context, options productionAss
 
 func (c *productionConnector) connectWinRM(ctx context.Context, options productionAssetOptions) (base.Transport, error) {
 	if options.Host == "" {
-		return nil, ipc.BadParam(fmt.Errorf("WinRM 资产缺少主机地址"))
+		return nil, ipc.BadParam(msg.Errorf("The WinRM asset has no host address"))
 	}
 	if options.Port == 0 {
 		options.Port = 5985
@@ -491,7 +492,7 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 	}
 	secret, _, err := c.secret(ctx, options.CredID)
 	if err != nil {
-		return nil, inheritedError(options, store.InheritAuth, "认证方式", err)
+		return nil, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 	}
 	transport, err := winrm.New(winrm.Config{
 		Host: options.Host, Port: options.Port, User: options.Username, Password: secret,
@@ -516,11 +517,11 @@ func winRMKerberosKDCs(raw string) []string {
 
 func connectTelnet(ctx context.Context, options productionAssetOptions) (base.Transport, error) {
 	if strings.TrimSpace(options.Host) == "" {
-		return nil, ipc.BadParam(fmt.Errorf("Telnet 资产缺少主机地址"))
+		return nil, ipc.BadParam(msg.Errorf("The Telnet asset has no host address"))
 	}
 	echo, err := telnet.ParseEchoMode(options.LocalEcho)
 	if err != nil {
-		return nil, ipc.BadParam(fmt.Errorf("Telnet 本地回显设置无效，应为 auto、on 或 off"))
+		return nil, ipc.BadParam(msg.Errorf("Invalid Telnet local echo setting; use auto, on or off"))
 	}
 	config := telnet.Config{Host: options.Host, Port: options.Port, LocalEcho: echo, SendCRLF: options.SendCRLF}
 	if options.ConnectTimeout > 0 {
@@ -531,11 +532,11 @@ func connectTelnet(ctx context.Context, options productionAssetOptions) (base.Tr
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		code := ipc.CodeIO
+		code := ipc.CodeInternal
 		if errors.Is(err, context.DeadlineExceeded) {
 			code = ipc.CodeTimeout
 		}
-		return nil, ipc.WrapError(code, fmt.Sprintf("无法连接 Telnet 服务器，请检查地址、端口和网络: %v", err), err)
+		return nil, ipc.WrapError(code, msg.Sprintf("Cannot connect to the Telnet server; check the address, port and network: %v", err), err)
 	}
 	return transport, nil
 }

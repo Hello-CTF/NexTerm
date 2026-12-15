@@ -200,7 +200,7 @@ describe("PromptModal multiline placeholder copy", () => {
     const textarea = mounted.container.querySelector("textarea");
     if (!textarea) throw new Error("Prompt textarea not found");
     expect(textarea.placeholder).toBe("");
-    expect(textarea.placeholder).not.toContain("目标");
+    expect(textarea.placeholder).not.toContain("Target");
   });
 });
 
@@ -212,7 +212,7 @@ describe("FileEditor shortcut labels", () => {
       expect(mounted!.container.querySelector(".nx-kbd")?.textContent).toBe("⌘ S"),
     );
     expect(
-      mounted!.container.querySelector('button[title="撤销 (⌘+Z)"]'),
+      mounted!.container.querySelector('button[title="Undo (⌘+Z)"]'),
     ).not.toBeNull();
   });
 
@@ -240,7 +240,7 @@ describe("FileTree tilde handling", () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
     expect(mocks.list).not.toHaveBeenCalledWith(SID, "~");
     const home = mounted!.container.querySelector<HTMLButtonElement>(
-      'button[title="WinRM 主机不支持 ~（主目录）"]',
+      'button[title="WinRM hosts do not support ~ (home directory)"]',
     );
     expect(home?.disabled).toBe(true);
   });
@@ -260,7 +260,7 @@ describe("FileTree tilde handling", () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
     expect(mounted!.container.textContent).not.toContain("tilde unsupported");
     const home = mounted!.container.querySelector<HTMLButtonElement>(
-      'button[title="WinRM 主机不支持 ~（主目录）"]',
+      'button[title="WinRM hosts do not support ~ (home directory)"]',
     );
     expect(home?.disabled).toBe(true);
   });
@@ -274,9 +274,9 @@ describe("FileTree tilde handling", () => {
     );
     expect(mocks.list).toHaveBeenCalledWith(SID, "~");
     expect(mocks.list).not.toHaveBeenCalledWith(SID, "/");
-    expect(mocks.toast).not.toHaveBeenCalledWith("info", expect.stringContaining("不支持"));
+    expect(mocks.toast).not.toHaveBeenCalledWith("info", expect.stringMatching(/not supported|does not support|unsupported/i));
     expect(
-      mounted!.container.querySelector('button[title="回到主目录（~）"]'),
+      mounted!.container.querySelector('button[title="Go to home directory (~)"]'),
     ).not.toBeNull();
   });
 });
@@ -287,8 +287,8 @@ describe("FileTree toolbar", () => {
     mocks.list.mockResolvedValue([entry("a.txt", "file")]);
     mounted = mountWithClient(createElement(FileTree, { sessionId: SID }));
     await waitFor(() => expect(mounted!.container.textContent).toContain("a.txt"));
-    expect(mounted!.container.querySelector('button[title="删除选中项"]')).toBeNull();
-    expect(mounted!.container.querySelector('button[title="下载选中项"]')).toBeNull();
+    expect(mounted!.container.querySelector('button[title="Delete selected items"]')).toBeNull();
+    expect(mounted!.container.querySelector('button[title="Download selected files"]')).toBeNull();
   });
 });
 
@@ -302,13 +302,13 @@ describe("MountPanel disconnect confirmation", () => {
     await waitFor(() =>
       expect(
         [...mounted!.container.querySelectorAll("button")].some(
-          (b) => b.textContent?.trim() === "断开",
+          (b) => b.textContent?.trim() === "Unmount",
         ),
       ).toBe(true),
     );
-    clickButton(mounted!.container, "断开");
+    clickButton(mounted!.container, "Unmount");
     await waitFor(() =>
-      expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("断开挂载点 Z:？"), { kind: "warning" }),
+      expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("Unmount Z:?"), { kind: "warning" }),
     );
     expect(mocks.mountRemove).toHaveBeenCalledWith("Z:", SID);
   });

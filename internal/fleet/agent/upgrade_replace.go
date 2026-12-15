@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,19 +70,19 @@ func checkStagedVersion(ctx context.Context, path, targetVersion string) error {
 		return context.Cause(ctx)
 	}
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("新版本程序自检超时：%s version 在 %s 内没有结束，拒绝替换", path, stagedVersionTimeout)
+		return msg.Errorf("The new program's self-check timed out: %s version did not finish within %s; replacement refused", path, stagedVersionTimeout)
 	}
 	if err != nil {
 		detail := strings.TrimSpace(stderr.String())
 		if detail != "" {
-			return fmt.Errorf("新版本程序无法在本机运行（%v: %s），拒绝替换", err, detail)
+			return msg.Errorf("The new program cannot run on this machine (%v: %s); replacement refused", err, detail)
 		}
-		return fmt.Errorf("新版本程序无法在本机运行（%v），拒绝替换", err)
+		return msg.Errorf("The new program cannot run on this machine (%v); replacement refused", err)
 	}
 	reported, _, _ := strings.Cut(strings.TrimSpace(stdout.String()), "\n")
 	reported = strings.TrimPrefix(strings.TrimSpace(reported), "v")
 	if reported != targetVersion {
-		return fmt.Errorf("%w: 新版本程序自报版本 %q，与目标版本 %s 不符", errUpgradeRefused, reported, targetVersion)
+		return msg.Errorf("%w: the new program reports version %q, which does not match the target version %s", errUpgradeRefused, reported, targetVersion)
 	}
 	return nil
 }

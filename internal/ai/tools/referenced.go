@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
@@ -83,7 +84,7 @@ func (r *Registry) resolveReadableTab(ctx context.Context, jobID string, scope S
 		return "", ErrTerminalReplaced
 	}
 	if r.deps.Terminal == nil {
-		return "", errors.New("终端服务未配置")
+		return "", msg.New("The terminal service is not configured")
 	}
 	return candidate, nil
 }

@@ -34,13 +34,13 @@ describe("takeover steal-back truthfulness", () => {
     mocks.exit.mockRejectedValue(new Error("offline"));
     await stealBack();
     expect(useUi.getState().takeover).toEqual(current);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/可能仍在操作/));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/may still be operating/));
   });
 
   it("clears the banner only after successful exit", async () => {
     useUi.getState().setTakeover(takeover());
     await stealBack();
-    expect(mocks.exit).toHaveBeenCalledWith("tab", "token", "用户收回控制权");
+    expect(mocks.exit).toHaveBeenCalledWith("tab", "token", "The user took back control");
     // Exit carries the user's reason to the run; a prior cancel would replace it with a generic one.
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(useUi.getState().takeover).toBeNull();

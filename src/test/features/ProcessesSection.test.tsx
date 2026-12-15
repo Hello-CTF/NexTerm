@@ -61,7 +61,7 @@ function mountSection(ws: Workspace | null = workspace, visible = true) {
 const q = (view: MountedView, sel: string) => view.container.querySelector<HTMLElement>(sel);
 
 async function refreshed(view: MountedView) {
-  click(q(view, 'button[aria-label="刷新进程"]')!);
+  click(q(view, 'button[aria-label="Refresh processes"]')!);
   await flushUntil(() => view.container.querySelector("tbody") !== null);
 }
 
@@ -96,7 +96,7 @@ afterEach(() => {
 describe("ProcessesSection", () => {
   it("asks to connect without a workspace and sends no request", () => {
     const view = mountSection(null);
-    expect(view.container.textContent).toContain("打开并连接工作区");
+    expect(view.container.textContent).toContain("Open and connect the workspace");
     expect(mocks.list).not.toHaveBeenCalled();
   });
 
@@ -104,11 +104,11 @@ describe("ProcessesSection", () => {
     const view = mountSection();
     expect(mocks.list).not.toHaveBeenCalled();
     await refreshed(view);
-    await flushUntil(() => q(view, 'button[aria-label="转发并打开 8080"]') !== null);
+    await flushUntil(() => q(view, 'button[aria-label="Forward and open 8080"]') !== null);
     expect(mocks.list).toHaveBeenCalledWith({ sessionId: "s1" });
     expect(mocks.portsList).toHaveBeenCalledWith({ sessionId: "s1", processes: true });
     expect(q(view, 'tr[data-pid="100"]')!.textContent).toContain("8080");
-    click(q(view, 'button[aria-label="转发并打开 8080"]')!);
+    click(q(view, 'button[aria-label="Forward and open 8080"]')!);
     expect(mocks.forwardAndOpen).toHaveBeenCalledWith({ sessionId: "s1", host: expect.any(String), port: 8080 });
   });
 
@@ -116,14 +116,14 @@ describe("ProcessesSection", () => {
     mocks.portsList.mockRejectedValue(new Error("no ss"));
     const view = mountSection();
     await refreshed(view);
-    await flushUntil(() => view.container.textContent!.includes("未能读取端口"));
+    await flushUntil(() => view.container.textContent!.includes("Failed to read ports"));
     expect(q(view, 'tr[data-pid="100"]')).not.toBeNull();
   });
 
   it("filters by search text", async () => {
     const view = mountSection();
     await refreshed(view);
-    setInputValue(q(view, 'input[aria-label="搜索进程"]') as HTMLInputElement, "REDIS");
+    setInputValue(q(view, 'input[aria-label="Search processes"]') as HTMLInputElement, "REDIS");
     expect(q(view, 'tr[data-pid="100"]')).toBeNull();
     expect(q(view, 'tr[data-pid="200"]')).not.toBeNull();
   });
@@ -132,14 +132,14 @@ describe("ProcessesSection", () => {
     mocks.list.mockResolvedValue({ processes: [proc(100, "nginx")], platform: "posix", format: "ps", partial: ["cpu", "user"] });
     const view = mountSection();
     await refreshed(view);
-    expect(view.container.textContent).toContain("该主机未提供：CPU、用户");
+    expect(view.container.textContent).toContain("Not provided by this host: CPU, User");
   });
 
   it("previews the exact command, then runs after confirmation", async () => {
     mocks.confirmDialog.mockResolvedValue(true);
     const view = mountSection();
     await refreshed(view);
-    click(q(view, 'button[aria-label="结束进程 100"]')!);
+    click(q(view, 'button[aria-label="End process 100"]')!);
     await flushUntil(() => mocks.kill.mock.calls.length === 2);
     const text = mocks.confirmDialog.mock.calls[0][0] as string;
     expect(text).toContain("kill -TERM 100");
@@ -156,7 +156,7 @@ describe("ProcessesSection", () => {
     mocks.confirmDialog.mockResolvedValue(false);
     const view = mountSection();
     await refreshed(view);
-    click(q(view, 'button[aria-label="结束进程 100"]')!);
+    click(q(view, 'button[aria-label="End process 100"]')!);
     await flushUntil(() => mocks.confirmDialog.mock.calls.length === 1);
     await flush();
     expect(mocks.kill).toHaveBeenCalledTimes(1);
@@ -166,11 +166,11 @@ describe("ProcessesSection", () => {
     mocks.confirmDialog.mockResolvedValue(true);
     const view = mountSection();
     await refreshed(view);
-    click(q(view, 'button[aria-label="强制结束进程 100"]')!);
+    click(q(view, 'button[aria-label="Force quit process 100"]')!);
     await flushUntil(() => mocks.kill.mock.calls.length === 2);
     expect(mocks.kill.mock.calls[0][0].force).toBe(true);
     expect(mocks.kill.mock.calls[1][0].force).toBe(true);
-    expect(mocks.confirmDialog.mock.calls[0][0]).toContain("清理");
+    expect(mocks.confirmDialog.mock.calls[0][0]).toContain("no chance to clean up");
   });
 
   it("shows the audit failure and hides actions for pid 1", async () => {
@@ -183,15 +183,15 @@ describe("ProcessesSection", () => {
     );
     const view = mountSection();
     await refreshed(view);
-    expect(q(view, 'button[aria-label="结束进程 1"]')).toBeNull();
-    click(q(view, 'button[aria-label="结束进程 100"]')!);
-    await flushUntil(() => view.container.textContent!.includes("已执行，但审计记录写入失败：disk full"));
+    expect(q(view, 'button[aria-label="End process 1"]')).toBeNull();
+    click(q(view, 'button[aria-label="End process 100"]')!);
+    await flushUntil(() => view.container.textContent!.includes("Executed, but writing the audit record failed: disk full"));
   });
 
   it("auto refresh is off by default, ticks every 5 seconds when on and stops when off", async () => {
     vi.useFakeTimers();
     const view = mountSection();
-    const toggle = q(view, 'input[aria-label="自动刷新（5 秒）"]') as HTMLInputElement;
+    const toggle = q(view, 'input[aria-label="Auto refresh (5 s)"]') as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20000);
@@ -238,7 +238,7 @@ describe("ProcessesSection review fixes", () => {
     });
     const view = mountSection();
     await refreshed(view);
-    click(q(view, 'button[aria-label="结束进程 100"]')!);
+    click(q(view, 'button[aria-label="End process 100"]')!);
     await flushUntil(() => mocks.kill.mock.calls.length === 2);
     for (const call of mocks.kill.mock.calls) {
       expect(call[0]).toMatchObject({ pid: 100, name: "nginx", ppid: 7, started: "Mon Jan  1 00:00:00 2024" });
@@ -250,15 +250,15 @@ describe("ProcessesSection review fixes", () => {
     mocks.list.mockResolvedValue({ processes: [proc(100, "nginx")], platform: "posix", format: "ps", skippedRows: 3 });
     const view = mountSection();
     await refreshed(view);
-    expect(view.container.textContent).toContain("有 3 行无法解析，已跳过");
+    expect(view.container.textContent).toContain("3 lines could not be parsed and were skipped");
   });
 
   it("shows a dash for elapsed time and names it as missing when partial has elapsed", async () => {
     mocks.list.mockResolvedValue({ processes: [proc(100, "nginx")], platform: "posix", format: "ps-busybox-min", partial: ["elapsed"] });
     const view = mountSection();
     await refreshed(view);
-    expect(view.container.textContent).toContain("该主机未提供：运行时长");
-    expect(q(view, 'tr[data-pid="100"]')!.textContent).not.toContain("1分30秒");
+    expect(view.container.textContent).toContain("Not provided by this host: Uptime");
+    expect(q(view, 'tr[data-pid="100"]')!.textContent).not.toContain("1m 30s");
     expect(q(view, 'tr[data-pid="100"]')!.querySelectorAll("td")[5].textContent).toBe("-");
   });
 
@@ -276,19 +276,19 @@ describe("ProcessesSection review fixes", () => {
     const view = mountSection();
     await refreshed(view);
     for (const pid of [4, 300, 310]) {
-      expect(q(view, `button[aria-label="结束进程 ${pid}"]`)).toBeNull();
-      expect(q(view, `button[aria-label="强制结束进程 ${pid}"]`)).toBeNull();
+      expect(q(view, `button[aria-label="End process ${pid}"]`)).toBeNull();
+      expect(q(view, `button[aria-label="Force quit process ${pid}"]`)).toBeNull();
     }
-    expect(q(view, 'button[aria-label="结束进程 400"]')).not.toBeNull();
-    expect(q(view, 'button[aria-label="强制结束进程 400"]')).not.toBeNull();
+    expect(q(view, 'button[aria-label="End process 400"]')).not.toBeNull();
+    expect(q(view, 'button[aria-label="Force quit process 400"]')).not.toBeNull();
   });
 
   it("does not hide posix processes that share a Windows critical name", async () => {
     mocks.list.mockResolvedValue({ processes: [proc(4, "smss"), proc(5, "lsass")], platform: "posix", format: "ps" });
     const view = mountSection();
     await refreshed(view);
-    expect(q(view, 'button[aria-label="结束进程 4"]')).not.toBeNull();
-    expect(q(view, 'button[aria-label="结束进程 5"]')).not.toBeNull();
+    expect(q(view, 'button[aria-label="End process 4"]')).not.toBeNull();
+    expect(q(view, 'button[aria-label="End process 5"]')).not.toBeNull();
   });
 
   it("explains the CPU column basis in a tooltip", async () => {
@@ -307,7 +307,7 @@ describe("ProcessesSection review fixes", () => {
     });
     const view = mountSection();
     await refreshed(view);
-    click(q(view, 'button[aria-label="结束进程 100"]')!);
+    click(q(view, 'button[aria-label="End process 100"]')!);
     await flushUntil(() => view.container.textContent!.includes("boom-kill"));
     await flush();
     expect(mocks.list).toHaveBeenCalledTimes(1);
@@ -320,9 +320,9 @@ describe("ProcessesSection review fixes", () => {
     expect(mocks.list).toHaveBeenCalledTimes(1);
     const slow = deferred<unknown>();
     mocks.list.mockImplementationOnce(() => slow.promise);
-    click(q(view, 'button[aria-label="刷新进程"]')!);
+    click(q(view, 'button[aria-label="Refresh processes"]')!);
     await flushUntil(() => mocks.list.mock.calls.length === 2);
-    click(q(view, 'button[aria-label="结束进程 100"]')!);
+    click(q(view, 'button[aria-label="End process 100"]')!);
     await flushUntil(() => mocks.kill.mock.calls.length === 2);
     await flush();
     expect(mocks.list).toHaveBeenCalledTimes(2);
@@ -335,7 +335,7 @@ describe("ProcessesSection review fixes", () => {
   it("pauses auto refresh while the document is hidden and resumes when visible", async () => {
     vi.useFakeTimers();
     const view = mountSection();
-    click(q(view, 'input[aria-label="自动刷新（5 秒）"]')!);
+    click(q(view, 'input[aria-label="Auto refresh (5 s)"]')!);
     await tick(5000);
     expect(mocks.list).toHaveBeenCalledTimes(1);
     setHidden(true);
@@ -356,7 +356,7 @@ describe("ProcessesSection review fixes", () => {
       createElement(QueryClientProvider, { client }, createElement(ProcessesSection, { workspace, visible, hostName: "web-01" }));
     const view = mount(node(true));
     mounted = view;
-    click(q(view, 'input[aria-label="自动刷新（5 秒）"]')!);
+    click(q(view, 'input[aria-label="Auto refresh (5 s)"]')!);
     await tick(5000);
     expect(mocks.list).toHaveBeenCalledTimes(1);
     act(() => view.root.render(node(false)));
@@ -389,10 +389,10 @@ describe("ProcessesSection paging and links", () => {
     mounted = view;
     await refreshed(view);
     expect(view.container.querySelectorAll("tbody tr")).toHaveLength(50);
-    expect(view.container.textContent).toContain("第 1 / 3 页");
-    expect(q(view, "[data-list-count]")!.textContent).toBe("共 130 个");
-    click([...view.container.querySelectorAll("button")].find((button) => button.textContent === "下一页")!);
-    await flushUntil(() => view.container.textContent!.includes("第 2 / 3 页"));
+    expect(view.container.textContent).toContain("Page 1 / 3");
+    expect(q(view, "[data-list-count]")!.textContent).toBe("130 items in total");
+    click([...view.container.querySelectorAll("button")].find((button) => button.textContent === "Next page")!);
+    await flushUntil(() => view.container.textContent!.includes("Page 2 / 3"));
     expect(q(view, 'tr[data-pid="1050"]')).not.toBeNull();
   });
 
@@ -404,13 +404,13 @@ describe("ProcessesSection paging and links", () => {
     await flushUntil(() => linked.view.container.querySelector('tr[data-pid="1125"]') !== null);
     expect(mocks.list).toHaveBeenCalledTimes(1);
     expect(linked.view.container.querySelector('tr[data-pid="1125"]')!.className).toContain("is-focused");
-    expect(linked.view.container.textContent).toContain("第 3 / 3 页");
+    expect(linked.view.container.textContent).toContain("Page 3 / 3");
 
-    setInputValue(linked.view.container.querySelector<HTMLInputElement>('input[aria-label="搜索进程"]')!, "postgres");
+    setInputValue(linked.view.container.querySelector<HTMLInputElement>('input[aria-label="Search processes"]')!, "postgres");
     await flushUntil(() => linked.view.container.querySelectorAll("tbody tr").length === 1);
     linked.rerender({ focus: { value: 1001, nonce: 2 } });
     await flushUntil(() => linked.view.container.querySelector('tr[data-pid="1001"]') !== null);
-    expect(linked.view.container.querySelector<HTMLInputElement>('input[aria-label="搜索进程"]')!.value).toBe("");
+    expect(linked.view.container.querySelector<HTMLInputElement>('input[aria-label="Search processes"]')!.value).toBe("");
     expect(linked.view.container.querySelector('tr[data-pid="1001"]')!.className).toContain("is-focused");
   });
 
@@ -419,8 +419,8 @@ describe("ProcessesSection paging and links", () => {
     const linked = mountLinked({ onShowPort });
     mounted = linked.view;
     await refreshed(linked.view);
-    await flushUntil(() => linked.view.container.querySelector('button[aria-label="查看端口 8080"]') !== null);
-    click(linked.view.container.querySelector('button[aria-label="查看端口 8080"]')!);
+    await flushUntil(() => linked.view.container.querySelector('button[aria-label="View port 8080"]') !== null);
+    click(linked.view.container.querySelector('button[aria-label="View port 8080"]')!);
     expect(onShowPort).toHaveBeenCalledWith(8080);
   });
 });

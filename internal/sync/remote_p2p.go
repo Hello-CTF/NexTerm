@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 )
@@ -29,7 +30,7 @@ func (p *RemoteProxy) P2PConfig(ctx context.Context) (*agent.P2PConfig, error) {
 // P2PGrant asks POST /fleet/devices/{id}/p2p/grant for a grant bound to clientPub; it also renews one.
 func (p *RemoteProxy) P2PGrant(ctx context.Context, deviceID string, clientPub ed25519.PublicKey) (*p2pclient.Grant, error) {
 	if deviceID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "deviceId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("deviceId cannot be empty"))
 	}
 	return remoteGet(ctx, p, func(ctx context.Context, client *remoteClient) (*p2pclient.Grant, error) {
 		var view p2pclient.Grant
@@ -56,7 +57,7 @@ func (p *RemoteProxy) DeviceP2PKeyState(ctx context.Context, deviceID string) (s
 			return device.Agent.P2PKey.State, nil
 		}
 	}
-	return "", ipc.NewError(ipc.CodeNotFound, "设备不存在或已撤销")
+	return "", ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist or has been revoked"))
 }
 
 // P2PEndpoint is the linked server URL, whether the API goes through a proxy (manual or from the environment),
@@ -85,7 +86,7 @@ func p2pEndpoint(config RemoteConfig) p2pclient.Endpoint {
 // agent carry one. With resume, refusals that a retry cannot fix are rstream.Permanent.
 func (p *RemoteProxy) DialDeviceBridgeCarrier(ctx context.Context, deviceID, purpose string, resume bool) (net.Conn, bool, error) {
 	if deviceID == "" {
-		return nil, false, ipc.NewError(ipc.CodeBadParam, "deviceId 不能为空")
+		return nil, false, ipc.NewError(ipc.CodeBadParam, msg.T("deviceId cannot be empty"))
 	}
 	conn, stream, err := p.dialDeviceBridgeCarrier(ctx, deviceID, purpose, resume)
 	if err != nil && resume {
@@ -97,7 +98,7 @@ func (p *RemoteProxy) DialDeviceBridgeCarrier(ctx context.Context, deviceID, pur
 // DialDeviceSignal opens the raw p2p-signal bridge to a device.
 func (p *RemoteProxy) DialDeviceSignal(ctx context.Context, deviceID string) (net.Conn, error) {
 	if deviceID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "deviceId 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("deviceId cannot be empty"))
 	}
 	var conn net.Conn
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {

@@ -28,7 +28,7 @@ describe("ToastStack", () => {
       const text = [...view.container.querySelectorAll("span")].find((n) => n.textContent === "boom")!;
       act(() => text.click());
       expect(useUi.getState().toasts.length).toBe(4);
-      act(() => [...view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="关闭通知"]')].at(-1)!.click());
+      act(() => [...view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Dismiss notification"]')].at(-1)!.click());
       expect(useUi.getState().toasts.map((t) => t.text)).not.toContain("boom");
     } finally {
       view.unmount();
@@ -63,7 +63,7 @@ describe("ToastStack", () => {
         useUi.getState().pushToast("error", describeError({ code: "db", message: "SQLITE_BUSY: database is locked" }));
       });
       const details = view.container.querySelector("details");
-      expect(details?.textContent).toContain("详情");
+      expect(details?.textContent).toContain("Details");
       expect(details?.textContent).toContain("SQLITE_BUSY");
       expect(view.container.querySelector("span")?.textContent).not.toContain("SQLITE_BUSY");
     } finally {
@@ -134,7 +134,7 @@ describe("ToastStack", () => {
     const view = mount(createElement(ToastStack));
     try {
       act(() => useUi.getState().pushToast("success", "saved"));
-      act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="关闭通知"]')!.click());
+      act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]')!.click());
       expect(useUi.getState().toasts).toEqual([]);
       const leaving = view.container.querySelector<HTMLElement>(".nx-toast");
       expect(leaving?.classList.contains("is-leaving")).toBe(true);
@@ -156,7 +156,7 @@ describe("ToastStack", () => {
     const view = mount(createElement(ToastStack));
     try {
       act(() => useUi.getState().pushToast("info", "brief"));
-      act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="关闭通知"]')!.click());
+      act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]')!.click());
       expect(view.container.querySelector(".nx-toast")).toBeNull();
     } finally {
       view.unmount();
@@ -182,7 +182,7 @@ describe("ToastStack accessibility and focus", () => {
     try {
       act(() => outside.focus());
       act(() => useUi.getState().pushToast("info", "focus-me"));
-      const close = view.container.querySelector<HTMLButtonElement>('button[aria-label="关闭通知"]')!;
+      const close = view.container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]')!;
       act(() => close.focus());
       expect(document.activeElement).toBe(close);
       act(() => close.click());
@@ -203,11 +203,11 @@ describe("ToastStack accessibility and focus", () => {
         useUi.getState().pushToast("info", "one");
         useUi.getState().pushToast("info", "two");
       });
-      const closes = view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="关闭通知"]');
+      const closes = view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Dismiss notification"]');
       act(() => closes[0].focus());
       outside.remove();
       act(() => closes[0].click());
-      const remaining = view.container.querySelector<HTMLButtonElement>('.nx-toast:not(.is-leaving) button[aria-label="关闭通知"]')!;
+      const remaining = view.container.querySelector<HTMLButtonElement>('.nx-toast:not(.is-leaving) button[aria-label="Dismiss notification"]')!;
       expect(document.activeElement).toBe(remaining);
     } finally {
       view.unmount();

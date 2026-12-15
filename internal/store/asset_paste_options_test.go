@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -139,5 +140,23 @@ func TestAssetEditKeepsUnchangedStoredWakeAndViaValues(t *testing.T) {
 	fixed := `{"wakeMac":"AA:BB:CC:DD:EE:01","viaAssetId":5}`
 	if _, err := db.AssetUpdate(ctx, row.ID, AssetPatch{OptionsJSON: &fixed}); err != nil {
 		t.Fatalf("a valid wake value with an odd viaAssetId was blocked: %v", err)
+	}
+}
+
+// The reason a paste directory is rejected stays a message of its own behind the label, so the interface can
+// translate both.
+func TestAssetPasteOptionsErrorWrapsTheReason(t *testing.T) {
+	for key, label := range map[string]string{
+		AssetOptionPasteUploadDir:   "The paste upload directory is invalid: ",
+		AssetOptionPasteTerminalDir: "The corresponding path in the terminal is invalid: ",
+	} {
+		err := validateAssetPasteOptions(`{"pasteUploadDir":"/srv","` + key + `":"tmp"}`)
+		var appErr *ipc.Error
+		if !errors.As(err, &appErr) || appErr.Message != "Argument error: "+label+"The path must be an absolute path starting with /" {
+			t.Fatalf("%s error = %v", key, err)
+		}
+		if !errors.Is(err, errString("The path must be an absolute path starting with /")) {
+			t.Fatalf("%s error does not wrap the reason: %v", key, err)
+		}
 	}
 }

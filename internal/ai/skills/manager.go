@@ -350,7 +350,7 @@ func load(ctx context.Context, settings Settings, ownerID string, index *Index) 
 	}
 	var persisted persistedState
 	if err := json.Unmarshal([]byte(raw), &persisted); err != nil {
-		slog.Warn("AI 技能数据损坏，已隔离并替换为空状态", "error", err)
+		slog.Warn("AI skill data was corrupted; it has been quarantined and replaced with an empty state", "error", err)
 		return loadResult{overrides: map[string]Override{}, needsSave: true}, nil
 	}
 	if persisted.Version <= 0 || persisted.Version > StoreVersion {

@@ -39,27 +39,27 @@ async function askConflictPolicy(
   conflict: FileEntryDto,
   moreComing: boolean,
 ): Promise<PolicyAnswer | null> {
-  const detail = conflict.kind === "dir" ? t("目录") : t("文件 · {value}", { value: formatSize(conflict.size) });
-  const key = await askChoice(t("「{name}」在目标目录已存在（{detail}）。如何处理这个冲突？", { name, detail }), {
-    title: t("上传冲突"),
+  const detail = conflict.kind === "dir" ? t("Directory") : t("Files · {value}", { value: formatSize(conflict.size) });
+  const key = await askChoice(t("\"{name}\" already exists in the target directory ({detail}). How do you want to resolve this conflict?", { name, detail }), {
+    title: t("Upload conflict"),
     level: "warning",
     choices: [
-      { key: "skip", label: t("跳过"), hint: t("保留远端现有内容，不上传该文件"), primary: true },
-      { key: "overwrite", label: t("覆盖"), hint: t("用本地文件替换远端现有内容"), danger: true },
-      { key: "keepBoth", label: t("保留两者"), hint: t("远端自动重命名（如 a (1).txt）后上传") },
+      { key: "skip", label: t("Skip"), hint: t("Keep the existing remote content and do not upload this file"), primary: true },
+      { key: "overwrite", label: t("Overwrite"), hint: t("Replace the existing remote content with the local file"), danger: true },
+      { key: "keepBoth", label: t("Keep both"), hint: t("Upload after the remote side auto-renames it (such as a (1).txt)") },
       ...(moreComing
         ? [
-            { key: "skip-all", label: t("跳过，并应用到本次队列"), hint: t("本次队列中其余冲突也全部跳过") },
+            { key: "skip-all", label: t("Skip and apply to this queue"), hint: t("Skip all remaining conflicts in this queue too") },
             {
               key: "overwrite-all",
-              label: t("覆盖，并应用到本次队列"),
-              hint: t("本次队列中其余冲突也全部覆盖"),
+              label: t("Overwrite and apply to this queue"),
+              hint: t("Overwrite all remaining conflicts in this queue too"),
               danger: true,
             },
             {
               key: "keepBoth-all",
-              label: t("保留两者，并应用到本次队列"),
-              hint: t("本次队列中其余冲突也全部自动重命名"),
+              label: t("Keep both and apply to this queue"),
+              hint: t("Automatically rename all remaining conflicts in this queue too"),
             },
           ]
         : []),
@@ -125,7 +125,7 @@ export async function enqueueUploadWithConflicts(args: {
       answer = await askConflictPolicy(name, conflict, moreComing);
     }
     if (!answer) {
-      pushToast("info", t("已取消上传，所有文件保持原样"));
+      pushToast("info", t("Upload canceled; all files left unchanged"));
       return false;
     }
     if (answer.applyAll) batchPolicy = answer.kind;
@@ -152,7 +152,7 @@ export async function localPathsFromFiles(files: File[]): Promise<string[] | nul
       return staged;
     } catch (e) {
       for (const p of staged) await dropStaged(p).catch(() => undefined);
-      pushToast("error", t("未能读取拖入文件：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to read dropped file: {value}", { value: describeError(e) }));
       return null;
     }
   }
@@ -185,7 +185,7 @@ export async function dropLocalFiles(args: {
           refreshDir: args.dir,
         });
       } catch (e) {
-        pushToast("error", t("上传失败：{value}", { value: describeError(e) }));
+        pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
       }
     }
     return;
@@ -201,7 +201,7 @@ export async function dropLocalFiles(args: {
       refreshDir: args.dir,
     });
   } catch (e) {
-    pushToast("error", t("上传失败：{value}", { value: describeError(e) }));
+    pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
   } finally {
     if (!enqueued) {
       for (const p of localPaths) await dropStaged(p).catch(() => undefined);
@@ -225,14 +225,14 @@ export async function dropUploadFiles(args: {
 
 async function askFolderMergePolicy(folderName: string): Promise<ConflictPolicy | null> {
   const key = await askChoice(
-    t("目标目录已存在文件夹「{folderName}」，上传会合并进去。其中的同名文件如何处理？", { folderName }),
+    t("A folder named \"{folderName}\" already exists in the target directory, and the upload will be merged into it. How should files with the same name be handled?", { folderName }),
     {
-      title: t("上传文件夹"),
+      title: t("Upload folder"),
       level: "warning",
       choices: [
-        { key: "skip", label: t("跳过同名文件"), hint: t("远端同名文件保持原样"), primary: true },
-        { key: "overwrite", label: t("覆盖同名文件"), hint: t("远端同名文件将被替换"), danger: true },
-        { key: "keepBoth", label: t("同名文件自动重命名"), hint: t("远端自动重命名（如 a (1).txt）后上传") },
+        { key: "skip", label: t("Skip files with the same name"), hint: t("Leave the remote file with the same name as is"), primary: true },
+        { key: "overwrite", label: t("Overwrite files with the same name"), hint: t("The remote file with the same name will be replaced"), danger: true },
+        { key: "keepBoth", label: t("Automatically rename files with the same name"), hint: t("Upload after the remote side auto-renames it (such as a (1).txt)") },
       ],
     },
   );
@@ -283,25 +283,25 @@ export async function enqueueFolderUpload(args: {
   const top = findConflict(folderName, siblings, ci);
   if (top && top.kind !== "dir") {
     const key = await askChoice(
-      t("目标目录已存在同名文件「{folderName}」，无法在其位置创建文件夹。", { folderName }),
+      t("A file named \"{folderName}\" already exists in the target directory, so a folder cannot be created there.", { folderName }),
       {
-        title: t("上传文件夹"),
+        title: t("Upload folder"),
         level: "warning",
         choices: [
           {
             key: "keepBoth",
-            label: t("保留两者"),
-            hint: t("文件夹自动重命名（如 pics (1)）后上传"),
+            label: t("Keep both"),
+            hint: t("Rename the folder automatically (for example pics (1)) and upload"),
             primary: true,
           },
-          { key: "skip", label: t("不上传"), hint: t("远端保持原样") },
+          { key: "skip", label: t("Do not upload"), hint: t("Leave remote as is") },
         ],
       },
     );
     if (key !== "keepBoth") {
       pushToast(
         "info",
-        key === "skip" ? t("已跳过文件夹上传，远端保持原样") : t("已取消上传，所有文件保持原样"),
+        key === "skip" ? t("Folder upload skipped; the remote side is left unchanged") : t("Upload canceled; all files left unchanged"),
       );
       return false;
     }
@@ -324,7 +324,7 @@ export async function enqueueFolderUpload(args: {
   if (top && top.kind === "dir" && uploads.length > 0) {
     const policy = await askFolderMergePolicy(folderName);
     if (!policy) {
-      pushToast("info", t("已取消上传，所有文件保持原样"));
+      pushToast("info", t("Upload canceled; all files left unchanged"));
       return false;
     }
     if (policy !== "overwrite") {
@@ -361,14 +361,16 @@ export async function enqueueFolderUpload(args: {
   }
   if (args.files.length === 0) {
     if (mkdirFailed.length > 0) {
-      pushToast("error", t("创建空文件夹失败：{value}", { value: mkdirFailed[0] }));
+      pushToast("error", t("Failed to create the empty folder: {value}", { value: mkdirFailed[0] }));
       return false;
     }
-    pushToast("success", t("已创建空文件夹「{folderName}」", { folderName }));
+    pushToast("success", t("Created empty folder \"{folderName}\"", { folderName }));
   } else if (mkdirFailed.length > 0) {
     pushToast(
       "error",
-      t("部分空目录创建失败：{value}{value2}", { value: mkdirFailed[0], value2: mkdirFailed.length > 1 ? t(" 等 {length} 个", { length: mkdirFailed.length }) : "" }),
+      mkdirFailed.length > 1
+        ? t("Some empty directories could not be created: {path} and others ({length} total)", { path: mkdirFailed[0], length: mkdirFailed.length })
+        : t("Some empty directories could not be created: {path}", { path: mkdirFailed[0] }),
     );
   }
   return true;

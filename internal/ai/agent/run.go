@@ -21,6 +21,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ai/usage"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/model"
@@ -111,7 +112,7 @@ func (r *Runner) runJob(current *job) {
 	var runErr error
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			runErr = fmt.Errorf("AI 任务内部错误: %v", recovered)
+			runErr = msg.Errorf("AI task internal error: %v", recovered)
 		}
 		if errors.Is(runErr, errRunPaused) {
 			r.parkOrHandoff(current)
@@ -129,7 +130,7 @@ func (r *Runner) consumeResumed(current *job, iterator *adk.AsyncIterator[*adk.A
 	var runErr error
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			runErr = fmt.Errorf("AI 任务内部错误: %v", recovered)
+			runErr = msg.Errorf("AI task internal error: %v", recovered)
 		}
 		if errors.Is(runErr, errRunPaused) {
 			r.parkOrHandoff(current)
@@ -192,16 +193,16 @@ func (r *Runner) watchHITL(current *job) {
 func hitlTerminalError(terminal *hitl.Event) error {
 	switch terminal.Reason {
 	case hitl.TerminalExpired:
-		return errors.New("AI 确认请求已过期，请重新发送")
+		return msg.New("The AI confirmation request has expired; send it again")
 	case hitl.TerminalFailed:
 		if terminal.Message != "" {
 			return errors.New(terminal.Message)
 		}
-		return errors.New("AI 任务失败")
+		return msg.New("AI task failed")
 	case hitl.TerminalCanceled:
 		return context.Canceled
 	default:
-		return errors.New("AI 任务已结束")
+		return msg.New("AI task has ended")
 	}
 }
 
@@ -247,7 +248,7 @@ func (r *Runner) setupEino(current *job, assembleInput bool) error {
 		}
 	}
 	if r.config.Model == nil || r.config.Tools == nil {
-		return errors.New("Eino ChatModel 或工具注册表未配置")
+		return msg.New("Eino ChatModel or tool registry is not configured")
 	}
 	scope := current.args.Scope
 	permission, err := r.effectivePermission(current.ctx, scope)
@@ -277,7 +278,7 @@ func (r *Runner) setupEino(current *job, assembleInput bool) error {
 	})
 	compaction.todos = func() []tools.TodoItem { return r.config.Tools.Todos(current.id) }
 	compaction.onSummaryFailed = func(err error) {
-		slog.Warn("AI 历史摘要失败，本轮改为裁剪早期内容", "job", current.id, "error", err)
+		slog.Warn("AI history summary failed; this run trims earlier content instead", "job", current.id, "error", err)
 		detail := summaryFailedNotice
 		event := statusEvent("compacting", runtime.currentTurn())
 		event.Detail = &detail
@@ -361,7 +362,7 @@ func (r *Runner) setupEino(current *job, assembleInput bool) error {
 
 // summaryFailedNotice is shown in the run status when the history summary
 // failed and the run continues with trimmed history.
-const summaryFailedNotice = "历史摘要失败，本轮改为裁剪早期内容后继续"
+var summaryFailedNotice = msg.T("History summary failed; this run continues after trimming earlier content")
 
 // assembleInput builds a new run's model input from the conversation history
 // and the run's context.
@@ -449,7 +450,7 @@ func (r *Runner) deliverSteers(current *job, state *adk.ChatModelAgentState) ([]
 		}
 		if err := r.store.MsgInsert(current.ctx, current.args.ConversationID, "user", row, nil, nil); err != nil {
 			r.reportDroppedSteers(current, drained[index:])
-			return nil, fmt.Errorf("保存补充指令失败: %w", err)
+			return nil, msg.Errorf("Failed to save the follow-up instruction: %w", err)
 		}
 		state.Messages = append(state.Messages, steered)
 		pending = append(pending, Event{Type: "steered", Text: steered.Content})
@@ -463,14 +464,14 @@ func (r *Runner) deliverSteers(current *job, state *adk.ChatModelAgentState) ([]
 func (r *Runner) persistAutoSummary(current *job, summary string, replaced int) {
 	row := map[string]any{"type": historyTypeSummary, "summary": summary, "messages": replaced, "auto": true, "beforeJobId": current.id}
 	if err := r.store.MsgInsert(current.ctx, current.args.ConversationID, historyTypeSummary, row, nil, nil); err != nil {
-		slog.Warn("AI 自动历史摘要保存失败", "job", current.id, "error", err)
+		slog.Warn("Failed to save the automatic AI history summary", "job", current.id, "error", err)
 	}
 }
 
 func (r *Runner) modelFor(current *job) (model.BaseChatModel, uint64, error) {
 	if current.args.ModelProfileID != "" {
 		if r.config.ModelForProfile == nil {
-			return nil, 0, errors.New("AI 模型档案选择功能未配置")
+			return nil, 0, msg.New("AI model profile selection is not configured")
 		}
 		return r.config.ModelForProfile(current.ctx, current.args.ModelProfileID)
 	}
@@ -765,7 +766,7 @@ func (r *Runner) emitToolCalls(current *job, calls []schema.ToolCall) error {
 	for _, call := range calls {
 		toolCall := tools.Call{ID: call.ID, Name: call.Function.Name, Args: json.RawMessage(call.Function.Arguments)}
 		if toolCall.ID == "" {
-			return errors.New("模型返回了空 tool call ID")
+			return msg.New("The model returned an empty tool call ID")
 		}
 		if err := current.emit(current.ctx, Event{Type: "toolCall", ID: toolCall.ID, Name: toolCall.Name, Args: toolCall.Args, Display: tools.DisplayCall(toolCall)}); err != nil {
 			return err
@@ -796,7 +797,7 @@ func mapSubagentEvent(parentCallID string, depth int, event subagent.Event) Even
 func (r *Runner) emitToolResult(current *job, message *schema.Message) (tools.Output, string, error) {
 	var result tools.Output
 	if err := json.Unmarshal([]byte(message.Content), &result); err != nil {
-		return result, "", fmt.Errorf("解析领域工具 %s 结果失败: %w", message.ToolName, err)
+		return result, "", msg.Errorf("Failed to parse the result of domain tool %s: %w", message.ToolName, err)
 	}
 	if result.Change != nil {
 		if err := current.emit(current.ctx, Event{Type: "fileChange", ID: result.Change.ID, Path: result.Change.Path, FileSessionID: result.Change.SessionID, Before: result.Change.Before, After: result.Change.After}); err != nil {
@@ -861,7 +862,7 @@ func (r *Runner) handleInterrupt(current *job, contexts []*adk.InterruptCtx) err
 		}
 		return nil
 	}
-	return errors.New("收到无法识别的 Eino interrupt")
+	return msg.New("Received an unrecognized Eino interrupt")
 }
 
 func hitlInteraction(interaction tools.Interaction) (hitl.Kind, *hitl.Question, error) {
@@ -870,11 +871,11 @@ func hitlInteraction(interaction tools.Interaction) (hitl.Kind, *hitl.Question, 
 		return hitl.KindConfirm, nil, nil
 	case "question":
 		if interaction.Question == nil {
-			return "", nil, fmt.Errorf("未知 HITL 类型 %s", interaction.Kind)
+			return "", nil, msg.Errorf("Unknown HITL type %s", interaction.Kind)
 		}
 		return hitl.KindQuestion, &hitl.Question{Text: interaction.Question.Question, Options: interaction.Question.Options}, nil
 	default:
-		return "", nil, fmt.Errorf("未知 HITL 类型 %s", interaction.Kind)
+		return "", nil, msg.Errorf("Unknown HITL type %s", interaction.Kind)
 	}
 }
 
@@ -918,7 +919,7 @@ func (r *Runner) persistPartialAnswer(current *job) {
 		row["reasoning"] = reasoning
 	}
 	if err := r.store.MsgInsert(ctx, current.args.ConversationID, "assistant", row, nil, nil); err != nil {
-		slog.Warn("AI 部分回答保存失败", "job", current.id, "error", err)
+		slog.Warn("Failed to save the partial AI answer", "job", current.id, "error", err)
 	}
 }
 

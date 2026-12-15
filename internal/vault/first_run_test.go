@@ -16,7 +16,7 @@ func TestNotInitVaultGuidesInitializationInsteadOfUnlock(t *testing.T) {
 
 	_, _, err := v.EncryptCredential(ctx, "secret")
 	requireVaultCode(t, err, ipc.CodeVaultNotInit)
-	if !strings.Contains(err.Error(), "初始化") {
+	if !strings.Contains(err.Error(), "has not been initialized") {
 		t.Fatalf("first-run error should guide initialization, got %v", err)
 	}
 	row := store.CredentialRow{Cipher: store.CipherAES256GCM, Nonce: make([]byte, 12), Blob: []byte{1}}

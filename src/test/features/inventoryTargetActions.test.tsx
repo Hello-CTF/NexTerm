@@ -77,9 +77,9 @@ describe("inventory target actions", () => {
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
     expect(m.container.textContent).toContain("context/prod");
 
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "uname -a");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "uname -a");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     expect(mocks.call).toHaveBeenCalledTimes(1);
@@ -97,16 +97,16 @@ describe("inventory target actions", () => {
     expect(typeof args.args.operationId).toBe("string");
     expect(args.args.operationId.length).toBeGreaterThan(0);
     await waitForRendered(() => expect(m.container.textContent).toContain("Linux"));
-    expect(m.container.textContent).toContain("退出码 0");
+    expect(m.container.textContent).toContain("Exit code 0");
   });
 
   it("requires a container for docker context targets", async () => {
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).not.toHaveBeenCalled();
-    expect(m.container.textContent).toContain("请输入容器名");
+    expect(m.container.textContent).toContain("Enter a container name");
   });
 
   it.each<[string, string[]]>([
@@ -117,34 +117,34 @@ describe("inventory target actions", () => {
   ])("preserves quoted command arguments: %s", async (command, expected) => {
     mocks.call.mockResolvedValue({ output: "ok", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, command);
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, command);
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call.mock.calls[0][1].args.command).toEqual(expected);
   });
 
   it.each(["echo 'unfinished", "echo unfinished\\"])("rejects incomplete command quoting: %s", async (command) => {
     const m = (mounted = render({ kind: "kubernetes", target: podTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, command);
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, command);
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).not.toHaveBeenCalled();
-    expect(m.container.textContent).toMatch(/引号未闭合|转义符不完整/);
+    expect(m.container.textContent).toMatch(/Unclosed quote in the command|Incomplete escape character at the end of the command/);
   });
 
   it("selects the container for a kubernetes pod target", async () => {
     mocks.call.mockResolvedValue({ output: "ok\n", exitCode: 0 });
     const m = (mounted = render({ kind: "kubernetes", target: podTarget }));
     expect(m.container.textContent).toContain("ops/api-0");
-    const select = m.container.querySelector<HTMLButtonElement>('button[aria-label="容器"]')!;
+    const select = m.container.querySelector<HTMLButtonElement>('button[aria-label="Containers"]')!;
     click(select);
     expect([...m.container.querySelectorAll('[role="listbox"] [role="option"]')].map((option) => option.textContent)).toEqual(["app", "sidecar"]);
     click(select);
 
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    chooseSelectOption(m.container, "容器", "sidecar");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    chooseSelectOption(m.container, "Containers", "sidecar");
+    clickButton(m.container, "Run");
     await flush();
 
     expect(mocks.call).toHaveBeenCalledTimes(1);
@@ -165,16 +165,16 @@ describe("inventory target actions", () => {
       requireSession: true,
       sessions: [{ id: "sess-1", name: "prod-host" }],
     }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).not.toHaveBeenCalled();
-    expect(m.container.textContent).toContain("请选择受管会话");
+    expect(m.container.textContent).toContain("Choose a managed session");
 
     mocks.call.mockResolvedValue({ output: "ok\n", exitCode: 0 });
-    chooseSelectOption(m.container, "受管会话", "prod-host");
-    clickButton(m.container, "执行");
+    chooseSelectOption(m.container, "Managed session", "prod-host");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
     expect(mocks.call.mock.calls[0][1].args.sessionId).toBe("sess-1");
@@ -183,15 +183,15 @@ describe("inventory target actions", () => {
   it("rejects a production challenge without environment names and does not retry", async () => {
     mocks.call.mockRejectedValueOnce(challengeWithoutNames());
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "uname -a");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "uname -a");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
-    expect(document.body.querySelector('input[aria-label="输入生产环境确认文字"]')).toBeNull();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label^="Enter the environment name"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).toBeNull();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(m.container.textContent).not.toContain("退出码 0");
+    expect(m.container.textContent).not.toContain("Exit code 0");
   });
 
   it("retries the M15 typed challenge with the typed environment names and a fresh operationId", async () => {
@@ -206,15 +206,15 @@ describe("inventory target actions", () => {
       },
     }).mockResolvedValueOnce({ output: "ok\n", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "uname -a");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "uname -a");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="输入环境名 production"]');
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     if (!input) throw new Error("typed environment input not found");
     const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.includes("确认执行"),
+      (button) => button.textContent?.includes("Confirm run"),
     );
     expect(confirm?.disabled).toBe(true);
     setInputValue(input, "production");
@@ -239,60 +239,60 @@ describe("inventory target actions", () => {
   it("cancels the production confirmation without retrying", async () => {
     mocks.call.mockRejectedValueOnce(challenge());
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull();
 
-    const cancel = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("取消"));
+    const cancel = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Cancel"));
     act(() => cancel!.click());
     await flush();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).toBeNull();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(m.container.textContent).not.toContain("退出码");
+    expect(m.container.textContent).not.toContain("Exit code");
   });
 
   it("shows quoted arguments in production confirmation and retries the frozen argv", async () => {
     mocks.call.mockRejectedValueOnce(challenge()).mockResolvedValueOnce({ output: "ok", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, `printf '%s\\n' "it's fine"`);
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, `printf '%s\\n' "it's fine"`);
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     expect(document.body.textContent).toContain("'it'\\''s fine'");
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "changed");
-    setInputValue(document.body.querySelector('input[aria-label="输入环境名 production"]')!, "production");
-    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("确认执行"));
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "changed");
+    setInputValue(document.body.querySelector('input[aria-label="Enter the environment name production"]')!, "production");
+    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm run"));
     act(() => confirm!.click());
     await flush();
     expect(mocks.call.mock.calls[1][1].args.command).toEqual(["printf", "%s\\n", "it's fine"]);
   });
 
   it("presents a non-zero exit code with the preserved output", async () => {
-    mocks.call.mockRejectedValue({ code: "io", message: "命令已执行但返回非零退出码", detail: { exitCode: 7, output: "boom\n" } });
+    mocks.call.mockRejectedValue({ code: "io", message: "The command ran but returned a non-zero exit code", detail: { exitCode: 7, output: "boom\n" } });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "false");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "false");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     const alert = m.container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("非零退出码");
-    expect(alert?.textContent).toContain("退出码 7");
+    expect(alert?.textContent).toContain("non-zero exit code");
+    expect(alert?.textContent).toContain("Exit code 7");
     expect(alert?.textContent).toContain("boom");
   });
 
   it("clears the result with the settled clear action", async () => {
     mocks.call.mockResolvedValue({ output: "ok\n", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     await waitForRendered(() => expect(m.container.textContent).toContain("ok"));
 
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.querySelector('[role="status"]')).toBeNull();
     expect(m.container.textContent).not.toContain("ok");
@@ -302,26 +302,26 @@ describe("inventory target actions", () => {
     let resolveExec: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveExec = resolve; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
 
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
     const note = m.container.querySelector('[role="note"]');
-    expect(note?.textContent).toContain("命令仍在目标上执行");
-    expect(note?.textContent).toContain("不代表命令已停止");
-    expect(m.container.textContent).not.toContain("正在执行");
+    expect(note?.textContent).toContain("The command is still running on the target");
+    expect(note?.textContent).toContain("does not mean the command has stopped");
+    expect(m.container.textContent).not.toContain("Running…");
 
     await act(async () => { resolveExec({ output: "ignored secret\n", exitCode: 0 }); });
     await flush();
     expect(m.container.textContent).not.toContain("ignored secret");
     expect(m.container.querySelector('[role="status"]')).toBeNull();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令已结束");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Command finished");
 
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.querySelector('[role="note"]')).toBeNull();
   });
@@ -330,38 +330,38 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令仍在目标上执行");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("The command is still running on the target");
 
     // B must not start while A is still running: no second call, the
     // execute action stays disabled, and A's notice is not dropped.
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
-    clickButton(m.container, "执行");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令仍在目标上执行");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("The command is still running on the target");
 
     // A settles: the notice updates and its output stays hidden, but the
     // ignored generation is still tracked until the notice is cleared.
     await act(async () => { resolveA({ output: "A secret\n", exitCode: 0 }); });
     await flush();
     expect(m.container.textContent).not.toContain("A secret");
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令已结束");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Command finished");
     expect(execButton()?.disabled).toBe(true);
 
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.querySelector('[role="note"]')).toBeNull();
     expect(execButton()?.disabled).toBe(false);
 
     mocks.call.mockResolvedValueOnce({ output: "B ok\n", exitCode: 0 });
-    clickButton(m.container, "执行");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     await waitForRendered(() => expect(m.container.textContent).toContain("B ok"));
@@ -371,36 +371,36 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
     const note = () => m.container.querySelector('[role="note"]');
-    expect(note()?.textContent).toContain("命令仍在目标上执行");
+    expect(note()?.textContent).toContain("The command is still running on the target");
 
     // While A runs there is no effective clear: the button is absent, the
     // notice cannot be deleted, and B cannot start.
-    const clearButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "清除");
+    const clearButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Clear");
     expect(clearButton()).toBeUndefined();
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
-    clickButton(m.container, "执行");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(note()?.textContent).toContain("命令仍在目标上执行");
+    expect(note()?.textContent).toContain("The command is still running on the target");
 
     // A settles: done is shown without output, only now may the notice be
     // cleared, and only clearing it re-enables execution.
     await act(async () => { resolveA({ output: "A secret\n", exitCode: 0 }); });
     await flush();
     expect(m.container.textContent).not.toContain("A secret");
-    expect(note()?.textContent).toContain("命令已结束");
+    expect(note()?.textContent).toContain("Command finished");
     expect(execButton()?.disabled).toBe(true);
     expect(clearButton()).not.toBeUndefined();
 
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(note()).toBeNull();
     expect(execButton()?.disabled).toBe(false);
@@ -410,13 +410,13 @@ describe("inventory target actions", () => {
     let rejectExec: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
 
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     const cancelArgs = mocks.call.mock.calls[1][1].args;
@@ -428,17 +428,17 @@ describe("inventory target actions", () => {
     expect(cancelArgs.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
     expect(typeof cancelArgs.operationId).toBe("string");
 
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
     const note = m.container.querySelector('[role="note"]');
-    expect(note?.textContent).toContain("执行已取消");
-    expect(m.container.textContent).not.toContain("命令仍在目标上执行");
+    expect(note?.textContent).toContain("Run canceled");
+    expect(m.container.textContent).not.toContain("The command is still running on the target");
     expect(m.container.querySelector('[role="alert"]')).toBeNull();
 
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(false);
 
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.querySelector('[role="note"]')).toBeNull();
   });
@@ -447,13 +447,13 @@ describe("inventory target actions", () => {
     let rejectExec: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "other");
-    clickButton(m.container, "取消执行");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "other");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     const cancelArgs = mocks.call.mock.calls[1][1].args;
@@ -461,9 +461,9 @@ describe("inventory target actions", () => {
     expect(cancelArgs.container).toBe("web");
     expect(cancelArgs.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
 
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("cancel after editing the session selection still cancels the original exec", async () => {
@@ -475,34 +475,34 @@ describe("inventory target actions", () => {
       requireSession: true,
       sessions: [{ id: "sess-1", name: "prod-host" }, { id: "sess-2", name: "other-host" }],
     }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    chooseSelectOption(m.container, "受管会话", "prod-host");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    chooseSelectOption(m.container, "Managed session", "prod-host");
+    clickButton(m.container, "Run");
     await flush();
 
-    chooseSelectOption(m.container, "受管会话", "other-host");
-    clickButton(m.container, "取消执行");
+    chooseSelectOption(m.container, "Managed session", "other-host");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     const cancelArgs = mocks.call.mock.calls[1][1].args;
     expect(cancelArgs.sessionId).toBe("sess-1");
     expect(cancelArgs.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
 
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("keeps the in-flight exec cancellable on target switch with the frozen snapshot", async () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
 
     // Switch target while A is in flight: the operation is retained with
     // its cancel control (same owner), and B cannot start until it settles.
@@ -510,24 +510,24 @@ describe("inventory target actions", () => {
     act(() => m.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" })));
     await flush();
     expect(m.container.textContent).toContain("context/other");
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
     // The retained operation is cancelled with its frozen snapshot; A
     // settles as cancelled and B is not polluted by A's late result.
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     const cancelArgs = mocks.call.mock.calls[1][1].args;
     expect(cancelArgs.action).toBe("cancel");
     expect(cancelArgs.target).toEqual(dockerTarget);
     expect(cancelArgs.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
-    await act(async () => { rejectA({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectA({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
     expect(m.container.querySelector('[role="status"]')).toBeNull();
-    expect(m.container.textContent).not.toContain("执行已取消");
+    expect(m.container.textContent).not.toContain("Run canceled");
     expect(execButton()?.disabled).toBe(false);
   });
 
@@ -535,13 +535,13 @@ describe("inventory target actions", () => {
     let rejectExec: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "false");
-    clickButton(m.container, "取消执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "false");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     const cancelArgs = mocks.call.mock.calls[1][1].args;
@@ -549,18 +549,18 @@ describe("inventory target actions", () => {
     expect(cancelArgs.command).toEqual(["true"]);
     expect(cancelArgs.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
 
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("keeps the in-flight exec tracked on owner switch and restores cancel for the original owner", async () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     const operationIdA = mocks.call.mock.calls[0][1].args.operationId;
 
@@ -568,31 +568,31 @@ describe("inventory target actions", () => {
     // note and B cannot cancel it or start a replacement.
     act(() => m.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-b" })));
     await flush();
-    expect(m.container.textContent).toContain("切换回发起该操作的账号后才能取消");
+    expect(m.container.textContent).toContain("switch back to the account that started it to cancel");
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
     // Switch back to owner A: cancel is restored with A's own snapshot
     // identity and the operation is cancelled.
     act(() => m.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" })));
     await flush();
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     const cancelArgs = mocks.call.mock.calls[1][1].args;
     expect(cancelArgs.action).toBe("cancel");
     expect(cancelArgs.operationId).toBe(operationIdA);
     expect(cancelArgs.target).toEqual(dockerTarget);
-    await act(async () => { rejectA({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectA({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
     expect(execButton()?.disabled).toBe(false);
 
     // B's own launch uses a fresh operationId, never A's.
     mocks.call.mockResolvedValueOnce({ output: "B ok\n", exitCode: 0 });
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(3);
     expect(mocks.call.mock.calls[2][1].args.operationId).not.toBe(operationIdA);
@@ -600,74 +600,74 @@ describe("inventory target actions", () => {
 
   it("keeps cancel and ignore-results as distinct actions", async () => {
     let settleA: (resolve: boolean) => void = () => {};
-    mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve, reject) => { settleA = (ok) => (ok ? resolve({ output: "A\n", exitCode: 0 }) : reject({ code: "io", message: "执行已取消", detail: { cancelled: true } })); }));
+    mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve, reject) => { settleA = (ok) => (ok ? resolve({ output: "A\n", exitCode: 0 }) : reject({ code: "io", message: "Run canceled", detail: { cancelled: true } })); }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
-    const cancelButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "取消执行");
-    const ignoreButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "忽略结果");
+    const cancelButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Cancel run");
+    const ignoreButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Ignore result");
     expect(cancelButton()).not.toBeUndefined();
     expect(ignoreButton()).not.toBeUndefined();
 
     // Ignore never calls the cancel API and starts the still-running track.
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令仍在目标上执行");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("The command is still running on the target");
 
     // Settle A as ignored; the notice clears only through the clear action.
     await act(async () => { settleA(true); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令已结束");
-    clickButton(m.container, "清除");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Command finished");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.querySelector('[role="note"]')).toBeNull();
 
     // Cancel calls the cancel action and never opens the still-running track.
-    mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { settleA = () => reject({ code: "io", message: "执行已取消", detail: { cancelled: true } }); }));
-    clickButton(m.container, "执行");
+    mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { settleA = () => reject({ code: "io", message: "Run canceled", detail: { cancelled: true } }); }));
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(3);
     expect(mocks.call.mock.calls[2][1].args.action).toBe("cancel");
     await act(async () => { settleA(false); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("cancel transport failure surfaces the error and offers retry", async () => {
     let rejectExec: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     // The cancel IPC fails: the error is visible and retryable, and the
     // operation is not silently dropped.
     mocks.call.mockRejectedValueOnce(new Error("transport down"));
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
-    expect(m.container.textContent).toContain("取消失败");
+    expect(m.container.textContent).toContain("Cancel failed:");
     expect(m.container.textContent).toContain("transport down");
-    const retryButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "重试取消");
+    const retryButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Retry cancel");
     expect(retryButton()).not.toBeUndefined();
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
     // Retry succeeds; the original exec settles as cancelled.
     mocks.call.mockResolvedValueOnce({});
-    clickButton(m.container, "重试取消");
+    clickButton(m.container, "Retry cancel");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(3);
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
     expect(execButton()?.disabled).toBe(false);
   });
 
@@ -676,26 +676,26 @@ describe("inventory target actions", () => {
     let resolveCancel: (value: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     // The cancel IPC is slow: the pending state is visible, the snapshot
     // and cancel control are retained, and no replacement is allowed.
     mocks.call.mockImplementationOnce(() => new Promise((resolve) => { resolveCancel = resolve; }));
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
-    expect(m.container.textContent).toContain("正在取消");
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    expect(m.container.textContent).toContain("canceling…");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
     // The cancel resolves; the original exec settles as cancelled.
     await act(async () => { resolveCancel({}); });
     await flush();
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
     expect(execButton()?.disabled).toBe(false);
   });
 
@@ -703,33 +703,33 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
-    expect(m.container.textContent).toContain("命令仍在目标上执行");
+    expect(m.container.textContent).toContain("The command is still running on the target");
 
     // Switch target: the ignored operation stays live and cancellable with
     // its frozen snapshot; the new target cannot start a replacement.
     const otherTarget = { type: "context", name: "other", dockerEndpoint: "ssh://ops@other.example" };
     act(() => m.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" })));
     await flush();
-    expect(m.container.textContent).toContain("命令仍在目标上执行");
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    expect(m.container.textContent).toContain("The command is still running on the target");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
     // The ignored operation is cancelled with its frozen snapshot; A
     // settles as cancelled and B is not polluted.
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     expect(mocks.call.mock.calls[1][1].args.action).toBe("cancel");
     expect(mocks.call.mock.calls[1][1].args.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
-    await act(async () => { rejectA({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectA({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.textContent).not.toContain("执行已取消");
+    expect(m.container.textContent).not.toContain("Run canceled");
     expect(execButton()?.disabled).toBe(false);
   });
 
@@ -737,11 +737,11 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
 
     // Unmount with the ignored operation live: it is kept in the
@@ -751,17 +751,17 @@ describe("inventory target actions", () => {
     const m2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = m2;
     await flush();
-    expect(m2.container.textContent).toContain("命令仍在目标上执行");
+    expect(m2.container.textContent).toContain("The command is still running on the target");
 
     // The restored operation is cancelled with its frozen snapshot.
-    clickButton(m2.container, "取消执行");
+    clickButton(m2.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     expect(mocks.call.mock.calls[1][1].args.action).toBe("cancel");
     expect(mocks.call.mock.calls[1][1].args.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
-    await act(async () => { rejectA({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectA({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m2.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m2.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("invalidates the in-flight request and resets target state on a same-owner target switch", async () => {
@@ -773,12 +773,12 @@ describe("inventory target actions", () => {
       requireSession: true,
       sessions: [{ id: "sess-1", name: "prod-host" }],
     }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    chooseSelectOption(m.container, "受管会话", "prod-host");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    chooseSelectOption(m.container, "Managed session", "prod-host");
+    clickButton(m.container, "Run");
     await flush();
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
 
     const otherTarget = { type: "context", name: "other", dockerEndpoint: "ssh://ops@other.example" };
     act(() => m.root.render(createElement(InventoryTargetActions, {
@@ -794,19 +794,19 @@ describe("inventory target actions", () => {
     expect(m.container.textContent).toContain("context/other");
     expect(m.container.textContent).not.toContain("stale prod output");
     expect(m.container.querySelector('[role="status"]')).toBeNull();
-    expect(m.container.querySelector<HTMLInputElement>('input[aria-label="容器"]')?.value).toBe("");
-    expect(m.container.querySelector<HTMLButtonElement>('button[aria-label="受管会话"]')?.textContent).toBe("选择会话");
+    expect(m.container.querySelector<HTMLInputElement>('input[aria-label="Containers"]')?.value).toBe("");
+    expect(m.container.querySelector<HTMLButtonElement>('button[aria-label="Managed session"]')?.textContent).toBe("Choose session");
   });
 
   it("discards a stale response after the owner switches", async () => {
     let resolveExec: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveExec = resolve; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
 
     act(() => m.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-b" })));
     await act(async () => { resolveExec({ output: "stale secret\n", exitCode: 0 }); });
@@ -817,25 +817,25 @@ describe("inventory target actions", () => {
 
   it("marks non-executable targets without offering exec", () => {
     const m = (mounted = render({ kind: "kubernetes", target: { type: "context", name: "staging" } }));
-    expect(m.container.textContent).toContain("该目标不支持执行命令");
-    expect(m.container.querySelector('input[aria-label="命令"]')).toBeNull();
+    expect(m.container.textContent).toContain("This target does not support running commands");
+    expect(m.container.querySelector('input[aria-label="Commands"]')).toBeNull();
   });
 
   it("does not evict another owner's live operation when many owners are active", async () => {
     mocks.call.mockImplementation(() => new Promise(() => {}));
     for (let index = 0; index < 33; index++) {
       const m = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: `owner-${index}` }));
-      setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-      setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-      clickButton(m.container, "执行");
+      setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+      setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+      clickButton(m.container, "Run");
       await flush();
       act(() => m.unmount());
     }
     const m0 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-0" }));
     mounted = m0;
     await flush();
-    expect(m0.container.textContent).toContain("正在执行");
-    const cancelButton = () => [...m0.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "取消执行");
+    expect(m0.container.textContent).toContain("Running…");
+    const cancelButton = () => [...m0.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Cancel run");
     expect(cancelButton()).not.toBeUndefined();
     expect(cancelButton()?.disabled).toBe(false);
   });
@@ -845,20 +845,20 @@ describe("inventory target actions", () => {
     for (let index = 0; index < 32; index++) {
       const target = { type: "context", name: `ctx-${index}`, dockerEndpoint: "ssh://ops@prod.example" };
       const m = mount(createElement(InventoryTargetActions, { kind: "docker-context", target, ownerKey: "owner-a" }));
-      setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-      setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-      clickButton(m.container, "执行");
+      setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+      setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+      clickButton(m.container, "Run");
       await flush();
       act(() => m.unmount());
     }
     const otherTarget = { type: "context", name: "other", dockerEndpoint: "ssh://ops@other.example" };
     const m33 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" }));
     mounted = m33;
-    setInputValue(m33.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m33.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m33.container, "执行");
+    setInputValue(m33.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m33.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m33.container, "Run");
     await flush();
-    expect(m33.container.textContent).toContain("操作记录已达上限");
+    expect(m33.container.textContent).toContain("reached its operation record limit");
     expect(mocks.call).toHaveBeenCalledTimes(32);
   });
 
@@ -866,9 +866,9 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -876,27 +876,27 @@ describe("inventory target actions", () => {
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>(() => {}));
     const m2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" }));
     mounted = m2;
-    setInputValue(m2.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m2.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m2.container, "执行");
+    setInputValue(m2.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m2.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m2.container, "Run");
     await flush();
     act(() => m2.unmount());
 
     // op-1 settles; op-2 must remain tracked.
-    await act(async () => { rejectA({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectA({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
     const m3 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" }));
     mounted = m3;
     await flush();
-    expect(m3.container.textContent).toContain("正在执行");
+    expect(m3.container.textContent).toContain("Running…");
   });
 
   it("restores the running notice and cancel/ignore entries on remount", async () => {
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>(() => {}));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -905,9 +905,9 @@ describe("inventory target actions", () => {
     await flush();
     // The plain running operation is restored with its running notice and
     // both cancel and ignore entries.
-    expect(m2.container.textContent).toContain("正在执行");
-    const cancelButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "取消执行");
-    const ignoreButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "忽略结果");
+    expect(m2.container.textContent).toContain("Running…");
+    const cancelButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Cancel run");
+    const ignoreButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Ignore result");
     expect(cancelButton()).not.toBeUndefined();
     expect(ignoreButton()).not.toBeUndefined();
     expect(cancelButton()?.disabled).toBe(false);
@@ -917,9 +917,9 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -938,11 +938,11 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
-    clickButton(m1.container, "忽略结果");
+    clickButton(m1.container, "Ignore result");
     await flush();
     act(() => m1.unmount());
 
@@ -952,10 +952,10 @@ describe("inventory target actions", () => {
     await act(async () => { resolveA({ output: "IGNORED-SECRET\n", exitCode: 0 }); });
     await flush();
     expect(m2.container.textContent).not.toContain("IGNORED-SECRET");
-    expect(m2.container.textContent).toContain("命令已结束；结果已忽略");
-    const execButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    expect(m2.container.textContent).toContain("Command finished; the result was ignored");
+    const execButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
-    clickButton(m2.container, "清除");
+    clickButton(m2.container, "Clear");
     await flush();
     expect(execButton()?.disabled).toBe(false);
   });
@@ -963,9 +963,9 @@ describe("inventory target actions", () => {
   it("clears settled result, failure, cancelled, ignoredDone, and production on owner/target switch", async () => {
     mocks.call.mockResolvedValue({ output: "SETTLED-A\n", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     await waitForRendered(() => expect(m.container.textContent).toContain("SETTLED-A"));
 
@@ -979,40 +979,40 @@ describe("inventory target actions", () => {
     let rejectExec: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     // The cancel IPC never settles: the pending state times out into a
     // visible, retryable cancel-failed while the snapshot is retained.
     SetCancelTimeoutForTest(50);
     mocks.call.mockImplementationOnce(() => new Promise(() => {}));
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
-    expect(m.container.textContent).toContain("正在取消");
+    expect(m.container.textContent).toContain("canceling…");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)); });
     await flush();
-    expect(m.container.textContent).toContain("取消失败");
-    const retryButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "重试取消");
+    expect(m.container.textContent).toContain("Cancel failed:");
+    const retryButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Retry cancel");
     expect(retryButton()).not.toBeUndefined();
 
     // Retry succeeds; the original exec settles as cancelled.
     mocks.call.mockResolvedValueOnce({});
-    clickButton(m.container, "重试取消");
+    clickButton(m.container, "Retry cancel");
     await flush();
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("does not leak an owner-only switched result after remount", async () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1030,9 +1030,9 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1056,11 +1056,11 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
-    clickButton(m1.container, "忽略结果");
+    clickButton(m1.container, "Ignore result");
     await flush();
     act(() => m1.unmount());
 
@@ -1071,7 +1071,7 @@ describe("inventory target actions", () => {
     const m2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = m2;
     await flush();
-    expect(m2.container.textContent).toContain("命令已结束；结果已忽略");
+    expect(m2.container.textContent).toContain("Command finished; the result was ignored");
     expect(m2.container.textContent).not.toContain("ignored secret");
   });
 
@@ -1080,16 +1080,16 @@ describe("inventory target actions", () => {
     let rejectCancel: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectExec = reject; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
 
     // Send a permanently pending cancel, then unmount before it settles.
     // Long enough that a loaded machine still sees the pending state before the timeout fires.
     SetCancelTimeoutForTest(400);
     mocks.call.mockImplementationOnce(() => new Promise((_, reject) => { rejectCancel = reject; }));
-    clickButton(m1.container, "取消执行");
+    clickButton(m1.container, "Cancel run");
     await flush();
     act(() => m1.unmount());
 
@@ -1097,35 +1097,35 @@ describe("inventory target actions", () => {
     const m2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = m2;
     await flush();
-    expect(m2.container.textContent).toContain("正在取消");
-    await flushUntil(() => (m2.container.textContent ?? "").includes("取消失败"), 400);
-    expect(m2.container.textContent).toContain("取消失败");
-    const retryButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "重试取消");
+    expect(m2.container.textContent).toContain("canceling…");
+    await flushUntil(() => (m2.container.textContent ?? "").includes("Cancel failed:"), 400);
+    expect(m2.container.textContent).toContain("Cancel failed:");
+    const retryButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Retry cancel");
     expect(retryButton()).not.toBeUndefined();
 
     // Retry succeeds; a late reject of the first cancel is ignored by the
     // operation-level sequence and does not clobber the retry state.
     mocks.call.mockResolvedValueOnce({});
-    clickButton(m2.container, "重试取消");
+    clickButton(m2.container, "Retry cancel");
     await flush();
     await act(async () => { rejectCancel(new Error("late cancel reject")); });
     await flush();
-    expect(m2.container.textContent).toContain("正在取消");
-    expect(m2.container.textContent).not.toContain("取消失败");
+    expect(m2.container.textContent).toContain("canceling…");
+    expect(m2.container.textContent).not.toContain("Cancel failed:");
 
     // The original exec settles as cancelled.
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m2.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
+    expect(m2.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
   });
 
   it("does not leak an owner-only switched failure after remount", async () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1144,9 +1144,9 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1154,18 +1154,18 @@ describe("inventory target actions", () => {
     mounted = m2;
     await flush();
     act(() => m2.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-b" })));
-    await act(async () => { rejectA({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectA({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(m2.container.textContent).not.toContain("执行已取消");
+    expect(m2.container.textContent).not.toContain("Run canceled");
   });
 
   it("restores the original owner's outcome after switching back", async () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1182,15 +1182,15 @@ describe("inventory target actions", () => {
     act(() => m2.root.render(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" })));
     await flush();
     expect(m2.container.textContent).toContain("A-RESTORED");
-    expect(m2.container.textContent).toContain("退出码 0");
+    expect(m2.container.textContent).toContain("Exit code 0");
   });
 
   it("restores a running operation under StrictMode double subscription", async () => {
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>(() => {}));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1200,8 +1200,8 @@ describe("inventory target actions", () => {
     mounted = m2;
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(m2.container.textContent).toContain("正在执行");
-    const cancelButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "取消执行");
+    expect(m2.container.textContent).toContain("Running…");
+    const cancelButton = () => [...m2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Cancel run");
     expect(cancelButton()).not.toBeUndefined();
     expect(cancelButton()?.disabled).toBe(false);
   });
@@ -1213,20 +1213,20 @@ describe("inventory target actions", () => {
     for (let index = 0; index < 32; index++) {
       const target = { type: "context", name: `ctx-${index}`, dockerEndpoint: "ssh://ops@prod.example" };
       const m = mount(createElement(InventoryTargetActions, { kind: "docker-context", target, ownerKey: "owner-a" }));
-      setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-      setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-      clickButton(m.container, "执行");
+      setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+      setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+      clickButton(m.container, "Run");
       await flush();
       act(() => m.unmount());
     }
     const otherTarget = { type: "context", name: "other", dockerEndpoint: "ssh://ops@other.example" };
     const m33 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" }));
     mounted = m33;
-    setInputValue(m33.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m33.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m33.container, "执行");
+    setInputValue(m33.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m33.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m33.container, "Run");
     await flush();
-    expect(m33.container.textContent).toContain("操作记录已达上限");
+    expect(m33.container.textContent).toContain("reached its operation record limit");
     expect(mocks.call).toHaveBeenCalledTimes(32);
 
     // The retained outcome was not evicted: its target still replays it.
@@ -1241,9 +1241,9 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "uname -a");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "uname -a");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     // The challenge lands after an owner-only switch: it only ends the
@@ -1266,9 +1266,9 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "uname -a");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "uname -a");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     // The challenge lands after switching target: it ends the original
@@ -1285,15 +1285,15 @@ describe("inventory target actions", () => {
     let rejectA: (reason: unknown) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((_, reject) => { rejectA = reject; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "uname -a");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "uname -a");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
 
     // Edit both inputs while the exec is in flight; the challenge binds the
     // dialog to the frozen launch, not to the page's current inputs.
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "rm -rf /");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "other");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "rm -rf /");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "other");
     await act(async () => { rejectA(challenge()); });
     await flush();
 
@@ -1302,9 +1302,9 @@ describe("inventory target actions", () => {
     expect(dialog?.textContent).toContain("uname -a");
     expect(dialog?.textContent).not.toContain("rm -rf");
 
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="输入环境名 production"]');
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     setInputValue(input!, "production");
-    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("确认执行"));
+    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm run"));
     act(() => confirm!.click());
     await flush();
 
@@ -1327,24 +1327,24 @@ describe("inventory target actions", () => {
     const viewB = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = viewB;
     await flush();
-    setInputValue(viewA.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(viewA.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(viewA.container, "执行");
+    setInputValue(viewA.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(viewA.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(viewA.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
 
     // B was mounted before the launch: it adopts the same operation with
     // the running notice, and its execute entry is blocked — the second
     // exec never reaches the store's pre-IPC rejection.
-    expect(viewB.container.textContent).toContain("正在执行");
-    const execButton = () => [...viewB.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    expect(viewB.container.textContent).toContain("Running…");
+    const execButton = () => [...viewB.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
-    setInputValue(viewB.container.querySelector('input[aria-label="命令"]')!, "false");
-    setInputValue(viewB.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(viewB.container, "执行");
+    setInputValue(viewB.container.querySelector('input[aria-label="Commands"]')!, "false");
+    setInputValue(viewB.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(viewB.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(viewA.container.textContent).toContain("正在执行");
+    expect(viewA.container.textContent).toContain("Running…");
   });
 
   it("tracks two operations on different targets through out-of-order settle and unmount", async () => {
@@ -1352,18 +1352,18 @@ describe("inventory target actions", () => {
     let resolveB: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveB = resolve; }));
     const otherTarget = { type: "context", name: "other", dockerEndpoint: "ssh://ops@other.example" };
     const m2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: otherTarget, ownerKey: "owner-a" }));
-    setInputValue(m2.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m2.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m2.container, "执行");
+    setInputValue(m2.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m2.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m2.container, "Run");
     await flush();
     act(() => m2.unmount());
 
@@ -1391,11 +1391,11 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
-    clickButton(m1.container, "忽略结果");
+    clickButton(m1.container, "Ignore result");
     await flush();
     act(() => m1.unmount());
 
@@ -1405,38 +1405,38 @@ describe("inventory target actions", () => {
     await flush();
     const view1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     await flush();
-    expect(view1.container.textContent).toContain("命令已结束；结果已忽略");
+    expect(view1.container.textContent).toContain("Command finished; the result was ignored");
     act(() => view1.unmount());
 
     const view2 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = view2;
     await flush();
-    expect(view2.container.textContent).toContain("命令已结束；结果已忽略");
+    expect(view2.container.textContent).toContain("Command finished; the result was ignored");
     expect(view2.container.textContent).not.toContain("ignored secret");
-    const execButton = () => [...view2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    const execButton = () => [...view2.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
 
-    clickButton(view2.container, "清除");
+    clickButton(view2.container, "Clear");
     await flush();
-    expect(view2.container.textContent).not.toContain("命令已结束");
+    expect(view2.container.textContent).not.toContain("Command finished");
     expect(execButton()?.disabled).toBe(false);
     act(() => view2.unmount());
 
     const view3 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = view3;
     await flush();
-    expect(view3.container.textContent).not.toContain("命令已结束");
+    expect(view3.container.textContent).not.toContain("Command finished");
   });
 
   it("keeps the done notice across a StrictMode remount", async () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
-    clickButton(m1.container, "忽略结果");
+    clickButton(m1.container, "Ignore result");
     await flush();
     act(() => m1.unmount());
 
@@ -1446,21 +1446,21 @@ describe("inventory target actions", () => {
     const m = mount(createElement(StrictMode, null, createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" })));
     mounted = m;
     await flush();
-    expect(m.container.textContent).toContain("命令已结束；结果已忽略");
-    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    expect(m.container.textContent).toContain("Command finished; the result was ignored");
+    const execButton = () => [...m.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(execButton()?.disabled).toBe(true);
   });
 
   it("does not revive a cleared outcome after switch-back", async () => {
     mocks.call.mockResolvedValue({ output: "CLEARED-SECRET\n", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     await waitForRendered(() => expect(m.container.textContent).toContain("CLEARED-SECRET"));
 
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.textContent).not.toContain("CLEARED-SECRET");
 
@@ -1476,9 +1476,9 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
     act(() => m1.unmount());
 
@@ -1486,17 +1486,17 @@ describe("inventory target actions", () => {
     const viewB = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
     mounted = viewB;
     await flush();
-    expect(viewA.container.textContent).toContain("正在执行");
-    expect(viewB.container.textContent).toContain("正在执行");
+    expect(viewA.container.textContent).toContain("Running…");
+    expect(viewB.container.textContent).toContain("Running…");
 
     // Ignore is operation-level: both views show the ignored state and the
     // ignore entry is gone from both.
-    clickButton(viewA.container, "忽略结果");
+    clickButton(viewA.container, "Ignore result");
     await flush();
     const note = (container: HTMLElement) => container.querySelector('[role="note"]')?.textContent;
-    expect(note(viewA.container)).toContain("命令仍在目标上执行");
-    expect(note(viewB.container)).toContain("命令仍在目标上执行");
-    const ignoreButton = (container: HTMLElement) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "忽略结果");
+    expect(note(viewA.container)).toContain("The command is still running on the target");
+    expect(note(viewB.container)).toContain("The command is still running on the target");
+    const ignoreButton = (container: HTMLElement) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Ignore result");
     expect(ignoreButton(viewA.container)).toBeUndefined();
     expect(ignoreButton(viewB.container)).toBeUndefined();
 
@@ -1505,34 +1505,34 @@ describe("inventory target actions", () => {
     await flush();
     expect(viewA.container.textContent).not.toContain("IGNORED-SECRET");
     expect(viewB.container.textContent).not.toContain("IGNORED-SECRET");
-    expect(note(viewA.container)).toContain("命令已结束");
-    expect(note(viewB.container)).toContain("命令已结束");
+    expect(note(viewA.container)).toContain("Command finished");
+    expect(note(viewB.container)).toContain("Command finished");
   });
 
   it("keeps the ignored latch through a failed cancel and hides the natural result", async () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
 
     // The cancel fails; the ignored latch must survive the cancel state.
     mocks.call.mockRejectedValueOnce(new Error("cancel unavailable"));
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
-    expect(m.container.textContent).toContain("取消失败");
+    expect(m.container.textContent).toContain("Cancel failed:");
 
     // The command then completes naturally: the output stays hidden and
     // the ignored-done notice shows.
     await act(async () => { resolveA({ output: "IGNORED-SECRET\n", exitCode: 0 }); });
     await flush();
     expect(m.container.textContent).not.toContain("IGNORED-SECRET");
-    expect(m.container.textContent).not.toContain("退出码 0");
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令已结束；结果已忽略");
+    expect(m.container.textContent).not.toContain("Exit code 0");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Command finished; the result was ignored");
   });
 
   it("keeps the ignored latch when the command completes while a cancel is pending", async () => {
@@ -1541,27 +1541,27 @@ describe("inventory target actions", () => {
       let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
       mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
       const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-      setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-      setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-      clickButton(m.container, "执行");
+      setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+      setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+      clickButton(m.container, "Run");
       await flush();
-      clickButton(m.container, "忽略结果");
+      clickButton(m.container, "Ignore result");
       await flush();
       SetCancelTimeoutForTest(50);
       mocks.call.mockImplementationOnce(() => new Promise(() => {}));
-      clickButton(m.container, "取消执行");
+      clickButton(m.container, "Cancel run");
       await flush();
-      expect(m.container.textContent).toContain("正在取消");
+      expect(m.container.textContent).toContain("canceling…");
 
       // The command completes naturally before the cancel settles; the late
       // cancel timeout must not disturb the ignored outcome.
       await act(async () => { resolveA({ output: "IGNORED-SECRET\n", exitCode: 0 }); });
       await flush();
       expect(m.container.textContent).not.toContain("IGNORED-SECRET");
-      expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令已结束；结果已忽略");
+      expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Command finished; the result was ignored");
       await act(async () => { await vi.advanceTimersByTimeAsync(60); });
       await flush();
-      expect(m.container.textContent).toContain("命令已结束；结果已忽略");
+      expect(m.container.textContent).toContain("Command finished; the result was ignored");
       expect(m.container.textContent).not.toContain("IGNORED-SECRET");
     } finally {
       vi.useRealTimers();
@@ -1572,38 +1572,38 @@ describe("inventory target actions", () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
-    clickButton(m.container, "忽略结果");
+    clickButton(m.container, "Ignore result");
     await flush();
     SetCancelTimeoutForTest(50);
     mocks.call.mockImplementationOnce(() => new Promise(() => {}));
-    clickButton(m.container, "取消执行");
+    clickButton(m.container, "Cancel run");
     await flush();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 120)); });
     await flush();
-    expect(m.container.textContent).toContain("取消失败");
+    expect(m.container.textContent).toContain("Cancel failed:");
 
     // The command then completes naturally: the output stays hidden and
     // the ignored-done notice shows.
     await act(async () => { resolveA({ output: "IGNORED-SECRET\n", exitCode: 0 }); });
     await flush();
     expect(m.container.textContent).not.toContain("IGNORED-SECRET");
-    expect(m.container.textContent).not.toContain("退出码 0");
-    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("命令已结束；结果已忽略");
+    expect(m.container.textContent).not.toContain("Exit code 0");
+    expect(m.container.querySelector('[role="note"]')?.textContent).toContain("Command finished; the result was ignored");
   });
 
   it("keeps the ignored latch across restore and multiple views through a failed cancel", async () => {
     let resolveA: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveA = resolve; }));
     const m1 = mount(createElement(InventoryTargetActions, { kind: "docker-context", target: dockerTarget, ownerKey: "owner-a" }));
-    setInputValue(m1.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m1.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m1.container, "执行");
+    setInputValue(m1.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m1.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m1.container, "Run");
     await flush();
-    clickButton(m1.container, "忽略结果");
+    clickButton(m1.container, "Ignore result");
     await flush();
     act(() => m1.unmount());
 
@@ -1613,20 +1613,20 @@ describe("inventory target actions", () => {
     mounted = viewB;
     await flush();
     const note = (container: HTMLElement) => container.querySelector('[role="note"]')?.textContent;
-    expect(note(viewA.container)).toContain("命令仍在目标上执行");
-    expect(note(viewB.container)).toContain("命令仍在目标上执行");
+    expect(note(viewA.container)).toContain("The command is still running on the target");
+    expect(note(viewB.container)).toContain("The command is still running on the target");
 
     // A cancel from one view fails; the natural result stays hidden on all.
     mocks.call.mockRejectedValueOnce(new Error("cancel unavailable"));
-    clickButton(viewB.container, "取消执行");
+    clickButton(viewB.container, "Cancel run");
     await flush();
-    expect(viewB.container.textContent).toContain("取消失败");
+    expect(viewB.container.textContent).toContain("Cancel failed:");
     await act(async () => { resolveA({ output: "IGNORED-SECRET\n", exitCode: 0 }); });
     await flush();
     expect(viewA.container.textContent).not.toContain("IGNORED-SECRET");
     expect(viewB.container.textContent).not.toContain("IGNORED-SECRET");
-    expect(note(viewA.container)).toContain("命令已结束；结果已忽略");
-    expect(note(viewB.container)).toContain("命令已结束；结果已忽略");
+    expect(note(viewA.container)).toContain("Command finished; the result was ignored");
+    expect(note(viewB.container)).toContain("Command finished; the result was ignored");
   });
 
   it("adopts a sibling's launch with full control and clears the pre-IPC error on settle", async () => {
@@ -1637,21 +1637,21 @@ describe("inventory target actions", () => {
     mounted = viewB;
     await flush();
     // B shows a pre-IPC validation error first.
-    setInputValue(viewB.container.querySelector('input[aria-label="命令"]')!, "true");
-    clickButton(viewB.container, "执行");
+    setInputValue(viewB.container.querySelector('input[aria-label="Commands"]')!, "true");
+    clickButton(viewB.container, "Run");
     await flush();
-    expect(viewB.container.textContent).toContain("请输入容器名");
+    expect(viewB.container.textContent).toContain("Enter a container name");
 
     // A launches; B adopts the operation with running/cancel/ignore control.
-    setInputValue(viewA.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(viewA.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(viewA.container, "执行");
+    setInputValue(viewA.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(viewA.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(viewA.container, "Run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(1);
-    expect(viewB.container.textContent).toContain("正在执行");
-    const cancelButton = (container: HTMLElement) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "取消执行");
-    const ignoreButton = (container: HTMLElement) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "忽略结果");
-    const execButton = () => [...viewB.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "执行");
+    expect(viewB.container.textContent).toContain("Running…");
+    const cancelButton = (container: HTMLElement) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Cancel run");
+    const ignoreButton = (container: HTMLElement) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Ignore result");
+    const execButton = () => [...viewB.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Run");
     expect(cancelButton(viewB.container)).not.toBeUndefined();
     expect(ignoreButton(viewB.container)).not.toBeUndefined();
     expect(execButton()?.disabled).toBe(true);
@@ -1660,26 +1660,26 @@ describe("inventory target actions", () => {
     // the frozen snapshot.
     act(() => viewA.unmount());
     await flush();
-    expect(viewB.container.textContent).toContain("正在执行");
-    clickButton(viewB.container, "取消执行");
+    expect(viewB.container.textContent).toContain("Running…");
+    clickButton(viewB.container, "Cancel run");
     await flush();
     expect(mocks.call).toHaveBeenCalledTimes(2);
     expect(mocks.call.mock.calls[1][1].args.operationId).toBe(mocks.call.mock.calls[0][1].args.operationId);
 
     // The settle shows the outcome on the survivor and clears the stale
     // pre-IPC error; the two never coexist.
-    await act(async () => { rejectExec({ code: "io", message: "执行已取消", detail: { cancelled: true } }); });
+    await act(async () => { rejectExec({ code: "io", message: "Run canceled", detail: { cancelled: true } }); });
     await flush();
-    expect(viewB.container.querySelector('[role="note"]')?.textContent).toContain("执行已取消");
-    expect(viewB.container.textContent).not.toContain("请输入容器名");
+    expect(viewB.container.querySelector('[role="note"]')?.textContent).toContain("Run canceled");
+    expect(viewB.container.textContent).not.toContain("Enter a container name");
   });
 
   it("replaces the current outcome on a new launch without clearing", async () => {
     mocks.call.mockResolvedValueOnce({ output: "A-RESULT\n", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     await waitForRendered(() => expect(m.container.textContent).toContain("A-RESULT"));
 
@@ -1687,9 +1687,9 @@ describe("inventory target actions", () => {
     // current outcome, so it is not shown while B runs.
     let resolveB: (value: { output: string; exitCode: number }) => void = () => {};
     mocks.call.mockImplementationOnce(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveB = resolve; }));
-    clickButton(m.container, "执行");
+    clickButton(m.container, "Run");
     await flush();
-    expect(m.container.textContent).toContain("正在执行");
+    expect(m.container.textContent).toContain("Running…");
     expect(m.container.querySelector('[role="status"]')).toBeNull();
     expect(m.container.textContent).not.toContain("A-RESULT");
 
@@ -1698,7 +1698,7 @@ describe("inventory target actions", () => {
     await flush();
     expect(m.container.textContent).toContain("B-RESULT");
     expect(m.container.textContent).not.toContain("A-RESULT");
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.querySelector('[role="status"]')).toBeNull();
     expect(m.container.textContent).not.toContain("B-RESULT");
@@ -1709,20 +1709,20 @@ describe("inventory target actions", () => {
     mocks.call.mockResolvedValueOnce({ output: "FIRST\n", exitCode: 0 });
     mocks.call.mockResolvedValueOnce({ output: "SECOND\n", exitCode: 0 });
     const m = (mounted = render({ kind: "docker-context", target: dockerTarget }));
-    setInputValue(m.container.querySelector('input[aria-label="命令"]')!, "true");
-    setInputValue(m.container.querySelector('input[aria-label="容器"]')!, "web");
-    clickButton(m.container, "执行");
+    setInputValue(m.container.querySelector('input[aria-label="Commands"]')!, "true");
+    setInputValue(m.container.querySelector('input[aria-label="Containers"]')!, "web");
+    clickButton(m.container, "Run");
     await flush();
     await waitForRendered(() => expect(m.container.textContent).toContain("FIRST"));
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.textContent).not.toContain("FIRST");
 
-    clickButton(m.container, "执行");
+    clickButton(m.container, "Run");
     await flush();
     await waitForRendered(() => expect(m.container.textContent).toContain("SECOND"));
     expect(m.container.textContent).not.toContain("FIRST");
-    clickButton(m.container, "清除");
+    clickButton(m.container, "Clear");
     await flush();
     expect(m.container.textContent).not.toContain("SECOND");
     expect(m.container.textContent).not.toContain("FIRST");

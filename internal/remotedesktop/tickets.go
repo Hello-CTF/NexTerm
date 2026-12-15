@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -50,13 +51,13 @@ func newTicketStore(now func() time.Time, ttl time.Duration) *ticketStore {
 }
 
 func errTicketInvalid() error {
-	return ipc.NewError(ipc.CodeForbidden, "远程桌面票据无效或已过期，请重新连接")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The remote desktop ticket is invalid or has expired. Reconnect."))
 }
 
 func (s *ticketStore) issue(checkCtx context.Context, userID, loginSession, assetID, protocol string) (*ticket, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "生成远程桌面票据失败", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Failed to generate the remote desktop ticket"), err)
 	}
 	t := &ticket{
 		token: base64.RawURLEncoding.EncodeToString(raw), userID: userID, loginSession: loginSession,
@@ -72,7 +73,7 @@ func (s *ticketStore) issue(checkCtx context.Context, userID, loginSession, asse
 		}
 	}
 	if perUser >= maxUserTickets || len(s.tickets) >= maxLiveTickets {
-		return nil, ipc.NewError(ipc.CodeBadParam, "远程桌面连接请求过于频繁，请稍后再试")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Too many remote desktop connection requests. Try again later."))
 	}
 	s.tickets[t.token] = t
 	return t, nil
@@ -123,7 +124,7 @@ func (s *ticketStore) release(token, userID, loginSession, protocol string) (*ti
 		return nil, errTicketInvalid()
 	}
 	if t.released {
-		return nil, ipc.NewError(ipc.CodeForbidden, "该票据的凭据已经释放过，请重新连接")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The credentials of this ticket have already been released. Reconnect."))
 	}
 	t.released = true
 	copied := *t
@@ -156,7 +157,7 @@ func (s *ticketStore) setPassword(token, userID, loginSession, protocol, passwor
 		return nil, errTicketInvalid()
 	}
 	if t.password != "" {
-		return nil, ipc.NewError(ipc.CodeForbidden, "该票据已设置过密码，请重新连接")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("A password has already been set for this ticket. Reconnect."))
 	}
 	t.password = password
 	copied := *t

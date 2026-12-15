@@ -2,10 +2,10 @@ package store
 
 import (
 	"context"
-	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
-var ErrScrubBusy = errors.New("数据库清理被读事务阻塞")
+var ErrScrubBusy = msg.New("Database cleanup is blocked by a read transaction")
 
 func IsBusy(err error) bool {
 	return isBusyErr(err)

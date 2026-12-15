@@ -217,9 +217,9 @@ describe("Device management - desktop logged in", () => {
 
     expect(mocks.devices).toHaveBeenCalled();
     expect(mocks.baseUrls).toHaveBeenCalled();
-    expect(cardOf("web-01")?.textContent).toContain("在线");
-    expect(cardOf("db-02")?.textContent).toContain("离线");
-    expect(document.body.textContent).toContain("共 2 台");
+    expect(cardOf("web-01")?.textContent).toContain("Online");
+    expect(cardOf("db-02")?.textContent).toContain("Offline");
+    expect(document.body.textContent).toContain("2 in total");
     expect(mocks.listenEvent).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
@@ -232,9 +232,9 @@ describe("Device management - desktop logged in", () => {
     mounted = mountWithClient(
       createElement("div", null, createElement(AssetTree), createElement(DevicesView)),
     );
-    await flushUntil(() => document.body.textContent?.includes("共 0 台") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("0 in total") ?? false);
     await flushUntil(() => mocks.devices.mock.calls.length >= 2);
-    await flushUntil(() => document.querySelector('[role="tree"]')?.textContent?.includes("暂无资产") ?? false);
+    await flushUntil(() => document.querySelector('[role="tree"]')?.textContent?.includes("No assets yet") ?? false);
     await flush();
     expect(document.querySelector('[role="tree"]')?.textContent ?? "").not.toContain("web-01");
 
@@ -242,11 +242,11 @@ describe("Device management - desktop logged in", () => {
     const before = mocks.devices.mock.calls.length;
     const management = document.querySelector<HTMLElement>(".nx-pane");
     if (!management) throw new Error("DevicesView did not render");
-    const refresh = [...management.querySelectorAll("button")].find((button) => button.textContent?.trim() === "刷新");
+    const refresh = [...management.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Refresh");
     if (!refresh) throw new Error("Refresh button not found");
     click(refresh);
 
-    await flushUntil(() => management.textContent?.includes("共 1 台") ?? false);
+    await flushUntil(() => management.textContent?.includes("1 in total") ?? false);
     await flushUntil(() => document.querySelector('[role="tree"]')?.textContent?.includes("web-01") ?? false);
     expect(management.textContent).toContain("web-01");
     expect(mocks.devices.mock.calls.length).toBe(before + 1);
@@ -306,13 +306,13 @@ describe("Device management - desktop logged in", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
     const card = cardOf("web-01") as HTMLElement;
-    click([...card.querySelectorAll("button")].find((b) => b.textContent?.trim() === "详情") as HTMLButtonElement);
+    click([...card.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Details") as HTMLButtonElement);
     await flushUntil(() => card.textContent?.includes("99.0%") ?? false);
     expect(mocks.metrics).toHaveBeenCalledWith("d-1");
     expect(card.textContent).toContain("8.0 GiB / 16.0 GiB");
-    expect(card.textContent).not.toContain("采样点");
+    expect(card.textContent).not.toContain("samples");
 
-    click(card.querySelector<HTMLButtonElement>('button[aria-label="刷新指标"]') as HTMLButtonElement);
+    click(card.querySelector<HTMLButtonElement>('button[aria-label="Refresh metrics"]') as HTMLButtonElement);
     await flushUntil(() => mocks.metrics.mock.calls.length === 2);
   });
 
@@ -322,13 +322,13 @@ describe("Device management - desktop logged in", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("接入新设备")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
     await flushUntil(() => mocks.serverVersion.mock.calls.length === 1);
     await flushUntil(() => document.body.textContent?.includes("install-device.sh") ?? false);
 
     expect(mocks.issueEnrollCode).toHaveBeenCalledWith(15 * 60_000);
     const text = document.body.textContent ?? "";
-    expect(text).toContain("接入码仅可使用一次，设备凭据只保存在设备上。");
+    expect(text).toContain("An enrollment code can be used only once, and the device credential is stored only on the device.");
     expect(text).toContain("--version '1.2.3'");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Windows") as HTMLButtonElement);
     expect(document.body.textContent).toContain("install-device.ps1");
@@ -343,8 +343,8 @@ describe("Device management - desktop logged in", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
     const card = cardOf("web-01") as HTMLElement;
-    click(card.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]') as HTMLButtonElement);
-    click([...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("撤销接入")) as HTMLButtonElement);
+    click(card.querySelector<HTMLButtonElement>('button[aria-label="More actions"]') as HTMLButtonElement);
+    click([...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("Revoke enrollment")) as HTMLButtonElement);
     await flushUntil(() => mocks.revoke.mock.calls.length === 1);
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
@@ -358,8 +358,8 @@ describe("Device management - desktop logged in", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
-    click([...(cardOf("web-01")?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "详情") as HTMLButtonElement);
-    const checkbox = cardOf("web-01")?.querySelector<HTMLInputElement>('input[aria-label="随登录自动启动"]') as HTMLInputElement;
+    click([...(cardOf("web-01")?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Details") as HTMLButtonElement);
+    const checkbox = cardOf("web-01")?.querySelector<HTMLInputElement>('input[aria-label="Start automatically at sign-in"]') as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
     click(checkbox);
     await flushUntil(() => mocks.setAutostart.mock.calls.length === 1);
@@ -372,11 +372,11 @@ describe("Device management - desktop logged in", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "展开编辑") as HTMLButtonElement);
-    await flushUntil(() => document.querySelector('input[aria-label="新接入地址"]') !== null);
-    setInputValue(document.querySelector('input[aria-label="新接入地址"]') as HTMLInputElement, "https://b.example.com");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "添加") as HTMLButtonElement);
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("保存修改")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Expand to edit") as HTMLButtonElement);
+    await flushUntil(() => document.querySelector('input[aria-label="New enrollment address"]') !== null);
+    setInputValue(document.querySelector('input[aria-label="New enrollment address"]') as HTMLInputElement, "https://b.example.com");
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add") as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes")) as HTMLButtonElement);
     await flushUntil(() => mocks.putBaseUrls.mock.calls.length === 1);
     expect(mocks.putBaseUrls).toHaveBeenCalledWith([{ url: "https://nexterm.example.com" }, { url: "https://b.example.com" }]);
   });
@@ -387,10 +387,10 @@ describe("Device management - desktop logged in", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "展开") as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("仅超级管理员可修改") ?? false);
-    expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Expand") as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("Only a super administrator can change this.") ?? false);
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).toBeNull();
 
-    expect(cardOf("web-01")?.textContent).not.toContain("所有者");
+    expect(cardOf("web-01")?.textContent).not.toContain("Owner");
   });
 });

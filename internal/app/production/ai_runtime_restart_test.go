@@ -279,8 +279,8 @@ func TestProductionRestoreRebindsScopeOrReportsNoLiveSessionR2(t *testing.T) {
 			answer := agent.Answer{JobID: response.JobID, CallID: question.ID, Nonce: question.Nonce, Text: "继续"}
 			err = second.Agent.AnswerStream(ctx, answer, agent.StaticStream(resumed))
 			if !test.replacement {
-				if err == nil || !strings.Contains(err.Error(), "目标主机未连接") ||
-					!strings.Contains(err.Error(), "手动连接") {
+				if err == nil || !strings.Contains(err.Error(), "The target host is not connected") ||
+					!strings.Contains(err.Error(), "Connect manually") {
 					t.Fatalf("restore without live session error = %v", err)
 				}
 				row, getErr := secondStore.ConvGet(ctx, response.ConversationID)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -48,7 +49,7 @@ func (m *Manager) prepareDurable(ctx context.Context, sessionID string, start bo
 	case KindLocal:
 		return m.localDurableReadiness(ctx, connected)
 	default:
-		return DurableReadiness{State: DurableUnavailable, Reason: "此类连接不支持持久终端"}, nil
+		return DurableReadiness{State: DurableUnavailable, Reason: msg.T("This type of connection does not support persistent terminals")}, nil
 	}
 	mode, err := m.terminalModeFor(ctx, connected)
 	if err != nil {
@@ -58,12 +59,12 @@ func (m *Manager) prepareDurable(ctx context.Context, sessionID string, start bo
 		return DurableReadiness{State: DurableDisabled}, nil
 	}
 	if m.resolver == nil {
-		return DurableReadiness{State: DurableUnavailable, Reason: "此环境没有持久终端组件"}, nil
+		return DurableReadiness{State: DurableUnavailable, Reason: msg.T("This environment has no persistent terminal component")}, nil
 	}
 	connected.mu.Lock()
 	if connected.closed || connected.status != StatusConnected || connected.transport == nil {
 		connected.mu.Unlock()
-		return DurableReadiness{State: DurableUnavailable, Reason: "会话未连接"}, nil
+		return DurableReadiness{State: DurableUnavailable, Reason: msg.T("The session is not connected")}, nil
 	}
 	transport, generation := connected.transport, connected.generation
 	connected.mu.Unlock()
@@ -95,7 +96,7 @@ func (m *Manager) prepareDurable(ctx context.Context, sessionID string, start bo
 	}
 	if _, _, err := m.ensureBackgroundHelper(connected, transport, generation, true); err != nil {
 		if errors.Is(err, ErrDisconnected) || errors.Is(err, ErrStaleGeneration) {
-			return DurableReadiness{State: DurableUnavailable, Reason: "会话未连接"}, nil
+			return DurableReadiness{State: DurableUnavailable, Reason: msg.T("The session is not connected")}, nil
 		}
 		return DurableReadiness{State: DurableUnavailable, Reason: durableReadinessReason(err)}, nil
 	}
@@ -105,9 +106,9 @@ func (m *Manager) prepareDurable(ctx context.Context, sessionID string, start bo
 func durableReadinessReason(err error) string {
 	switch {
 	case errors.Is(err, ErrUnsupported), errors.Is(err, base.ErrUnsupported):
-		return "目标主机不支持持久终端组件"
+		return msg.T("The target host does not support the persistent terminal component")
 	case errors.Is(err, context.Canceled):
-		return "持久终端组件部署已取消"
+		return msg.T("Persistent terminal component deployment was canceled")
 	// A helper that needs an upgrade is something the user can act on; the raw protocol error is not.
 	case errors.Is(err, supervisor.ErrHelperUpgradeRequired), errors.Is(err, supervisor.ErrClientUpgradeRequired):
 		return userMessage(err)
@@ -121,9 +122,9 @@ func durableUnavailableError(readiness DurableReadiness) error {
 	reason := readiness.Reason
 	switch {
 	case readiness.State == DurablePreparing:
-		reason = "持久终端组件正在准备"
+		reason = msg.T("The persistent terminal component is being prepared")
 	case readiness.State == DurableDisabled:
-		reason = "此连接已设置为临时终端"
+		reason = msg.T("This connection is set to a temporary terminal")
 	case reason == "":
 		reason = readiness.State
 	}

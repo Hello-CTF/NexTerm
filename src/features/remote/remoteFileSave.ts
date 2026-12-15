@@ -39,36 +39,36 @@ export async function saveRemoteFiles(entries: RemoteFileEntry[], download: (ind
   const files = entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => !entry.isDirectory);
   if (files.length === 0) return { status: "empty" };
   const dir = WEB ? "" : await pickLocalFolder();
-  if (dir === null) return { status: "refused", note: t("已取消保存远程文件") };
+  if (dir === null) return { status: "refused", note: t("Saving remote files cancelled") };
   const skipped: string[] = [];
   let saved = 0;
   for (const { entry, index } of files) {
     const label = displayFileName(entry.name);
     const segments = relativeSegments(entry);
     if (!segments) {
-      skipped.push(t("「{name}」（路径无效）", { name: label }));
+      skipped.push(t("\"{name}\" (invalid path)", { name: label }));
       continue;
     }
     if (!WEB && entry.size > NATIVE_DROP_MAX_BYTES) {
-      skipped.push(t("「{name}」（超过 {size} MB）", { name: label, size: NATIVE_DROP_MAX_BYTES / 1024 / 1024 }));
+      skipped.push(t("\"{name}\" (over {size} MB)", { name: label, size: NATIVE_DROP_MAX_BYTES / 1024 / 1024 }));
       continue;
     }
     try {
       const blob = await download(index);
       if (WEB) {
         if (await saveBrowserBlob(entry.name, blob)) saved += 1;
-        else skipped.push(t("「{name}」（已取消）", { name: label }));
+        else skipped.push(t("\"{name}\" (cancelled)", { name: label }));
         continue;
       }
       const result = await localFileApi.write(joinLocal(dir, segments), bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
-      if (result.exists) skipped.push(t("「{name}」（同名文件已存在）", { name: label }));
+      if (result.exists) skipped.push(t("\"{name}\" (a file with that name already exists)", { name: label }));
       else saved += 1;
     } catch (error) {
-      skipped.push(t("「{name}」（{reason}）", { name: label, reason: describeError(error) }));
+      skipped.push(t("\"{name}\" ({reason})", { name: label, reason: describeError(error) }));
     }
   }
-  const skippedNote = skipped.length > 0 ? t("未保存：{value}", { value: skipped.join(t("、")) }) : "";
-  if (saved === 0) return { status: "refused", note: skippedNote || t("远程文件未能保存") };
-  const savedNote = WEB ? t("已保存 {count} 个远程文件", { count: saved }) : t("已保存 {count} 个远程文件到 {dir}", { count: saved, dir });
-  return { status: "done", note: [savedNote, skippedNote].filter(Boolean).join(t("；")) };
+  const skippedNote = skipped.length > 0 ? t("Not saved: {value}", { value: skipped.join(t(", ")) }) : "";
+  if (saved === 0) return { status: "refused", note: skippedNote || t("The remote files could not be saved") };
+  const savedNote = WEB ? t("Saved {count} remote files", { count: saved }) : t("Saved {count} remote files to {dir}", { count: saved, dir });
+  return { status: "done", note: [savedNote, skippedNote].filter(Boolean).join(t("; ")) };
 }

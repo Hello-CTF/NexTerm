@@ -8,25 +8,25 @@ import { t } from "../../i18n";
 import { reportSettingVisible } from "./settingsIndex";
 
 const STATE_TEXT: Record<string, string> = {
-  off: t("未开放"),
-  unavailable: t("暂不可用"),
-  enrolling: t("正在注册"),
-  connecting: t("未连接服务端"),
-  online: t("已连接"),
-  revoked: t("已撤销"),
-  failed: t("出现错误"),
+  off: t("Not exposed"),
+  unavailable: t("Temporarily unavailable"),
+  enrolling: t("Enrolling"),
+  connecting: t("Not connected to the server"),
+  online: t("Connected"),
+  revoked: t("Revoked"),
+  failed: t("An error occurred"),
 };
 
 // What exposure hands over, stated plainly: the confirmation and the hint must not understate it.
 const EXPOSE_CONFIRM = [
-  t("开放后，相当于将本机当前用户的命令行权限交给已同步的服务端账号：该服务端的运维人员或管理员，以及任何能够控制该服务端或该账号的人，均可以当前用户身份在本机执行任意命令，包括通过该账号的 AI 助手（含定时任务）和批量执行。"),
-  t("「不能分享给其他账号」仅表示分享功能不可用，并不限制上述人员。"),
-  t("从远程打开的终端在关闭开放后仍会继续运行，需在「后台会话」中结束；锁定凭据库不会停止开放。设备还将定期向服务端上报 CPU、内存、磁盘和运行时长。"),
-  t("确定要开放吗？"),
+  t("Once exposed, this is equivalent to handing the current user's command-line access on this computer to the synced server account: the server's operators or administrators, and anyone who can control the server or that account, can run arbitrary commands on this computer as the current user, including through that account's AI assistant (including scheduled tasks) and batch runs."),
+  t("\"Cannot be shared with other accounts\" only means the sharing feature is unavailable; it does not restrict the people listed above."),
+  t("Terminals opened remotely keep running after you turn off exposure and must be ended in \"Background sessions\"; locking the credential vault does not stop exposure. The device also periodically reports CPU, memory, disk and uptime to the server."),
+  t("Are you sure you want to expose it?"),
 ].join("\n");
 
 const EXPOSE_HINT =
-  t("开放后，服务端的运维人员、管理员，以及能控制该服务端或账号的人（含该账号的 AI 助手、定时任务和批量执行），可以当前用户身份在本机执行任意命令；本机同时向服务端上报运行指标。关闭开放不会结束已打开的远程终端，需在「后台会话」中结束；锁定凭据库不会停止开放。");
+  t("Once exposed, server operators, administrators, and anyone who can control the server or the account (including that account's AI assistant, scheduled tasks and batch runs) can run arbitrary commands on this computer as the current user; this computer also reports runtime metrics to the server. Turning off exposure does not end remote terminals that are already open; end them in \"Background sessions\". Locking the credential vault does not stop exposure.");
 
 // The status changes on its own while exposure is on (connecting, online, revoked), so it is polled while shown.
 const POLL_MS = 5000;
@@ -75,14 +75,14 @@ export function LocalHelperExposureSettings() {
     if (busy) return;
     const enabling = !status.enabled;
     if (enabling) {
-      const ok = await ask(EXPOSE_CONFIRM, { title: t("向服务端开放本机终端"), kind: "warning" });
+      const ok = await ask(EXPOSE_CONFIRM, { title: t("Expose local terminals to the server"), kind: "warning" });
       if (!ok) return;
     }
     setBusy(true);
     try {
       setStatus(await localHelperApi.setExposure(enabling));
     } catch (error) {
-      pushToast("error", t("{value}本机终端失败：{value2}", { value: enabling ? t("开放") : t("关闭"), value2: describeError(error) }));
+      pushToast("error", enabling ? t("Failed to expose the local terminal: {error}", { error: describeError(error) }) : t("Failed to stop exposing the local terminal: {error}", { error: describeError(error) }));
       try {
         setStatus(await localHelperApi.getExposure());
       } catch {
@@ -99,7 +99,7 @@ export function LocalHelperExposureSettings() {
       <label className="flex cursor-pointer items-start gap-3" data-local-helper-exposure={status.state}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-[12.5px] text-neutral-200">
-            {t("向服务端账号开放本机终端")}
+            {t("Expose local terminals to server accounts")}
             <span className={badge}>{STATE_TEXT[status.state] ?? status.state}</span>
           </div>
           <p className="nx-hint mt-1">{EXPOSE_HINT}</p>
@@ -108,7 +108,7 @@ export function LocalHelperExposureSettings() {
         <input
           type="checkbox"
           className="mt-0.5 h-4 w-4 shrink-0"
-          aria-label={t("向服务端账号开放本机终端")}
+          aria-label={t("Expose local terminals to server accounts")}
           checked={status.enabled}
           disabled={busy}
           onChange={() => void toggle()}

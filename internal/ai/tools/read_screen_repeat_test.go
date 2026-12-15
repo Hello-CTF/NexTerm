@@ -36,12 +36,12 @@ func TestReadScreenRepeatOnNormalScreenReturnsOnlyNewOutput(t *testing.T) {
 	ring.append("ls\r\nfile-a\r\n$ ")
 	setScreen(terminal, Screen{Text: "$ old-command\nold output\n$ ls\nfile-a\n$ ", Seq: ring.latest, Cols: 80, Rows: 24, CursorRow: 4, CursorCol: 2})
 	second := readScreenOnce(t, registry, `{}`)
-	if !strings.Contains(second, "file-a") || strings.Contains(second, "old output") || !strings.Contains(second, "以来的新输出") {
+	if !strings.Contains(second, "file-a") || strings.Contains(second, "old output") || !strings.Contains(second, "New output since the last read") {
 		t.Fatalf("a repeat read must show only the output since the previous read: %q", second)
 	}
 
 	unchanged := readScreenOnce(t, registry, `{}`)
-	if !strings.Contains(unchanged, "没有新输出") || strings.Contains(unchanged, "file-a") {
+	if !strings.Contains(unchanged, "No new output since the last read") || strings.Contains(unchanged, "file-a") {
 		t.Fatalf("an unchanged screen must say so instead of repeating it: %q", unchanged)
 	}
 
@@ -59,7 +59,7 @@ func TestReadScreenRepeatShowsTheWholeScreenForFullScreenProgramsResizesAndLongO
 	readScreenOnce(t, registry, `{}`)
 	ring.append(" refresh")
 	setScreen(terminal, Screen{Text: "PID USER\n1 root\n2 daemon", Seq: ring.latest, Cols: 80, Rows: 24, AltScreen: true})
-	if alt := readScreenOnce(t, registry, `{}`); !strings.Contains(alt, "1 root") || strings.Contains(alt, "以来") {
+	if alt := readScreenOnce(t, registry, `{}`); !strings.Contains(alt, "1 root") || strings.Contains(alt, "since the last read") {
 		t.Fatalf("a full-screen program must always return its whole screen: %q", alt)
 	}
 
@@ -73,7 +73,7 @@ func TestReadScreenRepeatShowsTheWholeScreenForFullScreenProgramsResizesAndLongO
 
 	ring.append(strings.Repeat("y", defaultDiffBytes+10))
 	setScreen(terminal, Screen{Text: "$ back\n$ xyyy", Seq: ring.latest, Cols: 100, Rows: 30})
-	if long := readScreenOnce(t, registry, `{}`); !strings.Contains(long, "$ back") || strings.Contains(long, "以来的新输出") {
+	if long := readScreenOnce(t, registry, `{}`); !strings.Contains(long, "$ back") || strings.Contains(long, "New output since the last read") {
 		t.Fatalf("output longer than one page must fall back to the whole screen: %q", long)
 	}
 }
@@ -105,7 +105,7 @@ func TestReadScreenMemoryFollowsTheConversationAndSkipsSubagents(t *testing.T) {
 	subagent := &Execution{JobID: "job-2", ConversationID: "conv", Registry: registry, Subagent: true}
 
 	read(firstRun, `{}`)
-	if text := read(nextRun, `{}`); !strings.Contains(text, "没有新输出") {
+	if text := read(nextRun, `{}`); !strings.Contains(text, "No new output since the last read") {
 		t.Fatalf("a follow-up run of the conversation must continue from the earlier read: %q", text)
 	}
 	if text := read(subagent, `{}`); !strings.Contains(text, "old output") {

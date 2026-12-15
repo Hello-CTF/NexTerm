@@ -64,7 +64,7 @@ func TestSessionConnectRefusedMessageIsActionable(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeSSH {
 		t.Fatalf("connect = %+v, want ssh error", response)
 	}
-	if !strings.Contains(response.Error.Message, "拒绝连接") || !strings.Contains(response.Error.Message, "请确认主机在线") {
+	if !strings.Contains(response.Error.Message, "refused the connection") || !strings.Contains(response.Error.Message, "Make sure the host is online") {
 		t.Fatalf("message = %q, want actionable Chinese guidance", response.Error.Message)
 	}
 	encoded, err := json.Marshal(response.Error.Detail)
@@ -86,7 +86,7 @@ func TestSessionReconnectUnknownSessionReturnsNotFound(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeNotFound {
 		t.Fatalf("reconnect = %+v, want not_found", response)
 	}
-	if !strings.Contains(response.Error.Message, "会话不存在或已关闭") {
+	if !strings.Contains(response.Error.Message, "The session does not exist or has been closed") {
 		t.Fatalf("message = %q, want actionable Chinese guidance", response.Error.Message)
 	}
 }
@@ -118,7 +118,7 @@ func TestAssetProbeBatchKeepsOriginalCauseInLog(t *testing.T) {
 	if result.Reachable || result.Kind != "refused" {
 		t.Fatalf("probe result = %+v, want refused", result)
 	}
-	if !strings.Contains(result.Error, "拒绝连接") {
+	if !strings.Contains(result.Error, "refused the connection") {
 		t.Fatalf("probe error = %q, want actionable Chinese message", result.Error)
 	}
 	if output := logs.String(); !strings.Contains(output, originalCause) || !strings.Contains(output, assetID) {
@@ -145,7 +145,7 @@ func TestInitialCommandFailureEmitsAppErrorAndKeepsSession(t *testing.T) {
 	if !ok {
 		t.Fatal("initial command failure did not emit app://error")
 	}
-	if payload.Code != "session" || !strings.Contains(payload.Message, "初始命令执行失败") {
+	if payload.Code != "session" || !strings.Contains(payload.Message, "The startup command failed") {
 		t.Fatalf("app error payload = %+v", payload)
 	}
 }
@@ -207,7 +207,7 @@ func TestVaultListCredentialsReportsDecryptFailure(t *testing.T) {
 	if !ok {
 		t.Fatal("decrypt failure did not emit app://error")
 	}
-	if payload.Code != "vault" || !strings.Contains(payload.Message, "解密失败") {
+	if payload.Code != "vault" || !strings.Contains(payload.Message, "failed to decrypt") {
 		t.Fatalf("app error payload = %+v", payload)
 	}
 }

@@ -344,10 +344,10 @@ func TestTerminalListPagination(t *testing.T) {
 				t.Fatalf("brief handle mismatch: %+v", brief)
 			}
 		}
-		if !strings.Contains(result.Text, "共 5 个终端标签页") {
+		if !strings.Contains(result.Text, "5 terminal tabs in total") {
 			t.Fatalf("total missing: %q", result.Text)
 		}
-		match := regexp.MustCompile(`下一页 cursor=(\S+)`).FindStringSubmatch(result.Text)
+		match := regexp.MustCompile(`next page cursor=(\S+)`).FindStringSubmatch(result.Text)
 		if match == nil {
 			break
 		}
@@ -385,7 +385,7 @@ func TestTerminalListValidationAndCapability(t *testing.T) {
 	registry := p1Registry(&fakeTerminal{})
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 		p1Call("l", "terminal_list", `{}`), nil)
-	if result.OK || !strings.Contains(result.Text, "不支持列出标签页") {
+	if result.OK || !strings.Contains(result.Text, "does not support listing tabs") {
 		t.Fatalf("missing capability = %+v", result)
 	}
 	fake := newTabFake(fakeTab("t1", "s1", "$ ", 0))
@@ -413,7 +413,7 @@ func TestReadScreenIdentityHeader(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("read_screen = %+v", result)
 	}
-	for _, want := range []string{"终端「deploy」", "kind=ssh", `cwd="/srv/app"`, "handle=t/t1/s1"} {
+	for _, want := range []string{`Terminal "deploy"`, "kind=ssh", `cwd="/srv/app"`, "handle=t/t1/s1"} {
 		if !strings.Contains(result.Text, want) {
 			t.Fatalf("header missing %q: %q", want, result.Text)
 		}
@@ -495,7 +495,7 @@ func TestTerminalCreateConnectStages(t *testing.T) {
 		registry.deps.ResolveAssetSession = func(context.Context, string) (string, error) { return "", resolveErr }
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 			p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true}`), nil)
-		if result.OK || !strings.Contains(result.Text, "当前环境不支持由 AI 自动连接主机") || !strings.Contains(result.Text, resolveErr.Error()) {
+		if result.OK || !strings.Contains(result.Text, "The current environment does not support AI connecting to hosts automatically") || !strings.Contains(result.Text, resolveErr.Error()) {
 			t.Fatalf("result = %+v", result)
 		}
 	})
@@ -507,7 +507,7 @@ func TestTerminalCreateConnectStages(t *testing.T) {
 		registry.deps.AssetConnector = &fakeConnector{err: connectErr}
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 			p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true}`), nil)
-		if result.OK || !strings.Contains(result.Text, "解析资产会话失败") || !strings.Contains(result.Text, "建立新连接失败") ||
+		if result.OK || !strings.Contains(result.Text, "Failed to resolve the asset session") || !strings.Contains(result.Text, "Failed to establish a new connection") ||
 			!strings.Contains(result.Text, resolveErr.Error()) || !strings.Contains(result.Text, connectErr.Error()) {
 			t.Fatalf("result = %+v", result)
 		}
@@ -522,7 +522,7 @@ func TestTerminalCreateConnectStages(t *testing.T) {
 		registry.deps.AssetConnector = &fakeConnector{sessionID: "s9"}
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 			p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true}`), nil)
-		if result.OK || !strings.Contains(result.Text, "残留资源") || !strings.Contains(result.Text, "session_id=s9") {
+		if result.OK || !strings.Contains(result.Text, "leftover resource") || !strings.Contains(result.Text, "session_id=s9") {
 			t.Fatalf("result = %+v", result)
 		}
 	})
@@ -535,7 +535,7 @@ func TestTerminalCreateConnectStages(t *testing.T) {
 		registry.deps.AssetConnector = &fakeConnector{sessionID: "s9"}
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 			p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true}`), nil)
-		if !result.OK || !strings.Contains(result.Text, "已建立新连接 session_id=s9") {
+		if !result.OK || !strings.Contains(result.Text, "a new connection session_id=s9 was established") {
 			t.Fatalf("result = %+v", result)
 		}
 		if result.Terminal == nil || result.Terminal.Handle != "t/tab-new/s9" {
@@ -553,7 +553,7 @@ func TestTerminalCreateConnectStages(t *testing.T) {
 		registry.deps.AssetConnector = connector
 		result := registry.Execute(context.Background(), "job", Scope{SessionID: "s1", TabID: "t1"},
 			p1Call("c", "terminal_create", `{"asset_id":"a1","connect":true}`), nil)
-		if !result.OK || connector.calls != 0 || strings.Contains(result.Text, "已建立新连接") {
+		if !result.OK || connector.calls != 0 || strings.Contains(result.Text, "new connection") {
 			t.Fatalf("result = %+v calls=%d", result, connector.calls)
 		}
 	})
@@ -644,7 +644,7 @@ func TestWaitForTabsAnyMode(t *testing.T) {
 	if byID["t1"].FromSeq != 10 || byID["t1"].ToSeq != 10 {
 		t.Fatalf("t1 anchors = %+v", byID["t1"])
 	}
-	if !strings.Contains(result.Text, "已满足等待条件") {
+	if !strings.Contains(result.Text, "met the wait condition") {
 		t.Fatalf("text = %q", result.Text)
 	}
 }
@@ -679,7 +679,7 @@ func TestWaitForTabsAllModeTimeout(t *testing.T) {
 	if matched != 1 {
 		t.Fatalf("matched = %d, want 1: %+v", matched, result.Wait.Tabs)
 	}
-	if !strings.Contains(result.Text, "等待超时") || !strings.Contains(result.Text, "1/2") {
+	if !strings.Contains(result.Text, "Wait timed out") || !strings.Contains(result.Text, "1/2") {
 		t.Fatalf("text = %q", result.Text)
 	}
 }
@@ -774,13 +774,13 @@ func TestSendKeysPasteLiteralGuards(t *testing.T) {
 
 	result := registry.Execute(context.Background(), "job", scope,
 		p1Call("k", "send_keys", `{"keys":"line1\r\nline2","paste":true}`), nil)
-	if result.OK || !strings.Contains(result.Text, "回车符") {
+	if result.OK || !strings.Contains(result.Text, "carriage return") {
 		t.Fatalf("carriage return accepted: %+v", result)
 	}
 
 	result = registry.Execute(context.Background(), "job", scope,
 		p1Call("k", "send_keys", `{"keys":"a\u0007b","paste":true}`), nil)
-	if result.OK || !strings.Contains(result.Text, "控制字符") {
+	if result.OK || !strings.Contains(result.Text, "control character") {
 		t.Fatalf("control byte accepted: %+v", result)
 	}
 
@@ -810,7 +810,7 @@ func TestSendKeysPasteLiteralNote(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("paste = %+v", result)
 	}
-	if !strings.Contains(result.Text, "按字面发送") || !strings.Contains(result.Notes, "按字面发送") {
+	if !strings.Contains(result.Text, "sent literally") || !strings.Contains(result.Notes, "sent literally") {
 		t.Fatalf("literal note missing: %+v", result)
 	}
 }
@@ -847,7 +847,7 @@ func TestSendKeysPasteSubmitUsesCombinedLock(t *testing.T) {
 	if fake.writeCount("t1") != 0 {
 		t.Fatalf("split writes leaked: %+v", fake.writes["t1"])
 	}
-	if strings.Contains(result.Text, "分次写入") {
+	if strings.Contains(result.Text, "written separately") {
 		t.Fatalf("unexpected split note: %q", result.Text)
 	}
 }
@@ -881,7 +881,7 @@ func TestSendKeysPasteSplitFallbackIsExplicit(t *testing.T) {
 	if len(terminal.writes) != 2 {
 		t.Fatalf("writes = %q", terminal.writes)
 	}
-	if !strings.Contains(result.Text, "分次写入") || !strings.Contains(result.Notes, "separate writes") {
+	if !strings.Contains(result.Text, "written separately") || !strings.Contains(result.Notes, "separate writes") {
 		t.Fatalf("split note missing: %+v", result)
 	}
 	if !strings.Contains(result.Text, "operation_id") && result.OperationID == "" {
@@ -959,7 +959,7 @@ func TestSendKeysArbitrationDegradesOnSnapshotFailure(t *testing.T) {
 	registry := p1Registry(fake)
 	result := registry.Execute(context.Background(), "job", scopeS1(),
 		p1Call("k", "send_keys", `{"keys":"ls","enter":true}`), nil)
-	if !result.OK || !strings.Contains(result.Text, "无法校验") {
+	if !result.OK || !strings.Contains(result.Text, "could not be verified") {
 		t.Fatalf("degraded write = %+v", result)
 	}
 	if fake.writeCount("t1") != 1 {
@@ -986,7 +986,7 @@ func TestReadScreenCursorRoundTrip(t *testing.T) {
 	if !second.OK {
 		t.Fatalf("page 2 = %+v", second)
 	}
-	if !strings.Contains(second.Text, "新输出（序号 5 → 11") {
+	if !strings.Contains(second.Text, "New output (numbers 5 → 11") {
 		t.Fatalf("page 2 header = %q", second.Text)
 	}
 	if strings.Contains(second.Text, "hello") {
@@ -1034,7 +1034,7 @@ func TestReadScreenHistory(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("history = %+v", result)
 	}
-	if !strings.Contains(result.Text, "历史 3 行") {
+	if !strings.Contains(result.Text, "History 3 lines") {
 		t.Fatalf("history header = %q", result.Text)
 	}
 	if strings.Contains(result.Text, "screen-line") {
@@ -1050,7 +1050,7 @@ func TestReadScreenHistory(t *testing.T) {
 	registry = p1Registry(anchoredTerminal(evicted))
 	result = registry.Execute(context.Background(), "job", Scope{TabID: "tab"},
 		p1Call("r", "read_screen", `{"history_lines":5}`), nil)
-	if !result.OK || !strings.Contains(result.Text, "更早的输出已被淘汰") || !strings.Contains(result.Text, "since_seq=100") {
+	if !result.OK || !strings.Contains(result.Text, "earlier output has been evicted") || !strings.Contains(result.Text, "since_seq=100") {
 		t.Fatalf("evicted history = %+v", result)
 	}
 }
@@ -1142,12 +1142,12 @@ func TestTerminalListHidesExitedTabsUnlessRequested(t *testing.T) {
 			t.Fatalf("exited tab listed by default: %+v", brief)
 		}
 	}
-	if !strings.Contains(result.Text, "共 2 个终端标签页，本页 2 个") || !strings.Contains(result.Text, "另有 1 个已退出标签页已隐藏") {
+	if !strings.Contains(result.Text, "2 terminal tabs in total, 2 on this page") || !strings.Contains(result.Text, "1 more exited tabs are hidden") {
 		t.Fatalf("text = %q", result.Text)
 	}
 
 	result = registry.Execute(context.Background(), "job", scope, p1Call("l", "terminal_list", `{"include_exited":true}`), nil)
-	if !result.OK || len(result.Terminals) != 3 || strings.Contains(result.Text, "已隐藏") {
+	if !result.OK || len(result.Terminals) != 3 || strings.Contains(result.Text, "are hidden") {
 		t.Fatalf("include_exited list = %+v", result)
 	}
 }

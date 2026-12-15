@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"unicode/utf8"
 )
@@ -71,7 +72,7 @@ func capHeadTailN(text string, maxBytes, maxLines int) (string, string, bool) {
 	head, tail := text[:he], text[ts:]
 	omittedBytes := len(text) - len(head) - len(tail)
 	omittedLines := max(totalLines-lineCount(head)-lineCount(tail), 0)
-	display := fmt.Sprintf("%s\n[... 已省略 %d 行 / %d 字节 ...]\n%s", head, omittedLines, omittedBytes, tail)
+	display := msg.Sprintf("%s\n[... omitted %d lines / %d bytes ...]\n%s", head, omittedLines, omittedBytes, tail)
 	model := fmt.Sprintf("%s\n[... omitted %d lines / %d bytes ...]\n%s", head, omittedLines, omittedBytes, tail)
 	return display, model, true
 }

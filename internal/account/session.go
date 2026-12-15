@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 )
@@ -71,7 +72,7 @@ func (a *Accounts) IssueSession(ctx context.Context, userID, deviceID string) (s
 func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceID string, metadata SessionMetadata) (string, *Session, error) {
 	raw := make([]byte, sessionTokenBytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 会话令牌生成失败", err)
+		return "", nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the session token"), err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	now := a.now()
@@ -84,28 +85,28 @@ func (a *Accounts) IssueSessionWithMetadata(ctx context.Context, userID, deviceI
 			appUser := a.q.AppUser
 			user, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 			if err == gorm.ErrRecordNotFound {
-				return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+				return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 			}
 			if err != nil {
 				return dbError(err)
 			}
 			if user.State == string(StateDisabled) {
-				return ipc.NewError(ipc.CodeForbidden, "账号已禁用")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The account is disabled"))
 			}
 			if deviceID != "" {
 				userDevice := a.q.UserDevice
 				device, err := store.QueryOn(a.db, tx, userDevice.WithContext(ctx)).Where(userDevice.ID.Eq(deviceID)).First()
 				if err == gorm.ErrRecordNotFound {
-					return ipc.NewError(ipc.CodeNotFound, "设备不存在")
+					return ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 				}
 				if err != nil {
 					return dbError(err)
 				}
 				if device.UserID != userID {
-					return ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+					return ipc.NewError(ipc.CodeForbidden, msg.T("The device does not belong to this user"))
 				}
 				if device.RevokedAt != nil {
-					return ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+					return ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 				}
 			}
 			row := store.UserSession{
@@ -212,7 +213,7 @@ func (a *Accounts) checkSessionState(ctx context.Context, token string) (Session
 	userSession := a.q.UserSession
 	row, err := userSession.WithContext(ctx).Where(userSession.TokenHash.Eq(sessionTokenHash(token))).First()
 	if err == gorm.ErrRecordNotFound {
-		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "会话无效，请重新登录")
+		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid; sign in again"))
 	}
 	if err != nil {
 		return Session{}, nil, 0, dbError(err)
@@ -243,15 +244,15 @@ func (a *Accounts) checkSessionState(ctx context.Context, token string) (Session
 	now := a.now()
 	switch {
 	case session.RevokedAt != 0:
-		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "会话已撤销，请重新登录")
+		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, msg.T("The session has been revoked; sign in again"))
 	case deviceRevoked:
-		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	case now >= session.ExpiresAt:
-		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "会话已过期，请重新登录")
+		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, msg.T("The session has expired; sign in again"))
 	case now >= session.CreatedAt+SessionAbsoluteTTL.Milliseconds():
-		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "会话已过期，请重新登录")
+		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, msg.T("The session has expired; sign in again"))
 	case user.State == string(StateDisabled):
-		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, "账号已禁用")
+		return Session{}, nil, 0, ipc.NewError(ipc.CodeForbidden, msg.T("The account is disabled"))
 	}
 	return session, user, now, nil
 }
@@ -287,7 +288,7 @@ func (a *Accounts) RevokeSession(ctx context.Context, sessionID string) error {
 	// skipping the epoch bump after the revoke already committed.
 	ownerID, err := accountSessionOwnerRead(ctx, a, sessionID)
 	if err == gorm.ErrRecordNotFound {
-		return ipc.NewError(ipc.CodeNotFound, "会话不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The session does not exist"))
 	}
 	if err != nil {
 		return dbError(err)
@@ -300,7 +301,7 @@ func (a *Accounts) RevokeSession(ctx context.Context, sessionID string) error {
 		return dbError(err)
 	}
 	if info.RowsAffected == 0 {
-		return ipc.NewError(ipc.CodeNotFound, "会话不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The session does not exist"))
 	}
 	a.epochs.bump(ownerID)
 	return nil
@@ -315,7 +316,7 @@ func (a *Accounts) RevokeUserSession(ctx context.Context, userID, sessionID stri
 		return dbError(err)
 	}
 	if info.RowsAffected == 0 {
-		return ipc.NewError(ipc.CodeNotFound, "会话不存在或已撤销")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The session does not exist or has been revoked"))
 	}
 	a.epochs.bump(userID)
 	return nil

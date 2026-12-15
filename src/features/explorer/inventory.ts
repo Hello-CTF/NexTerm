@@ -30,7 +30,7 @@ export function assetInventoryMetadata(asset?: Pick<Asset, "options"> | null): A
 export function inventorySourceLabel(source: string): string {
   switch (source) {
     case "ssh-config":
-      return t("SSH 配置文件");
+      return t("SSH config file");
     case "docker-context":
       return "Docker context";
     case "kubernetes":

@@ -234,7 +234,7 @@ function DesktopLinkCard() {
     void qc.invalidateQueries({ queryKey: ["sync-link"] });
     refreshDesktopSyncAccess();
     await load();
-    pushToast("success", tr("登录信息已保存，自动同步已开启"));
+    pushToast("success", tr("Sign-in details saved. Automatic sync is on."));
   };
 
   const login = async () => {
@@ -288,11 +288,11 @@ function DesktopLinkCard() {
 
   const submitReset = async () => {
     if (newPassword.length < 8) {
-      setError(tr("新密码至少 8 位"));
+      setError(tr("The new password must be at least 8 characters"));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError(tr("两次输入的密码不一致"));
+      setError(tr("The two passwords do not match"));
       return;
     }
     setBusy("reset");
@@ -333,7 +333,7 @@ function DesktopLinkCard() {
     } catch {
       setKeyRevealed(true);
       setKeyConfirmed(true);
-      setKeyCopyError(tr("复制失败，请手动复制恢复密钥"));
+      setKeyCopyError(tr("Copy failed. Copy the recovery key manually."));
     }
   };
 
@@ -349,9 +349,9 @@ function DesktopLinkCard() {
       } catch {
         // Exposure is unsupported or unreadable here; the plain confirmation applies.
       }
-      const exposureNote = exposing ? tr("退出登录期间将停止开放本机终端。") : "";
-      if (!(await ask(tr("确定要退出登录吗？本机将停止自动登录与同步，本机和服务端的数据均会保留。{exposureNote}", { exposureNote }), {
-        title: tr("退出登录"), kind: "warning",
+      const exposureNote = exposing ? tr("Exposing this machine's terminals stops while you are signed out.") : "";
+      if (!(await ask(tr("Sign out? This device will stop signing in and syncing automatically. Data on this device and on the server is kept. {exposureNote}", { exposureNote }), {
+        title: tr("Sign out"), kind: "warning",
       })) || !active.current || currentAccount.current !== account) return;
       setBusy("logout");
       const [latestLink, latestStatus] = await Promise.all([syncApi.linkGet(), syncApi.status()]);
@@ -367,7 +367,7 @@ function DesktopLinkCard() {
       void qc.invalidateQueries({ queryKey: ["sync-link"] });
       refreshDesktopSyncAccess();
       await load();
-      pushToast("success", tr("已退出登录"));
+      pushToast("success", tr("Signed out"));
     } catch (e) {
       if (active.current) setError(describeError(e));
     } finally {
@@ -388,32 +388,32 @@ function DesktopLinkCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconServer size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{tr("服务端账号")}</span>
+        <span className="nx-card-title">{tr("Server account")}</span>
         {status?.loggedIn ? (
-          <span className={`nx-badge ${connected ? "nx-badge-green" : "nx-badge-amber"}`}>{tr("已登录")} {status.username}</span>
+          <span className={`nx-badge ${connected ? "nx-badge-green" : "nx-badge-amber"}`}>{tr("Signed in")} {status.username}</span>
         ) : !loaded ? (
-          <span className="nx-badge">{tr("正在读取账号…")}</span>
+          <span className="nx-badge">{tr("Reading account…")}</span>
         ) : (
-          <span className="nx-badge">{tr("未登录")}</span>
+          <span className="nx-badge">{tr("Not signed in")}</span>
         )}
       </div>
 
       {!status?.loggedIn && (
-        <p className="nx-hint mb-3.5">{tr("登录后数据自动在本机与服务端同步；未登录仍可本机使用。")}</p>
+        <p className="nx-hint mb-3.5">{tr("After sign-in, data syncs automatically between this machine and the server. Local use works without signing in.")}</p>
       )}
 
       {loadError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("未能读取同步配置：{loadError}", { loadError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Could not read the sync settings: {loadError}", { loadError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void load()}>
             <IconRefresh size={12} />
-            {tr("重试")}
+            {tr("Retry")}
           </button>
         </div>
       )}
 
-      {!loaded && !loadError && <p role="status" className="nx-hint">{tr("正在检查登录状态…")}</p>}
+      {!loaded && !loadError && <p role="status" className="nx-hint">{tr("Checking sign-in status…")}</p>}
 
       {step.kind === "form" && status?.loggedIn && (
         <>
@@ -421,10 +421,10 @@ function DesktopLinkCard() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="nx-hint min-w-0 flex-1 break-all">{link?.url}</span>
             <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy !== null} onClick={() => void logout()}>
-              {busy === "logout" ? tr("正在退出…") : tr("退出登录")}
+              {busy === "logout" ? tr("Signing out…") : tr("Sign out")}
             </button>
           </div>
-          <p className="nx-hint mt-2">{tr("退出登录后可切换账号。两步验证在服务端 Web 界面管理。")}</p>
+          <p className="nx-hint mt-2">{tr("Sign out to switch accounts. Two-factor authentication is managed in the server's web interface.")}</p>
           <ServerSecurityLink />
         </>
       )}
@@ -439,7 +439,7 @@ function DesktopLinkCard() {
           <div className="flex flex-col gap-2">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-url">
-                {tr("服务端")}
+                {tr("Server")}
               </label>
               <input
                 id="sync-url"
@@ -456,12 +456,12 @@ function DesktopLinkCard() {
             </div>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-user">
-                {tr("账号")}
+                {tr("Account")}
               </label>
               <input
                 id="sync-user"
                 className="nx-input min-w-0 flex-1"
-                placeholder={tr("用户名")}
+                placeholder={tr("Username")}
                 value={draft.username}
                 autoComplete="username"
                 onChange={(e) => updateDraft({ username: e.target.value })}
@@ -469,13 +469,13 @@ function DesktopLinkCard() {
             </div>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-pass">
-                {tr("密码")}
+                {tr("Password")}
               </label>
               <input
                 id="sync-pass"
                 type="password"
                 className="nx-input min-w-0 flex-1"
-                placeholder={link?.hasPassword ? tr("留空则不修改已保存的密码") : tr("账号密码")}
+                placeholder={link?.hasPassword ? tr("Leave empty to keep the saved password") : tr("Account password")}
                 value={draft.password}
                 autoComplete="current-password"
                 onChange={(e) => updateDraft({ password: e.target.value })}
@@ -494,21 +494,21 @@ function DesktopLinkCard() {
                 ) : (
                   <IconChevronRight size={12} className="shrink-0" />
                 )}
-                {tr("高级选项")}
+                {tr("Advanced options")}
               </button>
               {advancedOpen && (
                 <div id={advancedPanelId} className="mt-2 flex flex-col gap-2">
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-proxy-type">
-                      {tr("代理")}
+                      {tr("Proxy")}
                     </label>
                     <Select
                       id="sync-proxy-type"
-                      ariaLabel={tr("代理类型")}
+                      ariaLabel={tr("Proxy type")}
                       className="min-w-0 flex-1"
                       value={draft.proxyType}
                       options={[
-                        { value: "", label: tr("不使用") },
+                        { value: "", label: tr("None") },
                         { value: "http", label: "HTTP" },
                         { value: "socks4", label: "SOCKS4" },
                         { value: "socks5", label: "SOCKS5" },
@@ -517,13 +517,13 @@ function DesktopLinkCard() {
                     />
                   </div>
                   {!draft.proxyType && (
-                    <p className="nx-hint sm:pl-[84px]">{tr("不使用时沿用系统的 HTTPS_PROXY 等代理环境变量。")}</p>
+                    <p className="nx-hint sm:pl-[84px]">{tr("When none is set, the system proxy environment variables such as HTTPS_PROXY apply.")}</p>
                   )}
                   {draft.proxyType && (
                     <>
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                         <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-proxy-host">
-                          {tr("代理地址")}
+                          {tr("Proxy host")}
                         </label>
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <input
@@ -538,7 +538,7 @@ function DesktopLinkCard() {
                             id="sync-proxy-port"
                             className="nx-input w-[84px] shrink-0 font-mono"
                             inputMode="numeric"
-                            aria-label={tr("代理端口")}
+                            aria-label={tr("Proxy port")}
                             aria-invalid={proxyPortInvalid || undefined}
                             placeholder={draft.proxyType === "http" ? "8080" : "1080"}
                             value={draft.proxyPort}
@@ -547,15 +547,15 @@ function DesktopLinkCard() {
                           />
                         </div>
                       </div>
-                      {proxyPortInvalid && <p className="nx-hint text-amber-300 sm:pl-[84px]">{tr("代理端口须在 1-65535 之间")}</p>}
+                      {proxyPortInvalid && <p className="nx-hint text-amber-300 sm:pl-[84px]">{tr("Proxy port must be between 1 and 65535")}</p>}
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                         <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-proxy-user">
-                          {tr("代理账号")}
+                          {tr("Proxy username")}
                         </label>
                         <input
                           id="sync-proxy-user"
                           className="nx-input min-w-0 flex-1"
-                          placeholder={draft.proxyType === "socks4" ? tr("用户 ID（可选）") : tr("用户名（可选）")}
+                          placeholder={draft.proxyType === "socks4" ? tr("User ID (optional)") : tr("Username (optional)")}
                           value={draft.proxyUsername}
                           autoComplete="off"
                           onChange={(e) => updateDraft({ proxyUsername: e.target.value })}
@@ -563,7 +563,7 @@ function DesktopLinkCard() {
                       </div>
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                         <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-proxy-pass">
-                          {tr("代理密码")}
+                          {tr("Proxy password")}
                         </label>
                         <input
                           id="sync-proxy-pass"
@@ -572,12 +572,12 @@ function DesktopLinkCard() {
                           disabled={draft.proxyType === "socks4" || !draft.proxyUsername.trim()}
                           placeholder={
                             draft.proxyType === "socks4"
-                              ? tr("SOCKS4 不支持密码")
+                              ? tr("SOCKS4 does not support passwords")
                               : !draft.proxyUsername.trim()
-                                ? tr("填写代理账号后可设置")
+                                ? tr("Enter a proxy username first")
                                 : savedProxyPassword
-                                  ? tr("留空则不修改已保存的密码")
-                                  : tr("可选")
+                                  ? tr("Leave empty to keep the saved password")
+                                  : tr("Optional")
                           }
                           value={draft.proxyType === "socks4" ? "" : draft.proxyPassword}
                           autoComplete="new-password"
@@ -594,8 +594,8 @@ function DesktopLinkCard() {
                       onChange={(e) => updateDraft({ insecure: e.target.checked })}
                     />
                     <span className="text-[12px] text-neutral-300">
-                      {tr("跳过证书校验")}
-                      <span className="nx-hint block">{tr("不再验证服务端身份，可能被中间人冒充；仅用于自签名证书的内网或自建服务。")}</span>
+                      {tr("Skip certificate verification")}
+                      <span className="nx-hint block">{tr("Server identity is no longer verified, so a man-in-the-middle could impersonate it. Use only on internal networks or self-hosted services with self-signed certificates.")}</span>
                     </span>
                   </label>
                 </div>
@@ -606,9 +606,9 @@ function DesktopLinkCard() {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button type="submit" className="nx-btn nx-btn-primary nx-btn-sm" disabled={!loginReady}>
               {busy === "login" ? <IconRefresh size={12} className="animate-spin" /> : <IconLock size={12} />}
-              {busy === "login" ? tr("正在登录…") : tr("登录")}
+              {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
-            {status?.lastError && !syncPaused && <span className="nx-hint text-amber-300">{tr("上次失败：{lastError}", { lastError: status.lastError })}</span>}
+            {status?.lastError && !syncPaused && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
           </div>
         </form>
       )}
@@ -616,16 +616,16 @@ function DesktopLinkCard() {
       {step.kind === "mfa" && (
         <div className="flex flex-col gap-2">
           <p className="nx-hint">
-            {tr("此账号已开启 TOTP 两步验证。输入认证器 App 的 6 位动态码，或未使用的恢复码。")}
+            {tr("This account has TOTP two-factor authentication on. Enter the 6-digit code from your authenticator app, or an unused recovery code.")}
           </p>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-mfa-code">
-              {tr("动态码")}
+              {tr("Verification code")}
             </label>
             <input
               id="sync-mfa-code"
               className="nx-input min-w-0 flex-1 font-mono"
-              placeholder={tr("6 位数字或恢复码")}
+              placeholder={tr("6-digit code or recovery code")}
               value={mfaCode}
               autoComplete="one-time-code"
               autoFocus
@@ -642,10 +642,10 @@ function DesktopLinkCard() {
               onClick={() => void submitMfa()}
             >
               {busy === "mfa" ? <IconRefresh size={12} className="animate-spin" /> : <IconShield size={12} />}
-              {busy === "mfa" ? tr("正在验证…") : tr("验证并登录")}
+              {busy === "mfa" ? tr("Verifying…") : tr("Verify and sign in")}
             </button>
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={backToForm}>
-              {tr("返回")}
+              {tr("Back")}
             </button>
           </div>
         </div>
@@ -654,17 +654,17 @@ function DesktopLinkCard() {
       {step.kind === "reset" && (
         <div className="flex flex-col gap-2">
           <p className="nx-hint">
-            {tr("超级管理员已重置此账号，请先设置新密码。加密密钥、所有登录状态和两步验证绑定已清除；设置后将生成新的加密密钥和恢复密钥，加密数据需从仍保留数据的设备重新同步。")}
+            {tr("The super administrator reset this account; set a new password first. The encryption key, all sign-ins and two-factor binding are cleared. Setting one generates a new encryption key and recovery key, and encrypted data must be re-synced from a device that still has it.")}
           </p>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-new-pass">
-              {tr("新密码")}
+              {tr("New password")}
             </label>
             <input
               id="sync-new-pass"
               type="password"
               className="nx-input min-w-0 flex-1"
-              placeholder={tr("至少 8 位")}
+              placeholder={tr("At least 8 characters")}
               value={newPassword}
               autoComplete="new-password"
               autoFocus
@@ -673,13 +673,13 @@ function DesktopLinkCard() {
           </div>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-new-pass2">
-              {tr("确认密码")}
+              {tr("Confirm password")}
             </label>
             <input
               id="sync-new-pass2"
               type="password"
               className="nx-input min-w-0 flex-1"
-              placeholder={tr("再输入一次")}
+              placeholder={tr("Enter again")}
               value={confirmPassword}
               autoComplete="new-password"
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -695,10 +695,10 @@ function DesktopLinkCard() {
               onClick={() => void submitReset()}
             >
               {busy === "reset" ? <IconRefresh size={12} className="animate-spin" /> : <IconLock size={12} />}
-              {busy === "reset" ? tr("正在设置…") : tr("设置新密码")}
+              {busy === "reset" ? tr("Setting up…") : tr("Set new password")}
             </button>
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={backToForm}>
-              {tr("返回")}
+              {tr("Back")}
             </button>
           </div>
         </div>
@@ -708,10 +708,10 @@ function DesktopLinkCard() {
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <IconShield size={15} className="text-amber-300" />
-            <span className="text-[13px] font-semibold text-neutral-100">{tr("恢复密钥（仅显示一次）")}</span>
+            <span className="text-[13px] font-semibold text-neutral-100">{tr("Recovery key (shown only once)")}</span>
           </div>
           <p className="nx-hint">
-            {tr("恢复密钥是自行找回账号的唯一依据，服务端只存校验值，关闭后无法再查看。请复制并存入密码管理器或离线介质。")}
+            {tr("The recovery key is the only way to recover the account yourself. The server keeps only its check value, and it cannot be viewed again after closing. Copy it into a password manager or offline media.")}
           </p>
           <div className="nx-alert nx-alert-danger flex flex-col gap-2">
             <code className="nx-code break-all font-mono text-[13px]">
@@ -719,11 +719,11 @@ function DesktopLinkCard() {
             </code>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setKeyRevealed((v) => !v)}>
-                {keyRevealed ? tr("隐藏") : tr("显示")}
+                {keyRevealed ? tr("Hide") : tr("Show")}
               </button>
               <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => void copyRecoveryKey(step.recoveryKey)}>
                 <IconCopy size={12} />
-                {keyCopied ? tr("已复制") : tr("复制")}
+                {keyCopied ? tr("Copied") : tr("Copy")}
               </button>
             </div>
           </div>
@@ -735,13 +735,13 @@ function DesktopLinkCard() {
           )}
           <div className="nx-alert nx-alert-info flex items-start gap-2">
             <IconInfo size={14} className="mt-0.5 shrink-0" />
-            <div>{tr("恢复密钥仅用于忘记密码时重置账号；日常解密使用密码。两者都需要保密。")}</div>
+            <div>{tr("The recovery key is used only to reset the account if you forget your password; day-to-day decryption uses the password. Keep both secret.")}</div>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <button className="nx-btn nx-btn-primary nx-btn-sm" disabled={!keyConfirmed} onClick={() => void finishLogin()}>
-              {tr("已保存，继续")}
+              {tr("Saved, continue")}
             </button>
-            {!keyConfirmed && <span className="nx-hint text-[11px]">{tr("先复制或保存恢复密钥")}</span>}
+            {!keyConfirmed && <span className="nx-hint text-[11px]">{tr("Copy or save the recovery key first")}</span>}
           </div>
         </div>
       )}
@@ -885,20 +885,20 @@ function DesktopSyncConsole() {
       const failed = fresh.lastError !== "" && !(Number.isFinite(attemptedAt) && attemptedAt < startedAt - 5000);
       let result: { ok: boolean; text: string };
       if (!finished) {
-        result = { ok: false, text: tr("同步耗时较长，仍在后台进行，请稍后查看结果。") };
+        result = { ok: false, text: tr("Sync is taking a while and continues in the background. Check the result later.") };
       } else if (failed) {
-        result = { ok: false, text: tr("同步失败：{lastError}", { lastError: fresh.lastError }) };
+        result = { ok: false, text: tr("Sync failed: {lastError}", { lastError: fresh.lastError }) };
       } else if (before && fresh.seq === before.seq && fresh.head === before.head) {
-        result = { ok: true, text: tr("已是最新，没有需要同步的更改。") };
+        result = { ok: true, text: tr("Up to date; there are no changes to sync.") };
       } else {
-        result = { ok: true, text: tr("已同步，所有设备的更改已合并。") };
+        result = { ok: true, text: tr("Synced. Changes from all devices have been merged.") };
       }
       setSyncResult(result);
       pushToast(result.ok ? "success" : "error", result.text);
     } catch (e) {
       roundWaitRef.current = null;
       if (aliveRef.current) {
-        setError(tr("同步失败：{value}", { value: describeError(e) }));
+        setError(tr("Sync failed: {value}", { value: describeError(e) }));
       }
     } finally {
       if (aliveRef.current) setSyncBusy(false);
@@ -914,12 +914,12 @@ function DesktopSyncConsole() {
     const row = compareRows?.find((candidate) => candidate.id === id && candidate.state === "remote-undecryptable");
     const context = compareContext;
     if (!row || !context || !row.remoteSeq || !row.remoteBlobHash) {
-      setRepairError(tr("对比结果已变化，请刷新后再操作"));
+      setRepairError(tr("The comparison result has changed. Refresh and try again"));
       return;
     }
     const hasLocal = Boolean(row.localPayloadHash && row.kind);
     if ((action === "restore-local") !== hasLocal) {
-      setRepairError(tr("本机副本状态已变化，请刷新对比结果"));
+      setRepairError(tr("The state of the local copy has changed. Refresh the comparison."));
       return;
     }
     repairBusyRef.current = true;
@@ -929,22 +929,22 @@ function DesktopSyncConsole() {
     try {
       const { ask } = await import("../../ui/dialogs");
       const confirmed = action === "restore-local"
-        ? await ask(tr("用本机「{name}」覆盖服务端上无法解密的数据？这会替换服务端的原有密文。", { name: row.name }), {
-          title: tr("用本机副本修复服务端数据"), kind: "warning",
+        ? await ask(tr("Overwrite the undecryptable data on the server with the local \"{name}\"? This replaces the existing ciphertext on the server.", { name: row.name }), {
+          title: tr("Repair server data with this device's copy"), kind: "warning",
         })
-        : await ask(tr("对比中没有可用的本机数据 {id}。清除这条无法解密且类型未知的服务端副本？", { id }), {
-          title: tr("清除无法解密的服务端副本"), kind: "warning",
+        : await ask(tr("No usable local data {id} in this comparison. Clear this undecryptable server copy of unknown type?", { id }), {
+          title: tr("Clear the server copy that cannot be decrypted"), kind: "warning",
         });
       if (!confirmed) return;
-      if (seq !== compareSeqRef.current) throw new Error(tr("对比结果已变化，请刷新后再操作"));
+      if (seq !== compareSeqRef.current) throw new Error(tr("The comparison result has changed. Refresh and try again"));
       const response = await syncCompareApi.repairUndecryptable({
         id, action, ...context,
         remoteSeq: row.remoteSeq,
         remoteBlobHash: row.remoteBlobHash,
         ...(hasLocal ? { localKind: row.kind, localPayloadHash: row.localPayloadHash } : {}),
       });
-      if (!response.repaired) throw new Error(tr("服务端未确认操作，请刷新对比结果"));
-      pushToast("success", action === "restore-local" ? tr("服务端数据已用本机副本修复") : tr("服务端副本已清除"));
+      if (!response.repaired) throw new Error(tr("The server did not confirm the action. Refresh the comparison."));
+      pushToast("success", action === "restore-local" ? tr("Server data repaired with this device's copy") : tr("Server copy cleared"));
       await loadCompare();
       await load();
     } catch (cause) {
@@ -961,11 +961,11 @@ function DesktopSyncConsole() {
         <IconServer size={15} className="text-neutral-400" />
         <span className="nx-card-title">{SYNC_CONSOLE_TITLE}</span>
         {status?.paused || status?.vaultLocked ? (
-          <span className="nx-badge nx-badge-amber">{tr("已暂停")}</span>
+          <span className="nx-badge nx-badge-amber">{tr("Paused")}</span>
         ) : (
           <span className="nx-badge nx-badge-green">{SYNC_AUTO_BADGE}</span>
         )}
-        {compareRemote !== null && <span className="nx-hint">{tr("服务端共 {compareRemote} 项数据", { compareRemote })}</span>}
+        {compareRemote !== null && <span className="nx-hint">{tr("{compareRemote} items on the server", { compareRemote })}</span>}
         <span className="nx-hint">{SYNC_INTERVAL_LABEL}</span>
         <div className="nx-spacer" />
         <button
@@ -974,7 +974,7 @@ function DesktopSyncConsole() {
           onClick={() => void loadCompare()}
         >
           <IconRefresh size={12} className={compareBusy ? "animate-spin" : ""} />
-          {tr("刷新对比")}
+          {tr("Refresh comparison")}
         </button>
         <button
           className="nx-btn nx-btn-outline nx-btn-sm"
@@ -983,21 +983,21 @@ function DesktopSyncConsole() {
           onClick={() => void syncNow()}
         >
           <IconRefresh size={12} className={syncBusy ? "animate-spin" : ""} />
-          {syncBusy ? tr("正在同步…") : tr("立即同步")}
+          {syncBusy ? tr("Syncing…") : tr("Sync now")}
         </button>
       </div>
       {(status?.vaultLocked || status?.paused) && (
         <div className="nx-alert nx-alert-info mb-2 flex flex-wrap items-center gap-2 text-amber-300" role="status">
           <span className="min-w-0 flex-1">
-            {status.vaultLocked ? tr("凭据库已锁定，同步已暂停；解锁后自动继续。") : tr("凭据库尚未初始化，同步已暂停；完成凭据保护设置后自动继续。")}
+            {status.vaultLocked ? tr("The credential vault is locked, so sync is paused; it resumes after unlocking.") : tr("The credential vault is not set up, so sync is paused; it resumes once credential protection is set up.")}
           </span>
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => showSettingsSection("settings-vault")}>
-            {tr("前往凭据保护")}
+            {tr("Go to Credential protection")}
           </button>
         </div>
       )}
       {syncBusy && (
-        <div className="nx-hint mb-2" role="status">{tr("正在同步…完成后将显示结果。")}</div>
+        <div className="nx-hint mb-2" role="status">{tr("Syncing… Results will appear when it finishes.")}</div>
       )}
       {!syncBusy && syncResult && (
         <div className={`nx-alert mb-2 ${syncResult.ok ? "nx-alert-success" : "nx-alert-danger"}`} role="status">
@@ -1008,7 +1008,7 @@ function DesktopSyncConsole() {
       <p className="nx-hint mb-3">
         {SYNC_MERGE_GUIDE}
         {status?.lastSuccessAt && Date.parse(status.lastSuccessAt) > 0 &&
-          tr("上次同步：{value}。", { value: formatTime(Date.parse(status.lastSuccessAt)) })}
+          tr("Last sync: {value}.", { value: formatTime(Date.parse(status.lastSuccessAt)) })}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -1017,7 +1017,7 @@ function DesktopSyncConsole() {
       {status?.lastError && !status.paused && !status.vaultLocked && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("上次同步失败：{lastError}，下个周期自动重试。", { lastError: status.lastError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Last sync failed: {lastError}. Retrying next cycle.", { lastError: status.lastError })}</span>
         </div>
       )}
 
@@ -1031,10 +1031,10 @@ function DesktopSyncConsole() {
       {compareError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("对比读取失败：{compareError}", { compareError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Failed to read for comparison: {compareError}", { compareError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void loadCompare()}>
             <IconRefresh size={12} />
-            {tr("重试")}
+            {tr("Retry")}
           </button>
         </div>
       )}
@@ -1042,7 +1042,7 @@ function DesktopSyncConsole() {
       {repairError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("操作失败：{repairError}", { repairError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Operation failed: {repairError}", { repairError })}</span>
         </div>
       )}
 
@@ -1066,7 +1066,7 @@ function DesktopSyncConsole() {
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {tr("终端录像默认不同步，可在「终端历史」中单独开启。关闭内容类型开关不会删除服务端已有副本；关闭单条录像的同步会删除其服务端副本，本机记录保留。冲突以最后修改时间为准，请保持各设备时钟准确。")}
+          {tr("Terminal recordings are not synced by default; turn them on individually in \"Terminal history\". Turning off a content type keeps existing server copies; turning off sync for a single recording deletes its server copy and keeps the local one. Conflicts follow last-modified time, so keep device clocks accurate.")}
         </div>
       </div>
     </section>
@@ -1123,11 +1123,11 @@ async function readTranscriptAll(id: string): Promise<TranscriptChunk[]> {
     chunks.push(...read.chunks);
     if (read.done) return chunks;
     if (read.nextSeq <= afterSeq) {
-      throw new Error(tr("会话记录 {id} 读取未能继续，请重试", { id }));
+      throw new Error(tr("Reading session record {id} could not continue; try again", { id }));
     }
     afterSeq = read.nextSeq;
   }
-  throw new Error(tr("会话记录 {id} 读取超出上限", { id }));
+  throw new Error(tr("Session record {id} exceeds the read limit", { id }));
 }
 
 interface TranscriptCacheEntry {
@@ -1171,7 +1171,7 @@ async function cachedTranscriptEntity(dek: Uint8Array, t: TranscriptSummary): Pr
     return {
       id: t.id,
       kind: "transcript",
-      name: tr("{assetName} 的会话记录", { assetName: t.assetName }),
+      name: tr("Session records of {assetName}", { assetName: t.assetName }),
       updatedAt: t.endedAt ?? t.startedAt,
       deletedAt: null,
       payload,
@@ -1225,10 +1225,10 @@ async function collectAssetsAll(): Promise<SyncCollectAsset[]> {
     const result = await syncApi.collectAssets(true, afterId, COLLECT_PAGE_LIMIT);
     out.push(...result.assets);
     if (!result.hasMore) return out;
-    if (!result.nextAfterId) throw new Error(tr("资产读取不完整，请重试"));
+    if (!result.nextAfterId) throw new Error(tr("The assets were not fully read. Try again."));
     afterId = result.nextAfterId;
   }
-  throw new Error(tr("资产数量超出读取上限"));
+  throw new Error(tr("The number of assets exceeds the read limit"));
 }
 
 async function collectTombstonesAll(): Promise<SyncCollectTombstone[]> {
@@ -1238,10 +1238,10 @@ async function collectTombstonesAll(): Promise<SyncCollectTombstone[]> {
     const result = await syncApi.collectTombstones(afterId, COLLECT_PAGE_LIMIT);
     out.push(...result.tombstones);
     if (!result.hasMore) return out;
-    if (!result.nextAfterId) throw new Error(tr("删除标记读取不完整，请重试"));
+    if (!result.nextAfterId) throw new Error(tr("Deletion markers were not read completely; try again"));
     afterId = result.nextAfterId;
   }
-  throw new Error(tr("删除标记数量超出读取上限"));
+  throw new Error(tr("The number of deletion markers exceeds the read limit"));
 }
 
 async function collectCredentialsAll(): Promise<SyncCollectCredential[]> {
@@ -1251,10 +1251,10 @@ async function collectCredentialsAll(): Promise<SyncCollectCredential[]> {
     const result = await syncApi.collectCredentials(true, afterId, COLLECT_PAGE_LIMIT);
     out.push(...result.credentials);
     if (!result.hasMore) return out;
-    if (!result.nextAfterId) throw new Error(tr("凭据读取不完整，请重试"));
+    if (!result.nextAfterId) throw new Error(tr("Credentials were not read completely; try again"));
     afterId = result.nextAfterId;
   }
-  throw new Error(tr("凭据数量超出读取上限"));
+  throw new Error(tr("The number of credentials exceeds the read limit"));
 }
 
 async function collectKnownHostsAll(): Promise<import("../../ipc/types").SyncCollectKnownHost[]> {
@@ -1264,10 +1264,10 @@ async function collectKnownHostsAll(): Promise<import("../../ipc/types").SyncCol
     const result = await syncApi.collectKnownHosts(afterId, COLLECT_PAGE_LIMIT);
     out.push(...result.knownHosts);
     if (!result.hasMore) return out;
-    if (!result.nextAfterId) throw new Error(tr("已知主机读取不完整，请重试"));
+    if (!result.nextAfterId) throw new Error(tr("Known hosts were not read completely. Try again"));
     afterId = result.nextAfterId;
   }
-  throw new Error(tr("已知主机数量超出读取上限"));
+  throw new Error(tr("The number of known hosts exceeds the read limit"));
 }
 
 async function collectAIProfilesAll(): Promise<import("../../ipc/types").SyncCollectAIProfile[]> {
@@ -1277,22 +1277,22 @@ async function collectAIProfilesAll(): Promise<import("../../ipc/types").SyncCol
     const result = await syncApi.collectAIProfiles(true, afterId, COLLECT_PAGE_LIMIT);
     out.push(...result.profiles);
     if (!result.hasMore) return out;
-    if (!result.nextAfterId) throw new Error(tr("AI 模型档案读取不完整，请重试"));
+    if (!result.nextAfterId) throw new Error(tr("The AI model profiles were not read completely. Try again."));
     afterId = result.nextAfterId;
   }
-  throw new Error(tr("AI 模型档案数量超出读取上限"));
+  throw new Error(tr("The number of AI model profiles exceeds the read limit"));
 }
 
 function credentialStateLabel(state: string): string {
   switch (state) {
     case "locked":
-      return tr("凭据库未解锁");
+      return tr("Credential vault not unlocked");
     case "unavailable":
-      return tr("凭据库不可用");
+      return tr("Credential vault unavailable");
     case "error":
-      return tr("解密失败");
+      return tr("Decryption failed");
     case "withheld":
-      return tr("未请求明文");
+      return tr("Plaintext not requested");
     default:
       return state;
   }
@@ -1389,7 +1389,7 @@ async function loadLocalEntities(optIn: SyncKindOptIn, dek: Uint8Array): Promise
   }
   for (const c of credentials) {
     if (c.secretState !== "revealed" || c.secret === undefined) {
-      warnings.push(tr("凭据「{name}」{value}，未进入本次对比与推送", { name: c.name, value: credentialStateLabel(c.secretState) }));
+      warnings.push(tr("Credential \"{name}\" was not included in this comparison and push: {reason}", { name: c.name, reason: credentialStateLabel(c.secretState) }));
       continue;
     }
     byId.set(c.id, await localEntity(c.id, "credential", c.name, c.updatedAt, null, credentialPayload(c)));
@@ -1405,13 +1405,13 @@ async function loadLocalEntities(optIn: SyncKindOptIn, dek: Uint8Array): Promise
   }
   for (const p of aiProfiles) {
     if (p.apiKeySet && (p.apiKeyState !== "revealed" || p.apiKey === undefined)) {
-      warnings.push(tr("AI 模型档案「{name}」{value}，未进入本次对比与推送", { name: p.name, value: credentialStateLabel(p.apiKeyState) }));
+      warnings.push(tr("AI model profile \"{name}\" was left out of this comparison and push: {reason}", { name: p.name, reason: credentialStateLabel(p.apiKeyState) }));
       continue;
     }
     byId.set(p.id, await localEntity(p.id, "ai_profile", p.name, p.updatedAt, null, aiProfilePayload(p)));
   }
   if (aiPermission.found) {
-    byId.set(aiPermission.id, await localEntity(aiPermission.id, "ai_permission", tr("全局 AI 权限"), aiPermission.updatedAt, null, aiPermissionPayload(aiPermission)));
+    byId.set(aiPermission.id, await localEntity(aiPermission.id, "ai_permission", tr("Global AI permissions"), aiPermission.updatedAt, null, aiPermissionPayload(aiPermission)));
   }
   for (const g of aiGrants.grants) {
     byId.set(g.id, await localEntity(g.id, "ai_grant", g.deviceId, g.updatedAt, null, aiGrantDevicePayload(g)));
@@ -1484,7 +1484,7 @@ async function decodeRemoteObject(entry: { id: string; seq: number; blob_hash: s
   }
   if (kind === "transcript") {
     const t = JSON.parse(text) as { assetName?: string; endedAt?: number };
-    return { ...base, name: t.assetName ? tr("{assetName} 的会话记录", { assetName: t.assetName }) : entry.id, updatedAt: t.endedAt ?? 0 };
+    return { ...base, name: t.assetName ? tr("Session records of {assetName}", { assetName: t.assetName }) : entry.id, updatedAt: t.endedAt ?? 0 };
   }
   if (kind === "known_host") {
     const k = JSON.parse(text) as { host?: string; port?: number; addedAt?: number };
@@ -1542,7 +1542,7 @@ async function loadRemoteObjects(dek: Uint8Array, optIn: SyncKindOptIn, idsOverr
   for (let offset = 0; offset < pending.length; offset += 256) {
     const batch = pending.slice(offset, offset + 256);
     const page = await syncV2Api.pull(ids.max_seq, batch.map((entry) => entry.id));
-    if (page.head !== ids.head) throw new Error(tr("服务端数据在读取期间发生变化，请重试读取对比结果"));
+    if (page.head !== ids.head) throw new Error(tr("The server data changed while it was being read. Try reading the comparison again."));
     const pulled = new Map(page.objects.map((object) => [object.id, object]));
     for (const entry of batch) {
       let wire = pulled.get(entry.id);
@@ -1550,11 +1550,11 @@ async function loadRemoteObjects(dek: Uint8Array, optIn: SyncKindOptIn, idsOverr
         // A batch may exceed the response byte budget. A single ID is always
         // returned even when its blob is larger than that budget.
         const single = await syncV2Api.pull(ids.max_seq, [entry.id]);
-        if (single.head !== ids.head) throw new Error(tr("服务端数据在读取期间发生变化，请重试读取对比结果"));
+        if (single.head !== ids.head) throw new Error(tr("The server data changed while it was being read. Try reading the comparison again."));
         wire = single.objects.find((object) => object.id === entry.id);
       }
       if (!wire || wire.seq !== entry.seq) {
-        throw new Error(tr("服务端数据 {id} 未按同步清单返回，请重试读取对比结果", { id: entry.id }));
+        throw new Error(tr("Server data {id} was not returned according to the sync manifest. Try reading the comparison again.", { id: entry.id }));
       }
       try {
         const object = await decodeRemoteObject(entry, wire.blob, dek);
@@ -1711,14 +1711,14 @@ interface Snapshot {
 async function currentUndecryptableObject(expected: UndecryptableEntry, dek: Uint8Array): Promise<{ head: string; blobHash: string }> {
   const ids = await syncV2Api.ids();
   const entry = ids.entries?.find((candidate) => candidate.id === expected.id);
-  if (!entry) throw new Error(tr("服务端数据已不存在，请重试读取对比结果"));
+  if (!entry) throw new Error(tr("The server data no longer exists. Try reading the comparison again."));
   if (entry.seq !== expected.seq || entry.blob_hash !== expected.blobHash) {
-    throw new Error(tr("服务端数据在对比后发生变化，请刷新对比结果"));
+    throw new Error(tr("The server data changed after the comparison. Refresh the comparison."));
   }
   const pulled = await syncV2Api.pull(ids.max_seq, [expected.id]);
   const wire = pulled.objects.find((candidate) => candidate.id === expected.id);
   if (pulled.head !== ids.head || !wire || wire.seq !== entry.seq) {
-    throw new Error(tr("服务端数据在检查期间发生变化，请重试读取对比结果"));
+    throw new Error(tr("The server data changed during the check. Try reading the comparison again."));
   }
   try {
     await decodeRemoteObject(entry, wire.blob, dek);
@@ -1726,7 +1726,7 @@ async function currentUndecryptableObject(expected: UndecryptableEntry, dek: Uin
     if (!(error instanceof CryptoError && error.code === "decrypt")) throw error;
     return { head: ids.head, blobHash: entry.blob_hash };
   }
-  throw new Error(tr("服务端数据现已可读取，请刷新对比结果后再操作"));
+  throw new Error(tr("The server data can now be read. Refresh the comparison before acting."));
 }
 
 export interface WebSyncResult extends Snapshot {
@@ -1743,8 +1743,8 @@ function snapshotFromParts(local: LocalCollection, remote: RemoteState): Snapsho
     undecryptableEntries: remote.undecryptableEntries,
     warnings: [...local.warnings, ...remote.undecryptableIds.map((id) =>
       local.entities.some((entity) => entity.id === id)
-        ? tr("服务端数据 {id} 解密失败，已跳过自动覆盖；可在对比详情中手动确认用本机同 ID 副本修复", { id })
-        : tr("服务端数据 {id} 解密失败，已跳过。本机无同 ID 副本：可在对比详情中重试读取或清除服务端副本，或从持有正确数据密钥的设备重新同步", { id }))],
+        ? tr("Server data {id} failed to decrypt, so automatic overwrite was skipped. In the comparison details, you can manually confirm repairing it with this device's copy that has the same ID.", { id })
+        : tr("Server data {id} failed to decrypt and was skipped. No local copy with the same ID: retry reading or clear the server copy in comparison details, or re-sync from a device that holds the right data key", { id }))],
     head: remote.head,
     maxSeq: remote.maxSeq,
   };
@@ -1903,16 +1903,16 @@ function UnlockDEKCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconLock size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{tr("解锁数据密钥")}</span>
+        <span className="nx-card-title">{tr("Unlock data key")}</span>
       </div>
       <p className="nx-hint mb-3">
-        {tr("输入账号密码以在本机解锁数据密钥（约需数秒）。密钥不会离开本机。")}
+        {tr("Enter your account password to unlock the data key on this machine (takes a few seconds). The key never leaves this machine.")}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="nx-input min-w-0 flex-1 max-w-[280px]"
           type="password"
-          placeholder={tr("账号密码")}
+          placeholder={tr("Account password")}
           value={password}
           autoComplete="current-password"
           onChange={(e) => setPassword(e.target.value)}
@@ -1921,7 +1921,7 @@ function UnlockDEKCard() {
           }}
         />
         <button className="nx-btn nx-btn-primary" disabled={busy || !password} onClick={() => void submit()}>
-          {busy ? tr("正在解锁…") : tr("解锁")}
+          {busy ? tr("Unlocking…") : tr("Unlock")}
         </button>
       </div>
       {formError && (
@@ -2039,61 +2039,61 @@ function CompareConsole() {
         return;
       }
       const row = rows?.find((candidate) => candidate.id === id && candidate.state === "remote-undecryptable");
-      if (!row) throw new Error(tr("对比结果已变化，请重试读取"));
-      if (!row.undecryptableEntry) throw new Error(tr("对比结果缺少服务端版本，请刷新对比结果"));
+      if (!row) throw new Error(tr("The comparison result has changed. Try reading it again"));
+      if (!row.undecryptableEntry) throw new Error(tr("The comparison result is missing the server version. Refresh the comparison"));
       if (action === "restore-local") {
-        if (!row.local) throw new Error(tr("本机已没有同 ID 副本，请重试读取"));
+        if (!row.local) throw new Error(tr("This device no longer has a copy with the same ID. Try reading again."));
         const { ask } = await import("../../ui/dialogs");
-        if (!(await ask(tr("用本机「{name}」覆盖服务端上无法解密的数据？这会替换服务端的原有密文。", { name: row.name }), {
-          title: tr("用本机副本修复服务端数据"), kind: "warning",
+        if (!(await ask(tr("Overwrite the undecryptable data on the server with the local \"{name}\"? This replaces the existing ciphertext on the server.", { name: row.name }), {
+          title: tr("Repair server data with this device's copy"), kind: "warning",
         }))) return;
         if (!stillCurrent()) return;
         const localNow = await loadLocalEntities(view, dek);
         const replacement = localNow.entities.find((entity) => entity.id === id);
-        if (!replacement) throw new Error(tr("本机同 ID 副本已不存在，请重试读取"));
+        if (!replacement) throw new Error(tr("The local copy with the same ID no longer exists. Try reading again."));
         if (replacement.id !== row.local.id || replacement.kind !== row.local.kind ||
           replacement.payloadHash !== row.local.payloadHash || replacement.deletedAt !== row.local.deletedAt ||
           replacement.updatedAt !== row.local.updatedAt) {
-          throw new Error(tr("本机副本在对比后发生变化，请刷新对比结果"));
+          throw new Error(tr("The local copy changed after the comparison. Refresh the comparison."));
         }
         const cloud = await currentUndecryptableObject(row.undecryptableEntry, dek);
         if (!stillCurrent()) return;
         const objects = await sealAll(dek, [replacement]);
         if (!stillCurrent()) return;
-        if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("内容类型设置已变化，请刷新对比结果"));
+        if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("The content type settings have changed; refresh the comparison"));
         const response = await syncV2Api.push(cloud.head, objects);
-        if (response.applied !== 1) throw new Error(tr("服务端未确认修复，请重试读取对比结果"));
+        if (response.applied !== 1) throw new Error(tr("The server did not confirm the repair. Try reading the comparison again."));
         remoteCaches.delete(dek);
         await load(view, epoch);
         return;
       }
-      if (row.local) throw new Error(tr("本机有同 ID 副本，请先重试读取并选择本机修复"));
+      if (row.local) throw new Error(tr("This device has a copy with the same ID. Retry reading first and choose to repair from this device."));
       const { ask } = await import("../../ui/dialogs");
-      if (!(await ask(tr("对比中没有可用的本机数据 {id}。清除这条无法解密且类型未知的服务端副本？若其他设备仍保存旧的本地副本，之后同步时可能重新上传。", { id }), {
-        title: tr("清除无法解密的服务端副本"), kind: "warning",
+      if (!(await ask(tr("No usable local data {id} in this comparison. Clear this undecryptable server copy of unknown type? If another device still holds an old local copy, a later sync may upload it again.", { id }), {
+        title: tr("Clear the server copy that cannot be decrypted"), kind: "warning",
       }))) return;
       if (!stillCurrent()) return;
       const localNow = await loadLocalEntities(allKindOptIn(), dek);
       if (localNow.warnings.length > 0) {
-        throw new Error(tr("本机内容读取不完整，请先解锁凭据库或修复读取错误，再刷新对比结果"));
+        throw new Error(tr("Local content was not read completely. Unlock the credential vault or fix the read errors, then refresh the comparison."));
       }
       if (localNow.entities.some((entity) => entity.id === id)) {
-        throw new Error(tr("本机现在已有同 ID 副本，请重试读取并选择本机修复"));
+        throw new Error(tr("This device now has a copy with the same ID. Retry reading and choose to repair from this device."));
       }
       if (await localTranscriptExists(id)) {
-        throw new Error(tr("本机现在已有同 ID 会话记录，请先核查该记录的同步设置"));
+        throw new Error(tr("This device now has a session record with the same ID. Check that record's sync settings first."));
       }
       const cloud = await currentUndecryptableObject(row.undecryptableEntry, dek);
       if (!stillCurrent()) return;
-      if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("内容类型设置已变化，请刷新对比结果"));
+      if (!(await optInMatches(view, stillCurrent))) throw new Error(tr("The content type settings have changed; refresh the comparison"));
       const response = await syncV2Api.deleteObject(cloud.head, id, cloud.blobHash);
-      if (!response.deleted) throw new Error(tr("服务端未确认清除，请重试读取对比结果"));
+      if (!response.deleted) throw new Error(tr("The server did not confirm the clear. Try reading the comparison again."));
       remoteCaches.delete(dek);
       await load(view, epoch);
     } catch (cause) {
       if (stillCurrent()) {
         setRepairError(cause instanceof AuthApiError && cause.status === 409
-          ? tr("服务端数据已变化，请重试读取后再次操作")
+          ? tr("The server data has changed. Read it again before trying the action.")
           : describeError(cause));
       }
     } finally {
@@ -2148,7 +2148,7 @@ function CompareConsole() {
         <IconServer size={15} className="text-neutral-400" />
         <span className="nx-card-title">{SYNC_CONSOLE_TITLE}</span>
         <span className="nx-badge nx-badge-green">{SYNC_AUTO_BADGE}</span>
-        <span className="nx-hint">{tr("服务端共 {value} 项数据", { value: remote ? remote.length + undecryptableIds.length : "…" })}</span>
+        <span className="nx-hint">{remote ? tr("{count} items on the server", { count: remote.length + undecryptableIds.length }) : tr("Loading the items on the server…")}</span>
         <div className="nx-spacer" />
         <span className="nx-hint">{SYNC_INTERVAL_LABEL}</span>
         <button className="nx-btn nx-btn-outline nx-btn-sm" disabled={refreshBusy || repairBusyId !== null || !kindOptIn}
@@ -2157,14 +2157,14 @@ function CompareConsole() {
             if (view) void load(view, optInEpochRef.current);
           }}>
           <IconRefresh size={12} className={refreshBusy ? "animate-spin" : ""} />
-          {tr("刷新对比")}
+          {tr("Refresh comparison")}
         </button>
       </div>
 
       <p className="nx-hint mb-3">
         {SYNC_MERGE_GUIDE}
-        {lastSuccessAt !== null && tr("上次同步：{value}。", { value: formatTime(lastSuccessAt) })}
-        {refreshBusy ? tr("正在读取本机与服务端数据…") : tr("待应用 {length} 项，待推送 {pushCount} 项。", { length: applySet.length, pushCount })}
+        {lastSuccessAt !== null && tr("Last sync: {value}.", { value: formatTime(lastSuccessAt) })}
+        {refreshBusy ? tr("Reading data from this device and the server…") : tr("{length} to apply, {pushCount} to push.", { length: applySet.length, pushCount })}
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
@@ -2173,14 +2173,14 @@ function CompareConsole() {
       {error && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("同步失败：{error}，下个周期自动重试。", { error })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Sync failed: {error}. Retrying next cycle.", { error })}</span>
         </div>
       )}
 
       {repairError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{tr("操作失败：{repairError}", { repairError })}</span>
+          <span className="min-w-0 flex-1 break-words">{tr("Operation failed: {repairError}", { repairError })}</span>
         </div>
       )}
 
@@ -2203,7 +2203,7 @@ function CompareConsole() {
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {tr("终端录像默认不同步，可在「终端历史」中单独开启。关闭内容类型开关不会删除服务端已有副本；关闭单条录像的同步会删除其服务端副本，本机记录保留。冲突以最后修改时间为准，请保持各设备时钟准确。")}
+          {tr("Terminal recordings are not synced by default; turn them on individually in \"Terminal history\". Turning off a content type keeps existing server copies; turning off sync for a single recording deletes its server copy and keeps the local one. Conflicts follow last-modified time, so keep device clocks accurate.")}
         </div>
       </div>
     </section>

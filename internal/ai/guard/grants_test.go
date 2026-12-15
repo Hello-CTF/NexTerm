@@ -40,7 +40,7 @@ func newTestGrants(t *testing.T, audit GrantAuditor) (*Grants, *memorySettings) 
 
 func TestDeviceGrantsDefaultOff(t *testing.T) {
 	grants, _ := newTestGrants(t, nil)
-	ruling := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	decision := grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, ruling, nil, "device-a", "send_keys", "run-1")
 	if decision.Action != ActionAsk {
 		t.Fatalf("default-off decision = %+v", decision)
@@ -94,7 +94,7 @@ func TestDeviceGrantCoversOnlyItsDeviceAndKind(t *testing.T) {
 	if _, err := grants.Grant(context.Background(), "device-a", []GrantKind{GrantKindTerminalWrite}); err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	if decision := grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, ruling, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionAllow {
 		t.Fatalf("granted device decision = %+v", decision)
 	}
@@ -114,7 +114,7 @@ func TestDeviceGrantRevokeIsImmediate(t *testing.T) {
 	if _, err := grants.Grant(context.Background(), "device-a", []GrantKind{GrantKindTerminalWrite}); err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	if decision := grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, ruling, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionAllow {
 		t.Fatalf("granted decision = %+v", decision)
 	}
@@ -148,7 +148,7 @@ func TestDeviceGrantEvaluationOrder(t *testing.T) {
 	if decision := grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, forbidden, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionDeny {
 		t.Fatalf("explicit-deny order = %+v", decision)
 	}
-	danger := Dangerous("删除容器需要始终确认")
+	danger := Dangerous("Deleting a container always requires confirmation")
 	if decision := grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, danger, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionAsk {
 		t.Fatalf("danger grant coverage = %+v", decision)
 	}
@@ -156,7 +156,7 @@ func TestDeviceGrantEvaluationOrder(t *testing.T) {
 	if decision := grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, unknowable, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionAsk {
 		t.Fatalf("unknowable grant coverage = %+v", decision)
 	}
-	confirm := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	confirm := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	if decision := grants.Evaluate(context.Background(), Config{Mode: ReadOnly}, confirm, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionDeny {
 		t.Fatalf("read-only mode must outrank a device grant = %+v", decision)
 	}
@@ -168,7 +168,7 @@ func TestDeviceGrantAuditTrail(t *testing.T) {
 	if _, err := grants.Grant(context.Background(), "device-a", []GrantKind{GrantKindTerminalWrite, GrantKindSessionExec}); err != nil {
 		t.Fatal(err)
 	}
-	ruling := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, ruling, nil, "device-a", "send_keys", "run-1")
 	grants.Evaluate(context.Background(), Config{Mode: ReadWrite}, ruling, nil, "device-b", "send_keys", "run-1")
 	if err := grants.Revoke(context.Background(), "device-a"); err != nil {
@@ -244,7 +244,7 @@ func (s *grantSyncSettings) SyncTombstoneRecord(_ context.Context, id, _ string,
 
 func TestGrantsReloadPicksUpExternalWrites(t *testing.T) {
 	grants, settings := newTestGrants(t, nil)
-	ruling := Confirm(KindProcess, "终端控制键可能中断或改变程序")
+	ruling := Confirm(KindProcess, "Terminal control keys may interrupt or change the program")
 	ctx := context.Background()
 	if decision := grants.Evaluate(ctx, Config{Mode: ReadWrite}, ruling, nil, "device-a", "send_keys", "run-1"); decision.Action != ActionAsk {
 		t.Fatalf("pre-sync decision = %+v", decision)

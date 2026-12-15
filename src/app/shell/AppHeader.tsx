@@ -65,10 +65,10 @@ function HeaderProductionMarker({ tab }: { tab: AppTab | null }) {
   const assetId = useUi((s) => (sessionId ? s.sessions.find((x) => x.id === sessionId)?.assetId : undefined));
   const classification = useAssetProductionClassification(assetId);
   if (!classification?.production) return null;
-  const label = t("生产环境：{environment}", { environment: classification.environment });
+  const label = t("Production environment: {environment}", { environment: classification.environment });
   return (
     <span className="nx-badge nx-badge-red shrink-0" title={label} aria-label={label} role="img">
-      {t("生产环境")}
+      {t("Production environment")}
     </span>
   );
 }
@@ -109,10 +109,10 @@ export function AppHeader({
   const wsLiveness = useSessionLiveness(ws?.sessionId);
   const mobile = useShell() === "mobile";
   const paletteKeys = bindingKeys(useKeybindings().commandPalette);
-  const paletteLabel = t("跳转面板 ({commandPaletteLabel})", { commandPaletteLabel });
+  const paletteLabel = t("Jump palette ({commandPaletteLabel})", { commandPaletteLabel });
   // An approval or question waiting in the AI panel is shown on its button, which matters most while the panel is closed.
   const aiWaiting = useAiNeedsInputCount();
-  const aiLabel = aiWaiting > 0 ? t("AI 助手：{count} 项等待你确认或回答", { count: aiWaiting }) : t("AI 助手");
+  const aiLabel = aiWaiting > 0 ? t("AI assistant: {count} items awaiting your confirmation or reply", { count: aiWaiting }) : t("AI assistant");
   return (
     <header
       className="nx-app-header flex h-[36px] shrink-0 items-center gap-2 border-b border-neutral-800/60 bg-neutral-950 pl-2.5 pr-2.5"
@@ -132,8 +132,8 @@ export function AppHeader({
             className="nx-ws-switch"
             style={wailsNoDragRegionStyle}
             aria-haspopup="menu"
-            aria-label={t("切换工作区，当前 {title}", { title: ws.title })}
-            title={t("切换工作区")}
+            aria-label={t("Switch workspace, current: {title}", { title: ws.title })}
+            title={t("Switch workspace")}
             onClick={(event) => onOpenWorkspaceSwitcher(event.currentTarget)}
           >
             {ActiveWsIcon ? <ActiveWsIcon size={13} /> : null}
@@ -152,7 +152,7 @@ export function AppHeader({
               className="truncate font-medium text-neutral-300"
               data-wails-drag-region style={wailsDragRegionStyle}
             >
-              {activeTab?.title ?? t("工作区")}
+              {activeTab?.title ?? t("Workspace")}
             </span>
             <HeaderProductionMarker tab={activeTab} />
           </span>
@@ -162,7 +162,7 @@ export function AppHeader({
           className="nx-header-hint text-xs text-neutral-500"
           data-wails-drag-region style={wailsDragRegionStyle}
         >
-          {t("暂无工作区，双击左侧资产连接主机")}
+          {t("No workspaces yet. Double-click an asset on the left to connect to a host.")}
         </span>
       )}
       <div className="nx-spacer" data-wails-drag-region style={wailsDragRegionStyle} />
@@ -176,7 +176,7 @@ export function AppHeader({
           onClick={onOpenPalette}
         >
           <IconSearch size={13} className="shrink-0" />
-          <span className="nx-header-search-text">{t("搜索会话、主机或命令")}</span>
+          <span className="nx-header-search-text">{t("Search sessions, hosts or commands")}</span>
           {paletteKeys.length > 0 && (
             <span className="nx-header-search-keys" aria-hidden="true">
               {paletteKeys.map((key, index) => (

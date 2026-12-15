@@ -19,11 +19,11 @@ export function PersistenceHintBar({
   const tone = hint.kind === "ready" ? "accent" : persistenceHintFailure(hint) ? "danger" : "neutral";
   let action: { label: string; onSelect: () => void; primary?: boolean } | null = null;
   if (hint.kind === "ready") {
-    if (onOpenDurable) action = { label: t("新建持久终端"), onSelect: onOpenDurable, primary: true };
+    if (onOpenDurable) action = { label: t("New persistent terminal"), onSelect: onOpenDurable, primary: true };
   } else if (onManageHelper && (hint.kind === "attention" || hint.kind === "restore")) {
-    action = { label: t("处理"), onSelect: onManageHelper };
+    action = { label: t("Handle"), onSelect: onManageHelper };
   } else if (onManageHelper && (hint.kind !== "preparing" || !local)) {
-    action = { label: local ? t("本机持久终端组件设置…") : t("持久终端组件…"), onSelect: onManageHelper };
+    action = { label: local ? t("Persistent terminal component settings on this device…") : t("Persistent terminal component…"), onSelect: onManageHelper };
   }
   const dot = tone === "accent" ? "bg-[var(--color-accent)]" : tone === "danger" ? "bg-red-500" : "bg-[var(--nx-fg-tertiary)]";
   return (
@@ -47,8 +47,8 @@ export function PersistenceHintBar({
       <button
         type="button"
         className="nx-icon-btn h-8 w-8 shrink-0"
-        aria-label={t("关闭提示")}
-        title={t("关闭提示")}
+        aria-label={t("Dismiss hint")}
+        title={t("Dismiss hint")}
         onClick={onDismiss}
       >
         <IconClose size={12} />

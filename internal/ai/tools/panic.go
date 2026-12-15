@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"unicode"
 )
@@ -26,7 +27,7 @@ func Guarded(ctx context.Context, name string, run func() (Output, error)) (outp
 }
 
 func panicOutput(name string, recovered any) Output {
-	return Output{Text: fmt.Sprintf("工具 %s 执行时崩溃：%s", name, safePanicText(recovered)), ExitCode: 1, Panic: true}
+	return Output{Text: msg.Sprintf("Tool %s crashed during execution: %s", name, safePanicText(recovered)), ExitCode: 1, Panic: true}
 }
 
 func safePanicText(recovered any) string {
@@ -47,7 +48,7 @@ func safePanicText(recovered any) string {
 		text = string(runes[:panicDiagnosticMaxRunes]) + "…"
 	}
 	if text == "" || text == "<nil>" {
-		return "未知崩溃"
+		return msg.T("Unknown crash")
 	}
 	return text
 }

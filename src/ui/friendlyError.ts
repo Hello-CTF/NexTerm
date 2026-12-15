@@ -1,16 +1,17 @@
-import { describeError } from "./errorText";
+import { describeError, errorSearchText } from "./errorText";
 import { t } from "../i18n";
 
 // Maps a raw failure to a short sentence an ordinary user can act on. The raw text stays available for a details disclosure.
 export function friendlyErrorMessage(e: unknown): string {
-  const raw = describeError(e);
-  if (/非 JSON|HTTP\s*(404|5\d\d)|Failed to fetch|NetworkError/i.test(raw)) {
-    return t("暂时无法连接服务，服务可能正在重启或版本不一致。请稍后重试，仍然失败请刷新页面。");
+  // Patterns in English, the backend's language, and in the Chinese older backends wrote.
+  const raw = errorSearchText(e);
+  if (/non-JSON|非\s*JSON|HTTP\s*(404|5\d\d)|Failed to fetch|NetworkError/i.test(raw)) {
+    return t("Cannot reach the service right now. It may be restarting or running a different version. Try again later; if it still fails, refresh the page.");
   }
-  if (/凭据库已锁定|vault_locked/i.test(raw)) return t("凭据库已锁定。请先解锁，再重试。");
-  if (/超时|timeout|timed out/i.test(raw)) return t("等待超时。请检查网络后重试。");
-  if (/没有权限|forbidden|HTTP\s*40[13]/i.test(raw)) return t("没有权限执行此操作。请重新登录或联系管理员。");
-  return t("请重试，仍然失败请查看详情。");
+  if (/credential vault is locked|vault_locked|凭据库已锁定/i.test(raw)) return t("The credential vault is locked. Unlock it first, then try again.");
+  if (/timeout|timed out|超时/i.test(raw)) return t("Timed out waiting. Check your network and try again.");
+  if (/permission denied|(?:do not|don't) have permission|no permission|forbidden|没有权限|HTTP\s*40[13]/i.test(raw)) return t("You do not have permission to perform this action. Sign in again or contact an administrator.");
+  return t("Try again. If it still fails, see the details.");
 }
 
 export function friendlyErrorDetail(e: unknown): string {

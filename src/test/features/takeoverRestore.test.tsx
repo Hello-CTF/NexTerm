@@ -87,13 +87,13 @@ describe("TakeoverBanner takeover restoration", () => {
     reloadedUi.setState({ pushToast: mocks.toast });
     mocks.status.mockResolvedValue({ active: false, phase: "inactive" });
     view = mount(createElement(ReloadedTakeoverBanner));
-    expect(view.container.textContent).toContain("AI 正在操作此终端");
+    expect(view.container.textContent).toContain("The AI is operating this terminal");
 
     await flushProbe();
     expect(mocks.status).toHaveBeenCalledWith("tab-a", "token-a");
-    expect(view.container.textContent).not.toContain("AI 正在操作此终端");
+    expect(view.container.textContent).not.toContain("The AI is operating this terminal");
     expect(reloadedUi.getState().takeover).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith("info", "接管已结束");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Takeover ended");
     expect(localStorage.getItem("nexterm.takeover.v1")).toBeNull();
   });
 
@@ -108,7 +108,7 @@ describe("TakeoverBanner takeover restoration", () => {
 
     await flushProbe();
     expect(reloadedUi.getState().takeover?.paused).toBe(true);
-    expect(view.container.textContent).toContain("AI 接管已暂停");
+    expect(view.container.textContent).toContain("AI take-over paused");
     act(() => reloadedUi.getState().setTakeover(null));
   });
 
@@ -117,7 +117,7 @@ describe("TakeoverBanner takeover restoration", () => {
     view = mount(createElement(TakeoverBanner));
     await flushProbe();
     expect(mocks.status).not.toHaveBeenCalled();
-    expect(view.container.textContent).toContain("AI 正在操作此终端");
+    expect(view.container.textContent).toContain("The AI is operating this terminal");
     act(() => useUi.getState().setTakeover(null));
   });
 });
@@ -131,19 +131,19 @@ describe("stealBack reports ended takeovers truthfully", () => {
 
   it("clears the banner and reports ended instead of erroring for an expired token", async () => {
     useUi.getState().setTakeover(takeover({ token: "stale" }));
-    mocks.exit.mockRejectedValue(new Error("接管令牌已过期"));
+    mocks.exit.mockRejectedValue(new Error("The takeover token has expired"));
     await stealBack();
     expect(useUi.getState().takeover).toBeNull();
     expect(mocks.cancel).toHaveBeenCalledWith("job-a");
-    expect(mocks.toast).toHaveBeenCalledWith("info", "接管已结束，终端控制权已恢复。");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Takeover ended; terminal control is back with you.");
   });
 
   it("also treats a missing task as ended", async () => {
     useUi.getState().setTakeover(takeover());
-    mocks.exit.mockRejectedValue(new Error("接管任务不存在或已结束"));
+    mocks.exit.mockRejectedValue(new Error("The takeover task does not exist or has ended"));
     await stealBack();
     expect(useUi.getState().takeover).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith("info", "接管已结束，终端控制权已恢复。");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Takeover ended; terminal control is back with you.");
   });
 
   it("keeps the banner and reports errors for other failures", async () => {
@@ -153,6 +153,6 @@ describe("stealBack reports ended takeovers truthfully", () => {
     await stealBack();
     expect(useUi.getState().takeover).toEqual(current);
     expect(useUi.getState().takeover?.control).toBeUndefined();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/可能仍在操作/));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/may still be operating/));
   });
 });

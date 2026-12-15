@@ -10,6 +10,7 @@ import (
 
 	core "github.com/Hello-CTF/NexTerm/internal/app"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/realip"
 )
 
@@ -20,13 +21,13 @@ func (s *Server) transportGuard(next http.Handler) http.Handler {
 		r = r.WithContext(realip.WithClientIP(r.Context(), resolver.ClientIP(r)))
 		s.setSecurityHeaders(w, r)
 		if hostGuard && !loopbackHost(r.Host) {
-			http.Error(w, "回环监听模式只允许通过 localhost、127.0.0.1 或 ::1 访问", http.StatusMisdirectedRequest)
+			http.Error(w, msg.T("Loopback listening mode allows access only through localhost, 127.0.0.1 or ::1"), http.StatusMisdirectedRequest)
 			return
 		}
 		origin := r.Header.Get("Origin")
 		if origin != "" {
 			if !requestOriginAllowed(r, s.options.AllowedOrigins) {
-				http.Error(w, "请求来源不在允许列表中", http.StatusForbidden)
+				http.Error(w, msg.T("The request origin is not on the allowlist"), http.StatusForbidden)
 				return
 			}
 			w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -47,7 +48,7 @@ func (s *Server) transportGuard(next http.Handler) http.Handler {
 		if r.Method == http.MethodPost && isRPCPath {
 			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil || mediaType != "application/json" {
-				writeRPCError(w, http.StatusUnsupportedMediaType, ipc.NewError(ipc.CodeBadParam, "RPC 请求必须使用 Content-Type: application/json"))
+				writeRPCError(w, http.StatusUnsupportedMediaType, ipc.NewError(ipc.CodeBadParam, msg.T("RPC requests must use Content-Type: application/json")))
 				return
 			}
 		}

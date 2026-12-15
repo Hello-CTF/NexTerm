@@ -707,8 +707,8 @@ func TestServerProcessWarnsOnNonLoopbackExposure(t *testing.T) {
 		detail   string
 		absent   string
 	}{
-		{"full", false, "完整版已启用访问控制", "onlyServer 模式"},
-		{"sync-only", true, "onlyServer 模式", "完整版已启用访问控制"},
+		{"full", false, "full edition has access control enabled", "onlyServer mode"},
+		{"sync-only", true, "onlyServer mode", "full edition has access control enabled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			healthAddress := loopbackAddress(t)
@@ -752,10 +752,10 @@ func TestServerProcessWarnsOnNonLoopbackExposure(t *testing.T) {
 		detail   string
 		absent   string
 	}{
-		{"full-auth-off", false, "--auth=off", "访问控制已关闭（--auth=off）", "已启用访问控制"},
-		{"sync-only-auth-off", true, "--auth=off", "onlyServer 模式（--auth=off）", "持有账号会话的人可以同步"},
-		{"full-auth-on", false, "--auth=on", "完整版已启用访问控制", "访问控制已关闭"},
-		{"full-auth-loopback", false, "--auth=loopback", "完整版已启用访问控制", "访问控制已关闭"},
+		{"full-auth-off", false, "--auth=off", "access control is off (--auth=off)", "access control enabled"},
+		{"sync-only-auth-off", true, "--auth=off", "onlyServer mode (--auth=off)", "holds an account session can sync"},
+		{"full-auth-on", false, "--auth=on", "full edition has access control enabled", "access control is off"},
+		{"full-auth-loopback", false, "--auth=loopback", "full edition has access control enabled", "access control is off"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			healthAddress := loopbackAddress(t)
@@ -887,7 +887,7 @@ type accountSession struct {
 // console init code, returning the session cookie and CSRF token.
 func initSuperadminThroughProcess(t *testing.T, process *testServerProcess, address, username, password string) *accountSession {
 	t.Helper()
-	marker := "一次性初始化码: "
+	marker := "One-time initialization code: "
 	deadline := time.Now().Add(15 * time.Second)
 	var code string
 	for time.Now().Before(deadline) {
@@ -1131,7 +1131,7 @@ func parseInitAdminPassword(t *testing.T, output string) string {
 		t.Fatalf("initial password was not printed to the console: %q", output)
 	}
 	password := output[index+len(initAdminPasswordMarker):]
-	if end := strings.Index(password, "（"); end >= 0 {
+	if end := strings.Index(password, " ("); end >= 0 {
 		password = password[:end]
 	}
 	password = strings.TrimSpace(password)

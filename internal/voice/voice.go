@@ -6,11 +6,12 @@ package voice
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -30,12 +31,16 @@ const (
 	ProviderDashScope Provider = "dashscope"
 	// ProviderVolcengine is Volcengine (Doubao) streaming ASR over WebSocket, with live partial text.
 	ProviderVolcengine Provider = "volcengine"
+	// ProviderDeepgram is Deepgram live transcription over WebSocket, with live partial text.
+	ProviderDeepgram Provider = "deepgram"
+	// ProviderAssemblyAI is AssemblyAI's v3 streaming API over WebSocket, with live partial text.
+	ProviderAssemblyAI Provider = "assemblyai"
 )
 
 // Valid reports whether p is a known provider.
 func (p Provider) Valid() bool {
 	switch p {
-	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine:
+	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine, ProviderDeepgram, ProviderAssemblyAI:
 		return true
 	}
 	return false
@@ -43,21 +48,31 @@ func (p Provider) Valid() bool {
 
 // Remote reports whether the backend runs the provider.
 func (p Provider) Remote() bool {
-	return p == ProviderOpenAI || p == ProviderDashScope || p == ProviderVolcengine
+	return p == ProviderOpenAI || p.Streaming()
+}
+
+// TakesContext reports whether the provider has a field for recent dialog context.
+func (p Provider) TakesContext() bool {
+	return p == ProviderVolcengine
 }
 
 // Streaming reports whether the provider returns text while audio is still arriving.
 func (p Provider) Streaming() bool {
-	return p == ProviderDashScope || p == ProviderVolcengine
+	return p == ProviderDashScope || p == ProviderVolcengine || p == ProviderDeepgram || p == ProviderAssemblyAI
+}
+
+// ReusesProfileKey reports whether the provider can borrow the key of an AI model profile.
+func (p Provider) ReusesProfileKey() bool {
+	return p == ProviderOpenAI || p == ProviderDashScope
 }
 
 var (
-	ErrNotConfigured   = errors.New("尚未配置语音识别服务，请在「设置 → 语音输入」中选择服务并填写密钥")
-	ErrSessionNotFound = errors.New("语音会话不存在或已结束")
-	ErrTooManySessions = errors.New("同时进行的语音输入过多，请先结束其他录音")
-	ErrSequence        = errors.New("语音数据顺序错误，请重新录音")
-	ErrTooLong         = errors.New("单次录音已达到时长上限")
-	ErrBadAudio        = errors.New("语音数据格式无效")
+	ErrNotConfigured   = msg.New("No speech recognition service is configured. Choose a service and enter the key in \"Settings → Voice input\".")
+	ErrSessionNotFound = msg.New("The voice session does not exist or has ended")
+	ErrTooManySessions = msg.New("Too many voice inputs are running at once. End other recordings first.")
+	ErrSequence        = msg.New("Voice data arrived out of order. Record again.")
+	ErrTooLong         = msg.New("The single-recording time limit was reached")
+	ErrBadAudio        = msg.New("Invalid voice data format")
 )
 
 // Credentials is everything a provider needs to open a stream. Endpoint overrides the provider's fixed URL and is
@@ -80,6 +95,19 @@ type StreamOptions struct {
 	Language string
 	// Prompt is optional vocabulary context for providers that accept one.
 	Prompt string
+	// RetryAttempts is the total number of attempts of a one-shot upload; zero or one means no retry.
+	RetryAttempts int
+	// Hotwords bias recognition towards these spellings where the provider has a field for them.
+	Hotwords []string
+	// Context is recent terminal output or conversation, oldest line first, for providers that take dialog context.
+	Context []string
+	// EndSilence is the pause that ends an utterance for providers that detect it; 0 uses DefaultEndSilenceMs.
+	EndSilence time.Duration
+}
+
+// endSilenceMs is the pause in milliseconds, clamped to the supported range.
+func (o StreamOptions) endSilenceMs() int {
+	return clampInt(int(o.EndSilence/time.Millisecond), DefaultEndSilenceMs, MinEndSilenceMs, MaxEndSilenceMs)
 }
 
 // Stream is one recognition session.
@@ -105,6 +133,10 @@ func Open(ctx context.Context, credentials Credentials, options StreamOptions) (
 		return openDashScope(ctx, credentials, options)
 	case ProviderVolcengine:
 		return openVolcengine(ctx, credentials, options)
+	case ProviderDeepgram:
+		return openDeepgram(ctx, credentials, options)
+	case ProviderAssemblyAI:
+		return openAssemblyAI(ctx, credentials, options)
 	}
 	return nil, ErrNotConfigured
 }
@@ -116,12 +148,12 @@ func httpClient(proxy *string) (*http.Client, error) {
 	if proxy != nil && strings.TrimSpace(*proxy) != "" {
 		proxyURL, err := url.Parse(strings.TrimSpace(*proxy))
 		if err != nil || proxyURL.Hostname() == "" {
-			return nil, errors.New("代理地址无效")
+			return nil, msg.New("Invalid proxy address")
 		}
 		switch proxyURL.Scheme {
 		case "http", "https", "socks5":
 		default:
-			return nil, errors.New("不支持的代理协议")
+			return nil, msg.New("Unsupported proxy protocol")
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	}

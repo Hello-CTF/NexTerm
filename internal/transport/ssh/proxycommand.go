@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"net"
 	"strconv"
@@ -137,20 +138,19 @@ func (e *proxyCommandExitError) Error() string {
 
 func (e *proxyCommandExitError) Unwrap() error { return e.err }
 
+// userDetail describes how the proxy command ended, as a sentence that follows the connection failure.
 func (e *proxyCommandExitError) userDetail() string {
-	var detail string
 	switch {
+	case e.code < 0 && e.stderr != "":
+		return msg.Sprintf("The proxy command terminated abnormally. Error output: %s", e.stderr)
 	case e.code < 0:
-		detail = "。代理命令异常结束"
+		return msg.T("The proxy command terminated abnormally.")
+	case e.code > 0 && e.stderr != "":
+		return msg.Sprintf("The proxy command exited with code %d. Error output: %s", e.code, e.stderr)
 	case e.code > 0:
-		detail = fmt.Sprintf("。代理命令以退出码 %d 结束", e.code)
-	default:
-		return fmt.Sprintf("。代理命令错误输出：%s", e.stderr)
+		return msg.Sprintf("The proxy command exited with code %d.", e.code)
 	}
-	if e.stderr != "" {
-		detail += fmt.Sprintf("，错误输出：%s", e.stderr)
-	}
-	return detail
+	return msg.Sprintf("Proxy command error output: %s", e.stderr)
 }
 
 // tailBuffer keeps the last limit bytes written to it.

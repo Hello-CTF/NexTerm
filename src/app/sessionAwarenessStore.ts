@@ -162,13 +162,13 @@ export function progressLabel(progress: TerminalProgress): string {
   const value = progress.value;
   switch (progress.state) {
     case "normal":
-      return t("进度 {value}%", { value: value ?? 0 });
+      return t("Progress {value}%", { value: value ?? 0 });
     case "error":
-      return value === undefined ? t("进度出错") : t("进度出错（{value}%）", { value });
+      return value === undefined ? t("Progress error") : t("Progress error ({value}%)", { value });
     case "paused":
-      return value === undefined ? t("进度已暂停") : t("进度已暂停（{value}%）", { value });
+      return value === undefined ? t("Progress paused") : t("Progress paused ({value}%)", { value });
     case "indeterminate":
-      return t("进行中，进度未知");
+      return t("In progress, amount unknown");
   }
 }
 
@@ -199,18 +199,18 @@ export function awarenessBadge(awareness: SessionAwareness | undefined): Awarene
   switch (awareness.state) {
     case "needs_me":
       if (awareness.seen) return null;
-      return { kind: "needs_me", label: t("需要处理") };
+      return { kind: "needs_me", label: t("Needs attention") };
     case "just_finished": {
       if (awareness.seen) return null;
       const code = awareness.exitCode;
-      const result = typeof code === "number" ? (code === 0 ? t("，成功") : t("，退出码 {code}", { code })) : "";
+      const result = typeof code === "number" ? (code === 0 ? t(", succeeded") : t(", exit code {code}", { code })) : "";
       const outcome = typeof code === "number" && code !== 0 ? "failed" : "ok";
-      return { kind: "just_finished", label: t("命令刚结束{result}", { result }), outcome };
+      return { kind: "just_finished", label: t("Command just finished{result}", { result }), outcome };
     }
     case "running":
-      return { kind: "running", label: t("运行中") };
+      return { kind: "running", label: t("Running") };
     case "unknown":
-      return { kind: "unknown", label: t("状态未知：未连接或无法获取") };
+      return { kind: "unknown", label: t("Status unknown: not connected or unavailable") };
     default:
       return null;
   }

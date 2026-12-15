@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -81,10 +82,10 @@ type runHistoryPager interface {
 // the newest page, and a returned cursor fetches the next older one.
 func (r *Runner) RunHistory(ctx context.Context, conversationID, filter, cursor string, limit int) (RunHistoryPage, error) {
 	if r.runs == nil {
-		return RunHistoryPage{}, ipc.NewError(ipc.CodeUnsupported, "AI 对话存储未配置")
+		return RunHistoryPage{}, ipc.NewError(ipc.CodeUnsupported, msg.T("AI conversation store is not configured"))
 	}
 	if strings.TrimSpace(conversationID) == "" {
-		return RunHistoryPage{}, ipc.NewError(ipc.CodeBadParam, "会话 ID 不能为空")
+		return RunHistoryPage{}, ipc.NewError(ipc.CodeBadParam, msg.T("The session ID cannot be empty"))
 	}
 	statuses, unfinishedOnly, keep, err := runHistoryFilter(filter)
 	if err != nil {
@@ -103,13 +104,13 @@ func (r *Runner) RunHistory(ctx context.Context, conversationID, filter, cursor 
 	}
 	pager, ok := r.runs.(runHistoryPager)
 	if !ok {
-		return RunHistoryPage{}, ipc.NewError(ipc.CodeUnsupported, "AI 运行存储不支持分页")
+		return RunHistoryPage{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The AI run store does not support pagination"))
 	}
 	var after *store.RunCursor
 	if cursor != "" {
 		after, err = decodeRunHistoryCursor(cursor)
 		if err != nil {
-			return RunHistoryPage{}, ipc.NewError(ipc.CodeBadParam, "运行历史游标无效")
+			return RunHistoryPage{}, ipc.NewError(ipc.CodeBadParam, msg.T("The run history cursor is invalid"))
 		}
 	}
 	var lastConsumed *store.RunCursor
@@ -160,14 +161,14 @@ func (r *Runner) RunHistory(ctx context.Context, conversationID, filter, cursor 
 // holds no runs and there is nothing to report.
 func (r *Runner) ConversationRecoverySummary(ctx context.Context, conversationID string) (*ConversationRecoverySummary, error) {
 	if r.runs == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "AI 对话存储未配置")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("AI conversation store is not configured"))
 	}
 	if strings.TrimSpace(conversationID) == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "会话 ID 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The session ID cannot be empty"))
 	}
 	pager, ok := r.runs.(runHistoryPager)
 	if !ok {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "AI 运行存储不支持分页")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The AI run store does not support pagination"))
 	}
 	summary := &ConversationRecoverySummary{ConversationID: conversationID, InterruptedRunIDs: []string{}}
 	var after *store.RunCursor
@@ -245,7 +246,7 @@ func runHistoryFilter(filter string) (statuses []string, unfinishedOnly bool, ke
 	case RunHistoryStateCanceled:
 		return []string{store.RunStatusCanceled}, false, nil, nil
 	default:
-		return nil, false, nil, ipc.NewError(ipc.CodeBadParam, "未知的运行状态过滤")
+		return nil, false, nil, ipc.NewError(ipc.CodeBadParam, msg.T("Unknown run status filter"))
 	}
 }
 
@@ -291,7 +292,7 @@ func runHistoryEvidence(row store.RunRow, state string) *RunHistoryEvidence {
 	case RunHistoryStateDone:
 		summary := runHistoryExcerpt(row.Answer)
 		if summary == "" {
-			summary = "已完成"
+			summary = msg.T("Completed")
 		}
 		return &RunHistoryEvidence{Kind: "output", ObservedAt: *row.FinishedAt, Summary: summary}
 	case RunHistoryStateError, RunHistoryStateCanceled:
@@ -304,14 +305,14 @@ func runHistoryEvidence(row store.RunRow, state string) *RunHistoryEvidence {
 func runHistorySummary(row store.RunRow, state string) string {
 	switch state {
 	case RunHistoryStateRunning:
-		return "运行中"
+		return msg.T("Running")
 	case RunHistoryStateIdle:
-		return "中断待恢复"
+		return msg.T("Interrupted, pending recovery")
 	case RunHistoryStateDone:
 		if summary := runHistoryExcerpt(row.Answer); summary != "" {
 			return summary
 		}
-		return "已完成"
+		return msg.T("Completed")
 	case RunHistoryStateError, RunHistoryStateCanceled:
 		return runHistoryTerminalText(row)
 	default:
@@ -325,17 +326,17 @@ func runHistoryTerminalText(row store.RunRow) string {
 	}
 	switch row.Status {
 	case store.RunStatusFailed:
-		return "运行失败"
+		return msg.T("Run failed")
 	case store.RunStatusExpired:
-		return "确认已过期"
+		return msg.T("The confirmation has expired")
 	case RunStatusSuperseded:
-		return "已被更新的运行取代"
+		return msg.T("Superseded by a newer run")
 	case store.RunStatusInterrupted:
-		return "AI 任务已中断"
+		return msg.T("AI task was interrupted")
 	case store.RunStatusCanceled:
-		return "已取消"
+		return msg.T("Canceled")
 	default:
-		return "未知运行状态"
+		return msg.T("Unknown run status")
 	}
 }
 
@@ -368,7 +369,7 @@ func decodeRunHistoryCursor(cursor string) (*store.RunCursor, error) {
 		return nil, err
 	}
 	if parsed.ID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "运行历史游标无效")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The run history cursor is invalid"))
 	}
 	return &parsed, nil
 }

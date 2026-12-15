@@ -15,6 +15,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/docker"
 	fleetinventory "github.com/Hello-CTF/NexTerm/internal/fleet/inventory"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/sshconfig"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -124,10 +125,10 @@ const (
 func validateInventoryOperationID(operationID string) error {
 	operationID = strings.TrimSpace(operationID)
 	if operationID == "" {
-		return errors.New("operationId 不能为空")
+		return msg.New("operationId cannot be empty")
 	}
 	if len(operationID) > inventoryOperationIDMaxLength {
-		return fmt.Errorf("operationId 长度不能超过 %d", inventoryOperationIDMaxLength)
+		return msg.Errorf("operationId length cannot exceed %d", inventoryOperationIDMaxLength)
 	}
 	return nil
 }
@@ -164,10 +165,10 @@ func (s *inventoryService) registerExec(key inventoryExecKey, handle *inventoryE
 	s.execMu.Lock()
 	defer s.execMu.Unlock()
 	if _, tombstoned := s.execTombstones[key]; tombstoned {
-		return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("operation %q 已被取消，不能重复启动", key.operationID))
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Operation %q was canceled and cannot be started again", key.operationID))
 	}
 	if _, exists := s.execCancels[key]; exists {
-		return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("operationId %q 已在使用中", key.operationID))
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("operationId %q is already in use", key.operationID))
 	}
 	s.execCancels[key] = handle
 	return nil
@@ -276,11 +277,11 @@ func guardInventoryServerPath(path string, desktop bool) error {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return ipc.NewError(ipc.CodeUnsupported, "服务端模式下无法定位当前用户主目录")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("In server mode, the current user's home directory cannot be located"))
 	}
 	rel, err := filepath.Rel(filepath.Join(home, ".ssh"), path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("服务端模式下只能读取当前用户 .ssh 目录内的清单：%s", path))
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("In server mode, only inventories inside the current user's .ssh directory can be read: %s", path))
 	}
 	return nil
 }
@@ -298,7 +299,7 @@ func inventoryItemsFromFleet(candidates []fleetinventory.Candidate) []store.Inve
 
 func (s *inventoryService) sshConfigItems(ctx context.Context, path string) ([]store.InventoryItem, []string, error) {
 	if path == "" {
-		return nil, nil, ipc.NewError(ipc.CodeBadParam, "找不到默认 SSH 配置文件路径，请手动指定")
+		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.T("The default SSH config file path was not found; specify it manually"))
 	}
 	if err := guardInventoryServerPath(path, s.desktop); err != nil {
 		return nil, nil, err
@@ -314,15 +315,15 @@ func (s *inventoryService) sshConfigItems(ctx context.Context, path string) ([]s
 		if os.IsNotExist(err) {
 			return []store.InventoryItem{}, []string{}, nil
 		}
-		return nil, nil, ipc.NewError(ipc.CodeBadParam, "解析 SSH 配置失败: "+err.Error())
+		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to parse the SSH config: %s", err.Error()))
 	}
 	if parsed.Truncated {
-		return nil, nil, ipc.NewError(ipc.CodeBadParam, "SSH 配置快照不完整（超出解析上限），已保留上次有效清单")
+		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.T("The SSH config snapshot is incomplete (parsing limit exceeded); the last valid inventory was kept"))
 	}
 	for _, diagnostic := range parsed.Diagnostics {
 		switch diagnostic.Code {
 		case "include-depth-exceeded", "file-too-large", "include-out-of-bounds":
-			return nil, nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("SSH 配置快照不完整（%s: %s），已保留上次有效清单", diagnostic.Code, diagnostic.Source))
+			return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The SSH config snapshot is incomplete (%s: %s); the last valid inventory was kept", diagnostic.Code, diagnostic.Source))
 		}
 	}
 	assets, err := s.database.AssetList(ctx, false)
@@ -355,7 +356,7 @@ func (s *inventoryService) sshConfigItems(ctx context.Context, path string) ([]s
 		for _, path := range skipped {
 			if !skippedIdentities[path] {
 				skippedIdentities[path] = true
-				warnings = append(warnings, fmt.Sprintf("%s: %s", path, "IdentityFile 不存在或无法读取，已忽略"))
+				warnings = append(warnings, fmt.Sprintf("%s: %s", path, msg.T("IdentityFile does not exist or cannot be read; ignored")))
 			}
 		}
 		authKind := "agent"
@@ -376,10 +377,10 @@ func (s *inventoryService) sshConfigItems(ctx context.Context, path string) ([]s
 			if jumpID := assetIDByName[strings.ToLower(hops[0])]; jumpID != "" {
 				options["jumpAssetId"] = jumpID
 			} else {
-				warnings = append(warnings, fmt.Sprintf("主机 %q 的跳板 %q 未能解析，已保留源记录但未设置跳板", host.Alias, hops[0]))
+				warnings = append(warnings, msg.Sprintf("The jump host %q of host %q could not be resolved; the source record was kept without a jump host", host.Alias, hops[0]))
 			}
 		case len(hops) > 1:
-			warnings = append(warnings, fmt.Sprintf("主机 %q 使用多跳 ProxyJump，当前动态清单不映射跳板", host.Alias))
+			warnings = append(warnings, msg.Sprintf("Host %q uses multi-hop ProxyJump; the current dynamic inventory does not map jump hosts", host.Alias))
 		}
 		items = append(items, store.InventoryItem{
 			Key: "host/" + host.Alias, Kind: "ssh", Name: host.Alias,
@@ -389,18 +390,19 @@ func (s *inventoryService) sshConfigItems(ctx context.Context, path string) ([]s
 	return items, warnings, nil
 }
 
-const (
-	inventoryKubeconfigMultiUserImportMessage = "多用户服务端不支持从 kubeconfig 导入：它会读取服务器上的 kubeconfig，属于跨账号共享凭据"
-	inventoryKubernetesMultiUserExecMessage   = "多用户服务端不支持 Kubernetes 目标执行：它会使用服务器上的 kubeconfig，属于跨账号共享凭据"
-)
+const ()
+
+var inventoryKubernetesMultiUserExecMessage = msg.T("The multi-user server does not support Kubernetes target execution: it would use the kubeconfig on the server, which is a credential shared across accounts")
+
+var inventoryKubeconfigMultiUserImportMessage = msg.T("The multi-user server does not support importing from a kubeconfig: it would read the kubeconfig on the server, which is a credential shared across accounts")
 
 func (s *inventoryService) discover(ctx context.Context, source, path string) ([]store.InventoryItem, []string, error) {
 	if s.multiUser || ipc.OwnerID(ctx) != "" {
 		switch source {
 		case store.InventorySourceSSHConfig:
-			return nil, nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持从服务器路径导入：它会读取服务器上的 SSH 配置和私钥")
+			return nil, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support importing from a server path: it would read the SSH config and private keys on the server"))
 		case store.InventorySourceDockerContext:
-			return nil, nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持从服务器路径导入：它会读取服务器上的 Docker 上下文")
+			return nil, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support importing from a server path: it would read the Docker contexts on the server"))
 		case store.InventorySourceKubernetes:
 			return nil, nil, ipc.NewError(ipc.CodeUnsupported, inventoryKubeconfigMultiUserImportMessage)
 		}
@@ -426,7 +428,7 @@ func (s *inventoryService) discover(ctx context.Context, source, path string) ([
 		}
 		return inventoryItemsFromFleet(candidates), []string{}, nil
 	default:
-		return nil, nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("未知的清单来源 %q", source))
+		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unknown inventory source %q", source))
 	}
 }
 
@@ -435,16 +437,16 @@ func inventorySelectCandidates(source string, items []store.InventoryItem, keys 
 		return items, nil
 	}
 	if keys == nil {
-		return nil, ipc.NewError(ipc.CodeBadParam, "Docker 和 Kubernetes 导入必须显式提供候选项 keys")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Docker and Kubernetes imports must explicitly provide the candidate keys"))
 	}
 	selected := make(map[string]bool, len(*keys))
 	for _, key := range *keys {
 		key = strings.TrimSpace(key)
 		if key == "" {
-			return nil, ipc.NewError(ipc.CodeBadParam, "候选项 key 不能为空")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("A candidate key cannot be empty"))
 		}
 		if selected[key] {
-			return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("候选项 key %q 重复", key))
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Candidate key %q is duplicated", key))
 		}
 		selected[key] = true
 	}
@@ -454,7 +456,7 @@ func inventorySelectCandidates(source string, items []store.InventoryItem, keys 
 	}
 	for key := range selected {
 		if _, exists := byKey[key]; !exists {
-			return nil, ipc.NewError(ipc.CodeBadParam, "清单预览已变化，请重新发现后再同步")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The inventory preview has changed. Discover again before syncing."))
 		}
 	}
 	result := make([]store.InventoryItem, 0, len(selected))
@@ -538,7 +540,7 @@ func (s *inventoryService) execTarget(ctx context.Context, input inventoryTarget
 		return s.cancelTargetExec(ctx, input)
 	}
 	if input.Action != inventoryTargetActionExec {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("不支持的目标动作 %q，仅支持 %q", input.Action, inventoryTargetActionExec))
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unsupported target action %q; only %q is supported", input.Action, inventoryTargetActionExec))
 	}
 	candidate := fleetinventory.Candidate{Kind: input.Kind, Options: map[string]any{"inventoryTarget": input.Target}}
 	target, err := fleetinventory.ResolveTarget(candidate)
@@ -571,12 +573,12 @@ func (s *inventoryService) execTarget(ctx context.Context, input inventoryTarget
 	if execErr != nil {
 		if errors.Is(execCtx.Err(), context.Canceled) {
 			s.auditTargetExec(ctx, input, target, "", execErr)
-			return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, "执行已取消").WithDetail(map[string]any{"cancelled": true})
+			return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, msg.T("Execution canceled")).WithDetail(map[string]any{"cancelled": true})
 		}
 		var exitErr *fleetinventory.CommandExitError
 		if errors.As(execErr, &exitErr) {
 			s.auditTargetExec(ctx, input, target, "", execErr)
-			return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, "命令已执行但返回非零退出码").
+			return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, msg.T("The command ran but returned a non-zero exit code")).
 				WithDetail(inventoryTargetExecFailure{ExitCode: exitErr.Code, Output: string(exitErr.Output)})
 		}
 		s.auditTargetExec(ctx, input, target, "", execErr)
@@ -593,39 +595,39 @@ func (s *inventoryService) execTarget(ctx context.Context, input inventoryTarget
 func (s *inventoryService) execDockerTargetViaSession(ctx context.Context, input inventoryTargetExecRequest, target fleetinventory.Target) (inventoryTargetExecResponse, error) {
 	sessionID := strings.TrimSpace(input.SessionID)
 	if sessionID == "" {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, "服务端 Docker target exec 需要指定受管会话 sessionId")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, msg.T("Server-side Docker target exec requires a managed session sessionId"))
 	}
 	if s.sessions == nil || s.docker == nil {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeUnsupported, "服务端 Docker target exec 不可用：缺少会话或 Docker 后端")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Server-side Docker target exec is unavailable: no session or Docker backend"))
 	}
 	connected, err := s.sessions.SessionFor(productionSessionRequestContext(ctx), sessionID)
 	if err != nil {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, "受管会话不存在或不属于当前账号")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, msg.T("The managed session does not exist or does not belong to the current account"))
 	}
 	container := strings.TrimSpace(input.Container)
 	if container == "" {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fleetinventory.ErrInvalidTarget.Error()+": docker exec 需要指定容器")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s: docker exec requires a container", fleetinventory.ErrInvalidTarget.Error()))
 	}
 	if strings.HasPrefix(container, "-") {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fleetinventory.ErrInvalidTarget.Error()+": 容器名不能以 flag 前缀开头")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s: a container name cannot start with a flag prefix", fleetinventory.ErrInvalidTarget.Error()))
 	}
 	if len(input.Command) == 0 {
 		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fleetinventory.ErrEmptyAction.Error())
 	}
 	resolvedRow, err := s.database.AssetGetLiveResolved(productionSessionRequestContext(ctx), connected.Info().AssetID)
 	if err != nil {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, "受管会话资产不可用")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, msg.T("The managed session asset is unavailable"))
 	}
 	assetRow := resolvedRow.AssetRow
 	// The endpoint check must bind the actual connection target: when the
 	// live asset's config fingerprint diverges from the session snapshot,
 	// the session still points at the old host and must be reconnected.
 	if productionAssetConfigFingerprint(assetRow) != connected.Asset().ConfigFingerprint {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, "受管会话配置已过期，请重新连接后重试")
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, msg.T("The managed session configuration has expired; reconnect and try again"))
 	}
 	endpoint, err := fleetinventory.ParseDockerEndpoint(target.Docker.Endpoint)
 	if err != nil || !dockerEndpointMatchesAsset(endpoint, assetRow) {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, fmt.Sprintf("Docker context %q 的端点与受管会话资产不匹配", target.Docker.Name))
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The endpoint of Docker context %q does not match the managed session asset", target.Docker.Name))
 	}
 	if err := s.confirmInventoryDockerExec(ctx, connected, assetRow, target.Docker.Name, container, input.Command, input.Confirmation); err != nil {
 		return inventoryTargetExecResponse{}, err
@@ -650,7 +652,7 @@ func (s *inventoryService) execDockerTargetViaSession(ctx context.Context, input
 	if execErr != nil {
 		if errors.Is(execCtx.Err(), context.Canceled) {
 			s.auditTargetExec(ctx, input, target, sessionID, execErr)
-			return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, "执行已取消").WithDetail(map[string]any{"cancelled": true})
+			return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, msg.T("Execution canceled")).WithDetail(map[string]any{"cancelled": true})
 		}
 		s.auditTargetExec(ctx, input, target, sessionID, execErr)
 		return inventoryTargetExecResponse{}, terminalIPCError(execErr)
@@ -658,7 +660,7 @@ func (s *inventoryService) execDockerTargetViaSession(ctx context.Context, input
 	if result.ExitCode != 0 {
 		execErr = &inventoryExecExitError{code: result.ExitCode}
 		s.auditTargetExec(ctx, input, target, sessionID, execErr)
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, "命令已执行但返回非零退出码").
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeIO, msg.T("The command ran but returned a non-zero exit code")).
 			WithDetail(inventoryTargetExecFailure{ExitCode: result.ExitCode, Output: result.Output})
 	}
 	s.auditTargetExec(ctx, input, target, sessionID, nil)
@@ -724,7 +726,9 @@ func inventoryTargetExecError(execErr error) error {
 		errors.Is(execErr, fleetinventory.ErrInvalidTarget):
 		return ipc.NewError(ipc.CodeBadParam, execErr.Error())
 	default:
-		return ipc.NewError(ipc.CodeIO, execErr.Error())
+		// A transport or runtime failure: the label says what failed, so the interface can show it with the
+		// raw error under Details.
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Running the command on the target failed: %s", execErr.Error()), execErr)
 	}
 }
 

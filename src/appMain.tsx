@@ -92,7 +92,7 @@ function wireDesktopShell(): void {
     // process still runs on the host, so the tab (and its reattach actions) stays until the user closes it.
     const { pushToast } = useUi.getState();
     if (p.exitCode !== null && p.exitCode !== 0) {
-      pushToast("info", t("终端进程退出（exit {exitCode}）", { exitCode: p.exitCode }));
+      pushToast("info", t("Terminal process exited (exit {exitCode})", { exitCode: p.exitCode }));
     }
   });
 
@@ -101,7 +101,7 @@ function wireDesktopShell(): void {
   });
 
   void listenEvent<AINotificationEvent>(EVENTS.aiNotification, (p) => {
-    useUi.getState().pushToast("info", t("AI 通知：{text}", { text: p.text }));
+    useUi.getState().pushToast("info", t("AI notification: {text}", { text: p.text }));
     notifyAi(p.text);
   });
 
@@ -121,11 +121,11 @@ function wireDesktopShell(): void {
   setInputFailureHandler(({ error, connectionLost }) => {
     const { pushToast } = useUi.getState();
     if (connectionLost) {
-      pushToast("error", t("连接已断开，正在重连"));
+      pushToast("error", t("Disconnected; reconnecting"));
       void probeForegroundSessions();
       return;
     }
-    pushToast("error", t("终端输入失败：{value}", { value: describeError(error) }));
+    pushToast("error", t("Terminal input failed: {value}", { value: describeError(error) }));
   });
 
   onEventsResync(() => {

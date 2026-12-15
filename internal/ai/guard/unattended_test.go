@@ -17,9 +17,9 @@ func TestUnattendedDecisionMatrix(t *testing.T) {
 		action Action
 	}{
 		{"safe allows", Allow(), ActionAllow},
-		{"needs confirm denies even when remembered", Confirm(KindWriteFS, "写入或编辑文件"), ActionDeny},
+		{"needs confirm denies even when remembered", Confirm(KindWriteFS, "Write or edit files"), ActionDeny},
 		{"unknowable denies", Indeterminate("动态输入"), ActionDeny},
-		{"danger denies", Dangerous("删除容器需要始终确认"), ActionDeny},
+		{"danger denies", Dangerous("Deleting a container always requires confirmation"), ActionDeny},
 		{"forbidden denies", Deny("关键路径"), ActionDeny},
 	}
 	for _, test := range cases {
@@ -33,11 +33,11 @@ func TestUnattendedDecisionMatrix(t *testing.T) {
 }
 
 func TestUnattendedDenyCarriesHonestReason(t *testing.T) {
-	decision := Decide(Config{Mode: Unattended}, Confirm(KindWriteFS, "写入或编辑文件"), nil)
+	decision := Decide(Config{Mode: Unattended}, Confirm(KindWriteFS, "Write or edit files"), nil)
 	if decision.Action != ActionDeny {
 		t.Fatalf("action = %s; want deny", decision.Action)
 	}
-	if !strings.Contains(decision.Ruling.Reason, "写入或编辑文件") || !strings.Contains(decision.Reason, "无人值守") {
+	if !strings.Contains(decision.Ruling.Reason, "Write or edit files") || !strings.Contains(decision.Reason, "Unattended execution") {
 		t.Fatalf("deny reason hides its cause: %+v", decision)
 	}
 	forbidden := Decide(Config{Mode: Unattended}, Deny("递归删除关键路径"), nil)

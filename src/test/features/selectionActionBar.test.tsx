@@ -27,9 +27,9 @@ describe("SelectionActionBar", () => {
     );
 
     expect(mounted.container.querySelector(".nx-selection-bar")).not.toBeNull();
-    clickButton(mounted.container, "复制");
-    clickButton(mounted.container, "粘贴");
-    clickButton(mounted.container, "全选");
+    clickButton(mounted.container, "Copy");
+    clickButton(mounted.container, "Paste");
+    clickButton(mounted.container, "Select all");
     expect(onCopy).toHaveBeenCalledTimes(1);
     expect(onPaste).toHaveBeenCalledTimes(1);
     expect(onSelectAll).toHaveBeenCalledTimes(1);

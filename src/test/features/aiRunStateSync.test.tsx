@@ -201,7 +201,7 @@ describe("AiSidebar run-state sync", () => {
 
   async function send(message: string) {
     setInputValue(view!.container.querySelector("textarea")!, message);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -249,7 +249,7 @@ describe("AiSidebar run-state sync", () => {
     mocks.run.mockResolvedValue(runOf({ status: "running" }));
     bindConversation();
     mountSidebar();
-    await flushUntil(() => text().includes("需要你确认"));
+    await flushUntil(() => text().includes("Needs your confirmation"));
     expect(useUi.getState().aiBusy).toBe(true);
     return log;
   }
@@ -257,7 +257,7 @@ describe("AiSidebar run-state sync", () => {
   it("keeps a restored run going after a confirm past its original deadline and shows the final answer", async () => {
     const log = await restorePendingRun(NOW + 20_000);
 
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flush();
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(mocks.confirm.mock.calls[0][1]).toBe(mocks.channels.at(-1));
@@ -265,7 +265,7 @@ describe("AiSidebar run-state sync", () => {
     // Far past the deadline plus every expiry retry: the run must stay active.
     for (let i = 0; i < 12; i += 1) await advance(5000);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(view!.container.querySelector('button[aria-label="停止"]')).not.toBeNull();
+    expect(view!.container.querySelector('button[aria-label="Stop"]')).not.toBeNull();
 
     log["job-r"].push(
       { type: "toolResult", id: "call-1", ok: true, summary: "缓存已清理", seq: 3 },
@@ -274,17 +274,17 @@ describe("AiSidebar run-state sync", () => {
     mocks.run.mockResolvedValue(runOf({ status: "completed", answer: "缓存清理完成", finishedAt: 4 }));
     await advance(5000);
     await flushUntil(() => text().includes("缓存清理完成"));
-    expect(text()).toContain("回答已完成");
-    expect(text()).not.toContain("工具执行中");
+    expect(text()).toContain("Answer complete");
+    expect(text()).not.toContain("Tool running");
     expect(useUi.getState().aiBusy).toBe(false);
   });
 
   it("catches up a restored run's progress after a confirm while its channel stays silent", async () => {
     const log = await restorePendingRun(NOW + 3_600_000);
 
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flush();
-    expect(text()).not.toContain("需要你确认");
+    expect(text()).not.toContain("Needs your confirmation");
 
     log["job-r"].push(
       { type: "toolResult", id: "call-1", ok: true, summary: "缓存已清理", seq: 3 },
@@ -292,7 +292,7 @@ describe("AiSidebar run-state sync", () => {
     );
     await advance(5000);
     await flushUntil(() => text().includes("检查空间"));
-    expect(text()).toContain("工具执行成功");
+    expect(text()).toContain("Tool succeeded");
     expect(useUi.getState().aiBusy).toBe(true);
 
     // Events already applied are not applied twice.
@@ -309,12 +309,12 @@ describe("AiSidebar run-state sync", () => {
     emit({ type: "toolCall", id: "call-1", name: "exec_commands", display: "清理缓存", seq: 1 });
     emit({ type: "confirmRequired", id: "call-1", tool: "exec_commands", rendered: "$ rm x", confirmationNonce: "nonce-1", seq: 2 });
     await flush();
-    expect(hasButton("允许一次")).toBe(true);
+    expect(hasButton("Allow once")).toBe(true);
 
     emit({ type: "interactionResolved", callId: "call-1", decision: "deny", seq: 3 });
     await flush();
-    expect(hasButton("允许一次")).toBe(false);
-    expect(text()).toContain("执行命令 · 已拒绝");
+    expect(hasButton("Allow once")).toBe(false);
+    expect(text()).toContain("Run commands · Denied");
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
 
@@ -322,42 +322,42 @@ describe("AiSidebar run-state sync", () => {
     mountSidebar();
     await flush();
     await send("问我");
-    emit({ type: "toolCall", id: "call-q", name: "ask_user", display: "提问", seq: 1 });
-    emit({ type: "questionRequired", id: "call-q", question: { question: "继续部署吗？", options: ["继续"] }, confirmationNonce: "nonce-q", seq: 2 });
+    emit({ type: "toolCall", id: "call-q", name: "ask_user", display: "Question", seq: 1 });
+    emit({ type: "questionRequired", id: "call-q", question: { question: "继续部署吗？", options: ["Continue"] }, confirmationNonce: "nonce-q", seq: 2 });
     await flush();
-    expect(text()).toContain("等待你回答后继续");
+    expect(text()).toContain("Waiting for your answer to continue…");
 
-    emit({ type: "toolResult", id: "call-q", ok: true, summary: "继续", text: "继续", seq: 3 });
+    emit({ type: "toolResult", id: "call-q", ok: true, summary: "Continue", text: "Continue", seq: 3 });
     await flush();
-    expect(text()).not.toContain("等待你回答后继续");
-    expect(text()).toContain("提问 · 已在其他地方处理");
+    expect(text()).not.toContain("Waiting for your answer to continue…");
+    expect(text()).toContain("Question · Handled elsewhere");
   });
 
   it("closes a question answered elsewhere with a calm notice", async () => {
     mountSidebar();
     await flush();
     await send("问我");
-    emit({ type: "questionRequired", id: "call-q", question: { question: "继续部署吗？", options: ["继续"] }, confirmationNonce: "nonce-q", seq: 1 });
+    emit({ type: "questionRequired", id: "call-q", question: { question: "继续部署吗？", options: ["Continue"] }, confirmationNonce: "nonce-q", seq: 1 });
     await flush();
-    mocks.answer.mockRejectedValueOnce({ code: "bad_param", message: "确认已过期、重复或不属于当前工具调用: 没有待处理的确认请求匹配该调用" });
-    clickButton(view!.container, "继续");
+    mocks.answer.mockRejectedValueOnce({ code: "bad_param", message: "The confirmation has expired, is a duplicate, or does not belong to the current tool call: no pending confirmation request matches this call" });
+    clickButton(view!.container, "Continue");
     await flush();
 
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在别处处理"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("handled elsewhere"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
-    expect(text()).not.toContain("等待你回答后继续");
-    expect(text()).toContain("提问 · 已在其他地方处理");
+    expect(text()).not.toContain("Waiting for your answer to continue…");
+    expect(text()).toContain("Question · Handled elsewhere");
   });
 
   it("shows a busy-conversation refusal and keeps the typed message", async () => {
     mountSidebar();
     await flush();
-    mocks.chat.mockRejectedValueOnce({ code: "forbidden", message: "该对话仍有任务在运行或等待确认，请在任务结束后再发送" });
+    mocks.chat.mockRejectedValueOnce({ code: "forbidden", message: "This conversation still has a task running or awaiting confirmation; stop it or wait for it to finish before sending" });
     await send("重启服务");
     await flush();
 
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("仍有任务在运行"));
-    expect(text()).toContain("仍有任务在运行");
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("still has a task running"));
+    expect(text()).toContain("still has a task running");
     expect(view!.container.querySelector("textarea")!.value).toBe("重启服务");
     expect(useUi.getState().aiBusy).toBe(false);
   });

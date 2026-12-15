@@ -131,46 +131,46 @@ describe("DbPanel MySQL states", () => {
   it("schema list failure shows the real error with a retry, not the no-tables state", async () => {
     mocks.schemas.mockRejectedValue(new Error("connection lost"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
-    await flushUntil(() => text().includes("未能加载数据库列表：connection lost"));
-    expect(text()).not.toContain("此数据库中没有表");
+    await flushUntil(() => text().includes("Failed to load database list") && text().includes("connection lost"));
+    expect(text()).not.toContain("This database has no tables");
   });
 
   it("after retry it recovers; only a truly empty database shows the no-tables state", async () => {
     mocks.schemas.mockRejectedValueOnce(new Error("connection lost"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
-    await flushUntil(() => text().includes("未能加载数据库列表"));
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => text().includes("此数据库中没有表"));
+    await flushUntil(() => text().includes("Failed to load database list"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => text().includes("This database has no tables"));
     expect(mocks.schemas).toHaveBeenCalledTimes(2);
   });
 
   it("table list failure shows an inline error and can be retried", async () => {
     mocks.tables.mockRejectedValueOnce(new Error("permission denied"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
-    await flushUntil(() => text().includes("未能加载表列表：permission denied"));
-    expect(text()).not.toContain("此数据库中没有表");
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => text().includes("此数据库中没有表"));
+    await flushUntil(() => text().includes("Failed to load table list: permission denied"));
+    expect(text()).not.toContain("This database has no tables");
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => text().includes("This database has no tables"));
   });
 
   it("table names render as chips after a successful load", async () => {
     mocks.tables.mockResolvedValue(["orders", "users"]);
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
     await flushUntil(() => text().includes("users"));
-    expect(text()).not.toContain("表列表正在加载");
+    expect(text()).not.toContain("Loading table list");
   });
 
   it("the toolbar exposes an accessible execution history button without a coming-soon placeholder", async () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
     await flushUntil(() => mounted!.container.querySelector(".cm-content") !== null);
     const history = [...mounted!.container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "历史",
+      (button) => button.textContent?.trim() === "History",
     );
     expect(history).not.toBeNull();
     expect(history?.getAttribute("aria-expanded")).toBe("false");
     expect(history?.getAttribute("aria-controls")).toBeTruthy();
-    expect(text()).not.toContain("即将推出");
-    expect(text()).toContain("草稿仅保留到当前工作区关闭或应用退出");
+    expect(text()).not.toContain("Coming soon");
+    expect(text()).toContain("The draft is kept only until the current workspace closes or the app quits");
   });
 });
 
@@ -188,7 +188,7 @@ describe("DbPanel PostgreSQL states", () => {
     mocks.schemas.mockResolvedValue(["public"]);
     mocks.tables.mockResolvedValue([]);
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "postgres" }));
-    await flushUntil(() => text().includes("此 schema 中没有表或视图"));
+    await flushUntil(() => text().includes("This schema has no tables or views"));
   });
 });
 
@@ -196,16 +196,16 @@ describe("DbPanel Redis states", () => {
   it("SCAN failure shows the real error with a retry, not the no-keys state", async () => {
     mocks.redisScan.mockRejectedValue(new Error("LOADING error"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
-    await flushUntil(() => text().includes("未能加载键列表：LOADING error"));
-    expect(text()).not.toContain("没有匹配的键");
+    await flushUntil(() => text().includes("Failed to load key list: LOADING error"));
+    expect(text()).not.toContain("No matching keys");
   });
 
   it("after retry it recovers; only an empty result shows no matching keys", async () => {
     mocks.redisScan.mockRejectedValueOnce(new Error("LOADING error"));
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
-    await flushUntil(() => text().includes("未能加载键列表"));
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => text().includes("没有匹配的键"));
+    await flushUntil(() => text().includes("Failed to load key list"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => text().includes("No matching keys"));
     expect(mocks.redisScan).toHaveBeenCalledTimes(2);
   });
 
@@ -219,13 +219,13 @@ describe("DbPanel Redis states", () => {
     );
     expect(row).toBeTruthy();
     click(row!);
-    await flushUntil(() => text().includes("未能加载键内容：WRONGTYPE"));
-    expect(text()).not.toContain("请选择左侧的键以查看内容");
+    await flushUntil(() => text().includes("Could not load key contents: WRONGTYPE"));
+    expect(text()).not.toContain("Choose a key on the left to view its content");
     mocks.redisInspect.mockResolvedValue({ key: "k1", keyType: "string", ttl: -1, value: "v" });
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await flushUntil(
       () =>
-        !text().includes("未能加载键内容") &&
+        !text().includes("Could not load key contents") &&
         (mounted!.container.querySelector(".nx-pre")?.textContent ?? "").includes('"v"'),
     );
   });
@@ -243,8 +243,8 @@ describe("DbPanel Redis states", () => {
     );
     expect(row).toBeTruthy();
     click(row!);
-    await flushUntil(() => text().includes("正在加载键内容…"));
-    expect(text()).not.toContain("请选择左侧的键以查看内容");
+    await flushUntil(() => text().includes("Loading key contents…"));
+    expect(text()).not.toContain("Choose a key on the left to view its content");
     resolveInspect({ key: "k1", keyType: "string", ttl: -1, value: "v" });
     await flushUntil(() =>
       (mounted!.container.querySelector(".nx-pre")?.textContent ?? "").includes('"v"'),
@@ -254,14 +254,14 @@ describe("DbPanel Redis states", () => {
   it("an empty page with a non-zero cursor prompts for the next page instead of no matching keys", async () => {
     mocks.redisScan.mockResolvedValueOnce([5, []]).mockResolvedValueOnce([0, ["k1"]]);
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
-    await flushUntil(() => text().includes("本页没有匹配的键"));
+    await flushUntil(() => text().includes("No matching keys on this page"));
     const exactEmpty = [...mounted!.container.querySelectorAll(".nx-hint")].some(
-      (d) => d.textContent?.trim() === "没有匹配的键",
+      (d) => d.textContent?.trim() === "No matching keys",
     );
     expect(exactEmpty).toBe(false);
-    clickButton(mounted!.container, "下一页");
+    clickButton(mounted!.container, "Next page");
     await flushUntil(() => text().includes("k1"));
-    expect(text()).not.toContain("本页没有匹配");
+    expect(text()).not.toContain("No matching keys on this page");
   });
 
   it("a fresh SCAN clears the pagination error after a failed next page", async () => {
@@ -271,10 +271,10 @@ describe("DbPanel Redis states", () => {
       .mockResolvedValueOnce([0, ["k2"]]);
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
     await flushUntil(() => text().includes("k1"));
-    clickButton(mounted!.container, "下一页");
-    await flushUntil(() => text().includes("未能加载下一页：connection reset"));
+    clickButton(mounted!.container, "Next page");
+    await flushUntil(() => text().includes("Could not load the next page: connection reset"));
     clickButton(mounted!.container, "SCAN");
-    await flushUntil(() => !text().includes("未能加载下一页") && text().includes("k2"));
+    await flushUntil(() => !text().includes("Could not load the next page") && text().includes("k2"));
     expect(text()).toContain("k2");
   });
 });
@@ -287,7 +287,7 @@ describe("DbPanel SQL regressions", () => {
     );
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
     await flushUntil(() => text().includes("orders"));
-    chooseSelectOption(mounted.container, "选择数据库", "Sales DB");
+    chooseSelectOption(mounted.container, "Choose database", "Sales DB");
     await flushUntil(() => text().includes("Order `select"));
 
     clickButton(mounted.container, "Order `select");
@@ -320,7 +320,7 @@ describe("DbPanel SQL regressions", () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
     await flushUntil(() => mocks.tables.mock.calls.length === 1);
 
-    chooseSelectOption(mounted.container, "选择数据库", "second");
+    chooseSelectOption(mounted.container, "Choose database", "second");
     await flushUntil(() => mocks.tables.mock.calls.length === 2);
     second.resolve(["new_table"]);
     await flushUntil(() => text().includes("new_table"));
@@ -350,14 +350,14 @@ describe("DbPanel SQL regressions", () => {
     await flushUntil(() => text().includes("Order Details"));
     setSql("SELECT 1;");
 
-    clickButton(mounted.container, "结构");
+    clickButton(mounted.container, "Structure");
     clickButton(mounted.container, "Order Details");
     await flushUntil(
-      () => mounted!.container.querySelector('table[aria-label="索引列表"]') !== null,
+      () => mounted!.container.querySelector('table[aria-label="Index list"]') !== null,
     );
 
-    const fields = mounted.container.querySelector('table[aria-label="字段列表"]');
-    const indexes = mounted.container.querySelector('table[aria-label="索引列表"]');
+    const fields = mounted.container.querySelector('table[aria-label="Field list"]');
+    const indexes = mounted.container.querySelector('table[aria-label="Index list"]');
     expect(fields?.textContent).toContain("id");
     expect(fields?.textContent).not.toContain("idx_order");
     expect(indexes?.textContent).toContain("idx_order");
@@ -375,13 +375,13 @@ describe("DbPanel SQL regressions", () => {
     await flushUntil(() => text().includes("table_00"));
     expect(text()).not.toContain("table_64");
 
-    clickButton(mounted.container, "展开全部");
+    clickButton(mounted.container, "Expand all");
     await flushUntil(() => text().includes("table_64"));
-    clickButton(mounted.container, "收起");
+    clickButton(mounted.container, "Collapse");
     await flushUntil(() => !text().includes("table_64"));
 
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索全部表"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search all tables"]')!,
       "table_64",
     );
     await flushUntil(() => text().includes("table_64"));
@@ -395,7 +395,7 @@ describe("DbPanel SQL regressions", () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
     await flushUntil(() => text().includes("orders"));
 
-    clickButton(mounted.container, "刷新");
+    clickButton(mounted.container, "Refresh");
 
     await flushUntil(() => text().includes("users"));
     expect(mocks.tables).toHaveBeenCalledTimes(2);
@@ -411,7 +411,7 @@ describe("DbPanel SQL regressions", () => {
     const sql = "CREATE TABLE `audit log` (id INT);";
     setSql(sql);
     const run = [...mounted.container.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes("运行"),
+      button.textContent?.includes("Run"),
     );
     expect(run).toBeTruthy();
 
@@ -455,10 +455,10 @@ describe("DbPanel SQL drafts", () => {
     prepareDraftWorkspace();
     mocks.schemas.mockResolvedValue(["mydb", "other"]);
     mountDraft();
-    await flushUntil(() => text().includes("此数据库中没有表"));
+    await flushUntil(() => text().includes("This database has no tables"));
     const sql = "SELECT 1;\nSELECT 2;";
     setSql(sql);
-    chooseSelectOption(mounted!.container, "选择数据库", "other");
+    chooseSelectOption(mounted!.container, "Choose database", "other");
     act(() => {
       editor().dispatch({ selection: { anchor: 10, head: 19 } });
     });
@@ -484,7 +484,7 @@ describe("DbPanel SQL drafts", () => {
     expect(editor().state.selection.main.to).toBe(19);
     await flushUntil(
       () =>
-        mounted!.container.querySelector<HTMLElement>('button[aria-label="选择数据库"]')
+        mounted!.container.querySelector<HTMLElement>('button[aria-label="Choose database"]')
           ?.textContent?.includes("other") === true,
     );
     expect(mocks.tables).toHaveBeenLastCalledWith("c1", "other");
@@ -500,9 +500,9 @@ describe("DbPanel SQL drafts", () => {
     prepareDraftWorkspace();
     mocks.schemas.mockResolvedValue(["mydb", "other"]);
     mountDraft();
-    await flushUntil(() => text().includes("此数据库中没有表"));
+    await flushUntil(() => text().includes("This database has no tables"));
     setSql("SELECT * FROM orders;");
-    chooseSelectOption(mounted!.container, "选择数据库", "other");
+    chooseSelectOption(mounted!.container, "Choose database", "other");
     await flushUntil(
       () => useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft?.schema === "other",
     );
@@ -553,8 +553,8 @@ describe("DbPanel SQL drafts", () => {
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
 
     expect(editor().state.doc.toString()).toBe(manual);
-    expect(mocks.ask.mock.calls[0][0]).toContain("保留草稿并取消");
-    expect(mocks.ask.mock.calls[0][0]).toContain("替换查询");
+    expect(mocks.ask.mock.calls[0][0]).toContain("keep the draft and cancel");
+    expect(mocks.ask.mock.calls[0][0]).toContain("replace the query");
     clickButton(mounted.container, "orders");
     await flushUntil(
       () => editor().state.doc.toString() === "SELECT * FROM `mydb`.`orders` LIMIT 200;",
@@ -628,7 +628,7 @@ describe("DbPanel SQL execution history", () => {
 
   function runButton(): HTMLButtonElement {
     const button = [...(mounted?.container.querySelectorAll("button") ?? [])].find((candidate) =>
-      candidate.textContent?.includes("运行"),
+      candidate.textContent?.includes("Run"),
     );
     if (!button) throw new Error("run button not found");
     return button;
@@ -714,15 +714,15 @@ describe("DbPanel SQL execution history", () => {
     expect(records()[0].error).not.toContain("\uFFFD");
     expect(records()[0]).toMatchObject({ sqlTruncated: true, errorTruncated: true });
 
-    clickButton(mounted!.container, "历史");
+    clickButton(mounted!.container, "History");
     setSql("");
-    const item = mounted!.container.querySelector('ul[aria-label="执行记录"] button');
-    expect(item?.textContent).toContain("SQL 已截断");
-    expect(item?.textContent).toContain("错误已截断");
+    const item = mounted!.container.querySelector('ul[aria-label="Run records"] button');
+    expect(item?.textContent).toContain("The SQL was truncated");
+    expect(item?.textContent).toContain("Error truncated");
 
     click(item!);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
-    expect(mocks.ask.mock.calls[0][0]).toContain("不完整副本");
+    expect(mocks.ask.mock.calls[0][0]).toContain("incomplete copy");
     await flushUntil(() => editor().state.doc.toString() === records()[0].sql);
     expect(editor().state.doc.toString()).not.toBe(sql);
     expect(mocks.query).toHaveBeenCalledTimes(1);
@@ -786,10 +786,10 @@ describe("DbPanel SQL execution history", () => {
     mountHistory();
     await ready();
 
-    clickButton(mounted!.container, "历史");
+    clickButton(mounted!.container, "History");
 
-    expect(text()).toContain("仅保留最近 50 条");
-    expect(text()).toContain("工作区关闭或应用退出后清理");
+    expect(text()).toContain("Only the latest 50 are kept");
+    expect(text()).toContain("cleared when the workspace closes or the app quits");
   });
 
   it("records selection text and the complete target snapshot captured at submission", async () => {
@@ -797,7 +797,7 @@ describe("DbPanel SQL execution history", () => {
     mocks.schemas.mockResolvedValue(["mydb", "other"]);
     mountHistory();
     await ready();
-    chooseSelectOption(mounted!.container, "选择数据库", "other");
+    chooseSelectOption(mounted!.container, "Choose database", "other");
     await flushUntil(() => mocks.tables.mock.calls.at(-1)?.[1] === "other");
     setSql("SELECT 1;\nSELECT 2;");
     act(() => {
@@ -844,13 +844,13 @@ describe("DbPanel SQL execution history", () => {
 
     await execute("SELECT broken;", 2);
     expect(records()[0]).toMatchObject({ outcome: "error", error: "bad SQL", durationMs: 4 });
-    clickButton(mounted!.container, "历史");
-    const list = mounted!.container.querySelector('ul[aria-label="执行记录"]');
+    clickButton(mounted!.container, "History");
+    const list = mounted!.container.querySelector('ul[aria-label="Run records"]');
     expect(list?.textContent).toContain("bad SQL");
     expect(list?.textContent).toContain("orders database");
     expect(list?.textContent).toContain("mydb");
     expect(list?.textContent).toContain("4ms");
-    expect(list?.textContent).toContain("0 行");
+    expect(list?.textContent).toContain("0 rows affected");
     expect(list?.textContent).toContain(new Date(records()[0].startedAt).toLocaleString());
   });
 
@@ -876,7 +876,7 @@ describe("DbPanel SQL execution history", () => {
     }
 
     expect(mocks.query).toHaveBeenCalledTimes(errors.length);
-    expect(text()).not.toContain("结果未知");
+    expect(text()).not.toContain("Result unknown");
   });
 
   it("marks IPC timeout and disconnected errors unknown and never retries writes automatically", async () => {
@@ -889,15 +889,15 @@ describe("DbPanel SQL execution history", () => {
 
     await execute("UPDATE orders SET paid = true;", 1);
     expect(records()[0]).toMatchObject({ outcome: "unknown", rowsAffected: null });
-    expect(records()[0].error).toContain("结果未知，请先确认数据库状态");
-    expect(text()).toContain("结果未知，请先确认数据库状态");
+    expect(records()[0].error).toContain("The result is unknown. Check the database state first.");
+    expect(text()).toContain("The result is unknown. Check the database state first.");
 
     await execute("INSERT INTO orders VALUES (1);", 2);
     await flush();
     expect(mocks.query).toHaveBeenCalledTimes(2);
     expect(records()[0]).toMatchObject({ outcome: "unknown", rowsAffected: null });
-    expect(records()[0].error).toContain("结果未知，请先确认数据库状态");
-    expect(records()[0].error).toContain("连接已断开，请重新连接后再试");
+    expect(records()[0].error).toContain("The result is unknown. Check the database state first.");
+    expect(records()[0].error).toContain("The connection was lost. Reconnect and try again.");
   });
 
   it("marks Web RPC send and response-read disconnections unknown through the real query transport", async () => {
@@ -921,13 +921,13 @@ describe("DbPanel SQL execution history", () => {
 
     await execute("UPDATE orders SET paid = true;", 1);
     expect(records()[0]).toMatchObject({ outcome: "unknown", rowsAffected: null });
-    expect(records()[0].error).toContain("结果未知，请先确认数据库状态");
-    expect(records()[0].error).toContain("网络请求失败，请检查网络连接后重试");
+    expect(records()[0].error).toContain("The result is unknown. Check the database state first.");
+    expect(records()[0].error).toContain("The network request failed. Check your network connection and try again.");
 
     await execute("INSERT INTO orders VALUES (1);", 2);
     expect(records()[0]).toMatchObject({ outcome: "unknown", rowsAffected: null });
-    expect(records()[0].error).toContain("连接已断开，请重新连接后再试");
-    expect(text()).toContain("结果未知，请先确认数据库状态");
+    expect(records()[0].error).toContain("The connection was lost. Reconnect and try again.");
+    expect(text()).toContain("The result is unknown. Check the database state first.");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(mocks.query).toHaveBeenCalledTimes(2);
   });
@@ -1001,8 +1001,8 @@ describe("DbPanel SQL execution history", () => {
     const historical = "UPDATE orders SET paid = true;";
     await execute(historical, 1);
     setSql("SELECT 1;");
-    clickButton(mounted!.container, "历史");
-    const item = mounted!.container.querySelector('ul[aria-label="执行记录"] button');
+    clickButton(mounted!.container, "History");
+    const item = mounted!.container.querySelector('ul[aria-label="Run records"] button');
     expect(item).not.toBeNull();
     mocks.ask.mockResolvedValueOnce(false);
 
@@ -1010,7 +1010,7 @@ describe("DbPanel SQL execution history", () => {
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     expect(editor().state.doc.toString()).toBe("SELECT 1;");
     expect(mocks.query).toHaveBeenCalledTimes(1);
-    expect(mocks.ask.mock.calls[0][0]).toContain("替换查询");
+    expect(mocks.ask.mock.calls[0][0]).toContain("replace the query");
 
     click(item!);
     await flushUntil(() => editor().state.doc.toString() === historical);
@@ -1100,7 +1100,7 @@ describe("DbPanel workspace problems", () => {
 
   function runButton(): HTMLButtonElement {
     const button = [...(mounted?.container.querySelectorAll("button") ?? [])].find((candidate) =>
-      candidate.textContent?.includes("运行"),
+      candidate.textContent?.includes("Run"),
     );
     if (!button) throw new Error("run button not found");
     return button;
@@ -1117,7 +1117,7 @@ describe("DbPanel workspace problems", () => {
   }
 
   function problemSection(): HTMLElement {
-    const section = mounted?.container.querySelector<HTMLElement>('section[aria-label="本次问题"]');
+    const section = mounted?.container.querySelector<HTMLElement>('section[aria-label="This issue"]');
     if (!section) throw new Error("problem section not found");
     return section;
   }
@@ -1148,7 +1148,7 @@ describe("DbPanel workspace problems", () => {
     expect(problems()[0].detail).not.toContain("fixture-env");
     const result = mounted!.container.querySelector('div[role="status"]')!;
     const copy = [...result.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "复制",
+      (button) => button.textContent?.trim() === "Copy",
     );
     expect(copy).toBeTruthy();
     click(copy!);
@@ -1160,9 +1160,9 @@ describe("DbPanel workspace problems", () => {
     expect(copied).not.toContain("dsn-secret");
     expect(copied).not.toContain("fixture-env");
 
-    clickButton(result, "查看问题");
+    clickButton(result, "View issue");
     expect(problemSection().textContent).toContain("orders database");
-    expect(problemSection().textContent).toContain("最近 50 条");
+    expect(problemSection().textContent).toContain("Only the latest 50 are kept");
   });
 
   it("keeps transport errors visible and disables recovery when the original connection changes", async () => {
@@ -1174,12 +1174,12 @@ describe("DbPanel workspace problems", () => {
     await execute("SELECT 1;", 1);
     const result = mounted!.container.querySelector('div[role="status"]')!;
     expect(result.textContent).toContain("transport failed");
-    expect(result.textContent).toContain("复制");
-    expect(result.textContent).toContain("查看问题");
-    clickButton(result, "查看问题");
+    expect(result.textContent).toContain("Copy");
+    expect(result.textContent).toContain("View issue");
+    clickButton(result, "View issue");
     expect(
       [...problemSection().querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "载入 SQL",
+        (button) => button.textContent?.trim() === "Load SQL",
       ),
     ).toBe(true);
 
@@ -1192,7 +1192,7 @@ describe("DbPanel workspace problems", () => {
     expect(problemSection().textContent).toContain("c1");
     expect(
       [...problemSection().querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "重新发起" || button.textContent?.trim() === "载入 SQL",
+        (button) => button.textContent?.trim() === "Start again" || button.textContent?.trim() === "Load SQL",
       ),
     ).toBe(false);
     expect(mocks.query).toHaveBeenCalledTimes(1);
@@ -1206,12 +1206,12 @@ describe("DbPanel workspace problems", () => {
     mocks.query.mockRejectedValueOnce({ code: "disconnected", message: "driver: bad connection" });
 
     await execute(sql, 1);
-    clickButton(mounted!.container, "查看问题");
-    expect(problemSection().textContent).toContain("结果未知，请先确认数据库状态");
-    expect(problemSection().textContent).not.toContain("重试");
+    clickButton(mounted!.container, "View issue");
+    expect(problemSection().textContent).toContain("The result is unknown. Check the database state first.");
+    expect(problemSection().textContent).not.toContain("Retry");
     setSql("SELECT 1;");
 
-    clickButton(problemSection(), "重新发起");
+    clickButton(problemSection(), "Start again");
     await flushUntil(() => editor().state.doc.toString() === sql);
 
     expect(mocks.ask).toHaveBeenCalled();
@@ -1274,8 +1274,8 @@ describe("DbPanel workspace problems", () => {
     await flushUntil(() => problems().length === 1);
     expect(problems()[0]).toMatchObject({ source: "sql-schemas", canRetryRead: true });
 
-    click(mounted!.container.querySelector('button[aria-label="打开问题列表"]')!);
-    clickButton(problemSection(), "重试");
+    click(mounted!.container.querySelector('button[aria-label="Open issue list"]')!);
+    clickButton(problemSection(), "Retry");
 
     await flushUntil(() => mocks.schemas.mock.calls.length === 2);
     expect(mocks.query).not.toHaveBeenCalled();
@@ -1294,7 +1294,7 @@ describe("DbPanel SQL execution locking", () => {
 
   function runButton(): HTMLButtonElement {
     const button = [...(mounted?.container.querySelectorAll("button") ?? [])].find((candidate) =>
-      candidate.textContent?.includes("运行"),
+      candidate.textContent?.includes("Run"),
     );
     if (!button) throw new Error("run button not found");
     return button;
@@ -1338,7 +1338,7 @@ describe("DbPanel SQL execution locking", () => {
     };
     const button = (id: string) => {
       const found = [...panel(id).querySelectorAll<HTMLButtonElement>("button")].find(
-        (candidate) => candidate.textContent?.includes("运行"),
+        (candidate) => candidate.textContent?.includes("Run"),
       );
       if (!found) throw new Error(`Run button missing in ${id}`);
       return found;
@@ -1361,13 +1361,13 @@ describe("DbPanel SQL execution locking", () => {
     second.resolve({ ...successfulResult, rowsAffected: 2 });
     await flushUntil(() => !button("second-panel").disabled);
     expect(button("first-panel").disabled).toBe(true);
-    expect(panel("second-panel").textContent).toContain("2 行受影响");
-    expect(panel("first-panel").textContent).not.toContain("2 行受影响");
+    expect(panel("second-panel").textContent).toContain("2 rows affected");
+    expect(panel("first-panel").textContent).not.toContain("2 rows affected");
 
     first.resolve({ ...successfulResult, rowsAffected: 1 });
     await flushUntil(() => !button("first-panel").disabled);
-    expect(panel("first-panel").textContent).toContain("1 行受影响");
-    expect(panel("second-panel").textContent).not.toContain("1 行受影响");
+    expect(panel("first-panel").textContent).toContain("1 row affected");
+    expect(panel("second-panel").textContent).not.toContain("1 row affected");
   });
 
   it("claims synchronously across Ctrl, Meta, and button triggers while preserving selection priority", async () => {
@@ -1402,7 +1402,7 @@ describe("DbPanel SQL execution locking", () => {
     act(() => pressSql({ ctrlKey: true }));
     expect(mocks.query).toHaveBeenCalledTimes(1);
 
-    clickButton(mounted.container, "结构");
+    clickButton(mounted.container, "Structure");
     clickButton(mounted.container, "orders");
     await flushUntil(() => mocks.columns.mock.calls.length === 1);
     act(() => {
@@ -1426,7 +1426,7 @@ describe("DbPanel SQL execution locking", () => {
     act(() => pressSql({ ctrlKey: true }));
     expect(mocks.query).toHaveBeenCalledTimes(1);
 
-    chooseSelectOption(mounted.container, "选择数据库", "other");
+    chooseSelectOption(mounted.container, "Choose database", "other");
     await flushUntil(() => mocks.tables.mock.calls.length === 2);
     act(() => pressSql({ metaKey: true }));
 
@@ -1565,7 +1565,7 @@ describe("DbPanel Redis race regressions", () => {
 
     expect(mocks.redisScan).toHaveBeenCalledTimes(1);
     pending.resolve([0, []]);
-    await flushUntil(() => text().includes("没有匹配的键"));
+    await flushUntil(() => text().includes("No matching keys"));
   });
 
   it("keys are deduplicated across the first and later SCAN pages", async () => {
@@ -1575,7 +1575,7 @@ describe("DbPanel Redis race regressions", () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
     await flushUntil(() => text().includes("k2"));
 
-    clickButton(mounted.container, "下一页");
+    clickButton(mounted.container, "Next page");
     await flushUntil(() => text().includes("k3"));
 
     expect(
@@ -1593,7 +1593,7 @@ describe("DbPanel Redis race regressions", () => {
     await flushUntil(() => mocks.redisScan.mock.calls.length === 1);
 
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[aria-label="键匹配模式"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[aria-label="Key match pattern"]')!,
       "new:*",
     );
     clickButton(mounted.container, "SCAN");
@@ -1617,7 +1617,7 @@ describe("DbPanel Redis race regressions", () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
     await flushUntil(() => text().includes("root"));
 
-    clickButton(mounted.container, "下一页");
+    clickButton(mounted.container, "Next page");
     await flushUntil(() => mocks.redisScan.mock.calls.length === 2);
     clickButton(mounted.container, "SCAN");
     await flushUntil(() => mocks.redisScan.mock.calls.length === 3);
@@ -1630,7 +1630,7 @@ describe("DbPanel Redis race regressions", () => {
     expect(text()).not.toContain("stale");
     expect(
       [...mounted.container.querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "下一页",
+        (button) => button.textContent?.trim() === "Next page",
       ),
     ).toBe(false);
   });

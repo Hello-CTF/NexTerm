@@ -62,7 +62,7 @@ describe("pasteUploadFiles", () => {
   it("reports file items the browser will not hand over instead of dropping them silently", () => {
     expect(pasteUploadFiles(dataTransferWith([{ kind: "file", type: "image/png", file: null }]))).toEqual({
       files: [],
-      skipped: ["无法读取的项目"],
+      skipped: ["Items that cannot be read"],
     });
   });
 
@@ -73,7 +73,7 @@ describe("pasteUploadFiles", () => {
     ]);
     const result = pasteUploadFiles(dt);
     expect(result.files.map((f) => f.name)).toEqual(["notes.txt"]);
-    expect(result.skipped).toEqual(["文件夹「src」"]);
+    expect(result.skipped).toEqual(["Folder \"src\""]);
   });
 
   it("prefers files over text when a non-image File is present", () => {

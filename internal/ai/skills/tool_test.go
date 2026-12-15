@@ -77,7 +77,7 @@ func TestLoadSkillHonorsOverrideAndDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	output = manager.LoadSkill(ctxA, json.RawMessage(`{"name":"alpha-skill"}`))
-	if output.OK || !strings.Contains(output.Text, "禁用") {
+	if output.OK || !strings.Contains(output.Text, "disabled") {
 		t.Fatalf("disabled load_skill output = %+v", output)
 	}
 	if outputB = manager.LoadSkill(ctxB, json.RawMessage(`{"name":"alpha-skill"}`)); !outputB.OK {
@@ -89,7 +89,7 @@ func TestLoadSkillRejectsUnknownAndInvalidNames(t *testing.T) {
 	manager := newLoadSkillTestManager(t, false)
 	ctx := ipc.WithUserID(t.Context(), "owner-a")
 
-	if output := manager.LoadSkill(ctx, json.RawMessage(`{"name":"missing-skill"}`)); output.OK || !strings.Contains(output.Text, "不存在") {
+	if output := manager.LoadSkill(ctx, json.RawMessage(`{"name":"missing-skill"}`)); output.OK || !strings.Contains(output.Text, "does not exist") {
 		t.Fatalf("unknown skill output = %+v", output)
 	}
 	if output := manager.LoadSkill(ctx, json.RawMessage(`{}`)); output.OK {

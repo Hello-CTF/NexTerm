@@ -2,10 +2,10 @@ package production
 
 import (
 	"context"
-	"fmt"
 
 	core "github.com/Hello-CTF/NexTerm/internal/app"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -70,7 +70,7 @@ func (s *terminalCommandService) registerTranscriptCleanup(dispatcher *ipc.Dispa
 	}
 	if err := ipc.Register(dispatcher, "transcript_purge", func(ctx context.Context, _ *ipc.Call, input transcriptCutoffRequest) (transcriptPurgeResult, error) {
 		if input.EndedBefore <= 0 {
-			return transcriptPurgeResult{}, ipc.BadParam(fmt.Errorf("清理时间点无效"))
+			return transcriptPurgeResult{}, ipc.BadParam(msg.Errorf("Invalid cleanup cutoff"))
 		}
 		deleted, err := s.database.TranscriptPurgeEndedBefore(ctx, input.EndedBefore)
 		return transcriptPurgeResult{Deleted: deleted}, err
@@ -101,10 +101,10 @@ func (s *terminalCommandService) registerTranscriptCleanup(dispatcher *ipc.Dispa
 	}
 	return ipc.Register(dispatcher, "transcript_retention_set", func(ctx context.Context, _ *ipc.Call, input transcriptRetentionRequest) (any, error) {
 		if ipc.OwnerID(ctx) != "" {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端的自动清理由服务端统一设置")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("On the multi-user server, automatic cleanup is set server-wide"))
 		}
 		if input.MaxAgeMS <= 0 || (!input.UnlimitedCount && input.MaxCount <= 0) {
-			return nil, ipc.BadParam(fmt.Errorf("保留时长和数量必须大于 0"))
+			return nil, ipc.BadParam(msg.Errorf("Retention period and count must be greater than 0"))
 		}
 		enabled := input.Enabled
 		return nil, core.WriteTranscriptRetentionSettings(ctx, s.database, core.TranscriptRetentionSettings{

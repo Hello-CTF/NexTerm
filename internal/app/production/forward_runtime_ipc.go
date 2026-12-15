@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/forward"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Typed IPC surface for the R-11/R-12 settings slice: per-rule autoStart
@@ -109,7 +110,7 @@ func (r *forwardRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "forward_rule_settings_list", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]forwardRuleSettingsDTO, error) {
 				if r.forward == nil {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "转发服务未配置")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The forwarding service is not configured"))
 				}
 				rules, err := r.forward.RuleList(productionSessionRequestContext(ctx))
 				if err != nil {
@@ -131,7 +132,7 @@ func (r *forwardRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "forward_rule_set_auto_start", func(ctx context.Context, _ *ipc.Call, input forwardRuleSetAutoStartRequest) (forwardRuleAutoStartDTO, error) {
 				if r.store == nil {
-					return forwardRuleAutoStartDTO{}, ipc.NewError(ipc.CodeUnsupported, "转发规则存储未配置")
+					return forwardRuleAutoStartDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The forwarding rule store is not configured"))
 				}
 				row, err := r.store.ForwardRuleSetAutoStart(productionSessionRequestContext(ctx), input.ID, input.AutoStart)
 				if err != nil {
@@ -156,13 +157,13 @@ func (r *forwardRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "forward_rule_recover_now", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]forwardRecoverOutcomeDTO, error) {
 				if r.closed.Load() {
-					return nil, ipc.NewError(ipc.Code("conflict"), "转发运行时已关闭")
+					return nil, ipc.NewError(ipc.Code("conflict"), msg.T("The forwarding runtime is closed"))
 				}
 				if r.forward == nil {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "转发服务未配置")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The forwarding service is not configured"))
 				}
 				if !r.recoverySettings.load().Enabled {
-					return nil, ipc.NewError(ipc.Code("conflict"), "启动恢复未启用")
+					return nil, ipc.NewError(ipc.Code("conflict"), msg.T("Startup recovery is not enabled"))
 				}
 				devices, err := r.recoveryDevices(ctx)
 				if err != nil {

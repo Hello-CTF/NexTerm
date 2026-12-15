@@ -28,6 +28,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	sshdaemon "github.com/Hello-CTF/NexTerm/internal/ssh"
@@ -245,7 +246,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 						case session.StatusDisconnected, session.StatusFailed:
 							reason := status.Error
 							if reason == "" {
-								reason = "会话已断开，请连接后重试转发"
+								reason = msg.T("The session is disconnected; connect and retry the forward")
 							}
 							forwardService.FailSession(status.SessionID, reason)
 						}
@@ -308,11 +309,11 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 						continue
 					}
 					if listed.Agent == nil || listed.Agent.StateDigest == "" {
-						return "", ipc.NewError(ipc.CodeDisconnected, "设备未返回终端状态，可能已离线")
+						return "", ipc.NewError(ipc.CodeDisconnected, msg.T("The device did not return the terminal state and may be offline"))
 					}
 					return listed.Agent.StateDigest, nil
 				}
-				return "", ipc.NewError(ipc.CodeNotFound, "设备不存在或已撤销")
+				return "", ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist or has been revoked"))
 			},
 			RemoteSessions: func(ctx context.Context, waitMS int) (session.AggregateList, error) {
 				// The linked account decides which devices this desktop sees;
@@ -330,7 +331,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 				}
 				var list session.AggregateList
 				if err := json.Unmarshal(raw, &list); err != nil {
-					return session.AggregateList{}, ipc.WrapError(ipc.CodeInternal, "服务端返回的会话列表无法解析", err)
+					return session.AggregateList{}, ipc.WrapError(ipc.CodeInternal, msg.T("The session list returned by the server cannot be parsed"), err)
 				}
 				self := ""
 				if services.LocalHelperExposure != nil {
@@ -534,7 +535,7 @@ func (c *productionUpgradeCoordinator) retry(ctx context.Context) {
 	report, err := upgrade.Migrate(ctx, c.database.GORM(), c.shared)
 	if err != nil {
 		c.logger.Error("data upgrade retry after active superadmin creation failed", "error", err)
-		c.emit(ctx, "首个超级管理员创建后的数据升级重试失败；原始数据已保留，请查看服务端日志")
+		c.emit(ctx, msg.T("The data upgrade retry after the first super administrator was created failed. The original data was kept; check the server logs."))
 		return
 	}
 	c.deferred = report.DeferredNoActiveSuperadmin
@@ -564,7 +565,7 @@ func (c *productionUpgradeCoordinator) report(ctx context.Context, report upgrad
 	}
 	if report.DeferredNoActiveSuperadmin {
 		c.logger.Warn("data upgrade deferred until an active superadmin is created", values...)
-		c.emit(ctx, "数据升级已暂缓：等待首个 active superadmin；保留与孤立记录计数请查看服务端日志")
+		c.emit(ctx, msg.T("The data upgrade is deferred: waiting for the first active superadmin; check the server log for retained and orphaned record counts"))
 		return
 	}
 	conflicts := report.Ownership.Conflicts + report.Layout.Conflicts + aiSettings.Conflicts
@@ -572,7 +573,7 @@ func (c *productionUpgradeCoordinator) report(ctx context.Context, report upgrad
 	// ownerless by an earlier run (ai_unattributed) are logged as a count.
 	if conflicts > 0 || report.AI.CronJobsDisabled > 0 || aiSettings.Tombstoned > 0 {
 		c.logger.Warn("data upgrade completed with preserved or unattended entries", values...)
-		c.emit(ctx, "数据升级存在未自动处理的冲突或孤立记录；原始记录已保留，请查看服务端日志")
+		c.emit(ctx, msg.T("The data upgrade has conflicts or orphaned records that were not handled automatically; the original records were kept, so check the server log"))
 		return
 	}
 	changed := report.Ownership.Assigned+report.Layout.Copied+aiSettings.Migrated > 0 || report.AI.Changed()

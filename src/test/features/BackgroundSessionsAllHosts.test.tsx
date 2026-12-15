@@ -58,7 +58,7 @@ function item(hostKey: string, tabId: string, state = "needs_me"): AggregateSess
 
 function seed() {
   useUi.setState({
-    workspaces: [{ id: "tools", kind: "tools", title: "工具", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true }],
+    workspaces: [{ id: "tools", kind: "tools", title: "Tools", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true }],
     activeWorkspaceId: "tools",
     sessions: [ssh, deviceSession],
     toasts: [],
@@ -123,7 +123,7 @@ describe("BackgroundSessions across hosts", () => {
       expect(groups.map((tr) => [tr.dataset.backgroundGroup, tr.dataset.hostStatus])).toEqual([
         ["device:near", "ok"], ["device:far", "ok"], ["asset:gone", "ok"], ["device:off", "offline"],
       ]);
-      expect(groups[3].textContent).toContain("会话状态未知");
+      expect(groups[3].textContent).toContain("Not connected; session status unknown");
       expect(row(view, "near-tab").querySelector("[data-attention]")?.getAttribute("data-attention")).toBe("needs_me");
       expect(row(view, "far-tab").querySelector("[data-attention]")?.getAttribute("data-attention")).toBe("running");
     } finally {
@@ -137,14 +137,14 @@ describe("BackgroundSessions across hosts", () => {
     const view = await mountAllHosts();
     try {
       await act(async () => {
-        button(row(view, "near-tab"), "结束进程").click();
+        button(row(view, "near-tab"), "End process").click();
         await flush();
       });
       expect(mocks.ask).toHaveBeenCalledTimes(1);
       const [message, options] = mocks.ask.mock.calls[0] as [string, unknown];
-      expect(message).toContain("程序会被终止");
-      expect(message).toContain("无法恢复");
-      expect(options).toEqual({ title: "结束进程", kind: "warning" });
+      expect(message).toContain("Programs running in the terminal will be terminated");
+      expect(message).toContain("cannot be recovered");
+      expect(options).toEqual({ title: "End process", kind: "warning" });
       expect(mocks.closeTab).toHaveBeenCalledWith("near-tab", "kill", "s-dev");
       expect(aggregateRows(useSessionAggregate.getState()).some((entry) => entry.session.tabId === "near-tab")).toBe(false);
     } finally {
@@ -161,13 +161,13 @@ describe("BackgroundSessions across hosts", () => {
     try {
       const before = useUi.getState().activeWorkspaceId;
       await act(async () => {
-        button(row(view, "far-tab"), "结束进程").click();
+        button(row(view, "far-tab"), "End process").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.closeTab).toHaveBeenCalledWith("far-tab", "kill", "s-far"));
       expect(mocks.connectDevice).toHaveBeenCalledWith("far", "far box");
       expect(useUi.getState().activeWorkspaceId).toBe(before);
-      expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("已结束终端中的程序");
+      expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("Ended the program in the terminal");
     } finally {
       view.unmount();
     }
@@ -176,18 +176,18 @@ describe("BackgroundSessions across hosts", () => {
   it("ends a local-helper session through this device's local session", async () => {
     seed();
     applyAggregateList({
-      hosts: [host("local", { kind: "local", name: "本机" })],
+      hosts: [host("local", { kind: "local", name: "This computer" })],
       sessions: [item("local", "local-tab", "running")],
       complete: true,
     });
     mocks.ask.mockResolvedValue(true);
-    mocks.connectLocal.mockResolvedValue({ id: "s-local", assetId: null, name: "本机", kind: "local", status: "connected", tabs: [], createdAt: 0 });
+    mocks.connectLocal.mockResolvedValue({ id: "s-local", assetId: null, name: "This computer", kind: "local", status: "connected", tabs: [], createdAt: 0 });
     const view = mount(createElement(BackgroundSessions, {}));
     try {
       await flush();
       await waitForRendered(() => expect(view.container.querySelector('tr[data-background-row="local-tab"]')).not.toBeNull());
       await act(async () => {
-        button(row(view, "local-tab"), "结束进程").click();
+        button(row(view, "local-tab"), "End process").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.closeTab).toHaveBeenCalledWith("local-tab", "kill", "s-local"));
@@ -204,10 +204,10 @@ describe("BackgroundSessions across hosts", () => {
     const view = await mountAllHosts();
     try {
       await act(async () => {
-        button(row(view, "near-tab"), "结束进程").click();
+        button(row(view, "near-tab"), "End process").click();
         await flush();
       });
-      await waitForRendered(() => expect(useUi.getState().toasts.some((toast) => toast.text.startsWith("无法结束终端中的程序"))).toBe(true));
+      await waitForRendered(() => expect(useUi.getState().toasts.some((toast) => toast.text.startsWith("Cannot end the program in the terminal"))).toBe(true));
       expect(row(view, "near-tab")).toBeTruthy();
       expect(view.container.querySelectorAll('tr[data-background-row="near-tab"]')).toHaveLength(1);
       expect(aggregateRows(useSessionAggregate.getState()).some((entry) => entry.session.tabId === "near-tab")).toBe(true);
@@ -223,7 +223,7 @@ describe("BackgroundSessions across hosts", () => {
     const view = await mountAllHosts();
     try {
       await act(async () => {
-        button(row(view, "near-tab"), "结束进程").click();
+        button(row(view, "near-tab"), "End process").click();
         await flush();
       });
       // The device connection goes away while the confirmation is open.
@@ -234,7 +234,7 @@ describe("BackgroundSessions across hosts", () => {
       });
       expect(mocks.connectDevice).not.toHaveBeenCalled();
       expect(mocks.closeTab).not.toHaveBeenCalled();
-      expect(useUi.getState().toasts.some((toast) => toast.text.startsWith("无法结束终端中的程序"))).toBe(true);
+      expect(useUi.getState().toasts.some((toast) => toast.text.startsWith("Cannot end the program in the terminal"))).toBe(true);
       expect(row(view, "near-tab")).toBeTruthy();
     } finally {
       view.unmount();
@@ -247,11 +247,11 @@ describe("BackgroundSessions across hosts", () => {
     const view = await mountAllHosts();
     try {
       await act(async () => {
-        button(row(view, "far-tab"), "结束进程").click();
+        button(row(view, "far-tab"), "End process").click();
         await flush();
       });
       // The device has no connection here; the confirmation says it is connected first.
-      expect(mocks.ask.mock.calls[0][0]).toContain("需要先连接设备「far box」");
+      expect(mocks.ask.mock.calls[0][0]).toContain('Connect to device "far box" first');
       expect(mocks.closeTab).not.toHaveBeenCalled();
       expect(row(view, "far-tab")).toBeTruthy();
     } finally {
@@ -263,9 +263,9 @@ describe("BackgroundSessions across hosts", () => {
     seed();
     const view = await mountAllHosts();
     try {
-      const end = button(row(view, "gone-tab"), "结束进程");
+      const end = button(row(view, "gone-tab"), "End process");
       expect(end.disabled).toBe(true);
-      expect(end.title).toContain("请先从资产树连接该主机");
+      expect(end.title).toContain("connect to it from the asset tree before ending this");
       expect(mocks.ask).not.toHaveBeenCalled();
     } finally {
       view.unmount();
@@ -287,7 +287,7 @@ describe("BackgroundSessions with no connected host", () => {
     setLocalHelperStatusForTest(null);
     useUi.setState({
       workspaces: [
-        { id: "tools", kind: "tools", title: "工具", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true },
+        { id: "tools", kind: "tools", title: "Tools", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true },
       ],
       activeWorkspaceId: "tools",
       sessions: [
@@ -300,9 +300,9 @@ describe("BackgroundSessions with no connected host", () => {
     const view = mount(createElement(BackgroundSessions, {}));
     try {
       await flush();
-      await waitForRendered(() => expect(view.container.textContent).toContain("有 2 台主机未连接，连接后才能查看"));
-      expect(view.container.textContent).not.toContain("没有可接管的后台会话");
-      expect(button(view.container, "连接并查找")).toBeTruthy();
+      await waitForRendered(() => expect(view.container.textContent).toContain("2 hosts are not connected. Connect them to view."));
+      expect(view.container.textContent).not.toContain("No background sessions to take over");
+      expect(button(view.container, "Connect and find")).toBeTruthy();
     } finally {
       view.unmount();
     }
@@ -341,9 +341,9 @@ describe("cross-host grouping and terminate paths", () => {
   });
 
   it("explains a host whose helper is not running", () => {
-    expect(unknownHostText({ status: "offline", errorCode: "helper_not_ready" })).toContain("在该主机上打开终端");
-    expect(unknownHostText({ status: "offline" })).toBe("未连接，会话状态未知");
-    expect(unknownHostText({ status: "failed", error: "超时" })).toBe("无法读取，会话状态未知：超时");
+    expect(unknownHostText({ status: "offline", errorCode: "helper_not_ready" })).toContain("open a terminal on this host");
+    expect(unknownHostText({ status: "offline" })).toBe("Not connected; session status unknown");
+    expect(unknownHostText({ status: "failed", error: "Timed out" })).toBe("Cannot read; session status unknown: Timed out");
   });
 
   it("ends through a held session, a device connection, or not at all", () => {
@@ -353,6 +353,6 @@ describe("cross-host grouping and terminate paths", () => {
     expect(aggregateTerminatePath({ key: "device:far", kind: "device", name: "f", deviceId: "far" }, sessions)).toBe("connect_device");
     expect(aggregateTerminatePath({ key: "asset:gone", kind: "ssh", name: "g", sessionId: "s-gone" }, sessions)).toBeNull();
     // The local helper is reached through a local session, with no network connection.
-    expect(aggregateTerminatePath({ key: "local", kind: "local", name: "本机" }, sessions)).toBe("direct");
+    expect(aggregateTerminatePath({ key: "local", kind: "local", name: "This computer" }, sessions)).toBe("direct");
   });
 });

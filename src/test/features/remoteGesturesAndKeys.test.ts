@@ -111,7 +111,7 @@ describe("key tables", () => {
 
   it("filters combos by label and hint", () => {
     expect(filterCombos("alt+tab").map((combo) => combo.id)).toEqual(["alttab"]);
-    expect(filterCombos("任务管理器").map((combo) => combo.id)).toEqual(["taskmgr"]);
+    expect(filterCombos("Task Manager").map((combo) => combo.id)).toEqual(["taskmgr"]);
     expect(filterCombos("zzz")).toEqual([]);
     expect(filterCombos("")).toHaveLength(KEY_COMBOS.length);
   });

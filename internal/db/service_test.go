@@ -186,7 +186,7 @@ func TestDisconnectFailureIsSurfacedAndHandleReleased(t *testing.T) {
 
 	err := service.Disconnect(context.Background(), "bad")
 	var ipcErr *ipc.Error
-	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeInternal || !strings.Contains(ipcErr.Message, "关闭数据库连接") {
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeInternal || !strings.Contains(ipcErr.Message, "Close the database connection") {
 		t.Fatalf("disconnect error=%#v", err)
 	}
 	if _, err := service.redisOf("bad"); err == nil {
@@ -258,8 +258,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := NewService(nil).Tables(ctx, "conn-用户-1", "schema-用户")
 				return err
 			},
-			source: "数据库连接 conn-用户-1 不存在或已关闭",
-			want:   "database connection conn-用户-1 does not exist or is closed",
+			source: "Database connection conn-用户-1 does not exist or has been closed",
+			want:   "Database connection conn-用户-1 does not exist or has been closed",
 		},
 		{
 			name: "missing schema",
@@ -272,8 +272,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := service.Tables(ctx, "pg-empty", "")
 				return err
 			},
-			source: "参数错误: 请选择 schema",
-			want:   "invalid parameters: select a schema",
+			source: "Argument error: Select a schema",
+			want:   "Argument error: Select a schema",
 		},
 		{
 			name: "query timeout",
@@ -287,7 +287,7 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := service.Query(ctx, "pg-timeout", "SELECT pg_sleep(10)", 10, 5*time.Millisecond)
 				return err
 			},
-			source: "SQL 执行超时（5ms）",
+			source: "SQL execution timed out (5ms)",
 			want:   "SQL execution timed out (5ms)",
 		},
 		{
@@ -301,8 +301,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := service.Tables(ctx, "pg-read", "schema-用户")
 				return err
 			},
-			source: `内部错误: 读取 PostgreSQL 表列表: schema "schema-用户" does not exist`,
-			want:   `internal error: failed to read PostgreSQL table list: schema "schema-用户" does not exist`,
+			source: `Internal error: Read PostgreSQL table list: schema "schema-用户" does not exist`,
+			want:   `Internal error: Read PostgreSQL table list: schema "schema-用户" does not exist`,
 		},
 		{
 			name: "redis does not support relational tables",
@@ -311,8 +311,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := serviceWithFakeRedis(&fakeRedis{}).Tables(ctx, "redis", "schema-用户")
 				return err
 			},
-			source: "参数错误: Redis 连接不支持此操作",
-			want:   "invalid parameters: this operation is not supported for Redis connections",
+			source: "Argument error: The Redis connection does not support this operation",
+			want:   "Argument error: The Redis connection does not support this operation",
 		},
 		{
 			name: "redis scan rejects another connection type",
@@ -323,25 +323,25 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := service.RedisScan(ctx, "mysql-用户", 0, "schema-用户:*", 100)
 				return err
 			},
-			source: "参数错误: 该连接不是 Redis",
-			want:   "invalid parameters: the connection is not Redis",
+			source: "Argument error: This connection is not Redis",
+			want:   "Argument error: This connection is not Redis",
 		},
 		{
 			name: "redis TYPE failure",
 			tool: "db_query",
 			trigger: func() error {
-				_, err := serviceWithFakeRedis(&fakeRedis{typeErr: errors.New("没有资产")}).RedisInspect(ctx, "redis", "key-用户")
+				_, err := serviceWithFakeRedis(&fakeRedis{typeErr: errors.New("No assets")}).RedisInspect(ctx, "redis", "key-用户")
 				return err
 			},
-			source: "内部错误: Redis TYPE 失败: 没有资产",
-			want:   "internal error: Redis TYPE failed: 没有资产",
+			source: "Internal error: Redis TYPE failed: No assets",
+			want:   "Internal error: Redis TYPE failed: No assets",
 		},
 		{
 			name:    "mysql columns",
 			tool:    "db_describe",
 			trigger: describeError("mysql", "information_schema.columns"),
-			source:  "内部错误: 读取 MySQL 字段列表: " + driverDetail,
-			want:    "internal error: failed to read MySQL column list: " + driverDetail,
+			source:  "Internal error: Read MySQL column list: " + driverDetail,
+			want:    "Internal error: Read MySQL column list: " + driverDetail,
 		},
 		{
 			name: "mysql driver detail is opaque",
@@ -349,20 +349,20 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 			trigger: func() error {
 				service := NewService(nil)
 				service.conns["mysql-opaque"] = &mysqlConnection{db: newFakeSQLDB(t, &fakeSQLState{query: func(context.Context, string) (driver.Rows, error) {
-					return nil, errors.New("没有资产")
+					return nil, errors.New("No assets")
 				}})}
 				_, err := service.Describe(ctx, "mysql-opaque", "schema-用户", "table-用户")
 				return err
 			},
-			source: "内部错误: 读取 MySQL 字段列表: 没有资产",
-			want:   "internal error: failed to read MySQL column list: 没有资产",
+			source: "Internal error: Read MySQL column list: No assets",
+			want:   "Internal error: Read MySQL column list: No assets",
 		},
 		{
 			name:    "mysql indexes",
 			tool:    "db_describe",
 			trigger: describeError("mysql", "information_schema.statistics"),
-			source:  "内部错误: 读取 MySQL 索引列表: " + driverDetail,
-			want:    "internal error: failed to read MySQL index list: " + driverDetail,
+			source:  "Internal error: Read MySQL index list: " + driverDetail,
+			want:    "Internal error: Read MySQL index list: " + driverDetail,
 		},
 		{
 			name: "mysql cancellation",
@@ -375,29 +375,29 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := service.Query(canceledCtx, "mysql-cancel", "SELECT 1", 10, time.Second)
 				return err
 			},
-			source: "内部错误: SQL 执行已取消: context canceled",
-			want:   "internal error: SQL execution was canceled: context canceled",
+			source: "Internal error: SQL execution was canceled: context canceled",
+			want:   "Internal error: SQL execution was canceled: context canceled",
 		},
 		{
 			name:    "postgres primary key",
 			tool:    "db_describe",
 			trigger: describeError("postgres", "pg_constraint"),
-			source:  "内部错误: 读取 PostgreSQL 主键: " + driverDetail,
-			want:    "internal error: failed to read PostgreSQL primary key: " + driverDetail,
+			source:  "Internal error: Read PostgreSQL primary keys: " + driverDetail,
+			want:    "Internal error: Read PostgreSQL primary keys: " + driverDetail,
 		},
 		{
 			name:    "postgres columns",
 			tool:    "db_describe",
 			trigger: describeError("postgres", "information_schema.columns"),
-			source:  "内部错误: 读取 PostgreSQL 字段列表: " + driverDetail,
-			want:    "internal error: failed to read PostgreSQL column list: " + driverDetail,
+			source:  "Internal error: Read PostgreSQL column list: " + driverDetail,
+			want:    "Internal error: Read PostgreSQL column list: " + driverDetail,
 		},
 		{
 			name:    "postgres indexes",
 			tool:    "db_describe",
 			trigger: describeError("postgres", "pg_index"),
-			source:  "内部错误: 读取 PostgreSQL 索引列表: " + driverDetail,
-			want:    "internal error: failed to read PostgreSQL index list: " + driverDetail,
+			source:  "Internal error: Read PostgreSQL index list: " + driverDetail,
+			want:    "Internal error: Read PostgreSQL index list: " + driverDetail,
 		},
 		{
 			name: "redis scan",
@@ -407,8 +407,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := serviceWithFakeRedis(&fakeRedis{scanErr: errors.New(detail)}).RedisScan(ctx, "redis", 0, "schema-用户:*", 100)
 				return err
 			},
-			source: "内部错误: Redis SCAN 失败: ERR unknown command 'SCAN', with args beginning with: 'schema-用户'",
-			want:   "internal error: Redis SCAN failed: ERR unknown command 'SCAN', with args beginning with: 'schema-用户'",
+			source: "Internal error: Redis SCAN failed: ERR unknown command 'SCAN', with args beginning with: 'schema-用户'",
+			want:   "Internal error: Redis SCAN failed: ERR unknown command 'SCAN', with args beginning with: 'schema-用户'",
 		},
 		{
 			name: "unsupported TLS mode",
@@ -417,8 +417,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "mysql", Host: "db-用户", TLS: &TLSOptions{Mode: "verify-用户"}}})
 				return err
 			},
-			source: "参数错误: 不支持的 TLS 模式 verify-用户",
-			want:   "invalid parameters: unsupported TLS mode verify-用户",
+			source: "Argument error: Unsupported TLS mode verify-用户",
+			want:   "Argument error: Unsupported TLS mode verify-用户",
 		},
 		{
 			name: "TLS CA read error",
@@ -427,8 +427,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "mysql", Host: "db-用户", TLS: &TLSOptions{CAFile: missingCA}}})
 				return err
 			},
-			source: "参数错误: 读取 TLS CA: " + caReadErr.Error(),
-			want:   "invalid parameters: failed to read TLS CA: " + caReadErr.Error(),
+			source: "Argument error: Read TLS CA: " + caReadErr.Error(),
+			want:   "Argument error: Read TLS CA: " + caReadErr.Error(),
 		},
 		{
 			name: "invalid TLS CA",
@@ -437,8 +437,8 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "postgres", Host: "db-用户", TLS: &TLSOptions{CAFile: invalidCA}}})
 				return err
 			},
-			source: "参数错误: TLS CA 文件没有有效证书",
-			want:   "invalid parameters: TLS CA file contains no valid certificates",
+			source: "Argument error: The TLS CA file contains no valid certificate",
+			want:   "Argument error: The TLS CA file contains no valid certificate",
 		},
 	}
 	for _, test := range tests {
@@ -542,13 +542,13 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 			trigger: func() error {
 				service := NewService(nil)
 				service.openMySQL = func(context.Context, MySQLConfig) (*mysqlConnection, error) {
-					return nil, badParam(fmt.Errorf("MySQL 配置无效: %w", errors.New(driverDetail)))
+					return nil, badParam(fmt.Errorf("MySQL configuration is invalid: %w", errors.New(driverDetail)))
 				}
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "mysql", Host: "db-用户"}})
 				return err
 			},
-			source: "参数错误: MySQL 配置无效: " + driverDetail,
-			want:   "invalid parameters: invalid MySQL configuration: " + driverDetail,
+			source: "Argument error: MySQL configuration is invalid: " + driverDetail,
+			want:   "Argument error: MySQL configuration is invalid: " + driverDetail,
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -557,18 +557,18 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 			trigger: func() error {
 				service := NewService(nil)
 				service.openPostgres = func(context.Context, PostgresConfig) (*postgresConnection, error) {
-					return nil, badParam(fmt.Errorf("PostgreSQL 配置无效: %w", errors.New(driverDetail)))
+					return nil, badParam(fmt.Errorf("PostgreSQL configuration is invalid: %w", errors.New(driverDetail)))
 				}
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "postgres", Host: "db-用户"}})
 				return err
 			},
-			source: "参数错误: PostgreSQL 配置无效: " + driverDetail,
-			want:   "invalid parameters: invalid PostgreSQL configuration: " + driverDetail,
+			source: "Argument error: PostgreSQL configuration is invalid: " + driverDetail,
+			want:   "Argument error: PostgreSQL configuration is invalid: " + driverDetail,
 			code:   ipc.CodeBadParam,
 		},
-		{name: "mysql connection", tool: "db_list_tables", trigger: connectCanceled("mysql"), source: "内部错误: MySQL 连接失败: context canceled", want: "internal error: MySQL connection failed: context canceled", code: ipc.CodeInternal},
-		{name: "postgres connection", tool: "db_list_tables", trigger: connectCanceled("postgres"), source: "内部错误: PostgreSQL 连接失败: context canceled", want: "internal error: PostgreSQL connection failed: context canceled", code: ipc.CodeInternal},
-		{name: "redis connection", tool: "redis_scan", trigger: connectCanceled("redis"), source: "内部错误: Redis 连接失败: context canceled", want: "internal error: Redis connection failed: context canceled", code: ipc.CodeInternal},
+		{name: "mysql connection", tool: "db_list_tables", trigger: connectCanceled("mysql"), source: "Internal error: MySQL connection failed: context canceled", want: "Internal error: MySQL connection failed: context canceled", code: ipc.CodeInternal},
+		{name: "postgres connection", tool: "db_list_tables", trigger: connectCanceled("postgres"), source: "Internal error: PostgreSQL connection failed: context canceled", want: "Internal error: PostgreSQL connection failed: context canceled", code: ipc.CodeInternal},
+		{name: "redis connection", tool: "redis_scan", trigger: connectCanceled("redis"), source: "Internal error: Redis connection failed: context canceled", want: "Internal error: Redis connection failed: context canceled", code: ipc.CodeInternal},
 		{
 			name: "redis database number",
 			tool: "redis_scan",
@@ -576,8 +576,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "redis", Database: "not-a-number"}})
 				return err
 			},
-			source: "参数错误: Redis 数据库编号必须是非负整数",
-			want:   "invalid parameters: Redis database number must be a non-negative integer",
+			source: "Argument error: The Redis database number must be a non-negative integer",
+			want:   "Argument error: The Redis database number must be a non-negative integer",
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -587,8 +587,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "mongodb"}})
 				return err
 			},
-			source: "参数错误: 不支持的数据库类型 mongodb",
-			want:   "invalid parameters: unsupported database type mongodb",
+			source: "Argument error: Unsupported database type mongodb",
+			want:   "Argument error: Unsupported database type mongodb",
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -603,8 +603,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "mysql", Host: "db-用户"}})
 				return err
 			},
-			source: "内部错误: 生成数据库连接 ID: rng failure",
-			want:   "internal error: failed to generate database connection ID: rng failure",
+			source: "Internal error: Generate database connection ID: rng failure",
+			want:   "Internal error: Generate database connection ID: rng failure",
 			code:   ipc.CodeInternal,
 		},
 		{
@@ -621,8 +621,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "redis", Host: "db-用户"}})
 				return err
 			},
-			source: "连接已断开：数据库服务已关闭，请重新连接",
-			want:   "disconnected: database service is closed; reconnect",
+			source: "Disconnected: the database service has shut down. Reconnect.",
+			want:   "Disconnected: the database service has shut down. Reconnect.",
 			code:   ipc.CodeDisconnected,
 		},
 		{
@@ -633,8 +633,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				service.conns["bad"] = &redisConnection{closeFn: func() error { return errors.New("close detail") }}
 				return service.Disconnect(context.Background(), "bad")
 			},
-			source: "内部错误: 关闭数据库连接: close detail",
-			want:   "internal error: failed to close database connection: close detail",
+			source: "Internal error: Close the database connection: close detail",
+			want:   "Internal error: Close the database connection: close detail",
 			code:   ipc.CodeInternal,
 		},
 		{
@@ -644,8 +644,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{})
 				return err
 			},
-			source: "参数错误: 需要提供数据库资产或连接配置",
-			want:   "invalid parameters: database asset or connection configuration is required",
+			source: "Argument error: A database asset or connection configuration is required",
+			want:   "Argument error: A database asset or connection configuration is required",
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -655,8 +655,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewService(nil).Connect(ctx, ConnectArgs{AssetID: "asset-用户"})
 				return err
 			},
-			source: "参数错误: 数据库资产解析器未配置",
-			want:   "invalid parameters: database asset resolver is not configured",
+			source: "Argument error: The database asset resolver is not configured",
+			want:   "Argument error: The database asset resolver is not configured",
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -669,8 +669,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewService(resolver).Connect(ctx, ConnectArgs{AssetID: "asset-用户"})
 				return err
 			},
-			source: "参数错误: 数据库资产配置无效: unexpected end of JSON input",
-			want:   "invalid parameters: invalid database asset configuration: unexpected end of JSON input",
+			source: "Argument error: The database asset configuration is invalid: unexpected end of JSON input",
+			want:   "Argument error: The database asset configuration is invalid: unexpected end of JSON input",
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -684,8 +684,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewService(resolver).Connect(ctx, ConnectArgs{AssetID: "asset-用户"})
 				return err
 			},
-			source: "参数错误: 数据库端口超出范围",
-			want:   "invalid parameters: database port is out of range",
+			source: "Argument error: The database port is out of range",
+			want:   "Argument error: The database port is out of range",
 			code:   ipc.CodeBadParam,
 		},
 		{
@@ -695,16 +695,16 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewStoreAssetResolver(nil, nil).ResolveDBAsset(ctx, "asset-用户")
 				return err
 			},
-			source: "内部错误: 读取数据库资产: 资产存储未配置",
-			want:   "internal error: failed to read database asset: asset store is not configured",
+			source: "Internal error: Read database assets: Asset storage is not configured",
+			want:   "Internal error: Read database assets: Asset storage is not configured",
 			code:   ipc.CodeInternal,
 		},
 		{
 			name:    "resolver missing credential decryptor",
 			tool:    "db_list_tables",
 			trigger: func() error { return credentialAsset(nil) },
-			source:  "内部错误: 读取数据库凭据: 凭据解密器未配置",
-			want:    "internal error: failed to read database credential: credential decryptor is not configured",
+			source:  "Internal error: Read database credentials: The credential decryptor is not configured",
+			want:    "Internal error: Read database credentials: The credential decryptor is not configured",
 			code:    ipc.CodeInternal,
 		},
 		{
@@ -714,8 +714,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewStoreAssetResolver(openStore(), nil).ResolveDBAsset(ctx, "missing-用户")
 				return err
 			},
-			source: "资产不存在",
-			want:   "asset not found",
+			source: "Asset does not exist",
+			want:   "Asset does not exist",
 			code:   ipc.CodeNotFound,
 		},
 		{
@@ -737,8 +737,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				}
 				return response.Error
 			},
-			source: "参数错误: 查询超时时间（毫秒）超出范围",
-			want:   "invalid parameters: query timeout in milliseconds is out of range",
+			source: "Argument error: The query timeout (milliseconds) is out of range",
+			want:   "Argument error: The query timeout (milliseconds) is out of range",
 			code:   ipc.CodeBadParam,
 		},
 	}
@@ -784,68 +784,68 @@ func TestServiceMetadataAndRedisErrorProjection(t *testing.T) {
 		want    string
 		code    ipc.Code
 	}{
-		{name: "mysql schema list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("mysql").Schemas(ctx, "conn"); return err }, source: "内部错误: 读取 MySQL 数据库列表: " + driverDetail, want: "internal error: failed to read MySQL database list: " + driverDetail, code: ipc.CodeInternal},
-		{name: "mysql table list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("mysql").Tables(ctx, "conn", "schema-用户"); return err }, source: "内部错误: 读取 MySQL 表列表: " + driverDetail, want: "internal error: failed to read MySQL table list: " + driverDetail, code: ipc.CodeInternal},
-		{name: "mysql current database", tool: "db_list_tables", trigger: func() error { _, err := metadataService("mysql").Tables(ctx, "conn", ""); return err }, source: "内部错误: 读取当前 MySQL 数据库: " + driverDetail, want: "internal error: failed to read current MySQL database: " + driverDetail, code: ipc.CodeInternal},
-		{name: "mysql missing database", tool: "db_list_tables", trigger: func() error { _, err := emptySchemaService("mysql").Tables(ctx, "conn", ""); return err }, source: "参数错误: 未选择数据库，请先选择 schema", want: "invalid parameters: no database selected; select a schema first", code: ipc.CodeBadParam},
-		{name: "postgres schema list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("postgres").Schemas(ctx, "conn"); return err }, source: "内部错误: 读取 PostgreSQL schema 列表: " + driverDetail, want: "internal error: failed to read PostgreSQL schema list: " + driverDetail, code: ipc.CodeInternal},
-		{name: "postgres table list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("postgres").Tables(ctx, "conn", "schema-用户"); return err }, source: "内部错误: 读取 PostgreSQL 表列表: " + driverDetail, want: "internal error: failed to read PostgreSQL table list: " + driverDetail, code: ipc.CodeInternal},
-		{name: "postgres current schema", tool: "db_list_tables", trigger: func() error { _, err := metadataService("postgres").Tables(ctx, "conn", ""); return err }, source: "内部错误: 读取当前 PostgreSQL schema: " + driverDetail, want: "internal error: failed to read current PostgreSQL schema: " + driverDetail, code: ipc.CodeInternal},
+		{name: "mysql schema list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("mysql").Schemas(ctx, "conn"); return err }, source: "Internal error: Read MySQL database list: " + driverDetail, want: "Internal error: Read MySQL database list: " + driverDetail, code: ipc.CodeInternal},
+		{name: "mysql table list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("mysql").Tables(ctx, "conn", "schema-用户"); return err }, source: "Internal error: Read MySQL table list: " + driverDetail, want: "Internal error: Read MySQL table list: " + driverDetail, code: ipc.CodeInternal},
+		{name: "mysql current database", tool: "db_list_tables", trigger: func() error { _, err := metadataService("mysql").Tables(ctx, "conn", ""); return err }, source: "Internal error: Read the current MySQL database: " + driverDetail, want: "Internal error: Read the current MySQL database: " + driverDetail, code: ipc.CodeInternal},
+		{name: "mysql missing database", tool: "db_list_tables", trigger: func() error { _, err := emptySchemaService("mysql").Tables(ctx, "conn", ""); return err }, source: "Argument error: No database selected. Select a schema first.", want: "Argument error: No database selected. Select a schema first.", code: ipc.CodeBadParam},
+		{name: "postgres schema list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("postgres").Schemas(ctx, "conn"); return err }, source: "Internal error: Read PostgreSQL schema list: " + driverDetail, want: "Internal error: Read PostgreSQL schema list: " + driverDetail, code: ipc.CodeInternal},
+		{name: "postgres table list", tool: "db_list_tables", trigger: func() error { _, err := metadataService("postgres").Tables(ctx, "conn", "schema-用户"); return err }, source: "Internal error: Read PostgreSQL table list: " + driverDetail, want: "Internal error: Read PostgreSQL table list: " + driverDetail, code: ipc.CodeInternal},
+		{name: "postgres current schema", tool: "db_list_tables", trigger: func() error { _, err := metadataService("postgres").Tables(ctx, "conn", ""); return err }, source: "Internal error: Read the current PostgreSQL schema: " + driverDetail, want: "Internal error: Read the current PostgreSQL schema: " + driverDetail, code: ipc.CodeInternal},
 		{name: "mysql empty table", tool: "db_describe", trigger: func() error {
 			service := NewService(nil)
 			service.conns["conn"] = &mysqlConnection{}
 			_, err := service.Describe(ctx, "conn", "schema-用户", "")
 			return err
-		}, source: "参数错误: 表名不能为空", want: "invalid parameters: table name cannot be empty", code: ipc.CodeBadParam},
+		}, source: "Argument error: The table name cannot be empty", want: "Argument error: The table name cannot be empty", code: ipc.CodeBadParam},
 		{name: "postgres empty table", tool: "db_describe", trigger: func() error {
 			service := NewService(nil)
 			service.conns["conn"] = &postgresConnection{}
 			_, err := service.Describe(ctx, "conn", "schema-用户", "")
 			return err
-		}, source: "参数错误: 表名不能为空", want: "invalid parameters: table name cannot be empty", code: ipc.CodeBadParam},
-		{name: "redis schemas unsupported", tool: "db_list_tables", trigger: func() error { _, err := serviceWithFakeRedis(&fakeRedis{}).Schemas(ctx, "redis"); return err }, source: "参数错误: Redis 连接不支持此操作", want: "invalid parameters: this operation is not supported for Redis connections", code: ipc.CodeBadParam},
+		}, source: "Argument error: The table name cannot be empty", want: "Argument error: The table name cannot be empty", code: ipc.CodeBadParam},
+		{name: "redis schemas unsupported", tool: "db_list_tables", trigger: func() error { _, err := serviceWithFakeRedis(&fakeRedis{}).Schemas(ctx, "redis"); return err }, source: "Argument error: The Redis connection does not support this operation", want: "Argument error: The Redis connection does not support this operation", code: ipc.CodeBadParam},
 		{name: "redis describe unsupported", tool: "db_describe", trigger: func() error {
 			_, err := serviceWithFakeRedis(&fakeRedis{}).Describe(ctx, "redis", "schema-用户", "table-用户")
 			return err
-		}, source: "参数错误: Redis 连接不支持此操作", want: "invalid parameters: this operation is not supported for Redis connections", code: ipc.CodeBadParam},
+		}, source: "Argument error: The Redis connection does not support this operation", want: "Argument error: The Redis connection does not support this operation", code: ipc.CodeBadParam},
 		{name: "redis query unsupported", tool: "db_query", trigger: func() error {
 			_, err := serviceWithFakeRedis(&fakeRedis{}).Query(ctx, "redis", "SELECT 1", 1, time.Second)
 			return err
-		}, source: "参数错误: Redis 连接不支持此操作", want: "invalid parameters: this operation is not supported for Redis connections", code: ipc.CodeBadParam},
+		}, source: "Argument error: The Redis connection does not support this operation", want: "Argument error: The Redis connection does not support this operation", code: ipc.CodeBadParam},
 		{name: "mysql wrong connection type", tool: "db_list_tables", trigger: func() error {
 			service := NewService(nil)
 			service.conns["conn"] = &postgresConnection{}
 			_, err := service.mysqlOf(context.Background(), "conn")
 			return err
-		}, source: "参数错误: 该连接不是 MySQL", want: "invalid parameters: the connection is not MySQL", code: ipc.CodeBadParam},
+		}, source: "Argument error: This connection is not MySQL", want: "Argument error: This connection is not MySQL", code: ipc.CodeBadParam},
 		{name: "postgres wrong connection type", tool: "db_list_tables", trigger: func() error {
 			service := NewService(nil)
 			service.conns["conn"] = &mysqlConnection{}
 			_, err := service.postgresOf(context.Background(), "conn")
 			return err
-		}, source: "参数错误: 该连接不是 PostgreSQL", want: "invalid parameters: the connection is not PostgreSQL", code: ipc.CodeBadParam},
+		}, source: "Argument error: This connection is not PostgreSQL", want: "Argument error: This connection is not PostgreSQL", code: ipc.CodeBadParam},
 		{name: "redis wrong connection type", tool: "redis_scan", trigger: func() error {
 			service := NewService(nil)
 			service.conns["conn"] = &mysqlConnection{}
 			_, err := service.redisOf("conn")
 			return err
-		}, source: "参数错误: 该连接不是 Redis", want: "invalid parameters: the connection is not Redis", code: ipc.CodeBadParam},
+		}, source: "Argument error: This connection is not Redis", want: "Argument error: This connection is not Redis", code: ipc.CodeBadParam},
 		{name: "redis ttl", tool: "db_query", trigger: func() error {
 			_, err := serviceWithFakeRedis(&fakeRedis{keyType: "none", ttlErr: errors.New(driverDetail)}).RedisInspect(ctx, "redis", "key-用户")
 			return err
-		}, source: "内部错误: Redis TTL 失败: " + driverDetail, want: "internal error: Redis TTL failed: " + driverDetail, code: ipc.CodeInternal},
+		}, source: "Internal error: Redis TTL failed: " + driverDetail, want: "Internal error: Redis TTL failed: " + driverDetail, code: ipc.CodeInternal},
 		{name: "redis key value", tool: "db_query", trigger: func() error {
 			_, err := serviceWithFakeRedis(&fakeRedis{keyType: "string", stringErr: errors.New(driverDetail)}).RedisInspect(ctx, "redis", "key-用户")
 			return err
-		}, source: "内部错误: Redis 读取键值失败: " + driverDetail, want: "internal error: failed to read Redis key value: " + driverDetail, code: ipc.CodeInternal},
+		}, source: "Internal error: Failed to read the Redis key value: " + driverDetail, want: "Internal error: Failed to read the Redis key value: " + driverDetail, code: ipc.CodeInternal},
 		{name: "redis set ttl", tool: "db_query", trigger: func() error {
 			return serviceWithFakeRedis(&fakeRedis{doFunc: func(...any) (any, error) { return nil, errors.New(driverDetail) }}).RedisSetTTL(ctx, "redis", "key-用户", 10)
-		}, source: "内部错误: Redis 设置 TTL 失败: " + driverDetail, want: "internal error: failed to set Redis TTL: " + driverDetail, code: ipc.CodeInternal},
-		{name: "redis empty command", tool: "db_query", trigger: func() error { _, err := serviceWithFakeRedis(&fakeRedis{}).RedisCommand(ctx, "redis", nil); return err }, source: "参数错误: Redis 命令为空", want: "invalid parameters: Redis command is empty", code: ipc.CodeBadParam},
+		}, source: "Internal error: Failed to set the Redis TTL: " + driverDetail, want: "Internal error: Failed to set the Redis TTL: " + driverDetail, code: ipc.CodeInternal},
+		{name: "redis empty command", tool: "db_query", trigger: func() error { _, err := serviceWithFakeRedis(&fakeRedis{}).RedisCommand(ctx, "redis", nil); return err }, source: "Argument error: Redis command is empty", want: "Argument error: Redis command is empty", code: ipc.CodeBadParam},
 		{name: "redis command failure", tool: "db_query", trigger: func() error {
 			_, err := serviceWithFakeRedis(&fakeRedis{doFunc: func(...any) (any, error) { return nil, errors.New(driverDetail) }}).RedisCommand(ctx, "redis", []string{"GET", "key-用户"})
 			return err
-		}, source: "内部错误: Redis 命令失败: " + driverDetail, want: "internal error: Redis command failed: " + driverDetail, code: ipc.CodeInternal},
+		}, source: "Internal error: Redis command failed: " + driverDetail, want: "Internal error: Redis command failed: " + driverDetail, code: ipc.CodeInternal},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

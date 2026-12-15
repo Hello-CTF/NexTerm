@@ -17,19 +17,19 @@ export const WALL_GROUPS = ["needs_me", "running", "finished", "unknown"] as con
 export type WallGroup = (typeof WALL_GROUPS)[number];
 
 export const WALL_GROUP_LABELS: Record<WallGroup, string> = {
-  needs_me: t("需要处理"),
-  running: t("运行中"),
-  finished: t("已结束"),
-  unknown: t("状态未知"),
+  needs_me: t("Needs attention"),
+  running: t("Running"),
+  finished: t("Ended"),
+  unknown: t("Status unknown"),
 };
 
 const STATE_LABELS: Record<AwarenessState, string> = {
-  needs_me: t("需要处理"),
-  running: t("运行中"),
-  idle: t("空闲"),
-  just_finished: t("刚完成"),
-  exited: t("已退出"),
-  unknown: t("状态未知"),
+  needs_me: t("Needs attention"),
+  running: t("Running"),
+  idle: t("Idle"),
+  just_finished: t("Just finished"),
+  exited: t("Exited"),
+  unknown: t("Status unknown"),
 };
 
 export interface WallCard {
@@ -96,8 +96,8 @@ function wallBadge(awareness: SessionAwareness | undefined, state: AwarenessStat
     const code = awareness?.exitCode;
     if (typeof code !== "number") return null;
     return code === 0
-      ? { kind: "just_finished", label: t("已退出，成功"), outcome: "ok" }
-      : { kind: "just_finished", label: t("已退出，退出码 {code}", { code }), outcome: "failed" };
+      ? { kind: "just_finished", label: t("Exited, succeeded"), outcome: "ok" }
+      : { kind: "just_finished", label: t("Exited, exit code {code}", { code }), outcome: "failed" };
   }
   if (!awareness) return state === "unknown" ? awarenessBadge({ state, seen: false, notable: false, version: 0 }) : null;
   return awarenessBadge({ ...awareness, state, seen: false });
@@ -192,7 +192,7 @@ export function buildStatusWall(
     seen.add(session.tabId);
     cards.push(card({
       tabId: session.tabId,
-      title: session.title || t("持久终端"),
+      title: session.title || t("Persistent terminal"),
       listedTitle: session.title,
       listedWindowTitle: session.windowTitle,
       hostName: host.name,
@@ -215,7 +215,7 @@ export function buildStatusWall(
       hostName: row.hostName,
       state,
       group: wallGroupOf(state),
-      stateLabel: row.status === "connected" ? t("已连接") : row.status === "connecting" ? t("连接中") : t("已断开"),
+      stateLabel: row.status === "connected" ? t("Connected") : row.status === "connecting" ? t("Connecting") : t("Disconnected"),
       badge: null,
       at: 0,
       stale: false,

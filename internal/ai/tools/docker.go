@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"regexp"
 	"strings"
 )
@@ -22,7 +23,7 @@ func (r *Registry) dockerPS(ctx context.Context, scope Scope) Output {
 		return Fail(err)
 	}
 	if len(containers) == 0 {
-		return OK("没有容器")
+		return OK(msg.T("No containers"))
 	}
 	var output strings.Builder
 	for _, container := range containers {
@@ -42,13 +43,13 @@ func (r *Registry) dockerLogs(ctx context.Context, scope Scope, raw []byte) Outp
 		return Fail(err)
 	}
 	if !validContainer(args.Container) {
-		return Fail(invalid("container_id 含非法字符"))
+		return Fail(invalid("%s", msg.T("container_id contains invalid characters")))
 	}
 	if args.Tail == 0 {
 		args.Tail = 200
 	}
 	if args.Tail < 1 || args.Tail > 5000 {
-		return Fail(invalid("tail 必须在 1-5000 之间"))
+		return Fail(invalid("%s", msg.T("tail must be between 1 and 5000")))
 	}
 	if r.deps.DockerLogs == nil {
 		return Fail(ErrDockerUnavailable)
@@ -59,7 +60,7 @@ func (r *Registry) dockerLogs(ctx context.Context, scope Scope, raw []byte) Outp
 	}
 	modelText := ""
 	if logs == "" {
-		logs = "日志为空"
+		logs = msg.T("The log is empty")
 		modelText = "no logs"
 	}
 	text, cappedModel, truncated := capHeadTail(logs)
@@ -78,7 +79,7 @@ func (r *Registry) dockerExec(ctx context.Context, scope Scope, raw []byte) Outp
 		return Fail(err)
 	}
 	if !validContainer(args.Container) || strings.TrimSpace(args.Command) == "" {
-		return Fail(invalid("container_id 或 cmd 无效"))
+		return Fail(invalid("%s", msg.T("container_id or cmd is invalid")))
 	}
 	if r.deps.DockerExec == nil {
 		return Fail(ErrDockerUnavailable)
@@ -90,7 +91,7 @@ func (r *Registry) dockerExec(ctx context.Context, scope Scope, raw []byte) Outp
 	text := result.Output
 	modelText := ""
 	if text == "" {
-		text = "(无输出)"
+		text = msg.T("(no output)")
 		modelText = "(no output)"
 	}
 	text, cappedModel, truncated := capHeadTail(text)
@@ -109,12 +110,12 @@ func (r *Registry) dockerControl(ctx context.Context, scope Scope, raw []byte) O
 		return Fail(err)
 	}
 	if !validContainer(args.Container) {
-		return Fail(invalid("container_id 含非法字符"))
+		return Fail(invalid("%s", msg.T("container_id contains invalid characters")))
 	}
 	switch args.Action {
 	case "start", "stop", "restart", "rm":
 	default:
-		return Fail(invalid("不支持的 Docker action %s", args.Action))
+		return Fail(invalid(msg.T("Unsupported Docker action %s"), args.Action))
 	}
 	if r.deps.DockerAct == nil {
 		return Fail(ErrDockerUnavailable)
@@ -125,5 +126,5 @@ func (r *Registry) dockerControl(ctx context.Context, scope Scope, raw []byte) O
 	if r.deps.Audit != nil && !r.deps.DockerActionAudited {
 		_ = r.deps.Audit(context.WithoutCancel(ctx), AuditEntry{SessionID: scope.SessionID, AssetID: scope.AssetID, Kind: "docker_action", Payload: map[string]any{"container": args.Container, "action": args.Action}})
 	}
-	return OK(fmt.Sprintf("%s %s 完成", args.Action, args.Container))
+	return OK(msg.Sprintf("%s %s completed", args.Action, args.Container))
 }

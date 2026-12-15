@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/logtail"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/device"
 )
@@ -74,14 +75,14 @@ func (s *logTailIPCService) register(dispatcher *ipc.Dispatcher) error {
 	}
 	return ipc.Register(dispatcher, "log_tail_save", func(_ context.Context, _ *ipc.Call, input logTailSaveRequest) (logTailSaveResult, error) {
 		if strings.TrimSpace(input.Path) == "" {
-			return logTailSaveResult{}, ipc.BadParam(fmt.Errorf("保存路径不能为空"))
+			return logTailSaveResult{}, ipc.BadParam(msg.Errorf("The save path cannot be empty"))
 		}
 		data, err := base64.StdEncoding.DecodeString(input.ContentBase64)
 		if err != nil {
-			return logTailSaveResult{}, ipc.BadParam(fmt.Errorf("日志内容不是有效的 Base64: %w", err))
+			return logTailSaveResult{}, ipc.BadParam(msg.Errorf("The log content is not valid Base64: %w", err))
 		}
 		if len(data) > logTailSaveMaxBytes {
-			return logTailSaveResult{}, ipc.BadParam(fmt.Errorf("日志导出超过 %d 字节上限", logTailSaveMaxBytes))
+			return logTailSaveResult{}, ipc.BadParam(msg.Errorf("The log export exceeds the %d-byte limit", logTailSaveMaxBytes))
 		}
 		if err := atomicfile.Write(input.Path, 0o600, func(writer io.Writer) error {
 			_, err := writer.Write(data)

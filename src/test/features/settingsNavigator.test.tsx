@@ -52,7 +52,7 @@ function withClient(node: React.ReactElement): MountedView {
 }
 
 function nav(): HTMLElement {
-  const el = mounted?.container.querySelector<HTMLElement>('nav[aria-label="设置分区"]');
+  const el = mounted?.container.querySelector<HTMLElement>('nav[aria-label="Settings sections"]');
   if (!el) throw new Error("settings section navigator not found");
   return el;
 }
@@ -71,17 +71,19 @@ function toc(): HTMLElement {
 
 function tocButtons(): HTMLButtonElement[] {
   return [...toc().querySelectorAll<HTMLButtonElement>("button")].filter(
-    (button) => !/设置目录$|^搜索设置$/.test(button.getAttribute("aria-label") ?? ""),
+    (button) => !/^(Collapse|Expand) settings (index|contents)$|^Search settings$/.test(button.getAttribute("aria-label") ?? ""),
   );
 }
 
 function tocToggle(): HTMLButtonElement {
-  const el = toc().querySelector<HTMLButtonElement>('button[aria-label$="设置目录"]');
+  const el = [...toc().querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+    /^(Collapse|Expand) settings (index|contents)$/.test(button.getAttribute("aria-label") ?? ""),
+  );
   if (!el) throw new Error("toc collapse toggle not found");
   return el;
 }
 
-const GROUP_LABELS = ["外观", "终端", "通知", "快捷键与快捷命令", "AI", "安全", "账号与数据", "关于"];
+const GROUP_LABELS = ["Appearance", "Terminal", "Notifications", "Shortcuts and quick commands", "AI", "Security", "Account and data", "About"];
 // A group with a single section lists no sub-entries.
 const APPEARANCE_TOC = GROUP_LABELS;
 
@@ -117,9 +119,9 @@ describe("Settings section navigation", () => {
   it("does not label the tool's UI ownership as global", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
-    expect(mounted.container.querySelector(".nx-toolbar")?.textContent).toContain("设置");
+    expect(mounted.container.querySelector(".nx-toolbar")?.textContent).toContain("Settings");
     expect(
-      mounted.container.querySelector('.nx-toolbar span[title="全局面板：内容不随工作区切换"]'),
+      mounted.container.querySelector('.nx-toolbar span[title^="Global panel"]'),
     ).toBeNull();
   });
 
@@ -147,12 +149,12 @@ describe("Settings section navigation", () => {
     for (const chip of chips()) {
       expect(chip.tagName).toBe("BUTTON");
     }
-    click(chips().find((c) => c.textContent?.trim() === "安全")!);
+    click(chips().find((c) => c.textContent?.trim() === "Security")!);
     await flush();
     expect(groupShown("security")).toBe(true);
     expect(groupShown("appearance")).toBe(false);
     expect(localStorage.getItem("nexterm.settingsGroup.v1")).toBe("security");
-    expect(tocButtons().map((c) => c.textContent?.trim())).toEqual(["外观", "终端", "通知", "快捷键与快捷命令", "AI", "安全", "凭据保护", "锁定 NexTerm", "已知主机", "生产安全", "账号与数据", "关于"]);
+    expect(tocButtons().map((c) => c.textContent?.trim())).toEqual(["Appearance", "Terminal", "Notifications", "Shortcuts and quick commands", "AI", "Security", "Credential protection", "Lock NexTerm", "Known hosts", "Production safety", "Account and data", "About"]);
 
     mounted.unmount();
     mounted = withClient(createElement(SettingsView));
@@ -173,21 +175,21 @@ describe("Settings section navigation", () => {
     act(() => showSettingsSection("settings-terminal"));
     await flush();
     expect(groupShown("terminal")).toBe(true);
-    expect(tocButtons().map((c) => c.textContent?.trim())).toEqual(["外观", "终端", "终端", "状态规则", "关键词高亮", "布局模板", "通知", "快捷键与快捷命令", "AI", "安全", "账号与数据", "关于"]);
+    expect(tocButtons().map((c) => c.textContent?.trim())).toEqual(["Appearance", "Terminal", "Terminal", "Status rules", "Keyword highlighting", "Layout templates", "Notifications", "Shortcuts and quick commands", "AI", "Security", "Account and data", "About"]);
   });
 
   it("scrolls to a section of the open group from the TOC and marks it current", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
-    click(tocButtons().find((c) => c.textContent?.trim() === "安全")!);
+    click(tocButtons().find((c) => c.textContent?.trim() === "Security")!);
     await flush();
     const target = document.getElementById("settings-vault")!;
-    const vaultEntry = tocButtons().find((c) => c.textContent?.trim() === "凭据保护")!;
+    const vaultEntry = tocButtons().find((c) => c.textContent?.trim() === "Credential protection")!;
     click(vaultEntry);
     await flush();
     expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
     const current = tocButtons().find((c) => c.getAttribute("aria-current") === "true");
-    expect(current?.textContent?.trim()).toBe("凭据保护");
+    expect(current?.textContent?.trim()).toBe("Credential protection");
     expect(current?.className).toContain("bg-neutral-800/70");
   });
 
@@ -195,20 +197,20 @@ describe("Settings section navigation", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const toggle = tocToggle();
-    expect(toggle.getAttribute("aria-label")).toBe("收起设置目录");
+    expect(toggle.getAttribute("aria-label")).toBe("Collapse settings index");
     click(toggle);
     await flush();
-    expect(tocToggle().getAttribute("aria-label")).toBe("展开设置目录");
+    expect(tocToggle().getAttribute("aria-label")).toBe("Expand settings index");
     expect(tocToggle().getAttribute("aria-expanded")).toBe("false");
     const icons = tocButtons();
     expect(icons.map((b) => b.getAttribute("aria-label"))).toEqual(GROUP_LABELS);
-    expect(icons.find((b) => b.getAttribute("aria-current") === "true")?.getAttribute("aria-label")).toBe("外观");
+    expect(icons.find((b) => b.getAttribute("aria-current") === "true")?.getAttribute("aria-label")).toBe("Appearance");
     click(icons.find((b) => b.getAttribute("aria-label") === "AI")!);
     await flush();
     expect(groupShown("ai")).toBe(true);
     click(tocToggle());
     await flush();
-    expect(tocButtons().map((c) => c.textContent?.trim())).toEqual(["外观", "终端", "通知", "快捷键与快捷命令", "AI", "模型", "AI 信息脱敏", "AI 拦截规则", "AI 运行", "语音输入", "技能", "记忆", "安全", "账号与数据", "关于"]);
+    expect(tocButtons().map((c) => c.textContent?.trim())).toEqual(["Appearance", "Terminal", "Notifications", "Shortcuts and quick commands", "AI", "Model", "AI data masking", "AI block rules", "AI runs", "Voice input", "Skills", "Memory", "Security", "Account and data", "About"]);
   });
 
   it("persists TOC expansion state to local storage", async () => {
@@ -245,7 +247,7 @@ describe("Settings section navigation", () => {
       scrollContainer!.dispatchEvent(new Event("scroll"));
     });
     const current = tocButtons().find((c) => c.getAttribute("aria-current") === "true");
-    expect(current?.textContent?.trim()).toBe("AI 拦截规则");
+    expect(current?.textContent?.trim()).toBe("AI block rules");
   });
 
   it("keeps the jumped-to section highlighted when it shares a row with another section", async () => {
@@ -272,33 +274,33 @@ describe("Settings section navigation", () => {
     const current = () => tocButtons().find((c) => c.getAttribute("aria-current") === "true")?.textContent?.trim();
 
     await scroll();
-    expect(current()).toBe("AI 信息脱敏");
+    expect(current()).toBe("AI data masking");
 
-    click(tocButtons().find((b) => b.textContent?.trim() === "AI 拦截规则")!);
+    click(tocButtons().find((b) => b.textContent?.trim() === "AI block rules")!);
     await flush();
     await scroll();
-    expect(current()).toBe("AI 拦截规则");
+    expect(current()).toBe("AI block rules");
 
     // A section the jump cannot bring to the top stays highlighted until the user scrolls by hand.
-    click(tocButtons().find((b) => b.textContent?.trim() === "记忆")!);
+    click(tocButtons().find((b) => b.textContent?.trim() === "Memory")!);
     await flush();
     await scroll();
-    expect(current()).toBe("记忆");
+    expect(current()).toBe("Memory");
     act(() => {
       scrollContainer!.dispatchEvent(new Event("wheel"));
     });
     await scroll();
-    expect(current()).toBe("AI 信息脱敏");
+    expect(current()).toBe("AI data masking");
 
     // A search result in the same group takes over the highlight from an earlier TOC jump.
-    click(tocButtons().find((b) => b.textContent?.trim() === "记忆")!);
+    click(tocButtons().find((b) => b.textContent?.trim() === "Memory")!);
     await flush();
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索设置"]')!, "单轮最大步数");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!, "Maximum steps per answer");
     await flush();
-    click([...mounted.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith("单轮最大步数"))!);
+    click([...mounted.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith("Maximum steps per answer"))!);
     await flush();
     await scroll();
-    expect(current()).toBe("AI 运行");
+    expect(current()).toBe("AI runs");
   });
 });
 
@@ -307,11 +309,11 @@ describe("AI interception rule copy", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const text = document.getElementById("settings-ai-rules")?.textContent ?? "";
-    expect(text).toContain("读写、自动执行和完全放行模式要求确认");
-    expect(text).toContain("只读和无人值守模式直接拒绝");
-    expect(text).toContain("不可逆操作（格式化磁盘、清空系统目录、删除数据库）将被直接拒绝");
-    expect(text).not.toContain("规则命中 → 读写/完全静默先确认");
-    expect(text).not.toContain("命中即拦截");
+    expect(text).toContain("read-write, auto-run and full-access modes ask for confirmation");
+    expect(text).toContain("read-only and unattended modes refuse it");
+    expect(text).toContain("Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright");
+    expect(text).not.toContain("rule match -> read-write/fully silent confirm first");
+    expect(text).not.toContain("blocked on match");
   });
 });
 
@@ -324,13 +326,13 @@ describe("AI interception rule drafts", () => {
     expect(useUi.getState().aiRulePrefill).toBeNull();
     const section = document.getElementById("settings-ai-rules")!;
     await waitForRendered(() => expect(section.scrollIntoView).toHaveBeenCalled());
-    const draft = section.querySelector<HTMLInputElement>('input[placeholder*="Enter 保存"]')!;
+    const draft = section.querySelector<HTMLInputElement>('input[placeholder*="Enter to save"]')!;
     expect(draft.value).toBe("kubectl delete");
 
     act(() => draft.blur());
     await flush();
     expect(mocks.setPermission).not.toHaveBeenCalled();
-    expect(section.querySelector('input[placeholder*="Enter 保存"]')).not.toBeNull();
+    expect(section.querySelector('input[placeholder*="Enter to save"]')).not.toBeNull();
 
     setInputValue(draft, "kubectl delete pod");
     act(() => {
@@ -348,16 +350,16 @@ describe("Unified login entry (Web logged out)", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const loginButtons = [...mounted!.container.querySelectorAll("button")].filter(
-      (b) => b.textContent?.trim() === "登录",
+      (b) => b.textContent?.trim() === "Sign in",
     );
     expect(loginButtons.length).toBe(1);
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("未登录。登录后数据自动在本机与服务端同步");
-    expect(text).not.toContain("登录以启用同步");
-    expect(text).not.toContain("去登录");
+    expect(text).toContain("Not signed in. After sign-in, data syncs automatically between this machine and the server");
+    expect(text).not.toContain("Sign in to enable sync");
+    expect(text).not.toContain("Go to sign in");
     // The share card keeps its description but has no buttons
     const share = document.getElementById("settings-share")!;
-    expect(share.textContent).toContain("登录后可将已接入的受管设备分享给其他注册用户");
+    expect(share.textContent).toContain("After signing in, you can share enrolled managed devices with other registered users");
     expect(share.querySelectorAll("button").length).toBe(0);
     // The single login button opens the account gate
     click(loginButtons[0]);

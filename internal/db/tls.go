@@ -3,7 +3,7 @@ package db
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"os"
 	"strings"
 )
@@ -21,7 +21,7 @@ func makeTLSConfig(host string, options *TLSOptions) (*tls.Config, error) {
 	case "skip-verify":
 		insecure = true
 	default:
-		return nil, fmt.Errorf("不支持的 TLS 模式 %s", options.Mode)
+		return nil, msg.Errorf("Unsupported TLS mode %s", options.Mode)
 	}
 
 	config := &tls.Config{
@@ -35,14 +35,14 @@ func makeTLSConfig(host string, options *TLSOptions) (*tls.Config, error) {
 	if options.CAFile != "" {
 		pem, err := os.ReadFile(options.CAFile)
 		if err != nil {
-			return nil, fmt.Errorf("读取 TLS CA: %w", err)
+			return nil, msg.Errorf("Read TLS CA: %w", err)
 		}
 		roots, err := x509.SystemCertPool()
 		if err != nil || roots == nil {
 			roots = x509.NewCertPool()
 		}
 		if !roots.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("TLS CA 文件没有有效证书")
+			return nil, msg.Errorf("The TLS CA file contains no valid certificate")
 		}
 		config.RootCAs = roots
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/fs/transfer"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -136,7 +137,7 @@ func (f *FileSystem) CreateFile(ctx context.Context, path string) error {
 	defer done()
 	err = client.CreateFile(ctx, path)
 	// Never fall back to a truncating write: an old server cannot create safely.
-	return f.unsupportedRequest(err, "安全新建文件（不会覆盖同名文件）")
+	return f.unsupportedRequest(err, msg.T("creating files safely (without overwriting a file of the same name)"))
 }
 
 func (f *FileSystem) Mkdir(ctx context.Context, path string) error {

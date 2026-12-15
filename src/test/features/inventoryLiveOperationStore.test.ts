@@ -18,7 +18,7 @@ describe("live operation store", () => {
   it("rejects a second unsettled operation for the same owner and identity", () => {
     expect(liveOperationStore.store(op("owner-a", "op-1", "id-x"))).toBeNull();
     const error = liveOperationStore.store(op("owner-a", "op-2", "id-x"));
-    expect(error?.message).toContain("该目标已有进行中的操作");
+    expect(error?.message).toContain("This target already has an operation in progress");
     expect(liveOperationStore.getUnsettled("owner-a", "id-x")?.snapshot.operationId).toBe("op-1");
   });
 
@@ -37,7 +37,7 @@ describe("live operation store", () => {
     liveOperationStore.markSettled(settled);
 
     const error = liveOperationStore.store(op("owner-a", "op-33", "id-other"));
-    expect(error?.message).toContain("操作记录已达上限");
+    expect(error?.message).toContain("reached its operation record limit");
     // The rejected launch cleared nothing: the outcome and every live
     // operation are still registered.
     expect(liveOperationStore.getOutcome("owner-a", "id-settled")?.snapshot.operationId).toBe("settled-1");

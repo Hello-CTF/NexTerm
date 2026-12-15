@@ -13,15 +13,15 @@ export function closeAiTabGuarded(boardKey: string, tab: AiDockTab): Promise<boo
   const epoch = useUi.getState().aiAccountEpoch;
   const request = (async () => {
     if (aiTabBusyIds.has(tab.id)) {
-      const ok = await ask(tr("AI 正在回答，关闭标签页将停止本次回答。确定要关闭吗？"), {
-        title: tr("关闭 AI 标签页"),
+      const ok = await ask(tr("The AI is replying. Closing the tab will stop this reply. Close it anyway?"), {
+        title: tr("Close AI tab"),
         kind: "warning",
       });
       if (!ok) return false;
       if (aiTabBusyIds.has(tab.id)) {
         const cancelAndConfirm = aiTabRunControls.get(tab.id);
         if (!cancelAndConfirm) {
-          useUi.getState().pushToast("error", tr("未能确认 AI 已停止，标签页已保留"));
+          useUi.getState().pushToast("error", tr("Could not confirm the AI stopped; the tab was kept"));
           return false;
         }
         if (!(await cancelAndConfirm())) return false;

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
@@ -17,7 +18,7 @@ const SyncTombstoneKind = "cron"
 
 // ErrSyncConflict reports that a job changed after the caller read it; the
 // synced write was not applied.
-var ErrSyncConflict = errors.New("定时任务在同步期间被修改")
+var ErrSyncConflict = msg.New("The scheduled task was modified during sync")
 
 // SyncedJob is the configuration of a job as it travels between devices.
 // Run bookkeeping (next run, leases, failures) stays on each device.
@@ -39,19 +40,19 @@ type SyncedJob struct {
 
 func validateSyncedJob(job SyncedJob) error {
 	if strings.TrimSpace(job.ID) == "" || job.ID != strings.TrimSpace(job.ID) || len(job.ID) > 128 {
-		return errors.New("定时任务 ID 无效")
+		return msg.New("The scheduled task ID is invalid")
 	}
 	if strings.TrimSpace(job.SessionID) == "" {
-		return errors.New("定时任务必须关联一个会话")
+		return msg.New("A scheduled task must be linked to a session")
 	}
 	if strings.TrimSpace(job.Prompt) == "" {
-		return errors.New("定时任务的提示词不能为空")
+		return msg.New("The scheduled task prompt cannot be empty")
 	}
 	if job.Timeout <= 0 {
-		return errors.New("定时任务超时时间必须为正数")
+		return msg.New("The scheduled task timeout must be positive")
 	}
 	if strings.TrimSpace(job.DeviceID) == "" {
-		return errors.New("定时任务缺少绑定设备")
+		return msg.New("The scheduled task has no bound device")
 	}
 	if _, err := loadSchedule(job.Schedule, job.Timezone); err != nil {
 		return err

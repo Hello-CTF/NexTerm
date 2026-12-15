@@ -54,7 +54,7 @@ func TestProductionSessionConnectQuickAuthFailureSurfacesSSHCode(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.Code("auth") {
 		t.Fatalf("quick connect auth failure = %+v, want auth code", response)
 	}
-	if !strings.Contains(response.Error.Message, "认证失败") {
+	if !strings.Contains(response.Error.Message, "Authentication failed") {
 		t.Fatalf("quick connect auth failure message = %q, want user guidance", response.Error.Message)
 	}
 }
