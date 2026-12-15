@@ -6,6 +6,7 @@ import type {
 import { describeRdpFailure, describeVncFailure, IRON_ACCESS_DENIED, IRON_LOGON_FAILURE, IRON_NEGOTIATION, IRON_PROXY_CONNECT, IRON_RDCLEANPATH, IRON_WRONG_PASSWORD, isCredsspText } from "./rdpFailure";
 import { RemoteEngineError, type EngineFailure, type RemoteClient, type RemoteSecret } from "./remoteTypes";
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
 
 // retryable: a network drop worth reconnecting automatically; auth, certificate and permission failures never are,
 // because retrying cannot fix them and would only repeat a rejected login.
@@ -34,7 +35,7 @@ function textOf(input: EngineFailure): Pick<Failure, "title" | "message" | "deta
 }
 
 export function classifyFailure(input: EngineFailure): Failure {
-  const base = { message: input.message || t("Connection failed"), code: input.code };
+  const base = { message: input.message || ownText(t("Connection failed")), code: input.code };
   if (input.code === "needs_confirm") return { ...base, kind: "certificate" };
   if (input.code && PERMISSION_CODES.has(input.code)) return { ...base, kind: "permission" };
   if (input.code && input.stage !== "closed" && input.protocol && input.rdpKind === undefined) {
@@ -73,7 +74,7 @@ export function classifyFailure(input: EngineFailure): Failure {
     return { ...base, ...text, kind: "fatal" };
   }
   if (input.stage === "closed") {
-    if (input.clean) return { ...base, kind: "ended", message: input.message || t("The remote desktop is disconnected") };
+    if (input.clean) return { ...base, kind: "ended", message: input.message || ownText(t("The remote desktop is disconnected")) };
     return { ...base, ...textOf(input), kind: input.wasConnected ? "retryable" : "fatal" };
   }
   if (input.protocol === "rdp" || input.protocol === "vnc") return { ...base, ...textOf(input), kind: "fatal" };
@@ -170,7 +171,7 @@ export async function runConnectFlow(
   let prompted = false;
   let staleRetried = false;
   let kept: string | null = null;
-  const cancelledResult = (): FlowResult => ({ ok: false, canceled: true, prompted, failure: { kind: "ended", message: t("Canceled") } });
+  const cancelledResult = (): FlowResult => ({ ok: false, canceled: true, prompted, failure: { kind: "ended", message: ownText(t("Canceled")) } });
   const isCancelled = () => deps.cancelled?.() === true;
   try {
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
@@ -246,7 +247,7 @@ export async function runConnectFlow(
                 ok: false,
                 canceled: true,
                 prompted,
-                failure: { kind: "certificate", message: t("The server certificate was not trusted, so the connection was canceled") },
+                failure: { kind: "certificate", message: ownText(t("The server certificate was not trusted, so the connection was canceled")) },
               };
             }
             if (isCancelled()) return cancelledResult();
@@ -263,7 +264,7 @@ export async function runConnectFlow(
               staleRetried = true;
               continue;
             }
-            failure = { kind: "fatal", message: t("The relay rejected the connection (ticket no longer valid). Please reconnect."), code: raw.code };
+            failure = { kind: "fatal", message: ownText(t("The relay rejected the connection (ticket no longer valid). Please reconnect.")), code: raw.code };
           }
         }
         // A VNC server that wants a password the asset does not hold: ask once instead of failing.
@@ -278,7 +279,7 @@ export async function runConnectFlow(
         secret = null;
       }
     }
-    return { ok: false, prompted, failure: { kind: "fatal", message: t("Still cannot connect after confirming the server certificate") } };
+    return { ok: false, prompted, failure: { kind: "fatal", message: ownText(t("Still cannot connect after confirming the server certificate")) } };
   } finally {
     kept = null;
   }

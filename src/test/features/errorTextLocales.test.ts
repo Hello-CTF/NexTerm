@@ -96,8 +96,19 @@ describe.each(LOCALES)("error text in $locale", (setup) => {
       ui("Reading or writing the file failed. Check disk space and file permissions, then try again."),
     );
     // Raw text that is shown stays as the library wrote it, never half translated.
-    expect(errorText.describeError(new Error(HANDSHAKE_RAW))).toBe(HANDSHAKE_RAW);
-    expect(errorText.describeError(new Error(NOT_EXIST_RAW))).toBe(NOT_EXIST_RAW);
+    for (const raw of [HANDSHAKE_RAW, NOT_EXIST_RAW, "file does not exist", "handshake failed: EOF", "read failed: connection reset by peer"]) {
+      expect(errorText.readableMessage(raw)).toBe(false);
+      expect(errorText.describeError(new Error(raw))).toBe(raw);
+      expect(errorText.describeError({ code: "internal", message: raw })).toBe(ui("An internal app error occurred. Try again later; if it still fails, check the details"));
+    }
+  });
+
+  it("still recognizes a backend message whose subject is a name, a path or a message", async () => {
+    const { i18n, server } = await load(setup);
+    expect(i18n.knownMessage("Credential does not exist")).toBe(true);
+    expect(i18n.translateMessage("Credential does not exist")).toBe(fill(server("%s does not exist"), server("Credential")));
+    expect(i18n.translateMessage("/srv/data is not a folder")).toBe(fill(server("%s is not a folder"), "/srv/data"));
+    expect(i18n.translateMessage("Mount disk failed: mount: /mnt: wrong fs type")).toBe(fill(server("%s failed: %s"), server("Mount disk"), "mount: /mnt: wrong fs type"));
   });
 
   it("matches a specific template before a general one", async () => {
@@ -150,5 +161,33 @@ describe("wording checks without a server catalog", () => {
     const { isStaleInteractionError } = await import("../../features/ai/panel/aiSidebarShared");
     expect(isStaleInteractionError({ code: "not_found", message: "AI task does not exist or has ended" })).toBe(true);
     expect(isStaleInteractionError({ code: "not_found", message: "something else" })).toBe(false);
+  });
+});
+
+describe("counts split into one key per number", () => {
+  it("read in Simplified Chinese as the single sentences did", async () => {
+    const { i18n } = await load(LOCALES[1]);
+    const { joinStats } = await import("../../ui/listText");
+    const { t } = i18n;
+    expect(joinStats([t("{count} hosts selected", { count: 3 }), t("{count} keys", { count: 2 })])).toBe("已选 3 台主机 · 2 个密钥");
+    expect(joinStats([t("{count} characters", { count: 120 }), t("{count} tools", { count: 4 })])).toBe("120 字 · 4 个工具");
+    expect(joinStats([t("{count} groups", { count: 2 }), t("{count} failed targets", { count: 1 })])).toBe("2 组 · 1 个失败目标");
+    expect(
+      joinStats([t("{count} local forwards", { count: 1 }), t("{count} remote forwards", { count: 0 }), t("{count} SOCKS5 proxies", { count: 2 }), t("refreshes every 5s")]),
+    ).toBe("1 条本地转发 · 0 条远程转发 · 2 条 SOCKS5 代理 · 每 5 秒自动刷新");
+    expect(t("Added {queued} downloads to {root}; {skipped}", { queued: 3, root: "/srv", skipped: t("{count} items skipped", { count: 2 }) })).toBe(
+      "已加入 3 个下载任务到 /srv，2 项已跳过",
+    );
+  });
+
+  it("use the singular for one item in English", async () => {
+    const { i18n } = await load(LOCALES[0]);
+    const { t } = i18n;
+    expect(t("Import complete · {hosts} / {keys}", { hosts: t("{count} hosts added", { count: 1 }), keys: t("{count} keys added", { count: 2 }) })).toBe(
+      "Import complete · 1 host added / 2 keys added",
+    );
+    expect(t("Added {queued} downloads to {root}; {skipped}", { queued: 1, root: "/srv", skipped: t("{count} items skipped", { count: 1 }) })).toBe(
+      "Added 1 download to /srv; 1 item skipped",
+    );
   });
 });

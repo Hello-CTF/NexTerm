@@ -345,7 +345,7 @@ function newBudget(deps: TrzszFileDeps): TransferBudget {
 function overBudget(deps: TrzszFileDeps, budget: TransferBudget, message: string): never {
   budget.exceeded = true;
   deps.notify("error", message);
-  throw new Error(message);
+  throw ownError(message);
 }
 
 function saveDirectory(deps: TrzszFileDeps, sink: SaveSink, segments: string[], budget: TransferBudget): unknown {

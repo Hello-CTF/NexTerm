@@ -12,7 +12,6 @@ import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
 import { takenNames, uniqueRemoteName, type TakenNames } from "./transferQueue";
 import { enqueueDownloadBatch, type DownloadItem, type SkippedItem } from "./transferStore";
-import { joinClauses } from "../../ui/listText";
 
 export type DownloadConflictPolicy = "skip" | "overwrite" | "newer" | "rename";
 
@@ -381,7 +380,7 @@ export async function downloadToFolder(args: {
     pushToast(
       "success",
       skipped.length > 0
-        ? joinClauses([t("Added {queued} downloads to {root}", { queued: ready.length, root }), t("{count} items skipped", { count: skipped.length })])
+        ? t("Added {queued} downloads to {root}; {skipped}", { queued: ready.length, root, skipped: t("{count} items skipped", { count: skipped.length }) })
         : t("Added {queued} downloads to {root}", { queued: ready.length, root }),
     );
   }

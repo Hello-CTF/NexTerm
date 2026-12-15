@@ -5,8 +5,9 @@
 // Without a script to tell source text from other text, a template must say enough to be recognized: one whose
 // literal text has fewer than MIN_TEMPLATE_LETTERS letters ("%s: %v", "%s (%s)") would match arbitrary text, so it
 // is not used for matching. A template that opens with an argument ("%s failed: %s", "%s does not exist") names its
-// subject there; a library error chain ("ssh: handshake failed: ...", "open /x: file does not exist") would fit it
-// too, so such an argument may not itself be an error chain.
+// subject there: a name, a path, an address or a message. A library error would fit it too ("ssh: handshake failed:
+// EOF", "open /x: file does not exist", "file does not exist"), so the subject may not be an error chain or a bare
+// lowercase word, the shapes a library error opens with, unless it is a catalog message itself.
 
 type Entry = string | { other: string };
 
@@ -37,8 +38,9 @@ const MAX_DEPTH = 3;
 // A failure label: "Failed to read the file: ", "Database error: ", "Asset reachability probe failed: ".
 const LABEL = /^(?:Failed to [^:]{1,60}|[^:]{1,60} (?:error|failed|failure)): $/i;
 const CATEGORY = /^[^:]{1,60} error: $/i;
-// The ": " that joins the layers of an error chain, or a line break.
+// The ": " that joins the layers of an error chain, or a line break; and a bare lowercase word ("file", "read").
 const ERROR_CHAIN = /: |\n/;
+const BARE_WORD = /^[a-z]+$/;
 const MESSAGE_VERB = /[svwq]$/;
 
 function escapeRegExp(text: string): string {
@@ -115,9 +117,15 @@ export function matchServer(catalog: ServerCatalog, text: string): ServerMatch |
   for (const template of catalog.templates) {
     if (!text.includes(template.anchor)) continue;
     const match = template.matcher.exec(text);
-    if (match && !(template.subject && ERROR_CHAIN.test(match[1]))) return { template, args: match.slice(1) };
+    if (match && !(template.subject && libraryText(catalog, match[1]))) return { template, args: match.slice(1) };
   }
   return null;
+}
+
+// libraryText reports whether the subject of a template looks like the start of a library error rather than a value
+// the backend named.
+function libraryText(catalog: ServerCatalog, subject: string): boolean {
+  return ERROR_CHAIN.test(subject) || (BARE_WORD.test(subject) && !catalog.exact.has(subject));
 }
 
 // labelArgument returns the wrapped error of a template that is only a label in front of it ("Failed to read the

@@ -240,7 +240,7 @@ export function useLayoutTemplates(): LayoutTemplate[] {
 /** Saves the list to the account (or the device without one); rejects an invalid list or a failed account write. */
 export async function saveLayoutTemplates(templates: readonly LayoutTemplate[]): Promise<void> {
   const error = layoutTemplateListError(templates);
-  if (error) throw new Error(error);
+  if (error) throw ownError(error);
   await layoutTemplates.set(templates.map(cleanLayoutTemplate));
 }
 

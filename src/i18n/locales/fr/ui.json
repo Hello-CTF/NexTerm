@@ -330,6 +330,10 @@
   "Added rule: {name} {scope}": "Règle ajoutée : {name} {scope}",
   "Added {created}": "Ajoutés {created}",
   "Added {queued} downloads to {root}": "{queued} téléchargements ajoutés vers {root}",
+  "Added {queued} downloads to {root}; {skipped}": {
+    "one": "{queued} téléchargement ajouté vers {root} ; {skipped}",
+    "other": "{queued} téléchargements ajoutés vers {root} ; {skipped}"
+  },
   "Adding instructions is not supported during a terminal takeover": "Les instructions supplémentaires ne sont pas prises en charge pendant une prise de contrôle du terminal",
   "Additions, edits and deletions in the source sync to the selected group, and hosts deleted from the source are removed here too. Manually added hosts are not affected.": "Les ajouts, suppressions et modifications de la source sont synchronisés avec le groupe choisi, et les hôtes supprimés de la source le sont aussi ici ; les hôtes ajoutés manuellement ne sont pas affectés.",
   "Address": "Adresse",
@@ -2726,7 +2730,7 @@
   "Import SSH hosts and keys": "Importer des hôtes et clés SSH",
   "Import anyway (keep both)": "Importer quand même (garder les deux)",
   "Import asset bundle": "Importer un lot de ressources",
-  "Import complete · {hosts} / {keys} added": "Importation terminée · {hosts} / {keys} ajoutés",
+  "Import complete · {hosts} / {keys}": "Importation terminée · {hosts} / {keys}",
   "Import complete: {created} added, {updated} updated, {unchanged} unchanged": "Importation terminée : {created} ajoutés, {updated} mis à jour, {unchanged} inchangés",
   "Import complete: {value} created · {value2} updated": "Importation terminée : {value} créés · {value2} mis à jour",
   "Import failed": "Échec de l'importation",
@@ -7178,13 +7182,13 @@
     "one": "{count} invité",
     "other": "{count} invités"
   },
-  "{count} hosts": {
-    "one": "{count} hôte",
-    "other": "{count} hôtes"
-  },
   "{count} hosts ({importable} can be added)": {
     "one": "{count} hôte ({importable} ajoutables)",
     "other": "{count} hôtes ({importable} ajoutables)"
+  },
+  "{count} hosts added": {
+    "one": "{count} hôte ajouté",
+    "other": "{count} hôtes ajoutés"
   },
   "{count} hosts selected": {
     "one": "{count} hôte sélectionné",
@@ -7205,6 +7209,10 @@
   "{count} keys ({importable} can be added)": {
     "one": "{count} clé ({importable} ajoutables)",
     "other": "{count} clés ({importable} ajoutables)"
+  },
+  "{count} keys added": {
+    "one": "{count} clé ajoutée",
+    "other": "{count} clés ajoutées"
   },
   "{count} local forwards": {
     "one": "{count} redirection locale",

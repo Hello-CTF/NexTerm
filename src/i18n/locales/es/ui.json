@@ -330,6 +330,10 @@
   "Added rule: {name} {scope}": "Regla añadida: {name} {scope}",
   "Added {created}": "Nuevos {created}",
   "Added {queued} downloads to {root}": "Se añadieron {queued} descargas a {root}",
+  "Added {queued} downloads to {root}; {skipped}": {
+    "one": "Se añadió {queued} descarga a {root}; {skipped}",
+    "other": "Se añadieron {queued} descargas a {root}; {skipped}"
+  },
   "Adding instructions is not supported during a terminal takeover": "No se admiten instrucciones adicionales durante la toma de control del terminal",
   "Additions, edits and deletions in the source sync to the selected group, and hosts deleted from the source are removed here too. Manually added hosts are not affected.": "Las altas, bajas y cambios del origen se sincronizan con el grupo seleccionado, y los hosts que se eliminen en el origen también se quitarán aquí; los hosts añadidos manualmente no se ven afectados.",
   "Address": "Dirección",
@@ -2714,7 +2718,7 @@
   "Import SSH hosts and keys": "Importar hosts y claves SSH",
   "Import anyway (keep both)": "Importar de todos modos (conservar ambos)",
   "Import asset bundle": "Importar paquete de recursos",
-  "Import complete · {hosts} / {keys} added": "Importación completada · {hosts} / {keys} nuevos",
+  "Import complete · {hosts} / {keys}": "Importación completada · {hosts} / {keys}",
   "Import complete: {created} added, {updated} updated, {unchanged} unchanged": "Importación completada: {created} nuevos, {updated} actualizados, {unchanged} sin cambios",
   "Import complete: {value} created · {value2} updated": "Importación completada: {value} creados · {value2} actualizados",
   "Import failed": "Error al importar",
@@ -7185,8 +7189,11 @@
     "one": "{count} invitado",
     "other": "{count} invitados"
   },
-  "{count} hosts": "{count} hosts",
   "{count} hosts ({importable} can be added)": "{count} hosts ({importable} nuevos)",
+  "{count} hosts added": {
+    "one": "{count} host nuevo",
+    "other": "{count} hosts nuevos"
+  },
   "{count} hosts selected": {
     "one": "{count} host seleccionado",
     "other": "{count} hosts seleccionados"
@@ -7210,6 +7217,10 @@
   "{count} keys ({importable} can be added)": {
     "one": "{count} clave ({importable} nuevas)",
     "other": "{count} claves ({importable} nuevas)"
+  },
+  "{count} keys added": {
+    "one": "{count} clave nueva",
+    "other": "{count} claves nuevas"
   },
   "{count} local forwards": {
     "one": "{count} reenvío local",

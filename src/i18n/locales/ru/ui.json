@@ -349,6 +349,7 @@
   "Added rule: {name} {scope}": "Правило добавлено: {name} {scope}",
   "Added {created}": "Добавлено {created}",
   "Added {queued} downloads to {root}": "Добавлено загрузок в {root}: {queued}",
+  "Added {queued} downloads to {root}; {skipped}": "Добавлено загрузок в {root}: {queued}; {skipped}",
   "Adding instructions is not supported during a terminal takeover": "Во время перехвата терминала дополнительные указания не поддерживаются",
   "Additions, edits and deletions in the source sync to the selected group, and hosts deleted from the source are removed here too. Manually added hosts are not affected.": "Добавление, удаление и изменения в источнике синхронизируются с выбранной группой, хосты, удалённые в источнике, будут удалены и здесь; хосты, добавленные вручную, не затрагиваются.",
   "Address": "Адрес",
@@ -2744,7 +2745,7 @@
   "Import SSH hosts and keys": "Импорт хостов и ключей SSH",
   "Import anyway (keep both)": "Всё равно импортировать (оставить оба)",
   "Import asset bundle": "Импортировать пакет ресурсов",
-  "Import complete · {hosts} / {keys} added": "Импорт завершён · добавлено {hosts} / {keys}",
+  "Import complete · {hosts} / {keys}": "Импорт завершён · {hosts} / {keys}",
   "Import complete: {created} added, {updated} updated, {unchanged} unchanged": "Импорт завершён: добавлено {created}, обновлено {updated}, без изменений {unchanged}",
   "Import complete: {value} created · {value2} updated": "Импорт завершён: создано {value} · обновлено {value2}",
   "Import failed": "Не удалось импортировать",
@@ -7237,17 +7238,17 @@
     "many": "{count} гостей",
     "other": "{count} гостя"
   },
-  "{count} hosts": {
-    "one": "{count} хост",
-    "few": "{count} хоста",
-    "many": "{count} хостов",
-    "other": "{count} хоста"
-  },
   "{count} hosts ({importable} can be added)": {
     "one": "{count} хост (можно добавить: {importable})",
     "few": "{count} хоста (можно добавить: {importable})",
     "many": "{count} хостов (можно добавить: {importable})",
     "other": "{count} хоста (можно добавить: {importable})"
+  },
+  "{count} hosts added": {
+    "one": "добавлен {count} хост",
+    "few": "добавлено {count} хоста",
+    "many": "добавлено {count} хостов",
+    "other": "добавлено {count} хоста"
   },
   "{count} hosts selected": {
     "one": "выбран {count} хост",
@@ -7281,6 +7282,12 @@
     "few": "{count} ключа (можно добавить: {importable})",
     "many": "{count} ключей (можно добавить: {importable})",
     "other": "{count} ключа (можно добавить: {importable})"
+  },
+  "{count} keys added": {
+    "one": "добавлен {count} ключ",
+    "few": "добавлено {count} ключа",
+    "many": "добавлено {count} ключей",
+    "other": "добавлено {count} ключа"
   },
   "{count} local forwards": {
     "one": "{count} локальный проброс",

@@ -370,7 +370,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
       notifyAssetDataChanged();
       pushToast(
         "success",
-        t("Import complete · {hosts} / {keys} added", { hosts: t("{count} hosts", { count: result.assetsCreated }), keys: t("{count} keys", { count: result.credentialsCreated }) }),
+        t("Import complete · {hosts} / {keys}", { hosts: t("{count} hosts added", { count: result.assetsCreated }), keys: t("{count} keys added", { count: result.credentialsCreated }) }),
       );
     } catch (e) {
       const message = describeError(e);

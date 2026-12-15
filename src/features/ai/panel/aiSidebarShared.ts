@@ -3,7 +3,7 @@ import { type ChatItem, type ConfirmItem, type StatusLine } from "../conversatio
 import type { AiRunDto } from "../../../ipc/types";
 import { useUi, aiSidebarBoardKey, AI_CONSOLE_BOARD_KEY } from "../../../app/store";
 import { formatBytes } from "../../../ui/format";
-import { errorSearchText, ownError } from "../../../ui/errorText";
+import { errorSearchText, ownError, ownText } from "../../../ui/errorText";
 import { t } from "../../../i18n";
 
 export { CONFIRM_HELP, CONFIRM_RESOLUTION, confirmTitle, toolLabel } from "./aiConfirmLabels";
@@ -208,7 +208,7 @@ export function currentAiBoardKey(): string {
 }
 
 export function terminalEventOf(run: AiRunDto): Record<string, unknown> | null {
-  if (run.status === "canceled") return { type: "canceled", message: t("Stopped") };
+  if (run.status === "canceled") return { type: "canceled", message: ownText(t("Stopped")) };
   if (run.status === "completed") {
     return {
       type: "done",
@@ -220,10 +220,10 @@ export function terminalEventOf(run: AiRunDto): Record<string, unknown> | null {
       latencyMs: run.latencyMs,
     };
   }
-  if (run.status === "failed") return { type: "error", message: run.error || t("The AI task failed. Try again.") };
-  if (run.status === "expired") return { type: "error", message: run.error || t("The AI task has expired. Send it again.") };
+  if (run.status === "failed") return { type: "error", message: run.error || ownText(t("The AI task failed. Try again.")) };
+  if (run.status === "expired") return { type: "error", message: run.error || ownText(t("The AI task has expired. Send it again.")) };
   if (run.status === "interrupted" && run.finishedAt != null) {
-    return { type: "error", message: run.error || t("The AI task was interrupted. Try again.") };
+    return { type: "error", message: run.error || ownText(t("The AI task was interrupted. Try again.")) };
   }
   return null;
 }

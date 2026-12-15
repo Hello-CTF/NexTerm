@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmationDialog";
-import { describeError, ownError } from "../../ui/errorText";
+import { describeError, ownError, ownText } from "../../ui/errorText";
 import { dockerConfirmation, getDockerConfirmationChallenge, type DockerConfirmationChallenge } from "../docker/productionGuard";
 import { inventoryExecCancelled, inventoryExecFailure, inventoryTargetApi } from "./inventoryTargetApi";
 import type { DockerProductionConfirmation } from "../../ipc/commands";
@@ -224,7 +224,7 @@ export function InventoryTargetActions({ kind, target, ownerKey, sessions = [], 
       if (exitFailure) {
         op.outcome = "failure";
         op.failure = {
-          message: t("The command ran but returned a non-zero exit code ({exitCode})", { exitCode: exitFailure.exitCode }),
+          message: ownText(t("The command ran but returned a non-zero exit code ({exitCode})", { exitCode: exitFailure.exitCode })),
           exitCode: exitFailure.exitCode,
           output: exitFailure.output,
         };

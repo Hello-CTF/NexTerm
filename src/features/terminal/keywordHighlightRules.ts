@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { createSyncedPreference, type SyncedPreference } from "../../app/syncedPreference";
 import { t } from "../../i18n";
 import { labeled, quoted } from "../../ui/listText";
+import { ownError } from "../../ui/errorText";
 
 // Keyword highlight rules: the stored settings, the built-in presets, validation and matching. The renderer that
 // applies them to a terminal is keywordHighlight.ts. internal/terminal/highlight validates the same settings.
@@ -265,7 +266,7 @@ export function useKeywordHighlights(): KeywordHighlightSettings {
 /** Saves to the account (or the device without one); rejects an invalid value or a failed account write. */
 export async function saveKeywordHighlights(settings: KeywordHighlightSettings): Promise<void> {
   const error = highlightSettingsError(await loadRegexEngine(), settings);
-  if (error) throw new Error(error);
+  if (error) throw ownError(error);
   await store().set({
     presets: [...settings.presets],
     rules: settings.rules.map((rule) => {

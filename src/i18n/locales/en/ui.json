@@ -67,6 +67,10 @@
     "one": "Added {queued} download to {root}",
     "other": "Added {queued} downloads to {root}"
   },
+  "Added {queued} downloads to {root}; {skipped}": {
+    "one": "Added {queued} download to {root}; {skipped}",
+    "other": "Added {queued} downloads to {root}; {skipped}"
+  },
   "After saving, the {length} assets that use it will pick up the change on their next connection; no need to edit them one by one.": {
     "one": "After saving, the {length} asset that uses it will pick up the change on its next connection; no need to edit it individually.",
     "other": "After saving, the {length} assets that use it will pick up the change on their next connection; no need to edit them one by one."
@@ -659,13 +663,13 @@
     "one": "{count} guest",
     "other": "{count} guests"
   },
-  "{count} hosts": {
-    "one": "{count} host",
-    "other": "{count} hosts"
-  },
   "{count} hosts ({importable} can be added)": {
     "one": "{count} host ({importable} can be added)",
     "other": "{count} hosts ({importable} can be added)"
+  },
+  "{count} hosts added": {
+    "one": "{count} host added",
+    "other": "{count} hosts added"
   },
   "{count} hosts selected": {
     "one": "{count} host selected",
@@ -694,6 +698,10 @@
   "{count} keys ({importable} can be added)": {
     "one": "{count} key ({importable} can be added)",
     "other": "{count} keys ({importable} can be added)"
+  },
+  "{count} keys added": {
+    "one": "{count} key added",
+    "other": "{count} keys added"
   },
   "{count} local forwards": {
     "one": "{count} local forward",

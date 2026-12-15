@@ -4,6 +4,7 @@ import { ask } from "../../ui/dialogs";
 import { multilinePasteLines } from "./terminalPaste";
 import { t } from "../../i18n";
 import { labeled, quoted } from "../../ui/listText";
+import { ownError } from "../../ui/errorText";
 
 export { quickCommandBytes } from "./terminalPaste";
 
@@ -83,7 +84,7 @@ export function getQuickCommands(): QuickCommand[] {
 /** Saves the list to the account (or the device without one); rejects an invalid list or a failed account write. */
 export async function saveQuickCommands(commands: QuickCommand[]): Promise<void> {
   const error = quickCommandListError(commands);
-  if (error) throw new Error(error);
+  if (error) throw ownError(error);
   await quickCommands.set(commands.map(({ label, text, appendEnter }) => ({ label, text, appendEnter })));
 }
 

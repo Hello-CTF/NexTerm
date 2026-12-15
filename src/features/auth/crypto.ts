@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { ownText } from "../../ui/errorText";
 // Account DEK envelope and sync object encryption/decryption, interoperating with internal/vault (userdek.go) and internal/sync (object.go).
 // DEK plaintext exists only in caller memory: never persisted, never uploaded; the server stores only envelopes and ciphertext.
 
@@ -32,7 +33,8 @@ export class CryptoError extends Error {
     readonly code: "crypto" | "decrypt" | "bad_param",
     message: string,
   ) {
-    super(message);
+    // Every message is text the interface wrote for the user.
+    super(ownText(message));
     this.name = "CryptoError";
   }
 }
