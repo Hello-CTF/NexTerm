@@ -12,15 +12,15 @@ export function previewExpiry(expiresAt: number, now: number): { remaining: stri
   const absolute = formatDateTime(expiresAt, { dateStyle: "medium", timeStyle: "short" });
   const left = expiresAt - now;
   if (left <= 0) return { remaining: t("Expired"), absolute };
+  // Under a minute the time left is not counted down: the page refreshes it only every few seconds.
+  if (left < MINUTE) return { remaining: t("Expires in less than a minute"), absolute };
   const format = new Intl.RelativeTimeFormat(getLocale(), { numeric: "always" });
   const when =
-    left < MINUTE
-      ? format.format(Math.ceil(left / 1000), "second")
-      : left < 2 * HOUR
-        ? format.format(Math.ceil(left / MINUTE), "minute")
-        : left < 2 * DAY
-          ? format.format(Math.round(left / HOUR), "hour")
-          : format.format(Math.round(left / DAY), "day");
+    left < 2 * HOUR
+      ? format.format(Math.ceil(left / MINUTE), "minute")
+      : left < 2 * DAY
+        ? format.format(Math.round(left / HOUR), "hour")
+        : format.format(Math.round(left / DAY), "day");
   return { remaining: t("Expires {when}", { when }), absolute };
 }
 

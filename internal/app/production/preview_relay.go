@@ -126,7 +126,7 @@ type previewRelay struct {
 }
 
 func (r *previewRelay) result() *previewShareCreateResult {
-	return &previewShareCreateResult{Token: r.token, URL: r.url, SessionID: r.shellID, Write: r.allowWrite, Mode: previewDeviceModeRelay}
+	return &previewShareCreateResult{LinkID: r.linkID, Token: r.token, URL: r.url, SessionID: r.shellID, Write: r.allowWrite, Mode: previewDeviceModeRelay}
 }
 
 type previewRelayManager struct {
@@ -723,11 +723,12 @@ type previewShareCreateRequest struct {
 }
 
 // previewShareCreateResult's token is delivered only with the create response on the spot, for building/displaying the public
-// URL, and is never persisted; sessionId is what the desktop menu filters "in-progress previews" by: the remote shell id
+// URL, and is never persisted; linkId is the server link id, the same one a create that reuses the link returns; sessionId is what the desktop menu filters "in-progress previews" by: the remote shell id
 // of a relay, or the tab (durable session) id of a device link. write reports whether the link grants control. mode is
 // "device" for a link to the server's own attachment of a durable device terminal, which outlives this desktop, and
 // "relay" otherwise.
 type previewShareCreateResult struct {
+	LinkID    string `json:"linkId"`
 	Token     string `json:"token"`
 	URL       string `json:"url"`
 	SessionID string `json:"sessionId"`

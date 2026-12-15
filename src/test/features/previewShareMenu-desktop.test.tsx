@@ -72,6 +72,7 @@ beforeEach(() => {
     lastError: "",
   });
   mocks.create.mockResolvedValue({
+    linkId: "l-new",
     token: "tok-1",
     url: "https://sync.example.com/share/preview/tok-1",
     sessionId: "shell-1",
@@ -223,6 +224,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
   it("switches to the device hints after a device-mode create", async () => {
     mocks.active.mockResolvedValueOnce({ mode: "relay" }).mockResolvedValue({ sessionId: "tab-1", mode: "device" });
     mocks.create.mockResolvedValue({
+      linkId: "l-1",
       token: "tok-d",
       url: "https://sync.example.com/share/preview/tok-d",
       sessionId: "tab-1",
@@ -250,7 +252,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     await flushUntil(() => container.textContent?.includes("When no one is at the terminal, guests can type directly") === true);
   });
 
-  it("offers copy on the one link a create added, with the URL the create returned", async () => {
+  it("offers copy on the link whose id the create returned, with the URL the create returned", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     try {
@@ -271,14 +273,24 @@ describe("PreviewShareMenu desktop dispatch", () => {
     }
   });
 
-  it("offers no copy when a create cannot be matched to a single new link", async () => {
-    mocks.previewLinks.mockResolvedValueOnce({ links: [] }).mockResolvedValue({ links: [linkOn("shell-1", "l-a"), linkOn("shell-1", "l-b")] });
+  it("puts the URL of a create that reused the existing link on that link, never on a link listed later", async () => {
+    // The relay returns the live link for a repeated create with the same TTL and permission: the list adds nothing.
+    mocks.create.mockResolvedValue({ linkId: "l-1", token: "tok-1", url: "https://sync.example.com/share/preview/tok-1", sessionId: "shell-1", write: false, mode: "relay" });
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("shell-1", "l-1")] });
     const container = mountMenu();
     await settle();
     await createLink(container);
     await settle(2);
-    await flushUntil(() => container.querySelectorAll("[data-preview-link]").length === 2);
-    expect(container.querySelector("[data-preview-link-copy]")).toBeNull();
+    await flushUntil(() => container.querySelector('[data-preview-link="l-1"] [data-preview-link-copy]') !== null);
+
+    // A link created elsewhere shows up on the next list; it gets no copy and the reused link keeps its own.
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("shell-1", "l-1"), linkOn("shell-1", "l-2")] });
+    clickButton(container, "Preview link");
+    clickButton(container, "Preview link");
+    await settle(3);
+    await flushUntil(() => container.querySelector('[data-preview-link="l-2"]') !== null);
+    expect(container.querySelector('[data-preview-link="l-2"] [data-preview-link-copy]')).toBeNull();
+    expect(container.querySelector('[data-preview-link="l-1"] [data-preview-link-copy]')).not.toBeNull();
   });
 
   it("keeps the tab's live device links listed next to a fallback relay's", async () => {

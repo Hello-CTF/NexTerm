@@ -238,6 +238,24 @@ describe("PreviewShareMenu WEB dispatch", () => {
     expect(mocks.revokePreviewLink).toHaveBeenCalledWith("l-1");
   });
 
+  it("says revoking may disconnect viewers when the terminal has several links", async () => {
+    mocks.listPreviewLinks.mockResolvedValue({
+      links: [
+        { id: "l-1", owner_id: "u-1", session_id: "tab-1", created_at: NOW, expires_at: NOW + 3_600_000 },
+        { id: "l-2", owner_id: "u-1", session_id: "tab-1", created_at: NOW, expires_at: NOW + 3_600_000 },
+      ],
+    });
+    mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01", viewerCount: 1 }));
+    const container = mounted.container;
+    clickButton(container, "Preview link");
+    await flushUntil(() => container.querySelectorAll("[data-preview-link]").length === 2);
+    click(container.querySelector('[data-preview-link="l-1"] button:last-child')!);
+    await flush();
+    expect(container.textContent).toContain("Revoking may disconnect viewers.");
+    expect(container.textContent).not.toContain("through this link");
+    expect(mocks.revokePreviewLink).not.toHaveBeenCalled();
+  });
+
   it("filters the list directly by tabId without querying desktop relay state", async () => {
     mocks.listPreviewLinks.mockResolvedValue({
       links: [

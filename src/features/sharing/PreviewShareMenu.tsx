@@ -2,7 +2,8 @@
 // Read-only by default: viewers see the current screen and subsequent live output but cannot input; the permission choice
 // above "Create link" ("View only" / "Allow control") grants viewers input permission (write is sent with the create
 // request). Links expire and can be revoked; each active link shows its permission, the time left and, for a link created
-// in this panel, a copy button. Revoking asks first while viewers are connected.
+// in this panel, a copy button. Revoking asks first while viewers are connected; viewers carry no link id, so with
+// several links the warning only says viewers may be disconnected.
 // This is a different entry from host shares (host_share, between logged-in accounts) and device public links. The token is held only
 // at creation success to assemble the public URL - never logged, persisted, or put into web storage.
 // Data sources switch by TRANSPORT: WEB talks to previewApi directly (server-hosted tab with the same id); desktop goes through the
@@ -146,10 +147,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const [links, setLinks] = useState<PreviewLinkView[]>([]);
   // Public URLs of the links created while this menu is mounted, by link id: the token is shown only at creation.
   const [urls, setUrls] = useState<Record<string, string>>({});
-  // A desktop create returns no link id: the URL goes to the one link the next list adds.
-  const pendingUrlRef = useRef<{ url: string; known: Set<string> } | null>(null);
-  const linksRef = useRef<PreviewLinkView[]>([]);
-  linksRef.current = links;
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const permissionName = useId();
   const epochRef = useRef(0);
@@ -192,13 +189,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         // Device links of the tab stay listed while a fallback relay is the active one.
         const listed = activePreviews(result.links ?? [], active.sessionId, tabId);
         setLinks(listed);
-        const pending = pendingUrlRef.current;
-        if (pending) {
-          // A list that started before the create finished adds nothing and leaves the URL for the next one.
-          const added = listed.filter((link) => !pending.known.has(link.id));
-          if (added.length > 0) pendingUrlRef.current = null;
-          if (added.length === 1) setUrls((current) => ({ ...current, [added[0].id]: pending.url }));
-        }
         // A live device link listed for the tab, with no relay active, means its links are device links even before
         // the backend's owner channel for it has started.
         if (active.sessionId === tabId && listed.some((link) => Boolean(link.device_id))) setMode("device");
@@ -297,7 +287,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         if (epoch !== epochRef.current || unmountedRef.current) return;
         setMode(created.mode === "device" ? "device" : "relay");
         setCreatedUrl(created.url);
-        pendingUrlRef.current = { url: created.url, known: new Set(linksRef.current.map((link) => link.id)) };
+        // A repeated create with the same TTL and permission returns the existing link, with its id.
+        if (created.linkId) setUrls((current) => ({ ...current, [created.linkId]: created.url }));
       }
       setAllowWrite(false);
       void refresh();
@@ -387,7 +378,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
             )}
           </p>
           <fieldset className="mt-2 min-w-0">
-            <legend className="text-xs text-neutral-500">{t("Viewers can")}</legend>
+            <legend className="text-xs text-neutral-500">{t("Link permission")}</legend>
             <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <label className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-300">
                 <input type="radio" name={permissionName} checked={!allowWrite} onChange={() => setAllowWrite(false)} />
@@ -480,7 +471,9 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                     </div>
                     {confirmRevoke === link.id ? (
                       <div className="mt-1 flex min-w-0 flex-wrap items-center justify-end gap-2" role="alert">
-                        <span className="min-w-0 basis-full text-amber-300">{t("Revoking disconnects anyone watching through this link.")}</span>
+                        <span className="min-w-0 basis-full text-amber-300">
+                          {links.length > 1 ? t("Revoking may disconnect viewers.") : t("Revoking disconnects anyone watching through this link.")}
+                        </span>
                         <button
                           type="button"
                           className="rounded-md bg-red-600 px-2 py-0.5 max-sm:min-h-9 text-white hover:bg-red-500"

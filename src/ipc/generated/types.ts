@@ -2336,6 +2336,7 @@ export type PreviewShareCreateRequest = {
 };
 
 export type PreviewShareCreateResult = {
+  linkId: string;
   token: string;
   url: string;
   sessionId: string;

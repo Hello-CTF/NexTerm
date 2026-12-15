@@ -335,7 +335,7 @@ export function PublicPreviewApp({ token }: { token: string }) {
   const live = phase.kind === "live";
   const writable = live && phase.ready.permission === "read_write";
   const badge = live ? controlBadge(writable, control) : null;
-  const now = useNow(EXPIRY_TICK_MS);
+  const now = useNow(EXPIRY_TICK_MS, live);
   const expiry = live ? previewExpiry(phase.ready.expiresAt, now) : null;
   const selfId = live ? phase.ready.viewerId : "";
   // The badge says who controls; the banner only says what this viewer can do about it.
@@ -351,7 +351,7 @@ export function PublicPreviewApp({ token }: { token: string }) {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
         <span className="text-sm font-medium text-neutral-100">{t("NexTerm preview")}</span>
         {badge && (
-          <span className={`max-w-full truncate rounded-full px-2 py-0.5 text-xs ${badge.tone}`} data-preview-control={control.state}>
+          <span className={`max-w-full truncate rounded-full px-2 py-0.5 text-xs ${badge.tone}`} title={badge.text} data-preview-control={control.state}>
             {badge.text}
           </span>
         )}

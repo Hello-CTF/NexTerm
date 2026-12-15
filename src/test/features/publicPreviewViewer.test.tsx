@@ -264,6 +264,7 @@ describe("PublicPreviewApp", () => {
     const view = await mountViewer();
     await goLive();
     expect(badgeText(view)).toBe("Read-only");
+    expect(view.container.querySelector("header [data-preview-control]")?.getAttribute("title")).toBe("Read-only");
     const expiry = view.container.querySelector("[data-preview-expiry]");
     expect(expiry?.textContent).toBe("Expires in 90 minutes");
     expect(expiry?.getAttribute("title")).toBeTruthy();
@@ -281,7 +282,7 @@ describe("PublicPreviewApp", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2 * 60_000 + 30_000);
       });
-      expect(expiry()).toBe("Expires in 30 seconds");
+      expect(expiry()).toBe("Expires in less than a minute");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(40_000);
       });
@@ -524,6 +525,17 @@ describe("PublicPreviewApp", () => {
     expect(window.localStorage.getItem("nexterm.preview.viewerName")).toBe("Alice");
     expect(view.container.querySelector("[data-preview-name-value]")?.textContent).toBe("Alice");
     expect(view.container.querySelector("[data-preview-name-saved]")?.textContent).toBe("Saved");
+    expect(document.activeElement).toBe(view.container.querySelector("[data-preview-name-edit]"));
+
+    // Escape with focus in the panel closes it and hands focus back to the toggle.
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+    expect(view.container.querySelector("[data-preview-presence-panel]")).toBeNull();
+    expect(document.activeElement).toBe(presence);
+    click(presence);
+    await flush();
 
     socket.emitText({ type: "presence", viewers: [{ id: "me", name: "Alice", ordinal: 1 }, { id: "other", name: "Bob", ordinal: 2, controlling: true }] });
     await flush();
@@ -565,6 +577,7 @@ describe("PublicPreviewApp", () => {
     });
     await flush();
     expect(view.container.querySelector("[data-preview-name]")).toBeNull();
+    expect(document.activeElement).toBe(view.container.querySelector("[data-preview-name-edit]"));
     expect(view.container.querySelector("[data-preview-name-value]")?.textContent).toBe("Carol");
     expect(sentRequests(socket)).toHaveLength(before);
   });

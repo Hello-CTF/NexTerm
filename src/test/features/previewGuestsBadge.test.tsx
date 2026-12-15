@@ -53,6 +53,9 @@ describe("PreviewGuestsBadge", () => {
     const rows = [...view.container.querySelectorAll("[data-preview-guest]")].map((row) => row.textContent);
     expect(rows).toEqual(["Guest 1In controlRemove", "BobRemove"]);
     expect(view.container.querySelector("[data-preview-guests-note]")?.textContent).toContain("names are not verified");
+    expect(view.container.querySelector("[data-preview-guests-list] [data-preview-guests-note]")).toBeNull();
+    expect(view.container.querySelector("[data-preview-guests-rejoin]")?.textContent).toBe("A removed viewer can rejoin unless the link is revoked.");
+    expect(view.container.querySelector('[data-preview-guest-kick="b"]')?.getAttribute("aria-label")).toBe("Remove Bob");
     click(view.container.querySelector('[data-preview-guest-kick="b"]')!);
     expect(onKick).toHaveBeenCalledWith("b");
   });

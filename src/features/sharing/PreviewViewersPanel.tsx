@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PreviewViewerEntry } from "./previewApi";
 import { previewViewerName } from "./previewViewerName";
 import { t } from "../../i18n";
@@ -25,6 +25,10 @@ export function PreviewViewersPanel({ viewers, selfId, viewerName, maxName, onSa
   const [saved, setSaved] = useState(false);
   const savedTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // Where focus goes once the next render lands: the Edit button after an edit ends, the toggle after the panel closes.
+  const focusNextRef = useRef<"edit" | "toggle" | null>(null);
 
   useEffect(() => {
     return () => {
@@ -32,20 +36,38 @@ export function PreviewViewersPanel({ viewers, selfId, viewerName, maxName, onSa
     };
   }, []);
 
+  const endEdit = useCallback(() => {
+    focusNextRef.current = "edit";
+    setEditing(false);
+  }, []);
+  const closePanel = useCallback(() => {
+    // Only a panel holding focus hands it back; Escape pressed elsewhere leaves focus where it is.
+    if (document.getElementById(`${id}-panel`)?.contains(document.activeElement)) focusNextRef.current = "toggle";
+    setEditing(false);
+    setOpen(false);
+  }, [id]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (editing) setEditing(false);
-      else setOpen(false);
+      if (editing) endEdit();
+      else closePanel();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, editing]);
+  }, [open, editing, endEdit, closePanel]);
 
   useEffect(() => {
     if (editing) inputRef.current?.focus();
   }, [editing]);
+
+  useEffect(() => {
+    const target = focusNextRef.current;
+    focusNextRef.current = null;
+    if (target === "edit") editRef.current?.focus();
+    else if (target === "toggle") toggleRef.current?.focus();
+  }, [editing, open]);
 
   const self = viewers.find((viewer) => viewer.id === selfId);
   const startEdit = () => {
@@ -55,7 +77,7 @@ export function PreviewViewersPanel({ viewers, selfId, viewerName, maxName, onSa
   };
   const save = () => {
     onSaveName(draft.trim().slice(0, maxName));
-    setEditing(false);
+    endEdit();
     setSaved(true);
     if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
     savedTimerRef.current = window.setTimeout(() => {
@@ -67,6 +89,7 @@ export function PreviewViewersPanel({ viewers, selfId, viewerName, maxName, onSa
   return (
     <>
       <button
+        ref={toggleRef}
         type="button"
         className="ml-auto shrink-0 rounded-md border border-neutral-700 px-2 py-0.5 text-xs min-h-8 text-neutral-300 hover:bg-neutral-800"
         aria-expanded={open}
@@ -121,7 +144,7 @@ export function PreviewViewersPanel({ viewers, selfId, viewerName, maxName, onSa
                 <button type="submit" className="rounded-md bg-indigo-600 px-2 py-0.5 min-h-8 text-white hover:bg-indigo-500" data-preview-name-save="">
                   {t("Save")}
                 </button>
-                <button type="button" className="rounded-md px-2 py-0.5 min-h-8 text-neutral-300 hover:bg-neutral-800" onClick={() => setEditing(false)}>
+                <button type="button" className="rounded-md px-2 py-0.5 min-h-8 text-neutral-300 hover:bg-neutral-800" onClick={endEdit}>
                   {t("Cancel")}
                 </button>
               </form>
@@ -130,7 +153,7 @@ export function PreviewViewersPanel({ viewers, selfId, viewerName, maxName, onSa
                 <span className="min-w-0 truncate text-neutral-100" data-preview-name-value="">
                   {viewerName || (self ? previewViewerName(self) : t("Not set"))}
                 </span>
-                <button type="button" className="rounded-md border border-neutral-700 px-2 py-0.5 min-h-8 text-neutral-200 hover:bg-neutral-800" data-preview-name-edit="" onClick={startEdit}>
+                <button type="button" className="rounded-md border border-neutral-700 px-2 py-0.5 min-h-8 text-neutral-200 hover:bg-neutral-800" data-preview-name-edit="" ref={editRef} onClick={startEdit}>
                   {t("Edit")}
                 </button>
                 <span role="status" className="text-green-400" data-preview-name-saved="">
