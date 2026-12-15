@@ -176,3 +176,11 @@ func TestKubeCallDisplayNamesTheTarget(t *testing.T) {
 		t.Errorf("logs display %q", got)
 	}
 }
+
+func TestKubeToolDescriptionsSayTheyNeverReturnSecretValues(t *testing.T) {
+	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
+		if !strings.Contains(einoDescriptions[name], "Secret values are never returned") {
+			t.Errorf("%s description: %s", name, einoDescriptions[name])
+		}
+	}
+}
