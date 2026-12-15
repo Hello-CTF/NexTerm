@@ -24,6 +24,8 @@ import { useSyncStatusSummary, useVaultStatus } from "./shell/useStatusBarState"
 import { useWorkspaceActions } from "./shell/useWorkspaceActions";
 import { useWorkspaceSwitcher } from "./shell/useWorkspaceSwitcher";
 import { AppLockLayer } from "./AppLockScreen";
+import { McpApprovalHost } from "../features/mcp/McpApprovalHost";
+import { DESKTOP } from "../ipc/env";
 import { t as tr } from "../i18n";
 
 // Shell helpers keep their historical App exports for existing importers.
@@ -43,6 +45,7 @@ export default function App() {
       <ErrorBoundary title={tr("An app interface error occurred")}>
         <AppShell />
       </ErrorBoundary>
+      {DESKTOP && <McpApprovalHost />}
       <AppLockLayer />
     </>
   );

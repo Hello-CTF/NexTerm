@@ -275,6 +275,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "vault-password", section: "settings-vault", label: t("Protect credentials with a password"), keywords: ["password", "credential", "vault", t("Password"), t("Credentials")] },
   { id: "vault-auto-lock", section: "settings-vault", label: t("Auto-lock when idle"), keywords: ["lock", "idle", "timeout", t("lock"), t("Credentials")] },
   { id: "app-lock-idle", section: "settings-app-lock", label: t("Idle auto-lock for NexTerm"), keywords: ["lock screen", "idle", "timeout", t("lock screen"), t("lock")] },
+  { id: "mcp-server", section: "settings-ai-run", label: t("MCP server"), description: t("Let MCP clients such as Claude Code use the AI assistant's tools on this computer"), keywords: ["mcp", "claude", "cursor", "model context protocol", "token", t("MCP server"), t("Tokens")], available: () => DESKTOP && reportedVisible("mcp-server") },
   { id: "local-helper-exposure", section: "settings-account", label: t("Expose local terminals to server accounts"), description: t("Let browsers and phones on the same account take over this machine's terminals"), keywords: ["expose", "remote", "local terminal", t("Expose"), t("Local terminal"), t("remote")], available: () => DESKTOP && reportedVisible("local-helper-exposure") },
 ];
 

@@ -2,6 +2,7 @@ import { t } from "../../i18n";
 // Chinese labels for audit kinds: fleet device kinds (audit_log.asset_id holds the device ID) and
 // account kinds (source "auth": sign-in, sessions, password, two-step verification and administrator actions).
 export const KIND_LABELS: Record<string, string> = {
+  mcp_call: t("MCP client tool call"),
   device_enroll: t("Device enrolled"),
   device_online: t("Device online"),
   device_offline: t("Device offline"),
