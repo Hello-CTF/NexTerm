@@ -107,6 +107,7 @@ export function KubeExec({
   const [running, setRunning] = useState(false);
   const handleRef = useRef<PublicShareTerminalHandle | null>(null);
   const streamRef = useRef<KubeStream | null>(null);
+  const inputQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const hostRef = useRef<HTMLDivElement>(null);
 
   // attemptRef numbers the shell attempts; a stream that opens after a newer attempt or after unmount is closed at once,
@@ -203,7 +204,12 @@ export function KubeExec({
           }}
           onInput={(data) => {
             const stream = streamRef.current;
-            if (stream) void kubeApi.execInput(stream.streamId, new TextEncoder().encode(data)).catch(() => undefined);
+            if (!stream) return;
+            const bytes = new TextEncoder().encode(data);
+            // Keystrokes are sent one call at a time so they reach the shell in the order they were typed.
+            inputQueueRef.current = inputQueueRef.current
+              .then(() => (streamRef.current === stream ? kubeApi.execInput(stream.streamId, bytes) : undefined))
+              .catch(() => undefined);
           }}
         />
       </div>

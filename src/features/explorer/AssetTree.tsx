@@ -113,7 +113,7 @@ import {
   filterGroupsForProject,
 } from "../../app/projectFocus";
 import { t as tr } from "../../i18n";
-import { KubeAssetSection, kubeCredentialKind, readKubeForm, writeKubeOptions, type KubeAssetForm } from "../kube/KubeAssetSection";
+import { KubeAssetSection, keepsKubeCredential, kubeCredentialKind, readKubeForm, writeKubeOptions, type KubeAssetForm } from "../kube/KubeAssetSection";
 import { joinNames, joinSentences, labeled, quoted, withNote } from "../../ui/listText";
 
 const ASSET_IDENTITY_KEY = "nexterm.assetIdentity.v1";
@@ -2771,7 +2771,9 @@ export function AssetEditor({
       if (nextHostError || nextPortError) return;
     }
     // A stored credential only serves the authentication it was saved for; switching the method needs a new one.
-    if (kind === "asset" && kindFields.kube && !kubeForm.secret.trim() && (!initial?.credId || kubeForm.authKind !== readKubeForm(initial).authKind)) {
+    // A stored credential only serves a cluster asset of the same authentication; an asset whose kind changes to a
+    // cluster keeps no credential of its old kind (an SSH password must never be sent as a token).
+    if (kind === "asset" && kindFields.kube && !kubeForm.secret.trim() && !keepsKubeCredential(initial, kubeForm.authKind)) {
       setSaveError(tr("Add a bearer token, client certificate or kubeconfig for the cluster"));
       return;
     }
@@ -2898,9 +2900,11 @@ export function AssetEditor({
           credId = null;
         }
       } else if (kindFields.kube) {
-        credId = initial?.credId ?? null;
+        const keeps = keepsKubeCredential(initial, kubeForm.authKind);
+        credId = keeps ? (initial?.credId ?? null) : null;
         if (kubeForm.secret.trim()) {
-          const res = await vaultApi.setCredential(credLabel, kubeCredentialKind(kubeForm.authKind), kubeForm.secret.trim());
+          // A new secret of the same method replaces the stored one instead of leaving it behind in the vault.
+          const res = await vaultApi.setCredential(credLabel, kubeCredentialKind(kubeForm.authKind), kubeForm.secret.trim(), keeps && initial?.credId ? { id: initial.credId } : {});
           if (stale()) return;
           credId = res.id;
         }
@@ -3521,7 +3525,7 @@ export function AssetEditor({
                     patchKube(patch);
                     setDirty(true);
                   }}
-                  hasStoredCredential={!!initial?.credId}
+                  hasStoredCredential={keepsKubeCredential(initial, kubeForm.authKind)}
                   onImport={(context) => {
                     setHost(context.host);
                     setPort(context.port);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { kubeApi, type KubeResource, type KubeResourceRef, type KubeRow } from "../../ipc/kubeApi";
+import { kubeApi, type KubeExecPlugin, type KubeResource, type KubeResourceRef, type KubeRow } from "../../ipc/kubeApi";
 import { useUi } from "../../app/store";
 import { ask, promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -26,6 +26,16 @@ import {
 import { useKubeTable } from "./useKubeTable";
 
 const ALL_NAMESPACES = "*";
+
+// execPluginOf reads the exec plugin a cluster asks to run before it may sign in on this machine.
+function execPluginOf(cause: unknown): KubeExecPlugin | null {
+  if (!cause || typeof cause !== "object") return null;
+  const { code, detail } = cause as { code?: unknown; detail?: unknown };
+  if (code !== "needs_confirm" || !detail || typeof detail !== "object") return null;
+  const { kind, plugin } = detail as { kind?: unknown; plugin?: KubeExecPlugin };
+  if (kind !== "kube_exec_plugin_approval" || !plugin || typeof plugin.command !== "string") return null;
+  return { command: plugin.command, args: Array.isArray(plugin.args) ? plugin.args.map(String) : [], hash: String(plugin.hash ?? "") };
+}
 
 type DetailTab = "yaml" | "events" | "logs" | "shell";
 
@@ -78,6 +88,31 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   useEffect(() => setSelectedUid(null), [resource, listNamespace]);
 
   if (info.isLoading) return <div className="p-4 text-sm text-neutral-400">{t("Connecting to the cluster…")}</div>;
+  const plugin = execPluginOf(info.error);
+  if (plugin) {
+    return (
+      <div className="flex max-w-xl flex-col items-start gap-2 p-4 text-sm" data-testid="kube-exec-plugin">
+        <div>{t("This cluster's kubeconfig signs in by running a program on this computer. Allow it only if you trust this command:")}</div>
+        <pre className="w-full whitespace-pre-wrap break-all rounded bg-neutral-950 p-2 font-mono text-[11px] text-neutral-200">
+          {[plugin.command, ...plugin.args].join(" ")}
+        </pre>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="nx-btn nx-btn-primary"
+            onClick={() =>
+              void kubeApi
+                .approveExecPlugin(plugin.command, plugin.args)
+                .then(() => info.refetch())
+                .catch((cause) => pushToast("error", describeError(cause)))
+            }
+          >
+            {t("Allow on this computer")}
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (info.error) {
     return (
       <div className="flex flex-col items-start gap-2 p-4 text-sm">
@@ -118,12 +153,28 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     guarded(`kubectl delete ${resource.resource} ${row.name}`, (confirmation) => kubeApi.delete(assetId, resource, row.namespace ?? "", row.name, confirmation), t("Deleted {name}", { name: row.name }));
   };
   const scaleRow = async (row: KubeRow) => {
-    const value = await promptText(t("Replicas for {name}", { name: row.name }), "1");
+    let current: number;
+    try {
+      current = await kubeApi.replicas(assetId, resource, row.namespace ?? "", row.name);
+    } catch (cause) {
+      pushToast("error", describeError(cause));
+      return;
+    }
+    const value = await promptText(t("Replicas for {name}", { name: row.name }), String(current));
     if (value === null) return;
     const replicas = Number(value.trim());
     if (!Number.isInteger(replicas) || replicas < 0) {
       pushToast("error", t("The replica count must be a whole number of 0 or more"));
       return;
+    }
+    if (replicas === current) return;
+    // Scaling down stops pods; scaling to zero stops all of them.
+    if (replicas < current) {
+      const question =
+        replicas === 0
+          ? t("Scale {name} to 0? All of its pods will be stopped.", { name: row.name })
+          : t("Scale {name} down from {current} to {replicas}? The extra pods will be stopped.", { name: row.name, current, replicas });
+      if (!(await ask(question, { kind: "warning", confirmLabel: t("Scale") }))) return;
     }
     guarded(`kubectl scale ${resource.resource} ${row.name} --replicas=${replicas}`, (confirmation) => kubeApi.scale(assetId, resource, row.namespace ?? "", row.name, replicas, confirmation), t("Scaled {name} to {replicas}", { name: row.name, replicas }));
   };
@@ -154,6 +205,11 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>
         {table.loading && <span className="text-xs text-neutral-500">{t("Loading…")}</span>}
         {table.watchError && <span className="text-xs text-amber-300">{table.watchError}</span>}
+        {table.retryAt !== null && (
+          <span className="text-xs text-amber-300" data-testid="kube-retrying">
+            {t("Retrying at {time}", { time: new Date(table.retryAt).toLocaleTimeString() })}
+          </span>
+        )}
       </div>
       {info.data?.partialErrors && info.data.partialErrors.length > 0 && (
         <div className="text-xs text-amber-300">{t("Some API groups could not be read: {groups}", { groups: info.data.partialErrors.join(", ") })}</div>
@@ -164,9 +220,9 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         <table className="w-full text-left text-xs" data-testid="kube-table">
           <thead className="sticky top-0 bg-neutral-900">
             <tr>
-              {listNamespace === "" && current?.namespaced && <th className="px-2 py-1">{t("Namespace")}</th>}
+              {listNamespace === "" && current?.namespaced && <th className="whitespace-nowrap px-2 py-1">{t("Namespace")}</th>}
               {table.columns.filter((column) => column.priority === 0).map((column) => (
-                <th key={column.name} className="px-2 py-1" title={column.description}>{column.name}</th>
+                <th key={column.name} className="whitespace-nowrap px-2 py-1" title={column.description}>{column.name}</th>
               ))}
             </tr>
           </thead>
@@ -184,9 +240,9 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
                   if (event.key === "ArrowUp") (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
                 }}
               >
-                {listNamespace === "" && current?.namespaced && <td className="px-2 py-1 text-neutral-400">{row.namespace}</td>}
+                {listNamespace === "" && current?.namespaced && <td className="whitespace-nowrap px-2 py-1 text-neutral-400">{row.namespace}</td>}
                 {table.columns.map((column, index) => column.priority === 0 && (
-                  <td key={column.name} className="px-2 py-1">{cellText(row.cells[index])}</td>
+                  <td key={column.name} className="whitespace-nowrap px-2 py-1">{cellText(row.cells[index])}</td>
                 ))}
               </tr>
             ))}
@@ -196,9 +252,11 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
       </div>
       {selected && (
         <div className="flex h-[45%] min-h-0 flex-col gap-2 rounded border border-neutral-800 p-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{selected.namespace ? `${selected.namespace}/` : ""}{selected.name}</span>
-            <span className="flex-1" />
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-medium" title={`${selected.namespace ? `${selected.namespace}/` : ""}${selected.name}`}>
+              {selected.namespace ? `${selected.namespace}/` : ""}
+              {selected.name}
+            </span>
             {isScalable(resource) && (
               <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale")}</button>
             )}

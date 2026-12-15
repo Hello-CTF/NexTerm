@@ -13,7 +13,7 @@ import type {
 import { bytesToBase64 } from "../ui/base64";
 
 export type { KubeAccess, KubeClusterInfo, KubeconfigContext, KubeEvent, KubePodContainers, KubeResourceRef, KubeRow, KubeTable };
-export type { KubeResource } from "./generated/types";
+export type { KubeExecPlugin, KubeResource } from "./generated/types";
 
 // The asset kind of a Kubernetes cluster. "kubernetes" is the older inventory record kind and never connects.
 export const KUBE_ASSET_KIND = "k8s";
@@ -77,6 +77,7 @@ export function decodeStreamData(event: KubeStreamEvent): Uint8Array {
 
 export const kubeApi = {
   parseKubeconfig: (kubeconfig: string) => call("kube_kubeconfig_parse", { kubeconfig }),
+  approveExecPlugin: (command: string, args: string[]) => call("kube_exec_plugin_approve", { command, args }),
   info: (assetId: string, refresh = false) => call("kube_info", { assetId, refresh }),
   namespaces: (assetId: string) => call("kube_namespaces", { assetId }),
   list: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_list", { assetId, resource, namespace }),
@@ -89,6 +90,8 @@ export const kubeApi = {
     call("kube_delete", { assetId, resource, namespace, name, productionConfirmation }),
   scale: (assetId: string, resource: KubeResourceRef, namespace: string, name: string, replicas: number, productionConfirmation?: unknown) =>
     call("kube_scale", { assetId, resource, namespace, name, replicas, productionConfirmation }),
+  replicas: (assetId: string, resource: KubeResourceRef, namespace: string, name: string) =>
+    call("kube_replicas", { assetId, resource, namespace, name }),
   restart: (assetId: string, resource: KubeResourceRef, namespace: string, name: string, productionConfirmation?: unknown) =>
     call("kube_restart", { assetId, resource, namespace, name, productionConfirmation }),
   watch: (

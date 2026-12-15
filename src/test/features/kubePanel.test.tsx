@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   delete: vi.fn(),
   scale: vi.fn(),
   restart: vi.fn(),
+  replicas: vi.fn(),
+  approveExecPlugin: vi.fn(),
   ask: vi.fn(),
   promptText: vi.fn(),
   toast: vi.fn(),
@@ -37,6 +39,8 @@ vi.mock("../../ipc/kubeApi", async (importOriginal) => {
       delete: mocks.delete,
       scale: mocks.scale,
       restart: mocks.restart,
+      replicas: mocks.replicas,
+      approveExecPlugin: mocks.approveExecPlugin,
     },
   };
 });
@@ -187,6 +191,7 @@ describe("KubePanel", () => {
   });
 
   it("scales a deployment to the entered replica count", async () => {
+    mocks.replicas.mockResolvedValue(2);
     mocks.promptText.mockResolvedValue("3");
     mocks.scale.mockResolvedValue(undefined);
     mountPanel();
@@ -199,7 +204,66 @@ describe("KubePanel", () => {
     clickButton(mounted!.container, "Scale");
     await flushUntil(() => mocks.scale.mock.calls.length === 1);
     expect(mocks.scale.mock.calls[0]).toEqual(["k-1", { group: "apps", version: "v1", resource: "deployments" }, "apps", "web-1", 3, undefined]);
+    // The prompt starts from the current replica count, and scaling up needs no extra confirmation.
+    expect(mocks.promptText).toHaveBeenCalledWith("Replicas for web-1", "2");
+    expect(mocks.ask).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.some(([kind]) => kind === "success"));
+  });
+
+  it("confirms before scaling down and does nothing when declined", async () => {
+    mocks.replicas.mockResolvedValue(3);
+    mocks.promptText.mockResolvedValue("0");
+    mocks.ask.mockResolvedValue(false);
+    mountPanel();
+    await flushUntil(() => tableText().includes("web-1"));
+    chooseSelectOption(mounted!.container, "Resource kind", "Deployment");
+    await flushUntil(() => mocks.watch.mock.calls.length === 2 && tableText().includes("web-1"));
+    selectRow("web-1");
+    await flushUntil(() => mounted!.container.textContent?.includes("kind: Pod") === true);
+    clickButton(mounted!.container, "Scale");
+    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    expect(String(mocks.ask.mock.calls[0]![0])).toContain("All of its pods will be stopped");
+    await flushUntil(() => true);
+    expect(mocks.scale).not.toHaveBeenCalled();
+  });
+
+  it("asks once per computer before running a kubeconfig exec plugin", async () => {
+    mocks.info.mockRejectedValueOnce({
+      code: "needs_confirm",
+      message: "allow",
+      detail: { kind: "kube_exec_plugin_approval", plugin: { command: "aws", args: ["eks", "get-token"], hash: "h" } },
+    });
+    mocks.approveExecPlugin.mockResolvedValue({ command: "aws", args: ["eks", "get-token"], hash: "h" });
+    mountPanel();
+    await flushUntil(() => mounted!.container.querySelector('[data-testid="kube-exec-plugin"]') !== null);
+    expect(mounted!.container.querySelector('[data-testid="kube-exec-plugin"] pre')?.textContent).toBe("aws eks get-token");
+    expect(mocks.list).not.toHaveBeenCalled();
+    clickButton(mounted!.container, "Allow on this computer");
+    await flushUntil(() => tableText().includes("web-1"));
+    expect(mocks.approveExecPlugin).toHaveBeenCalledWith("aws", ["eks", "get-token"]);
+  });
+
+  it("retries a failed list with growing delays and shows it is retrying", async () => {
+    vi.useFakeTimers();
+    mocks.list.mockRejectedValueOnce(new Error("unreachable")).mockRejectedValueOnce(new Error("unreachable"));
+    mountPanel();
+    await flushUntil(() => mounted!.container.querySelector('[data-testid="kube-retrying"]') !== null);
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await flushUntil(() => mocks.list.mock.calls.length === 2);
+    // The second failure waits twice as long.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    await flushUntil(() => tableText().includes("web-1"));
+    expect(mocks.list).toHaveBeenCalledTimes(3);
+    expect(mounted!.container.querySelector('[data-testid="kube-retrying"]')).toBeNull();
   });
 
   it("shows the connection error with a retry", async () => {

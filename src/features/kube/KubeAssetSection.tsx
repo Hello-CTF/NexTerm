@@ -67,6 +67,12 @@ export function kubeCredentialKind(authKind: KubeAuthKind): string {
   return `kube_${authKind}`;
 }
 
+// keepsKubeCredential reports whether the asset's stored credential still serves the chosen authentication: only a
+// cluster asset saved with the same method keeps it.
+export function keepsKubeCredential(initial: Pick<Asset, "kind" | "authKind" | "credId"> | null | undefined, authKind: KubeAuthKind): boolean {
+  return !!initial?.credId && initial.kind === "k8s" && initial.authKind === authKind;
+}
+
 export function KubeAssetSection({
   value,
   onChange,
@@ -172,6 +178,14 @@ export function KubeAssetSection({
                 options={contexts.map((item) => ({ value: item.name, label: item.error ? `${item.name} · ${t("cannot be imported")}` : item.name }))}
               />
               {chosen?.error && <div className="text-xs text-amber-300">{chosen.error}</div>}
+              {chosen?.execPlugin && (
+                <div className="text-xs text-amber-300" data-testid="kube-exec-plugin-command">
+                  {t("This context signs in by running a program on this computer; each computer asks once before running it:")}
+                  <pre className="mt-1 whitespace-pre-wrap break-all rounded bg-neutral-950 p-1.5 font-mono text-[11px] text-neutral-200">
+                    {[chosen.execPlugin.command, ...chosen.execPlugin.args].join(" ")}
+                  </pre>
+                </div>
+              )}
               <button type="button" className="nx-btn nx-btn-primary" disabled={!chosen || !!chosen.error} onClick={apply}>
                 {t("Use this context")}
               </button>
