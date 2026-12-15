@@ -253,18 +253,19 @@ func TestAIListOfSecretsShowsNoValues(t *testing.T) {
 	}
 }
 
-func TestAIGetRedactsSecretDataStringDataAndLastApplied(t *testing.T) {
+// A Secret's annotations are dropped: tools such as Helm keep the values in them.
+func TestAIGetRedactsSecretDataStringDataAndAnnotations(t *testing.T) {
 	fake := newAICluster(t)
 	text, err := fake.service().AIGet(context.Background(), "cluster-ai", AIObjectQuery{Kind: "secret", Name: "db"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leaked := range []string{"c3VwZXItc2VjcmV0", "plain-token-value", `"password"`, "managedFields"} {
+	for _, leaked := range []string{"c3VwZXItc2VjcmV0", "plain-token-value", `"password"`, "managedFields", "annotations", LastAppliedAnnotation} {
 		if strings.Contains(text, leaked) {
 			t.Fatalf("%q leaked:\n%s", leaked, text)
 		}
 	}
-	for _, want := range []string{"password: <redacted>", "token: <redacted>", LastAppliedAnnotation + ": <redacted>", "owner: team-a"} {
+	for _, want := range []string{"password: <redacted>", "token: <redacted>", "name: db"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in:\n%s", want, text)
 		}

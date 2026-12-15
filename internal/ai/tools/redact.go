@@ -7,10 +7,12 @@ import (
 	"strings"
 )
 
-var secretPattern = regexp.MustCompile(`(?i)(password|passwd|token|secret|api[_-]?key)(\s*[:=]\s*|\s+)([^\s,;]+)`)
-var authorizationPattern = regexp.MustCompile(`(?i)(authorization\s*[:=]\s*(?:bearer\s+)?)([^\s,;]+)`)
-var bearerPattern = regexp.MustCompile(`(?i)(bearer\s+)([^\s,;]+)`)
-var mysqlPasswordPattern = regexp.MustCompile(`(?i)(mysql(?:\.exe)?\s+[^\r\n]*?-p)([^\s]+)`)
+// secretPattern spans spaces and tabs only, never a line break, so a key at the end of one line never takes the
+// next line's text for its value.
+var secretPattern = regexp.MustCompile(`(?i)(password|passwd|token|secret|api[_-]?key)([ \t]*[:=][ \t]*|[ \t]+)([^\s,;]+)`)
+var authorizationPattern = regexp.MustCompile(`(?i)(authorization[ \t]*[:=][ \t]*(?:bearer[ \t]+)?)([^\s,;]+)`)
+var bearerPattern = regexp.MustCompile(`(?i)(bearer[ \t]+)([^\s,;]+)`)
+var mysqlPasswordPattern = regexp.MustCompile(`(?i)(mysql(?:\.exe)?[ \t]+[^\r\n]*?-p)([^\s]+)`)
 
 func RedactText(value string) string {
 	value = authorizationPattern.ReplaceAllString(value, "$1<redacted>")

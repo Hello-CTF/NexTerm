@@ -275,29 +275,6 @@ func (c *client) aiObject(ctx context.Context, resource KubeResource, namespace,
 	return object, nil
 }
 
-// RedactObject removes what a read view must never show: managed fields, the last-applied annotation (it repeats
-// the whole object, Secret data included) and every value of a Secret's data and stringData.
-func RedactObject(ref KubeResourceRef, object map[string]any) {
-	if metadata, ok := object["metadata"].(map[string]any); ok {
-		delete(metadata, "managedFields")
-		if annotations, ok := metadata["annotations"].(map[string]any); ok {
-			if _, found := annotations[LastAppliedAnnotation]; found {
-				annotations[LastAppliedAnnotation] = redactedValue
-			}
-		}
-	}
-	kind, _ := object["kind"].(string)
-	if (ref.Group == "" && ref.Resource == "secrets") || kind == "Secret" {
-		for _, field := range []string{"data", "stringData"} {
-			if values, ok := object[field].(map[string]any); ok {
-				for key := range values {
-					values[key] = redactedValue
-				}
-			}
-		}
-	}
-}
-
 // AIGet prints one object as YAML with Secret values redacted.
 func (s *Service) AIGet(ctx context.Context, assetID string, query AIObjectQuery) (string, error) {
 	c, resource, namespace, err := s.aiTarget(ctx, assetID, query.Kind, query.Namespace, false)
