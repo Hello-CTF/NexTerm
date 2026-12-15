@@ -1838,6 +1838,9 @@ export const forwardApi = {
       targetPort,
       ...(acknowledgeRisk ? { acknowledgeRisk: true } : {}),
     }) as Promise<ForwardSpec>,
+  // Forwards a local port to a Kubernetes pod or service port; listenPort 0 lets the system choose.
+  createKube: (args: { target: import("./generated/types").KubeTarget; listenHost: string; listenPort: number; acknowledgeRisk?: boolean }) =>
+    call("forward_create_kube", args) as Promise<ForwardSpec>,
   list: () => call("forward_list") as Promise<ForwardSpec[]>,
   retry: (id: string, sessionId?: string) => call("forward_retry", {
     id,

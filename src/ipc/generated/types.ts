@@ -782,6 +782,13 @@ export type ConversationRecoverySummary = {
   truncated: boolean;
 };
 
+export type CreateKubeArgs = {
+  target: KubeTarget;
+  listenHost?: string;
+  listenPort: number;
+  acknowledgeRisk?: boolean;
+};
+
 export type CreateLocalArgs = {
   sessionId: string;
   listenPort: number;

@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { EditorView } from "@codemirror/view";
-import { flushUntil, mount, type MountedView } from "./reactTestUtils";
+import { flush, mount, type MountedView } from "./reactTestUtils";
+
+const language = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("../../features/files/fileLanguages", () => ({ loadFileLanguageExtension: language.load }));
+
 import { KubeYamlEditor } from "../../features/kube/KubeYamlEditor";
 import { CREATE_TEMPLATE, getApplyConflicts, parseChange } from "../../features/kube/kubeYaml";
 
@@ -15,6 +19,7 @@ afterEach(() => {
 
 describe("KubeYamlEditor", () => {
   it("shows the initial text and reports edits", async () => {
+    language.load.mockResolvedValue([]);
     const onChange = vi.fn();
     mounted = mount(createElement(KubeYamlEditor, { initial: "kind: Pod\n", label: "YAML of web", onChange }));
     const content = mounted.container.querySelector('[aria-label="YAML of web"]') as HTMLElement;
@@ -22,8 +27,28 @@ describe("KubeYamlEditor", () => {
     const view = EditorView.findFromDOM(content)!;
     view.dispatch({ changes: { from: view.state.doc.length, insert: "metadata: {}\n" } });
     expect(onChange).toHaveBeenLastCalledWith("kind: Pod\nmetadata: {}\n");
+    // A selection change is not an edit.
+    view.dispatch({ selection: { anchor: 0 } });
+    expect(onChange).toHaveBeenCalledTimes(1);
     // The YAML language pack loads on demand without replacing the text.
-    await flushUntil(() => view.state.doc.toString().includes("metadata"));
+    await flush();
+    expect(language.load).toHaveBeenCalledWith("object.yaml");
+    expect(view.state.doc.toString()).toContain("metadata");
+  });
+
+  it("stays a plain text editor when the language pack fails or arrives after closing", async () => {
+    language.load.mockRejectedValueOnce(new Error("offline"));
+    mounted = mount(createElement(KubeYamlEditor, { initial: "a: 1\n", label: "YAML", onChange: vi.fn() }));
+    await flush();
+    expect(mounted.container.textContent).toContain("a: 1");
+    mounted.unmount();
+    let resolve: (value: unknown[]) => void = () => undefined;
+    language.load.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    mounted = mount(createElement(KubeYamlEditor, { initial: "b: 2\n", label: "YAML", onChange: vi.fn() }));
+    mounted.unmount();
+    mounted = undefined;
+    resolve([]);
+    await flush();
   });
 });
 

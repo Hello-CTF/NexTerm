@@ -1141,9 +1141,12 @@ export const ipcContractManifest = {
       output: { go: "github.com/Hello-CTF/NexTerm/internal/forward.Spec", ts: "Spec" },
     },
     "forward_create_kube": {
+      scope: "forward",
       nested: false,
       channel: false,
       stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/forward.CreateKubeArgs", ts: "CreateKubeArgs" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/forward.Spec", ts: "Spec" },
     },
     "forward_create_remote": {
       scope: "forward",
@@ -3693,7 +3696,6 @@ export const ipcContractManifest = {
     "ai_test_provider",
     "ai_usage_summary",
     "app_info",
-    "forward_create_kube",
     "memory_create",
     "memory_delete",
     "memory_edit",
@@ -4252,6 +4254,10 @@ export interface IPCCommandTypeMap {
   };
   "forward_create": {
     input: contractTypes.CreateLocalArgs;
+    output: contractTypes.Spec;
+  };
+  "forward_create_kube": {
+    input: contractTypes.CreateKubeArgs;
     output: contractTypes.Spec;
   };
   "forward_create_remote": {

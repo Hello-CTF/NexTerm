@@ -916,6 +916,7 @@
       "stream": "none"
     },
     "forward_create_kube": {
+      "scope": "forward",
       "nested": false,
       "channel": false,
       "stream": "none"
@@ -2875,7 +2876,6 @@
     "ai_test_provider",
     "ai_usage_summary",
     "app_info",
-    "forward_create_kube",
     "memory_create",
     "memory_delete",
     "memory_edit",

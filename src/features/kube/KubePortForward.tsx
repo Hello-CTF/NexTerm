@@ -1,0 +1,159 @@
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { forwardApi, type ForwardSpec } from "../../ipc/commands";
+import { useUi } from "../../app/store";
+import { ask } from "../../ui/dialogs";
+import { describeError } from "../../ui/errorText";
+import { t } from "../../i18n";
+import { LOOPBACK, isExposureRisk, isKubeForward, kubeForwardEndpoint, kubeForwardTarget } from "./kubeForward";
+
+function validPort(value: string, allowZero: boolean): number | null {
+  const port = Number(value.trim());
+  if (!value.trim() || !Number.isInteger(port) || port < (allowZero ? 0 : 1) || port > 65535) return null;
+  return port;
+}
+
+function ForwardRow({ forward, onChanged }: { forward: ForwardSpec; onChanged: () => void }) {
+  const pushToast = useUi((state) => state.pushToast);
+  const [busy, setBusy] = useState(false);
+  const address = `${forward.listenHost ?? LOOPBACK}:${forward.listenPort}`;
+  const run = (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    action()
+      .then(() => pushToast("success", done))
+      .catch((cause) => pushToast("error", describeError(cause)))
+      .finally(() => {
+        setBusy(false);
+        onChanged();
+      });
+  };
+  return (
+    <li className="flex flex-wrap items-center gap-2 border-t border-neutral-800/60 py-1 text-xs">
+      <span className="font-mono">{address}</span>
+      <span className="text-neutral-400">→ {kubeForwardTarget(forward)}</span>
+      <span className="text-neutral-500">{kubeForwardEndpoint(forward)}</span>
+      <span className={forward.status === "failed" ? "text-red-300" : forward.status === "reconnecting" ? "text-amber-300" : "text-green-300"}>
+        {forward.status === "failed" ? t("Failed") : forward.status === "reconnecting" ? t("Reconnecting") : t("Running")}
+      </span>
+      {forward.error && <span role="alert" className="w-full break-words text-red-300">{forward.error}</span>}
+      <span className="flex-1" />
+      <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy} onClick={() => run(() => forwardApi.retry(forward.id), t("Forward restarted"))}>
+        {t("Restart")}
+      </button>
+      <button type="button" className="nx-btn nx-btn-danger nx-btn-xs" disabled={busy} onClick={() => run(() => forwardApi.remove(forward.id), t("Stopped"))}>
+        {t("Stop")}
+      </button>
+    </li>
+  );
+}
+
+// KubePortForward starts a port forward to a pod or service port of the cluster and lists the cluster's forwards,
+// which the port forwarding panel also shows with the SSH forwards.
+export function KubePortForward({
+  assetId,
+  namespace,
+  kind,
+  name,
+  defaultPort,
+  onClose,
+}: {
+  assetId: string;
+  namespace: string;
+  kind: "pod" | "service";
+  name: string;
+  defaultPort: number | null;
+  onClose: () => void;
+}) {
+  const pushToast = useUi((state) => state.pushToast);
+  const queryClient = useQueryClient();
+  const forwards = useQuery({ queryKey: ["forwards"], queryFn: () => forwardApi.list(), refetchInterval: 5000 });
+  const [targetPort, setTargetPort] = useState(defaultPort ? String(defaultPort) : "");
+  const [listenPort, setListenPort] = useState("0");
+  const [listenHost, setListenHost] = useState(LOOPBACK);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["forwards"] });
+
+  const target = validPort(targetPort, false);
+  const local = validPort(listenPort, true);
+  const start = async (acknowledgeRisk = false) => {
+    if (target === null || local === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const spec = await forwardApi.createKube({
+        target: { assetId, namespace, kind, name, port: target },
+        listenHost: listenHost.trim(),
+        listenPort: local,
+        ...(acknowledgeRisk ? { acknowledgeRisk: true } : {}),
+      });
+      pushToast("success", t("Forwarding {address} to {target}", { address: `${spec.listenHost ?? listenHost}:${spec.listenPort}`, target: kubeForwardTarget(spec) }));
+      refresh();
+    } catch (cause) {
+      if (!acknowledgeRisk && isExposureRisk(cause)) {
+        const confirmed = await ask(
+          t("{address} is not a loopback address: anyone who can reach it gets into the pod without authentication. Listen there anyway?", { address: listenHost.trim() }),
+          { kind: "warning", confirmLabel: t("Listen anyway") },
+        );
+        if (confirmed) {
+          await start(true);
+          return;
+        }
+      } else {
+        setError(describeError(cause));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mine = (forwards.data ?? []).filter((forward) => isKubeForward(forward) && forward.kube?.target.assetId === assetId);
+  return createPortal(
+    <div className="nx-overlay">
+      <div className="nx-modal nx-modal-md" role="dialog" aria-modal="true" aria-label={t("Port forward")}>
+        <div className="nx-modal-header">
+          <span className="truncate">{kind === "service" ? t("Port forward to service {name}", { name: `${namespace}/${name}` }) : t("Port forward to pod {name}", { name: `${namespace}/${name}` })}</span>
+          <div className="nx-spacer" />
+          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div className="nx-modal-body flex flex-col gap-2 text-xs">
+          <div className="grid grid-cols-[auto_1fr] items-center gap-2">
+            <label htmlFor="kube-forward-target">{kind === "service" ? t("Service port") : t("Pod port")}</label>
+            <input id="kube-forward-target" className="nx-input" inputMode="numeric" value={targetPort} onChange={(event) => setTargetPort(event.target.value)} />
+            <label htmlFor="kube-forward-local">{t("Local port")}</label>
+            <input id="kube-forward-local" className="nx-input" inputMode="numeric" value={listenPort} onChange={(event) => setListenPort(event.target.value)} />
+            <label htmlFor="kube-forward-host">{t("Bind address")}</label>
+            <input id="kube-forward-host" className="nx-input font-mono" value={listenHost} onChange={(event) => setListenHost(event.target.value)} />
+          </div>
+          <div className="text-neutral-400">
+            {t("Local port 0 picks a free port. Connections go through the cluster's API server; the forward stops when the pod goes away and can be restarted, which picks a ready pod again.")}
+          </div>
+          {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
+          {error && <div role="alert" className="whitespace-pre-wrap text-red-300">{error}</div>}
+          <div className="mt-1 font-medium">{t("Port forwards of this cluster")}</div>
+          {mine.length === 0 ? (
+            <div className="text-neutral-500">{t("No port forwards")}</div>
+          ) : (
+            <ul data-testid="kube-forwards">
+              {mine.map((forward) => (
+                <ForwardRow key={forward.id} forward={forward} onChanged={refresh} />
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="nx-modal-footer flex justify-end gap-2">
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>
+            {t("Close")}
+          </button>
+          <button type="button" className="nx-btn nx-btn-primary" disabled={busy || target === null || local === null || !listenHost.trim()} onClick={() => void start()}>
+            {t("Start forward")}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
