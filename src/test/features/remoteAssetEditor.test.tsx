@@ -125,11 +125,11 @@ function mountEditor(initial?: Asset) {
 }
 
 function chooseKind(label: string): void {
-  chooseSelectOption(mounted!.container, "类型", label);
+  chooseSelectOption(mounted!.container, "Type", label);
 }
 
 function chooseVia(label: string): void {
-  chooseSelectOption(mounted!.container, "通过跳板机连接", label);
+  chooseSelectOption(mounted!.container, "Connect through a jump host", label);
 }
 
 function fillRequiredFields(name = "orders-db"): void {
@@ -138,8 +138,8 @@ function fillRequiredFields(name = "orders-db"): void {
 }
 
 async function save(): Promise<void> {
-  const button = clickButton(mounted!.container, "保存");
-  await flushUntil(() => button.textContent?.trim() === "保存" && !button.disabled);
+  const button = clickButton(mounted!.container, "Save");
+  await flushUntil(() => button.textContent?.trim() === "Save" && !button.disabled);
 }
 
 function createdPayload(): Record<string, unknown> {
@@ -166,13 +166,13 @@ describe("AssetEditor remote desktop kinds", () => {
     await flush();
     expect(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')).not.toBeNull();
     expect((mounted!.container.querySelector('input[type="number"]') as HTMLInputElement).value).toBe("3389");
-    expect(field("域")).toBeTruthy();
-    expect(field("每次连接时输入密码")).toBeTruthy();
-    expect(field("启用剪贴板").checked).toBe(true);
-    expect(field("自动同步剪贴板").checked).toBe(true);
-    expect(field("在 Mac 上将 Command 当作 Ctrl").checked).toBe(true);
+    expect(field("Domain")).toBeTruthy();
+    expect(field("Enter the password on every connection")).toBeTruthy();
+    expect(field("Enable clipboard").checked).toBe(true);
+    expect(field("Sync clipboard automatically").checked).toBe(true);
+    expect(field("Treat Command as Ctrl on a Mac").checked).toBe(true);
     expect(mounted!.container.querySelector('button[aria-label="认证方式"]')).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("高级选项");
+    expect(mounted!.container.textContent).not.toContain("Advanced options");
     expect(mounted!.container.querySelector('button[aria-label="分辨率"]')).not.toBeNull();
   });
 
@@ -182,11 +182,11 @@ describe("AssetEditor remote desktop kinds", () => {
     await flush();
     expect((mounted!.container.querySelector('input[type="number"]') as HTMLInputElement).value).toBe("5900");
     expect(mounted!.container.querySelector('input[aria-label="域"]')).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("用户名");
-    expect(field("默认只读").checked).toBe(false);
-    expect(field("在 Mac 上将 Command 当作 Ctrl").checked).toBe(false);
+    expect(mounted!.container.textContent).not.toContain("Username");
+    expect(field("Read-only by default").checked).toBe(false);
+    expect(field("Treat Command as Ctrl on a Mac").checked).toBe(false);
     // Automatic sync is offered only while the clipboard is on.
-    click(field("启用剪贴板"));
+    click(field("Enable clipboard"));
     await flush();
     expect(mounted!.container.querySelector('input[aria-label="自动同步剪贴板"]')).toBeNull();
   });
@@ -196,8 +196,8 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-02");
-    click(field("自动同步剪贴板"));
-    click(field("在 Mac 上将 Command 当作 Ctrl"));
+    click(field("Sync clipboard automatically"));
+    click(field("Treat Command as Ctrl on a Mac"));
     await save();
     expect(createdPayload()).toMatchObject({ kind: "rdp", options: { clipboardAutoSync: false, commandAsCtrl: false } });
   });
@@ -207,9 +207,9 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win7");
-    expect(field("允许旧版 TLS（1.0/1.1）").checked).toBe(false);
+    expect(field("Allow legacy TLS (1.0/1.1)").checked).toBe(false);
     expect(mounted!.container.querySelector('[role="note"]')).toBeNull();
-    click(field("允许旧版 TLS（1.0/1.1）"));
+    click(field("Allow legacy TLS (1.0/1.1)"));
     await flush();
     expect(mounted!.container.querySelector('[role="note"]')?.textContent).toContain("不再安全");
     await save();
@@ -221,8 +221,8 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-h264");
-    expect(field("H.264 图形编码").checked).toBe(true);
-    click(field("H.264 图形编码"));
+    expect(field("H.264 graphics").checked).toBe(true);
+    click(field("H.264 graphics"));
     await save();
     expect(createdPayload()).toMatchObject({ kind: "rdp", options: { h264: false } });
   });
@@ -246,12 +246,12 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-01");
-    setInputValue(field("域"), "CORP");
-    chooseSelectOption(mounted!.container, "分辨率", "自定义");
+    setInputValue(field("Domain"), "CORP");
+    chooseSelectOption(mounted!.container, "Resolution", "Custom");
     await flush();
-    setInputValue(field("宽度"), "1600");
-    setInputValue(field("高度"), "900");
-    click(field("每次连接时输入密码"));
+    setInputValue(field("Width"), "1600");
+    setInputValue(field("Height"), "900");
+    click(field("Enter the password on every connection"));
     await save();
     expect(createdPayload()).toMatchObject({
       kind: "rdp",
@@ -265,7 +265,7 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-01");
-    chooseSelectOption(mounted!.container, "分辨率", "1366 x 768");
+    chooseSelectOption(mounted!.container, "Resolution", "1366 x 768");
     await flush();
     expect(mounted!.container.querySelector('input[aria-label="宽度"]')).toBeNull();
     await save();
@@ -277,15 +277,15 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-01");
-    chooseSelectOption(mounted!.container, "分辨率", "自定义");
+    chooseSelectOption(mounted!.container, "Resolution", "Custom");
     await flush();
-    setInputValue(field("宽度"), "1920");
-    setInputValue(field("高度"), "1080");
+    setInputValue(field("Width"), "1920");
+    setInputValue(field("Height"), "1080");
     await flush();
     expect(mounted!.container.querySelector('input[aria-label="宽度"]')).not.toBeNull();
-    setInputValue(field("宽度"), "1600");
+    setInputValue(field("Width"), "1600");
     await flush();
-    expect((field("宽度") as HTMLInputElement).value).toBe("1600");
+    expect((field("Width") as HTMLInputElement).value).toBe("1600");
   });
 
   it("refuses a fixed resolution that is too small", async () => {
@@ -293,10 +293,10 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-01");
-    chooseSelectOption(mounted!.container, "分辨率", "自定义");
+    chooseSelectOption(mounted!.container, "Resolution", "Custom");
     await flush();
-    setInputValue(field("宽度"), "100");
-    clickButton(mounted!.container, "保存");
+    setInputValue(field("Width"), "100");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mounted!.container.textContent).toContain("分辨率不能小于");
@@ -326,8 +326,8 @@ describe("AssetEditor remote desktop kinds", () => {
     mocks.listAssets.mockResolvedValue([sshAsset("ssh-a", "gateway-a")]);
     mountEditor(makeAsset({ kind: "rdp", port: 3389, username: "admin", options: { viaAssetId: "ssh-a", domain: "OLD", futureOption: "keep", icon: "server" } }));
     await flushUntil(() => mounted!.container.querySelector('button[aria-label="通过跳板机连接"]')?.textContent?.includes("gateway-a") === true);
-    expect(field("域").value).toBe("OLD");
-    setInputValue(field("域"), "NEW");
+    expect(field("Domain").value).toBe("OLD");
+    setInputValue(field("Domain"), "NEW");
     await save();
     expect(updatedPayload()).toMatchObject({ kind: "rdp", options: { viaAssetId: "ssh-a", domain: "NEW", futureOption: "keep", icon: "server" } });
   });
@@ -337,7 +337,7 @@ describe("AssetEditor remote desktop kinds", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-01");
-    click(field("每次连接时输入密码"));
+    click(field("Enter the password on every connection"));
     await flush();
     expect(mounted!.container.querySelector('input[aria-label="凭据密码"]')).toBeNull();
     await save();
@@ -352,10 +352,10 @@ describe("AssetEditor wake-on-LAN options", () => {
     chooseKind("RDP");
     await flush();
     fillRequiredFields("win-01");
-    setInputValue(field("唤醒 MAC 地址"), "AA-BB-CC-DD-EE-01");
+    setInputValue(field("Wake MAC address"), "AA-BB-CC-DD-EE-01");
     await flush();
-    setInputValue(field("唤醒广播地址"), "192.168.1.255");
-    setInputValue(field("唤醒端口"), "7");
+    setInputValue(field("Wake broadcast address"), "192.168.1.255");
+    setInputValue(field("Wake port"), "7");
     await save();
     expect(createdPayload()).toMatchObject({
       kind: "rdp",
@@ -368,16 +368,16 @@ describe("AssetEditor wake-on-LAN options", () => {
     chooseKind("VNC");
     await flush();
     fillRequiredFields("box");
-    setInputValue(field("唤醒 MAC 地址"), "AABBCCDDEE01");
-    clickButton(mounted!.container, "保存");
+    setInputValue(field("Wake MAC address"), "AABBCCDDEE01");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mounted!.container.textContent).toContain("MAC 地址格式无效");
 
-    setInputValue(field("唤醒 MAC 地址"), "AA:BB:CC:DD:EE:01");
+    setInputValue(field("Wake MAC address"), "AA:BB:CC:DD:EE:01");
     await flush();
-    setInputValue(field("唤醒广播地址"), "localhost");
-    clickButton(mounted!.container, "保存");
+    setInputValue(field("Wake broadcast address"), "localhost");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mounted!.container.textContent).toContain("广播地址必须是 IPv4 地址");
@@ -386,8 +386,8 @@ describe("AssetEditor wake-on-LAN options", () => {
   it("removes the wake options when the MAC is cleared and keeps other options", async () => {
     mountEditor(makeAsset({ kind: "rdp", port: 3389, username: "admin", options: { wakeMac: "AA:BB:CC:DD:EE:01", wakePort: 7, futureOption: "keep" } }));
     await flush();
-    expect(field("唤醒 MAC 地址").value).toBe("AA:BB:CC:DD:EE:01");
-    setInputValue(field("唤醒 MAC 地址"), "");
+    expect(field("Wake MAC address").value).toBe("AA:BB:CC:DD:EE:01");
+    setInputValue(field("Wake MAC address"), "");
     await save();
     const options = updatedPayload().options as Record<string, unknown>;
     expect(options.futureOption).toBe("keep");
@@ -410,11 +410,11 @@ describe("AssetEditor telnet", () => {
     expect((mounted!.container.querySelector('input[type="number"]') as HTMLInputElement).value).toBe("23");
     expect(mounted!.container.querySelector('[role="note"]')?.textContent).toContain("Telnet 不加密");
     const labels = [...mounted!.container.querySelectorAll("label.nx-label")].map((label) => label.textContent?.trim());
-    expect(labels).not.toContain("用户名");
-    expect(labels).not.toContain("密码");
+    expect(labels).not.toContain("Username");
+    expect(labels).not.toContain("Password");
     expect(mounted!.container.querySelector('button[aria-label="认证方式"]')).toBeNull();
     expect(mounted!.container.querySelector('button[aria-label="密码"]')).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("高级选项");
+    expect(mounted!.container.textContent).not.toContain("Advanced options");
     expect(mounted!.container.querySelector('button[aria-label="终端编码"]')).not.toBeNull();
   });
 
@@ -423,7 +423,7 @@ describe("AssetEditor telnet", () => {
     chooseKind("Telnet");
     await flush();
     fillRequiredFields("core-switch");
-    chooseSelectOption(mounted!.container, "终端编码", "gbk");
+    chooseSelectOption(mounted!.container, "Terminal encoding", "gbk");
     await save();
     expect(createdPayload()).toMatchObject({
       kind: "telnet",
@@ -452,8 +452,8 @@ describe("AssetEditor telnet", () => {
     chooseKind("Telnet");
     await flush();
     fillRequiredFields("smtp-test");
-    chooseSelectOption(mounted!.container, "本地回显", "始终本地显示");
-    click(field("回车发送 CR LF"));
+    chooseSelectOption(mounted!.container, "Local echo", "Always echo locally");
+    click(field("Enter sends CR LF"));
     await save();
     expect(createdPayload().options).toEqual({ localEcho: "on", sendCrlf: true });
 
@@ -461,9 +461,9 @@ describe("AssetEditor telnet", () => {
     mocks.update.mockClear();
     mountEditor(makeAsset({ id: "sw-3", kind: "telnet", port: 23, username: "", authKind: "none", options: { localEcho: "off", sendCrlf: true } }));
     await flush();
-    expect(field("回车发送 CR LF").checked).toBe(true);
-    chooseSelectOption(mounted!.container, "本地回显", "自动");
-    click(field("回车发送 CR LF"));
+    expect(field("Enter sends CR LF").checked).toBe(true);
+    chooseSelectOption(mounted!.container, "Local echo", "Auto");
+    click(field("Enter sends CR LF"));
     await save();
     expect(updatedPayload().options).toEqual({});
   });
@@ -471,7 +471,7 @@ describe("AssetEditor telnet", () => {
   it("removes the stored encoding when it is set back to UTF-8", async () => {
     mountEditor(makeAsset({ id: "sw-2", kind: "telnet", port: 2323, username: "", authKind: "none", options: { encoding: "gbk" } }));
     await flush();
-    chooseSelectOption(mounted!.container, "终端编码", "utf-8");
+    chooseSelectOption(mounted!.container, "Terminal encoding", "utf-8");
     await save();
     expect(updatedPayload()).toMatchObject({ kind: "telnet", port: 2323, options: {} });
     expect((updatedPayload().options as Record<string, unknown>).encoding).toBeUndefined();

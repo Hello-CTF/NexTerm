@@ -285,7 +285,7 @@ func TestToolResultModelTextCompatibility(t *testing.T) {
 		stream := &SliceStream{}
 		runner := &Runner{store: storage}
 		current := &job{id: "job-1", args: ChatArgs{ConversationID: conversation.ID}, ctx: context.Background(), stream: stream}
-		input := tools.Output{OK: true, Text: "无表", ModelText: "no tables"}
+		input := tools.Output{OK: true, Text: "No tables", ModelText: "no tables"}
 		encoded, err := json.Marshal(input)
 		if err != nil {
 			t.Fatal(err)
@@ -356,7 +356,7 @@ func TestToolResultModelTextCompatibility(t *testing.T) {
 		if err := runner.persistToolCallRows(context.Background(), current, "", "", []schema.ToolCall{namedToolCall("call-1", "db_list_tables", `{}`)}); err != nil {
 			t.Fatal(err)
 		}
-		result := tools.Output{OK: true, Text: "无表", ModelText: "no tables"}
+		result := tools.Output{OK: true, Text: "No tables", ModelText: "no tables"}
 		message := &schema.Message{Role: schema.Tool, ToolCallID: "call-1", ToolName: "db_list_tables"}
 		if err := runner.persistToolResultRows(context.Background(), current, message, result, result.Text); err != nil {
 			t.Fatal(err)
@@ -384,7 +384,7 @@ func TestToolResultModelTextCompatibility(t *testing.T) {
 		if err := json.Unmarshal([]byte(rebuilt[1].Content), &original); err != nil {
 			t.Fatal(err)
 		}
-		if original["text"] != "无表" || original["modelText"] != "no tables" {
+		if original["text"] != "No tables" || original["modelText"] != "no tables" {
 			t.Fatalf("history projection mutated the rebuilt original: %+v", original)
 		}
 	})

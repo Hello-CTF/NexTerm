@@ -129,7 +129,7 @@ function rowTexts(view: MountedView): string[] {
 }
 
 function cwdToggle(view: MountedView): HTMLButtonElement {
-  const button = [...view.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent === "仅当前目录");
+  const button = [...view.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent === "Current directory only");
   if (!button) throw new Error("directory toggle not found");
   return button;
 }
@@ -203,13 +203,13 @@ describe("jump palette command history search", () => {
       expect.objectContaining({ text: "docker", assetId: null, startedFrom: null, startedTo: null, limit: 100, offset: 0 }),
     );
 
-    chooseSelectOption(view.container, "命令历史主机", "web-01");
+    chooseSelectOption(view.container, "Command history host", "web-01");
     await waitForRendered(() =>
       expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ text: "docker", assetId: "a1" })),
     );
 
     const before = Date.now();
-    chooseSelectOption(view.container, "命令历史时间范围", "24 小时");
+    chooseSelectOption(view.container, "Command history time range", "24 hours");
     await waitForRendered(() => {
       const last = mocks.search.mock.calls.at(-1)?.[0] as { startedFrom: number | null };
       expect(last.startedFrom).not.toBeNull();
@@ -232,9 +232,9 @@ describe("jump palette command history search", () => {
     await waitForRendered(() => expect(rowTexts(view)).toHaveLength(3));
     const rows = rowTexts(view);
     expect(rows[0]).toContain("web-01");
-    expect(rows[1]).toContain("已删除的主机");
+    expect(rows[1]).toContain("Deleted hosts");
     expect(rows[1]).toContain("2");
-    expect(rows[2]).toContain("设备");
+    expect(rows[2]).toContain("Device");
     expect(rows[2]).toContain("—");
   });
 
@@ -258,7 +258,7 @@ describe("jump palette command history search", () => {
     await waitForRendered(() => expect(rowTexts(view)).toHaveLength(1));
     keyDown(combobox(view), "Enter");
 
-    expect(mocks.toast).toHaveBeenCalledWith("info", "该命令没有对应的终端记录");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "This command has no matching terminal record");
     expect(onClose).not.toHaveBeenCalled();
     expect(useTranscriptFocus.getState().request).toBeNull();
   });
@@ -317,7 +317,7 @@ describe("jump palette command history search", () => {
     await waitForRendered(() => expect(rowTexts(view)).toHaveLength(1));
     keyDown(combobox(view), "Enter", { shiftKey: true });
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("终端"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Terminal"));
   });
 
   it("ignores a stale response that arrives after a newer one", async () => {
@@ -345,7 +345,7 @@ describe("jump palette command history search", () => {
     const view = await mountPalette();
     await typeCommand(view, ">d");
     await waitForRendered(() => expect(rowTexts(view)).toHaveLength(1));
-    const more = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.includes("加载更多"))!;
+    const more = [...view.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Load more"))!;
     await act(async () => {
       more.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -376,7 +376,7 @@ describe("jump palette command history search", () => {
     await waitForRendered(() => expect(rowTexts(view)[0]).toContain("fresh result"));
     await waitForRendered(() => {
       const button = moreButton();
-      expect(button?.textContent).toContain("加载更多");
+      expect(button?.textContent).toContain("Load more");
       expect(button?.hasAttribute("disabled")).toBe(false);
     });
 
@@ -393,7 +393,7 @@ describe("jump palette command history search", () => {
     expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ text: "make", assetId: null, cwd: null }));
 
     const toggle = cwdToggle(view);
-    expect(toggle.textContent).toContain("仅当前目录");
+    expect(toggle.textContent).toContain("Current directory only");
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     await act(async () => {
       toggle.dispatchEvent(new MouseEvent("click", { bubbles: true }));

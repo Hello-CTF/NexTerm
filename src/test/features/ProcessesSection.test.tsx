@@ -170,7 +170,7 @@ describe("ProcessesSection", () => {
     await flushUntil(() => mocks.kill.mock.calls.length === 2);
     expect(mocks.kill.mock.calls[0][0].force).toBe(true);
     expect(mocks.kill.mock.calls[1][0].force).toBe(true);
-    expect(mocks.confirmDialog.mock.calls[0][0]).toContain("清理");
+    expect(mocks.confirmDialog.mock.calls[0][0]).toContain("cleanup");
   });
 
   it("shows the audit failure and hides actions for pid 1", async () => {
@@ -391,7 +391,7 @@ describe("ProcessesSection paging and links", () => {
     expect(view.container.querySelectorAll("tbody tr")).toHaveLength(50);
     expect(view.container.textContent).toContain("第 1 / 3 页");
     expect(q(view, "[data-list-count]")!.textContent).toBe("共 130 个");
-    click([...view.container.querySelectorAll("button")].find((button) => button.textContent === "下一页")!);
+    click([...view.container.querySelectorAll("button")].find((button) => button.textContent === "Next page")!);
     await flushUntil(() => view.container.textContent!.includes("第 2 / 3 页"));
     expect(q(view, 'tr[data-pid="1050"]')).not.toBeNull();
   });

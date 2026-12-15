@@ -156,7 +156,7 @@ describe("terminal voice input", () => {
     mounted = mount(createElement(Harness, { handle }));
     await speak("list files");
     expect(handle.paste).not.toHaveBeenCalled();
-    const insert = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent === "插入终端");
+    const insert = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent === "Insert into terminal");
     expect(insert).toBeDefined();
     await act(async () => {
       insert!.click();

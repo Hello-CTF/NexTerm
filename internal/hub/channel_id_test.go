@@ -18,7 +18,7 @@ func TestHubRejectsEmptyChannelID(t *testing.T) {
 	if _, err := h.Producer(""); !errors.Is(err, ErrInvalidChannel) {
 		t.Fatalf("producer error = %v", err)
 	}
-	if ErrInvalidChannel.Error() != "通道 ID 不能为空" {
+	if ErrInvalidChannel.Error() != "The channel ID cannot be empty" {
 		t.Fatalf("invalid channel copy = %q", ErrInvalidChannel.Error())
 	}
 }

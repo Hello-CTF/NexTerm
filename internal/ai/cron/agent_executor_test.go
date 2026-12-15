@@ -138,7 +138,7 @@ func TestAgentExecutorFailsWithHonestError(t *testing.T) {
 
 func TestAgentExecutorCancelsOnHITLInterrupt(t *testing.T) {
 	for _, event := range []agent.Event{
-		{Type: "confirmRequired", Tool: "exec_commands", Reason: "写入或编辑文件"},
+		{Type: "confirmRequired", Tool: "exec_commands", Reason: "Write or edit files"},
 		{Type: "questionRequired", Tool: "ask_user"},
 	} {
 		runner := &fakeAgentRunner{emit: func(stream agent.Stream) {

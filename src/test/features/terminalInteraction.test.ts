@@ -65,12 +65,12 @@ describe("confirmMultilinePaste", () => {
     expect(ask).toHaveBeenCalledTimes(1);
     const [message, options] = vi.mocked(ask).mock.calls[0];
     expect(message).toContain("7 行");
-    expect(message).toContain("多行内容可能包含多条命令，部分程序会立即逐行执行，请确认来源和内容。");
+    expect(message).toContain("Multiline content may contain several commands, and some programs run them line by line immediately. Check the source and content.");
     expect(message).toContain("l1");
     expect(message).toContain("l5");
     expect(message).not.toContain("l6");
     expect(message).toContain("…（共 7 行）");
-    expect(options).toEqual({ title: "粘贴多行文本", kind: "warning" });
+    expect(options).toEqual({ title: "Paste multiple lines", kind: "warning" });
   });
 
   it("truncates very long lines in the preview", async () => {

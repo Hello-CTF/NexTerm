@@ -177,7 +177,7 @@ describe("AI input marker", () => {
     expect(aiMark()).toBeNull();
 
     act(() => inputSource?.({ tabId: "kernel-1", source: "ai" }));
-    expect(aiMark()?.textContent).toContain("AI 正在输入");
+    expect(aiMark()?.textContent).toContain("AI typing");
 
     await act(async () => {
       vi.advanceTimersByTime(AI_INPUT_MARK_MS - 1_000);
@@ -210,7 +210,7 @@ describe("ask AI about the selection", () => {
     });
     await flush();
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
-      el.textContent?.includes("向 AI 询问选中内容"),
+      el.textContent?.includes("Ask AI about selection"),
     );
     if (!item) throw new Error("ask AI menu item not found");
     expect(item.textContent).toContain("Ctrl+Shift+Alt+A");
@@ -236,7 +236,7 @@ describe("ask AI about the selection", () => {
       terminalBody().dispatchEvent(new KeyboardEvent("keydown", chord));
     });
     expect(useUi.getState().aiPendingRefs).toEqual([]);
-    expect(useUi.getState().toasts.some((toast) => toast.text === "请先在终端中选中要询问的内容")).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text === "Select the text to ask about in the terminal first")).toBe(true);
 
     harness.selection = "exit status 127";
     const event = new KeyboardEvent("keydown", chord);

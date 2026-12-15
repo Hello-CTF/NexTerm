@@ -80,10 +80,10 @@ describe("takeover accessibility and overlay priority", () => {
     mounted = mount(createElement(TakeoverBanner));
     const status = () => mounted?.container.querySelector('[role="status"]');
     expect(status()?.textContent).toContain("按 Ctrl+Shift+E 可收回控制权");
-    expect(status()?.textContent).not.toContain("未绑定");
+    expect(status()?.textContent).not.toContain("Unbound");
 
     act(() => setKeybinding("reclaimTakeover", null));
-    expect(status()?.textContent).not.toContain("未绑定");
+    expect(status()?.textContent).not.toContain("Unbound");
     expect(status()?.textContent).not.toContain("按 ");
     expect(status()?.textContent).toContain("可收回控制权");
     const reclaimButton = [...(mounted.container.querySelectorAll("button") ?? [])].find(
@@ -97,7 +97,7 @@ describe("takeover accessibility and overlay priority", () => {
     const region = mounted.container.querySelector('[role="region"]');
     const status = mounted.container.querySelector('[role="status"]');
 
-    expect(region?.getAttribute("aria-label")).toBe("AI 终端接管状态");
+    expect(region?.getAttribute("aria-label")).toBe("AI terminal take-over status");
     expect(region?.getAttribute("aria-live")).toBeNull();
     expect(status?.textContent).toContain("AI 正在操作此终端，可写");
     expect(mounted.container.querySelector('[role="timer"]')?.getAttribute("aria-label")).toContain("已用时");

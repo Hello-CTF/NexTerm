@@ -61,8 +61,8 @@ async function click(label: string) {
 }
 async function speak(text: string) {
   mocks.transcript = text;
-  await click("语音输入");
-  await click("停止语音输入");
+  await click("Voice input");
+  await click("Stop voice input");
 }
 
 beforeEach(() => {
@@ -80,8 +80,8 @@ describe("composer voice input", () => {
     textarea().setSelectionRange(6, 6);
     await speak("fix the login bug");
     expect(textarea().value).toBe("please fix the login bug");
-    expect(mounted.container.textContent).toContain("已把语音文字放入输入框");
-    await click("关闭");
+    expect(mounted.container.textContent).toContain("Put the voice text into the input box");
+    await click("Close");
     expect(mounted.container.querySelector(".nx-voice-panel")).toBeNull();
   });
 
@@ -91,9 +91,9 @@ describe("composer voice input", () => {
     await speak("um fix the the login bug");
     expect(mocks.cleanup).toHaveBeenCalledWith("um fix the the login bug", "chat", "prompt");
     expect(textarea().value).toBe("Fix the login bug.");
-    await click("原文");
+    await click("Original");
     expect(textarea().value).toBe("um fix the the login bug");
-    await click("整理后");
+    await click("Cleaned up");
     expect(textarea().value).toBe("Fix the login bug.");
   });
 
@@ -103,7 +103,7 @@ describe("composer voice input", () => {
     await speak("um fix the the login bug");
     expect(mocks.cleanup).not.toHaveBeenCalled();
     expect(textarea().value).toBe("um fix the the login bug");
-    await click("AI 整理");
+    await click("AI cleanup");
     expect(textarea().value).toBe("Fix the login bug.");
   });
 
@@ -114,6 +114,6 @@ describe("composer voice input", () => {
     await speak("a long instruction that lost words");
     expect(textarea().value).toBe("a long instruction that lost words");
     expect(mounted.container.textContent).toContain("丢失了较多内容");
-    expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "AI 整理")).toBe(false);
+    expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "AI cleanup")).toBe(false);
   });
 });

@@ -133,11 +133,11 @@ function viaOptions(): string[] {
 }
 
 function chooseKind(label: string): void {
-  chooseSelectOption(mounted!.container, "类型", label);
+  chooseSelectOption(mounted!.container, "Type", label);
 }
 
 function chooseVia(label: string): void {
-  chooseSelectOption(mounted!.container, "通过 SSH 资产连接", label);
+  chooseSelectOption(mounted!.container, "Connect through an SSH asset", label);
 }
 
 function fillRequiredFields(name = "orders-db"): void {
@@ -146,8 +146,8 @@ function fillRequiredFields(name = "orders-db"): void {
 }
 
 async function save(): Promise<void> {
-  const button = clickButton(mounted!.container, "保存");
-  await flushUntil(() => button.textContent?.trim() === "保存" && !button.disabled);
+  const button = clickButton(mounted!.container, "Save");
+  await flushUntil(() => button.textContent?.trim() === "Save" && !button.disabled);
 }
 
 function createdPayload(): Record<string, unknown> {
@@ -165,7 +165,7 @@ describe("AssetEditor database SSH tunnel", () => {
     mountEditor();
     chooseKind("PostgreSQL");
     await flush();
-    expect(viaSelect().textContent).toContain("直连");
+    expect(viaSelect().textContent).toContain("Direct");
 
     fillRequiredFields();
     await save();
@@ -188,7 +188,7 @@ describe("AssetEditor database SSH tunnel", () => {
     expect(mocks.listAssets).toHaveBeenCalled();
     const labels = viaOptions();
     expect(labels).toHaveLength(3);
-    expect(labels[0]).toContain("直连");
+    expect(labels[0]).toContain("Direct");
     expect(labels[1]).toContain("gateway-a");
     expect(labels[2]).toContain("gateway-b");
     expect(mounted!.container.textContent).toContain("不会自动连接");
@@ -225,7 +225,7 @@ describe("AssetEditor database SSH tunnel", () => {
     await flushUntil(() => viaSelect().textContent?.includes("gateway-a") === true);
     expect(viaSelect().textContent).toContain("gateway-a");
 
-    chooseVia("直连");
+    chooseVia("Direct");
     await save();
     expect(updatedPayload().options).toEqual({ futureOption: "keep" });
   });

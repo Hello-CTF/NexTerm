@@ -162,7 +162,7 @@ func TestPreviewXshellSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkClientHosts(t, preview, []wantClientHost{
-		{alias: "跳板机", hostname: "jump.example.com", port: 22, username: "ops", auth: "password", warning: `代理 "corp-proxy"`},
+		{alias: "Jump host", hostname: "jump.example.com", port: 22, username: "ops", auth: "password", warning: `代理 "corp-proxy"`},
 		{alias: "db01", hostname: "db01.example.com", port: 2200, username: "dba", group: "生产/数据库", warning: "id_rsa_2048"},
 	})
 	requireDiagnostic(t, preview, "session-protocol-skipped", "TELNET")

@@ -353,7 +353,7 @@ describe("desktop device session identity resolution", () => {
 		await flush();
 		expectDevicePreserved();
 		expect(mounted!.container.textContent ?? "").not.toContain("Alice");
-		expect(mounted!.container.textContent ?? "").not.toContain("修改密码");
+		expect(mounted!.container.textContent ?? "").not.toContain("Change password");
 
 		const recovered = deferred<SyncStatus>();
 		mocks.status.mockImplementationOnce(() => recovered.promise);

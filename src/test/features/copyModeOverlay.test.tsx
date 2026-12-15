@@ -54,7 +54,7 @@ describe("CopyModeOverlay", () => {
     await act(async () => root!.render(createElement(CopyModeOverlay, { controller: controller!, term: term! })));
     expect(container!.querySelector("[data-testid=copy-mode]")).toBeNull();
     await act(async () => controller!.enter());
-    expect(container!.querySelector("[role=status]")?.textContent).toBe("复制模式 · v 选择 · y 复制 · Esc 退出");
+    expect(container!.querySelector("[role=status]")?.textContent).toBe("Copy mode · v select · y copy · Esc exit");
     await act(async () => controller!.exit());
     expect(container!.querySelector("[data-testid=copy-mode]")).toBeNull();
   });

@@ -306,7 +306,7 @@ func testHandshake(t *testing.T, c carrier) {
 				return
 			}
 			if refuse {
-				pending.Refuse(Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "设备凭据无效"})
+				pending.Refuse(Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "The device credential is invalid"})
 				serverDone <- nil
 				return
 			}
@@ -391,7 +391,7 @@ func testGoaway(t *testing.T, c carrier) {
 	if accepted == nil {
 		t.Fatal("server handshake failed")
 	}
-	accepted.Goaway(Reply{Status: http.StatusUnauthorized, Code: "forbidden", Message: "会话无效或缺失，请重新登录"})
+	accepted.Goaway(Reply{Status: http.StatusUnauthorized, Code: "forbidden", Message: "The session is invalid or missing; sign in again"})
 	select {
 	case <-link.Done():
 	case <-time.After(5 * time.Second):

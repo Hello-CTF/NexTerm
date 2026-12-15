@@ -79,13 +79,13 @@ afterEach(async () => {
 describe("AuditTimelineView desktop export", () => {
   it("describes the local scope on desktop", async () => {
     await openView();
-    expect(text()).toContain("显示本机全部记录");
+    expect(text()).toContain("Showing all records on this device");
   });
 
   it("saves the CSV to the picked path", async () => {
     mocks.pickSavePath.mockResolvedValue("/tmp/out.csv");
     await openView();
-    clickButton(mounted!.container, "导出 CSV");
+    clickButton(mounted!.container, "Export CSV");
     await flushUntil(() => mocks.save.mock.calls.length > 0);
     const [path, content] = mocks.save.mock.calls[0] as [string, string];
     expect(path).toBe("/tmp/out.csv");
@@ -97,11 +97,11 @@ describe("AuditTimelineView desktop export", () => {
   it("does nothing visible when the save dialog is cancelled", async () => {
     mocks.pickSavePath.mockResolvedValue(null);
     await openView();
-    clickButton(mounted!.container, "导出 CSV");
+    clickButton(mounted!.container, "Export CSV");
     await flushUntil(() => mocks.pickSavePath.mock.calls.length > 0);
     await flush();
     expect(mocks.save).not.toHaveBeenCalled();
     expect(text()).not.toContain("导出失败");
-    expect(text()).not.toContain("已导出");
+    expect(text()).not.toContain("Exported");
   });
 });

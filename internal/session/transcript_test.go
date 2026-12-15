@@ -721,7 +721,7 @@ func TestTranscriptDurableRecoveryRecordsOnlyLiveOutput(t *testing.T) {
 		Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(),
 		Durable: provider, Transcripts: firstRecorder,
 	})
-	connected, err := first.Connect(context.Background(), Asset{ID: "asset-local", Name: "当前设备", Kind: KindLocal})
+	connected, err := first.Connect(context.Background(), Asset{ID: "asset-local", Name: "This device", Kind: KindLocal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,7 +756,7 @@ func TestTranscriptDurableRecoveryRecordsOnlyLiveOutput(t *testing.T) {
 		Durable: provider, Transcripts: secondRecorder,
 	})
 	t.Cleanup(func() { _ = second.Close() })
-	recovered, err := second.Connect(context.Background(), Asset{ID: "asset-local", Name: "当前设备", Kind: KindLocal})
+	recovered, err := second.Connect(context.Background(), Asset{ID: "asset-local", Name: "This device", Kind: KindLocal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -793,7 +793,7 @@ func TestTranscriptDurableRecoveryRepeatedNoDuplication(t *testing.T) {
 		Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(),
 		Durable: provider, Transcripts: firstRecorder,
 	})
-	connected, err := first.Connect(context.Background(), Asset{ID: "asset-local", Name: "当前设备", Kind: KindLocal})
+	connected, err := first.Connect(context.Background(), Asset{ID: "asset-local", Name: "This device", Kind: KindLocal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -824,7 +824,7 @@ func TestTranscriptDurableRecoveryRepeatedNoDuplication(t *testing.T) {
 			Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(),
 			Durable: provider, Transcripts: recorder,
 		})
-		recovered, err := manager.Connect(context.Background(), Asset{ID: "asset-local", Name: "当前设备", Kind: KindLocal})
+		recovered, err := manager.Connect(context.Background(), Asset{ID: "asset-local", Name: "This device", Kind: KindLocal})
 		if err != nil {
 			t.Fatal(err)
 		}

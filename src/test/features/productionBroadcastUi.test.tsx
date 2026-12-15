@@ -203,7 +203,7 @@ function sendInput(data: string): void {
 function typedBroadcastChallenge() {
   return {
     code: "needs_confirm",
-    message: "生产环境广播需要输入实际环境名确认",
+    message: "Broadcasting in a production environment requires typing the actual environment name to confirm",
     detail: {
       kind: "broadcast_production_confirmation",
       targetSetHash: "a".repeat(64),
@@ -305,13 +305,13 @@ describe("terminal broadcast typed production confirmation", () => {
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') !== null);
 
     const cancel = [...broadcastDialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "取消",
+      (button) => button.textContent?.trim() === "Cancel",
     );
     if (!cancel) throw new Error("broadcast cancel button not found");
     click(cancel);
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') === null);
     expect(harness.write).not.toHaveBeenCalled();
-    expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("已取消生产广播，待确认输入未发送");
+    expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("Production broadcast canceled; the pending input was not sent");
   });
 });
 

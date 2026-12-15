@@ -62,7 +62,7 @@ describe("pasteUploadFiles", () => {
   it("reports file items the browser will not hand over instead of dropping them silently", () => {
     expect(pasteUploadFiles(dataTransferWith([{ kind: "file", type: "image/png", file: null }]))).toEqual({
       files: [],
-      skipped: ["无法读取的项目"],
+      skipped: ["Items that cannot be read"],
     });
   });
 

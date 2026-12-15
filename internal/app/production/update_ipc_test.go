@@ -307,7 +307,7 @@ func TestUpdateInstallIPCPreservesKnownUserErrors(t *testing.T) {
 		message string
 		code    ipc.Code
 	}{
-		{name: "concurrent install", kind: update.UserErrorBadParam, message: "正在安装更新，请稍候", code: ipc.CodeBadParam},
+		{name: "concurrent install", kind: update.UserErrorBadParam, message: "Installing the update. Please wait.", code: ipc.CodeBadParam},
 		{name: "version mismatch", kind: update.UserErrorBadParam, message: "待安装版本 0.2.2 与最新版本 0.3.0 不一致", code: ipc.CodeBadParam},
 		{name: "version unavailable", kind: update.UserErrorNotFound, message: "版本 0.3.0 不存在或不可用", code: ipc.CodeNotFound},
 		{name: "check failure", kind: update.UserErrorIO, message: "检查更新失败: GitHub Releases API 返回 503 Service Unavailable", code: ipc.CodeIO},
@@ -363,7 +363,7 @@ func TestUpdateInstallIPCPreservesLinuxDebErrors(t *testing.T) {
 			archive: func(t *testing.T) (string, []byte) {
 				return fmt.Sprintf("nexterm-desktop_linux_%s_0.3.0.deb", runtime.GOARCH), []byte("not a deb")
 			},
-			message: func(string) string { return "不是合法的 deb 包" },
+			message: func(string) string { return "Not a valid deb package" },
 		},
 		{
 			name: "gzip failure",
@@ -474,7 +474,7 @@ func TestUpdateInstallIPCHidesUnknownErrors(t *testing.T) {
 	if response.OK || response.Error == nil {
 		t.Fatalf("install response = %+v", response)
 	}
-	if response.Error.Code != ipc.CodeInternal || response.Error.Message != "内部错误，请稍后重试" {
+	if response.Error.Code != ipc.CodeInternal || response.Error.Message != "Internal error; try again later" {
 		t.Fatalf("install error = %+v", response.Error)
 	}
 	if strings.Contains(response.Error.Message, managerErr.Error()) {

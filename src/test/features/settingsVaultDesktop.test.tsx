@@ -76,7 +76,7 @@ function withClient(node: React.ReactElement): MountedView {
 
 function vaultCard(): HTMLElement | null {
   for (const section of mounted?.container.querySelectorAll("section") ?? []) {
-    if (section.textContent?.includes("凭据保护")) return section;
+    if (section.textContent?.includes("Credential protection")) return section;
   }
   return null;
 }
@@ -106,17 +106,17 @@ describe("Desktop credential protection disable paths", () => {
     vi.mocked(ask).mockResolvedValue(true);
     vi.mocked(promptText).mockResolvedValue("current-password");
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
     protectionToggle()!.click();
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
 
     expect(ask).toHaveBeenCalledWith(expect.stringContaining("系统级密钥保护"));
-    expect(promptText).toHaveBeenCalledWith("输入当前保护密码：", "", { secret: true });
+    expect(promptText).toHaveBeenCalledWith("Enter the current protection password:", "", { secret: true });
     expect(mocks.initDpapi).toHaveBeenCalledWith("current-password");
     expect(mocks.changePassword).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已关闭密码保护");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Password protection turned off");
   });
 
   it("does not invoke any disable path when password entry is canceled", async () => {
@@ -124,11 +124,11 @@ describe("Desktop credential protection disable paths", () => {
     vi.mocked(ask).mockResolvedValue(true);
     vi.mocked(promptText).mockResolvedValue(null);
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
     protectionToggle()!.click();
     await flushUntil(() => vi.mocked(promptText).mock.calls.length > 0);
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
     expect(mocks.initDpapi).not.toHaveBeenCalled();
     expect(mocks.changePassword).not.toHaveBeenCalled();
   });
@@ -139,7 +139,7 @@ describe("Desktop credential protection disable paths", () => {
     vi.mocked(ask).mockResolvedValue(true);
     vi.mocked(promptText).mockResolvedValue("current-password");
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
     protectionToggle()!.click();
     await flushUntil(() => mocks.changePassword.mock.calls.length > 0);
@@ -148,43 +148,43 @@ describe("Desktop credential protection disable paths", () => {
     expect(mocks.changePassword).toHaveBeenCalledWith("current-password", "");
     expect(mocks.initDpapi).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已关闭密码保护");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Password protection turned off");
   });
 
   it("uses DPAPI migration instead of an empty password when both new fields are left blank", async () => {
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
-    click(buttonWithText(vaultCard()!, "修改密码")!);
-    await flushUntil(() => passwordField(vaultCard()!, "当前密码") !== null);
+    click(buttonWithText(vaultCard()!, "Change password")!);
+    await flushUntil(() => passwordField(vaultCard()!, "Current password") !== null);
     expect(vaultCard()?.textContent).toContain("将关闭密码保护");
-    await submitPasswordForm(vaultCard()!, { current: "current-password" }, "关闭密码保护");
+    await submitPasswordForm(vaultCard()!, { current: "current-password" }, "Turn off password protection");
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
 
     expect(mocks.initDpapi).toHaveBeenCalledWith("current-password");
     expect(mocks.changePassword).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已关闭密码保护 · 凭据改由系统级密钥保护");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Password protection turned off · credentials are now protected by a system-level key");
   });
   it("keeps the form open with the error when the current password is wrong", async () => {
     mocks.unlock.mockRejectedValueOnce({ code: "bad_master_password", message: "incorrect protection password" });
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("已开启"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
 
-    click(buttonWithText(vaultCard()!, "修改密码")!);
-    await flushUntil(() => passwordField(vaultCard()!, "当前密码") !== null);
-    await submitPasswordForm(vaultCard()!, { current: "wrong-password", next: "new-password-1" }, "确认修改");
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("保护密码不正确，请重新输入"));
+    click(buttonWithText(vaultCard()!, "Change password")!);
+    await flushUntil(() => passwordField(vaultCard()!, "Current password") !== null);
+    await submitPasswordForm(vaultCard()!, { current: "wrong-password", next: "new-password-1" }, "Confirm change");
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("The protection password is incorrect; enter it again"));
 
     expect(mocks.unlock).toHaveBeenCalledWith("wrong-password");
     expect(mocks.changePassword).not.toHaveBeenCalled();
     expect(mocks.initDpapi).not.toHaveBeenCalled();
-    expect(passwordField(vaultCard()!, "当前密码")).not.toBeNull();
+    expect(passwordField(vaultCard()!, "Current password")).not.toBeNull();
   });
   it("distinguishes local key storage from sync upload requirements in desktop copy", async () => {
     mounted = withClient(createElement(SettingsView));
     await flushUntil(() =>
-      (vaultCard()?.textContent ?? "").includes("已开启") &&
+      (vaultCard()?.textContent ?? "").includes("On") &&
       (mounted!.container.textContent ?? "").includes("密钥加密保存在本实例"),
     );
     const text = mounted.container.textContent ?? "";
@@ -198,44 +198,44 @@ describe("Desktop passwordless vault", () => {
   it("shows encryption enabled without a password, with set-password primary and disable-encryption secondary actions", async () => {
     mocks.vaultStatus.mockResolvedValue(PASSWORDLESS_SYSTEM_VAULT);
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("加密已启用 · 未设置密码"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("Encryption enabled · no password set"));
 
     const buttons = Array.from(vaultCard()?.querySelectorAll("button") ?? []).map(
       (b) => b.textContent,
     );
-    expect(buttons).toContain("设置密码");
-    expect(buttons).toContain("关闭加密");
-    expect(buttons).not.toContain("修改密码");
+    expect(buttons).toContain("Set password");
+    expect(buttons).toContain("Turn off encryption");
+    expect(buttons).not.toContain("Change password");
     expect(protectionToggle()!.checked).toBe(false);
-    expect(vaultCard()?.textContent).not.toContain("闲置自动锁定");
+    expect(vaultCard()?.textContent).not.toContain("Auto-lock when idle");
   });
 
   it("sets a new password with an empty old password without asking for the old password", async () => {
     mocks.vaultStatus.mockResolvedValue(PASSWORDLESS_SYSTEM_VAULT);
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("加密已启用 · 未设置密码"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("Encryption enabled · no password set"));
 
-    click(buttonWithText(vaultCard()!, "设置密码")!);
-    await flushUntil(() => passwordField(vaultCard()!, "新密码") !== null);
-    expect(passwordField(vaultCard()!, "当前密码")).toBeNull();
-    await submitPasswordForm(vaultCard()!, { next: "brand-new-password" }, "设置密码");
+    click(buttonWithText(vaultCard()!, "Set password")!);
+    await flushUntil(() => passwordField(vaultCard()!, "New password") !== null);
+    expect(passwordField(vaultCard()!, "Current password")).toBeNull();
+    await submitPasswordForm(vaultCard()!, { next: "brand-new-password" }, "Set password");
     await flushUntil(() => mocks.changePassword.mock.calls.length > 0);
 
     expect(mocks.unlock).toHaveBeenCalledWith("");
     expect(mocks.changePassword).toHaveBeenCalledWith("", "brand-new-password");
     expect(mocks.initDpapi).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已开启密码保护 · 凭据不受影响");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Password protection turned on · credentials are not affected");
   });
   it("migrates to system key protection with an empty password after disable-encryption confirmation", async () => {
     mocks.vaultStatus.mockResolvedValue(PASSWORDLESS_SYSTEM_VAULT);
     const { ask, promptText } = await import("../../ui/dialogs");
     vi.mocked(ask).mockResolvedValue(true);
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("加密已启用 · 未设置密码"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("Encryption enabled · no password set"));
 
     const offButton = Array.from(vaultCard()?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent === "关闭加密",
+      (b) => b.textContent === "Turn off encryption",
     )!;
     offButton.click();
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
@@ -245,7 +245,7 @@ describe("Desktop passwordless vault", () => {
     expect(mocks.changePassword).not.toHaveBeenCalled();
     expect(promptText).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已关闭加密 · 凭据改由系统级密钥保护");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Encryption turned off · credentials are now protected by a system-level key");
   });
 
   it("does not call any API when disable-encryption confirmation is canceled", async () => {
@@ -253,10 +253,10 @@ describe("Desktop passwordless vault", () => {
     const { ask } = await import("../../ui/dialogs");
     vi.mocked(ask).mockResolvedValue(false);
     mounted = withClient(createElement(SettingsView));
-    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("加密已启用 · 未设置密码"));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("Encryption enabled · no password set"));
 
     const offButton = Array.from(vaultCard()?.querySelectorAll("button") ?? []).find(
-      (b) => b.textContent === "关闭加密",
+      (b) => b.textContent === "Turn off encryption",
     )!;
     offButton.click();
     await flushUntil(() => vi.mocked(ask).mock.calls.length > 0);

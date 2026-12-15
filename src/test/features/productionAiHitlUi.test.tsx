@@ -114,9 +114,9 @@ async function show(): Promise<void> {
 async function sendAndEmit(events: Record<string, unknown>[]): Promise<void> {
   const input = mounted?.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='消息输入']");
   if (!input) throw new Error("message input not found");
-  setInputValue(input, "继续");
+  setInputValue(input, "Continue");
   const send = [...(mounted?.container.querySelectorAll("button") ?? [])].find(
-    (b) => b.getAttribute("title") === "发送（Enter）",
+    (b) => b.getAttribute("title") === "Send (Enter)",
   );
   click(send as HTMLButtonElement);
   await flush();
@@ -209,10 +209,10 @@ describe("AI HITL typed environment confirmation", () => {
     ]);
 
     expect(environmentInput("production")).toBeDefined();
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(false);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Allow once"));
 
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm).toHaveBeenCalledWith({
@@ -231,12 +231,12 @@ describe("AI HITL typed environment confirmation", () => {
       confirmEvent("call-2", { requiredEnvironmentNames: ["live", "production"] }),
     ]);
 
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("live"), "live");
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(false);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Allow once"));
 
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm.mock.calls[0][0].environmentNames).toEqual(["live", "production"]);
@@ -250,8 +250,8 @@ describe("AI HITL typed environment confirmation", () => {
     ]);
 
     setInputValue(environmentInput("live"), "live");
-    expect(decisionButton("允许一次").disabled).toBe(true);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(true);
+    await clickAndFlush(decisionButton("Allow once"));
     await flush();
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
@@ -264,9 +264,9 @@ describe("AI HITL typed environment confirmation", () => {
     ]);
 
     setInputValue(environmentInput("production"), "staging");
-    expect(mounted?.container.textContent).toContain("环境名不匹配");
-    expect(decisionButton("允许一次").disabled).toBe(true);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(mounted?.container.textContent).toContain("Environment name does not match");
+    expect(decisionButton("Allow once").disabled).toBe(true);
+    await clickAndFlush(decisionButton("Allow once"));
     await flush();
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
@@ -282,8 +282,8 @@ describe("AI HITL typed environment confirmation", () => {
     // required cardinality, so nothing is sent.
     setInputValue(environmentInput("live"), "production");
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(true);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(true);
+    await clickAndFlush(decisionButton("Allow once"));
     await flush();
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
@@ -295,8 +295,8 @@ describe("AI HITL typed environment confirmation", () => {
       confirmEvent("call-6", { requiredEnvironmentNames: ["production"] }),
     ]);
 
-    expect(decisionButton("拒绝").disabled).toBe(false);
-    await clickAndFlush(decisionButton("拒绝"));
+    expect(decisionButton("Deny").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Deny"));
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm).toHaveBeenCalledWith({
       jobId: "job-1",
@@ -314,7 +314,7 @@ describe("AI HITL typed environment confirmation", () => {
       confirmEvent("call-7", { requiredEnvironmentNames: ["production"] }),
     ]);
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(false);
+    expect(decisionButton("Allow once").disabled).toBe(false);
 
     act(() => {
       mocks.channels[0].onEvent(confirmEvent("call-7-restart", {
@@ -328,9 +328,9 @@ describe("AI HITL typed environment confirmation", () => {
     // The stale attempt's typed name never carries over: the fresh challenge
     // starts empty and locked again.
     expect(environmentInput("production").value).toBe("");
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("production"), "production");
-    await clickAndFlush(decisionButton("允许一次"));
+    await clickAndFlush(decisionButton("Allow once"));
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm.mock.calls[0][0]).toMatchObject({
       callId: "call-7-restart",
@@ -345,7 +345,7 @@ describe("AI HITL typed environment confirmation", () => {
       confirmEvent("call-r1", { requiredEnvironmentNames: ["production"] }),
     ]);
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(false);
+    expect(decisionButton("Allow once").disabled).toBe(false);
 
     // 直接替换卡片：flushSync 让新卡立即提交，passive effect 尚未运行——
     // 新卡首帧就必须锁定（不得沿用上一卡的 canConfirm），随后提交也不得把
@@ -354,15 +354,15 @@ describe("AI HITL typed environment confirmation", () => {
       flushSync(() => {
         mocks.channels[0].onEvent(confirmEvent("call-r2", { requiredEnvironmentNames: ["production"] }));
       });
-      expect(decisionButton("允许一次").disabled).toBe(true);
-      click(decisionButton("允许一次"));
+      expect(decisionButton("Allow once").disabled).toBe(true);
+      click(decisionButton("Allow once"));
     });
     await flush();
     expect(mocks.confirm).not.toHaveBeenCalled();
 
     // 为 call-r2 重新输入后，只发送 call-r2 的 names
     setInputValue(environmentInput("production"), "production");
-    await clickAndFlush(decisionButton("允许一次"));
+    await clickAndFlush(decisionButton("Allow once"));
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm.mock.calls[0][0]).toMatchObject({
       callId: "call-r2",
@@ -395,8 +395,8 @@ describe("AI HITL typed environment confirmation", () => {
     ]);
 
     expect(mounted?.container.querySelector("input[aria-label='输入环境名 production']")).toBeNull();
-    expect(decisionButton("允许一次").disabled).toBe(false);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Allow once"));
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm).toHaveBeenCalledWith({
       jobId: "job-1",
@@ -458,17 +458,17 @@ describe("AI HITL restored from a snapshot", () => {
     mounted = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
     await flush();
     await flushUntil(() => mounted!.container.querySelector('[aria-label="生产环境名列表"]') !== null
-      || mounted!.container.textContent?.includes("需要你确认") === true);
+      || mounted!.container.textContent?.includes("Needs your confirmation") === true);
   }
 
   it("restores a single-target production challenge and sends only the typed names", async () => {
     await showRestored([interruptOf({ requiredEnvironmentNames: ["production"] })]);
 
     expect(mounted!.container.querySelector('[aria-label="生产环境名列表"]')).not.toBeNull();
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(false);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Allow once"));
 
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm.mock.calls[0][0]).toEqual({
@@ -483,12 +483,12 @@ describe("AI HITL restored from a snapshot", () => {
   it("restores a multi-target production challenge and requires every name", async () => {
     await showRestored([interruptOf({ requiredEnvironmentNames: ["live", "production"] })]);
 
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("live"), "live");
-    expect(decisionButton("允许一次").disabled).toBe(true);
+    expect(decisionButton("Allow once").disabled).toBe(true);
     setInputValue(environmentInput("production"), "production");
-    expect(decisionButton("允许一次").disabled).toBe(false);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Allow once"));
 
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm.mock.calls[0][0].environmentNames).toEqual(["live", "production"]);
@@ -498,8 +498,8 @@ describe("AI HITL restored from a snapshot", () => {
     await showRestored([interruptOf({ requiredEnvironmentNames: ["live", "production"] })]);
 
     setInputValue(environmentInput("live"), "live");
-    expect(decisionButton("允许一次").disabled).toBe(true);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(true);
+    await clickAndFlush(decisionButton("Allow once"));
     await flush();
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
@@ -508,8 +508,8 @@ describe("AI HITL restored from a snapshot", () => {
     await showRestored([interruptOf({ requiredEnvironmentNames: ["production"] })]);
 
     setInputValue(environmentInput("production"), "staging");
-    expect(decisionButton("允许一次").disabled).toBe(true);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(true);
+    await clickAndFlush(decisionButton("Allow once"));
     await flush();
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
@@ -518,8 +518,8 @@ describe("AI HITL restored from a snapshot", () => {
     await showRestored([interruptOf()]);
 
     expect(mounted!.container.querySelector('[aria-label="生产环境名列表"]')).toBeNull();
-    expect(decisionButton("允许一次").disabled).toBe(false);
-    await clickAndFlush(decisionButton("允许一次"));
+    expect(decisionButton("Allow once").disabled).toBe(false);
+    await clickAndFlush(decisionButton("Allow once"));
     await flushUntil(() => mocks.confirm.mock.calls.length === 1);
     expect(mocks.confirm.mock.calls[0][0]).toEqual({
       jobId: "run-needed",

@@ -298,7 +298,7 @@ describe("AiSidebar image paste and attachment", () => {
     await flushUntil(() => view!.container.querySelector('[aria-label="脱敏已开启"]') !== null);
     dispatchPaste(view!, pasteDataTransfer([imageItem(png("ack.png"))], []));
     await flushUntil(() => view!.container.textContent?.includes(PRIVACY_IMAGE_NOTICE) ?? false);
-    const ack = [...view!.container.querySelectorAll("button")].find((item) => item.textContent === "确定")!;
+    const ack = [...view!.container.querySelectorAll("button")].find((item) => item.textContent === "OK")!;
     click(ack);
     await flush();
     expect(view!.container.textContent).not.toContain(PRIVACY_IMAGE_NOTICE);

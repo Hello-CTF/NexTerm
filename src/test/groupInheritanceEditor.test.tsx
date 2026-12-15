@@ -45,7 +45,7 @@ let mounted: MountedView | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
-  mocks.groupList.mockResolvedValue([{ id: "g1", parentId: null, name: "生产环境", sort: 0, createdAt: 1, updatedAt: 1 }]);
+  mocks.groupList.mockResolvedValue([{ id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1 }]);
   mocks.listAssets.mockResolvedValue([
     { id: "jump-1", kind: "ssh", name: "bastion", host: "10.0.0.2", port: 22, options: {} },
   ]);
@@ -82,14 +82,14 @@ describe("group editor connection defaults", () => {
     await flush();
     const name = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="生产环境"]')!;
     setInputValue(name, "预发");
-    clickButton(mounted!.container, "连接默认值");
+    clickButton(mounted!.container, "Connection defaults");
     const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="留空则不设置"]')!;
     setInputValue(username, "deploy");
-    chooseSelectOption(mounted!.container, "默认认证", "密码");
+    chooseSelectOption(mounted!.container, "Default authentication", "Password");
     await flush();
-    chooseSelectOption(mounted!.container, "默认凭据", "prod-password");
-    chooseSelectOption(mounted!.container, "默认跳板机", "bastion");
-    clickButton(mounted!.container, "保存");
+    chooseSelectOption(mounted!.container, "Default credential", "prod-password");
+    chooseSelectOption(mounted!.container, "Default jump host", "bastion");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.groupCreate).toHaveBeenCalledWith("预发", undefined, {
       username: "deploy", authKind: "password", keyPath: "", credId: "pw-1", jumpAssetId: "jump-1",
@@ -98,20 +98,20 @@ describe("group editor connection defaults", () => {
 
   it("edits the defaults of an existing group and can clear them", async () => {
     const group: AssetGroup = {
-      id: "g1", parentId: null, name: "生产环境", sort: 0, createdAt: 1, updatedAt: 1,
+      id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1,
       defaultUsername: "deploy", defaultAuthKind: "key", defaultKeyPath: "~/.ssh/id", defaultCredId: null, defaultJumpAssetId: "jump-1",
     };
     mountEditor({ kind: "group", initialGroup: group });
     await flush();
-    expect(mounted!.container.textContent).toContain("编辑分组");
+    expect(mounted!.container.textContent).toContain("Edit group");
     const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="留空则不设置"]')!;
     expect(username.value).toBe("deploy");
     expect(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="默认私钥路径"]')!.value).toBe("~/.ssh/id");
     setInputValue(username, "");
-    chooseSelectOption(mounted!.container, "默认跳板机", "不设置");
-    clickButton(mounted!.container, "保存");
+    chooseSelectOption(mounted!.container, "Default jump host", "不设置");
+    clickButton(mounted!.container, "Save");
     await flush();
-    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "生产环境", null, {
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", null, {
       username: "", authKind: "key", keyPath: "~/.ssh/id", credId: "", jumpAssetId: "",
     });
   });
@@ -127,9 +127,9 @@ describe("asset editor inherited values", () => {
     mocks.inheritancePreview.mockResolvedValue({
       error: "",
       fields: [
-        { field: "username", applied: true, value: "deploy", groupId: "g1", groupName: "生产环境", reason: "" },
-        { field: "auth", applied: true, value: "密码 · prod-password", groupId: "g1", groupName: "生产环境", reason: "" },
-        { field: "jump", applied: true, value: "bastion", groupId: "g1", groupName: "生产环境", reason: "" },
+        { field: "username", applied: true, value: "deploy", groupId: "g1", groupName: "Production environment", reason: "" },
+        { field: "auth", applied: true, value: "密码 · prod-password", groupId: "g1", groupName: "Production environment", reason: "" },
+        { field: "jump", applied: true, value: "bastion", groupId: "g1", groupName: "Production environment", reason: "" },
       ],
     });
     mountEditor({ kind: "asset", initial: member });
@@ -149,7 +149,7 @@ describe("asset editor inherited values", () => {
     const rdp = { ...member, kind: "rdp", port: 3389 } as Asset;
     mocks.inheritancePreview.mockResolvedValue({
       error: "",
-      fields: [{ field: "auth", applied: false, value: "", groupId: "g1", groupName: "生产环境", reason: "RDP 仅支持密码凭据，已跳过分组默认的私钥凭据" }],
+      fields: [{ field: "auth", applied: false, value: "", groupId: "g1", groupName: "Production environment", reason: "RDP 仅支持密码凭据，已跳过分组默认的私钥凭据" }],
     });
     mountEditor({ kind: "asset", initial: rdp });
     await flush();
@@ -163,7 +163,7 @@ describe("asset editor inherited values", () => {
   it("does not claim inheritance for a field the asset sets itself", async () => {
     mocks.inheritancePreview.mockResolvedValue({
       error: "",
-      fields: [{ field: "username", applied: true, value: "deploy", groupId: "g1", groupName: "生产环境", reason: "" }],
+      fields: [{ field: "username", applied: true, value: "deploy", groupId: "g1", groupName: "Production environment", reason: "" }],
     });
     mountEditor({ kind: "asset", initial: { ...member, username: "alice" } });
     await flush();
@@ -174,7 +174,7 @@ describe("asset editor inherited values", () => {
   it("keeps inheriting on save: unset username and authentication stay unset (NULL), not rewritten to empty", async () => {
     mountEditor({ kind: "asset", initial: member });
     await flush();
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       id: "a1", username: null, authKind: null, keyPath: null, credId: null,
@@ -186,7 +186,7 @@ describe("asset editor inherited values", () => {
     mountEditor({ kind: "asset", initial: member });
     await flush();
     await flush();
-    expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("生产环境");
+    expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("Production environment");
   });
 });
 
@@ -200,12 +200,12 @@ describe("asset editor never invents connection values", () => {
     mocks.inheritancePreview.mockReturnValue(new Promise(() => undefined));
     mountEditor({ kind: "asset", presetGroupId: "g1" });
     // The group list loads asynchronously; pick from it only once the preset group is shown.
-    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="分组"]')?.textContent).toContain("生产环境"));
-    chooseSelectOption(mounted!.container, "分组", "生产环境");
+    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="分组"]')?.textContent).toContain("Production environment"));
+    chooseSelectOption(mounted!.container, "Group", "Production environment");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="web-01"]')!, "win");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')!, "10.0.0.5");
-    chooseSelectOption(mounted!.container, "类型", "RDP");
-    clickButton(mounted!.container, "保存");
+    chooseSelectOption(mounted!.container, "Type", "RDP");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ kind: "rdp", username: "" }));
   });
@@ -216,7 +216,7 @@ describe("asset editor never invents connection values", () => {
     await flush();
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="web-01"]')!, "web");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')!, "10.0.0.5");
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ kind: "ssh", username: "" }));
   });
@@ -224,8 +224,8 @@ describe("asset editor never invents connection values", () => {
   it("choosing 不使用密码 stores the explicit none authentication", async () => {
     mountEditor({ kind: "asset", initial: rdp() });
     await flush();
-    chooseSelectOption(mounted!.container, "密码", "不使用密码");
-    clickButton(mounted!.container, "保存");
+    chooseSelectOption(mounted!.container, "Password", "No password");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", authKind: "none", credId: null }));
   });
@@ -234,7 +234,7 @@ describe("asset editor never invents connection values", () => {
     mountEditor({ kind: "asset", initial: rdp({ authKind: "none" }) });
     await flush();
     await flush();
-    expect(mounted!.container.querySelector('button[aria-label="密码"]')?.textContent).toContain("不使用密码");
+    expect(mounted!.container.querySelector('button[aria-label="密码"]')?.textContent).toContain("No password");
     expect(mocks.inheritancePreview).toHaveBeenCalledWith(expect.objectContaining({ kind: "rdp", authKind: "none" }));
   });
 
@@ -253,7 +253,7 @@ describe("asset editor never invents connection values", () => {
     mountEditor({ kind: "asset", initial: ssh });
     await flush();
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="web-01"]')!, "web-2");
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       id: "s1", username: null, authKind: null, credId: "pw-1",
@@ -272,8 +272,8 @@ describe("asset editor changing an asset's kind", () => {
     mountEditor({ kind: "asset", initial: ssh });
     await flush();
     await flush();
-    chooseSelectOption(mounted!.container, "类型", "RDP");
-    clickButton(mounted!.container, "保存");
+    chooseSelectOption(mounted!.container, "Type", "RDP");
+    clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.update).toHaveBeenCalledTimes(1);
     const saved = mocks.update.mock.calls[0]![0] as Record<string, unknown>;
@@ -290,8 +290,8 @@ describe("asset editor changing an asset's kind", () => {
     mountEditor({ kind: "asset", initial: rdp });
     await flush();
     await flush();
-    chooseSelectOption(mounted!.container, "类型", "SSH");
-    clickButton(mounted!.container, "保存");
+    chooseSelectOption(mounted!.container, "Type", "SSH");
+    clickButton(mounted!.container, "Save");
     await flush();
     const saved = mocks.update.mock.calls[0]![0] as Record<string, unknown>;
     expect(saved).toMatchObject({ id: "r1", kind: "ssh", port: 22, credId: "pw-1" });

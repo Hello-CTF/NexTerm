@@ -33,8 +33,8 @@ func TestValidateReminderArgs(t *testing.T) {
 		args    SendReminderArgs
 		wantErr string
 	}{
-		{"empty message", SendReminderArgs{DelayMinutes: 5}, "提醒内容不能为空"},
-		{"blank message", SendReminderArgs{Message: "   ", DelayMinutes: 5}, "提醒内容不能为空"},
+		{"empty message", SendReminderArgs{DelayMinutes: 5}, "The reminder content cannot be empty"},
+		{"blank message", SendReminderArgs{Message: "   ", DelayMinutes: 5}, "The reminder content cannot be empty"},
 		{"long message", SendReminderArgs{Message: strings.Repeat("x", reminderMessageMax+1), DelayMinutes: 5}, "提醒内容过长"},
 		{"both time specs", SendReminderArgs{Message: "m", DelayMinutes: 5, At: now.Add(time.Hour).Format(time.RFC3339)}, "二选一"},
 		{"no time spec", SendReminderArgs{Message: "m"}, "delay_minutes 或 at"},

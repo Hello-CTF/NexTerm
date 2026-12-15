@@ -110,7 +110,7 @@ describe("landmarks and skip link", () => {
     }
     const dock = document.querySelector<HTMLElement>(".nx-left-dock");
     expect(dock?.getAttribute("role")).toBe("navigation");
-    expect(dock?.getAttribute("aria-label")).toBe("左侧栏");
+    expect(dock?.getAttribute("aria-label")).toBe("Left sidebar");
   });
 
   it("makes the skip link the app's first child and points it at the main content", async () => {
@@ -199,12 +199,12 @@ describe("button accessible names", () => {
 
 describe("toast announcements", () => {
   it("politely announces regular toasts through role=status", async () => {
-    useUi.setState({ toasts: [toast(1, "info", "已取消连接")] });
+    useUi.setState({ toasts: [toast(1, "info", "Connection canceled")] });
     mounted = mountApp();
     await flush();
 
     const status = announcer()?.querySelector('[role="status"]');
-    expect(status?.textContent).toBe("已取消连接");
+    expect(status?.textContent).toBe("Connection canceled");
     expect(announcer()?.querySelector('[role="alert"]')?.textContent).toBe("");
   });
 
@@ -243,7 +243,7 @@ describe("toast announcements", () => {
 
   it("keeps only the latest of multiple errors", async () => {
     useUi.setState({
-      toasts: [toast(1, "error", "连接失败"), toast(2, "error", "连接被拒绝")],
+      toasts: [toast(1, "error", "Connection failed"), toast(2, "error", "连接被拒绝")],
     });
     mounted = mountApp();
     await flush();
@@ -255,19 +255,19 @@ describe("toast announcements", () => {
 
   it("announces regular and error toasts independently", async () => {
     useUi.setState({
-      toasts: [toast(1, "info", "已取消连接"), toast(2, "error", "连接失败")],
+      toasts: [toast(1, "info", "Connection canceled"), toast(2, "error", "Connection failed")],
     });
     mounted = mountApp();
     await flush();
 
     const box = announcer();
-    expect(box?.querySelector('[role="status"]')?.textContent).toBe("已取消连接");
-    expect(box?.querySelector('[role="alert"]')?.textContent).toBe("连接失败");
+    expect(box?.querySelector('[role="status"]')?.textContent).toBe("Connection canceled");
+    expect(box?.querySelector('[role="alert"]')?.textContent).toBe("Connection failed");
   });
 
   it("keeps live roles off the visible toast list so only the announcer speaks", async () => {
     useUi.setState({
-      toasts: [toast(1, "info", "已取消连接"), toast(2, "error", "连接失败")],
+      toasts: [toast(1, "info", "Connection canceled"), toast(2, "error", "Connection failed")],
     });
     mounted = mountApp();
     await flush();
@@ -284,14 +284,14 @@ describe("toast announcements", () => {
         id: 3,
         kind: "error",
         text: "会话异常断开",
-        action: { label: "重新连接", onSelect },
+        action: { label: "Reconnect", onSelect },
       }],
     });
     mounted = mountApp();
     await flush();
 
     const action = [...document.querySelectorAll<HTMLButtonElement>(".nx-toasts button")]
-      .find((button) => button.textContent === "重新连接");
+      .find((button) => button.textContent === "Reconnect");
     expect(action).toBeDefined();
     click(action as HTMLButtonElement);
     expect(onSelect).toHaveBeenCalledTimes(1);

@@ -234,7 +234,7 @@ describe("FileTree desktop multi-select", () => {
     const labels = [...mounted!.container.querySelectorAll(".nx-files-bar button")].map((b) => b.getAttribute("aria-label"));
     expect(labels.length).toBeGreaterThan(0);
     expect(labels).not.toContain("下载选中项");
-    expect(labels).not.toContain("删除选中项");
+    expect(labels).not.toContain("Delete selected items");
   });
 
   it("supports ctrl toggle, shift range and plain click reset", async () => {
@@ -280,22 +280,22 @@ describe("FileTree desktop multi-select", () => {
     contextMenu(row("b.txt"));
     expect(menuLabels().join("|")).toContain("下载 2 个文件");
     expect(menuLabels().join("|")).toContain("删除 2 项…");
-    expect(menuLabels().join("|")).toContain("取消选择");
+    expect(menuLabels().join("|")).toContain("Deselect");
     expect(menuItem("下载 2 个文件").disabled).toBe(false);
 
-    click(menuItem("取消选择"));
+    click(menuItem("Deselect"));
     expect(selectedNames()).toEqual([]);
     click(row("a.txt"));
     clickWith(row("sub"), { ctrlKey: true });
     contextMenu(row("sub"));
     expect(menuItem("下载 2 个文件").disabled).toBe(true);
-    expect(menuItem("下载 2 个文件").textContent).toContain("目录请单独打包下载");
+    expect(menuItem("下载 2 个文件").textContent).toContain("Download directories as a package separately");
     // Browser mode has no writable local folder, so folder downloads stay on tar.gz and per-file saves.
-    expect(menuLabels().join("|")).not.toContain("下载到文件夹…");
+    expect(menuLabels().join("|")).not.toContain("Download to folder…");
 
     contextMenu(row("c.txt"));
     expect(selectedNames()).toEqual(["c.txt"]);
-    expect(menuLabels().join("|")).toContain("下载当前文件");
+    expect(menuLabels().join("|")).toContain("Download current file");
   });
 
   it("deletes the batch after one confirmation and summarises partial failure", async () => {
@@ -388,10 +388,10 @@ describe("FileTree touch multi-select", () => {
     const bar = mounted!.container.querySelector('[aria-label="多选操作"]')!;
     const barBtn = (t: string) =>
       [...bar.querySelectorAll("button")].find((b) => b.textContent?.trim() === t) as HTMLButtonElement;
-    expect(barBtn("下载").disabled).toBe(true);
-    click(barBtn("全选"));
+    expect(barBtn("Download").disabled).toBe(true);
+    click(barBtn("Select all"));
     expect(selectedNames()).toHaveLength(4);
-    click(barBtn("取消"));
+    click(barBtn("Cancel"));
     expect(selectedNames()).toEqual([]);
     expect(mounted!.container.querySelector('[aria-label="多选操作"]')).toBeNull();
   });
@@ -423,7 +423,7 @@ describe("FileTree touch multi-select", () => {
     click(row("a.txt"));
     click(row("b.txt"));
     const bar = mounted!.container.querySelector('[aria-label="多选操作"]')!;
-    click([...bar.querySelectorAll("button")].find((b) => b.textContent?.trim() === "删除")!);
+    click([...bar.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Delete")!);
     await flush();
     expect(mocks.ask.mock.calls[0][0]).toContain("2 项");
     expect(mocks.remove).toHaveBeenCalledTimes(2);
@@ -460,7 +460,7 @@ describe("FileTree row gestures", () => {
       row("photo.bin").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
     });
     const call = mocks.toast.mock.calls.find((c) => String(c[1]).includes("无法在应用内打开"));
-    expect(call?.[2]?.label).toBe("下载");
+    expect(call?.[2]?.label).toBe("Download");
     call?.[2]?.onSelect();
     await waitForRendered(() =>
       expect(mocks.enqueueDownload).toHaveBeenCalledWith(SID, { remotePath: "~/photo.bin", localPath: "/tmp/photo.bin" }),
@@ -491,7 +491,7 @@ describe("FileTree row gestures", () => {
       row("huge.png").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
     });
     const call = mocks.toast.mock.calls.find((c) => String(c[1]).includes("超过预览上限"));
-    expect(call?.[2]?.label).toBe("下载");
+    expect(call?.[2]?.label).toBe("Download");
     const tabs = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs));
     expect(tabs.some((tab) => tab.path === "~/huge.png")).toBe(false);
   });
@@ -500,14 +500,14 @@ describe("FileTree row gestures", () => {
     mocks.list.mockImplementation((_s: string, p: string) =>
       p === "~"
         ? Promise.resolve(ENTRIES.map((e) => ({ ...e })))
-        : Promise.reject({ code: "not_found", message: "会话不存在", detail: { resource: "session" } }),
+        : Promise.reject({ code: "not_found", message: "The session does not exist", detail: { resource: "session" } }),
     );
     await mountReady();
     click(row("sub"));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("连接已失效"));
     contextMenu(row("a.txt"));
     const remove = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (item) => item.textContent?.startsWith("删除"),
+      (item) => item.textContent?.startsWith("Delete"),
     );
     expect(remove?.disabled).toBe(true);
     keyDown(row("a.txt"), "Delete");
@@ -525,7 +525,7 @@ describe("FileTree desktop batch download", () => {
     clickWith(row("sub"), { ctrlKey: true });
     contextMenu(row("sub"));
     expect(menuLabels().join("|")).not.toContain("下载 2 个文件");
-    click(menuItem("下载到文件夹…"));
+    click(menuItem("Download to folder…"));
     await flush();
     expect(mocks.startFolderDownload).toHaveBeenCalledTimes(1);
     expect(mocks.startFolderDownload.mock.calls[0][1].map((e: FileEntryDto) => e.path).sort()).toEqual(["~/a.txt", "~/sub"]);

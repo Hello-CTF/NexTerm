@@ -214,9 +214,9 @@ describe("FileTree follows changes on the host", () => {
     expect(badge.title).toContain("SFTP");
     expect(badge.title).toContain("helper 版本较旧");
     expect(badge.textContent).toBe("");
-    expect(badge.getAttribute("aria-label")).toContain("定时检查文件变化");
+    expect(badge.getAttribute("aria-label")).toContain("Checks for file changes periodically");
     // The badge reads as part of the bar title, right after "文件".
-    expect(badge.previousElementSibling?.textContent).toBe("文件");
+    expect(badge.previousElementSibling?.textContent).toBe("Files");
 
     const listsBefore = mocks.list.mock.calls.length;
     mocks.list.mockImplementation(() =>

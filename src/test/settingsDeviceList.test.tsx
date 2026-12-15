@@ -88,7 +88,7 @@ describe("registered device list", () => {
     expect(text()).toContain("第 1 / 2 页");
     expect(text()).toContain("device-8");
     expect(text()).not.toContain("device-9");
-    clickButton(view.container, "下一页");
+    clickButton(view.container, "Next page");
     await flush();
     expect(text()).toContain("device-9");
     expect(text()).toContain("第 2 / 2 页");

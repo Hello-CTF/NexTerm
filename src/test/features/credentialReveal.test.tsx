@@ -77,7 +77,7 @@ async function advance(ms: number): Promise<void> {
 
 async function renderPanel(): Promise<void> {
   mounted = mountWithClient(createElement(CredentialsPanel, { credId: "c1" }));
-  await flushUntil(() => text().includes("显示"));
+  await flushUntil(() => text().includes("Show"));
 }
 
 describe("CredentialDetail reveal countdown", () => {
@@ -86,8 +86,8 @@ describe("CredentialDetail reveal countdown", () => {
     mocks.revealCredential.mockReturnValueOnce(pending.promise);
     await renderPanel();
 
-    clickButton(mounted!.container, "显示");
-    clickButton(mounted!.container, "显示");
+    clickButton(mounted!.container, "Show");
+    clickButton(mounted!.container, "Show");
     await act(async () => {
       pending.resolve(SECRET);
       await pending.promise;
@@ -108,12 +108,12 @@ describe("CredentialDetail reveal countdown", () => {
     mocks.revealCredential.mockResolvedValue(SECRET);
     await renderPanel();
 
-    clickButton(mounted!.container, "显示");
+    clickButton(mounted!.container, "Show");
     await flushUntil(() => text().includes("s3cret"));
-    clickButton(mounted!.container, "隐藏");
+    clickButton(mounted!.container, "Hide");
     expect(text()).not.toContain("s3cret");
 
-    clickButton(mounted!.container, "显示");
+    clickButton(mounted!.container, "Show");
     await flushUntil(() => text().includes("s3cret"));
     await advance(3000);
     expect(text()).toContain("s3cret");
@@ -123,7 +123,7 @@ describe("CredentialDetail reveal countdown", () => {
   it("unmounting clears the countdown, also when the reveal resolves afterwards", async () => {
     mocks.revealCredential.mockResolvedValue(SECRET);
     await renderPanel();
-    clickButton(mounted!.container, "显示");
+    clickButton(mounted!.container, "Show");
     await flushUntil(() => text().includes("s3cret"));
     mounted!.unmount();
     mounted = undefined;
@@ -132,7 +132,7 @@ describe("CredentialDetail reveal countdown", () => {
     const pending = deferred<typeof SECRET>();
     mocks.revealCredential.mockReturnValueOnce(pending.promise);
     await renderPanel();
-    clickButton(mounted!.container, "显示");
+    clickButton(mounted!.container, "Show");
     mounted!.unmount();
     mounted = undefined;
     await act(async () => {

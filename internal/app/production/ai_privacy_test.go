@@ -182,7 +182,7 @@ func TestPrivacyCommandErrorsExposeOnlySafeRemediation(t *testing.T) {
 		code    ipc.Code
 		message string
 	}{
-		{"configuration", &privacy.UserError{Message: "请先下载并选择本地隐私模型"}, ipc.CodeBadParam, "请先下载"},
+		{"configuration", &privacy.UserError{Message: "Download and select a local privacy model first"}, ipc.CodeBadParam, "请先下载"},
 		{"precision", fmt.Errorf("private runtime path: %w", inference.ErrUnsupportedPrecision), ipc.CodeUnsupported, "FP32"},
 		{"filesystem", &os.PathError{Op: "open", Path: "/private/secret-location", Err: os.ErrPermission}, ipc.CodeInternal, "内部错误"},
 		{"database", errors.New("database secret-connection-string"), ipc.CodeInternal, "内部错误"},

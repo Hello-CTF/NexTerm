@@ -200,7 +200,7 @@ describe("PromptModal multiline placeholder copy", () => {
     const textarea = mounted.container.querySelector("textarea");
     if (!textarea) throw new Error("Prompt textarea not found");
     expect(textarea.placeholder).toBe("");
-    expect(textarea.placeholder).not.toContain("目标");
+    expect(textarea.placeholder).not.toContain("Target");
   });
 });
 
@@ -302,11 +302,11 @@ describe("MountPanel disconnect confirmation", () => {
     await waitFor(() =>
       expect(
         [...mounted!.container.querySelectorAll("button")].some(
-          (b) => b.textContent?.trim() === "断开",
+          (b) => b.textContent?.trim() === "Unmount",
         ),
       ).toBe(true),
     );
-    clickButton(mounted!.container, "断开");
+    clickButton(mounted!.container, "Unmount");
     await waitFor(() =>
       expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("断开挂载点 Z:？"), { kind: "warning" }),
     );

@@ -192,7 +192,7 @@ describe("RemoteDesktopPane", () => {
     });
     expect(resize).toHaveBeenCalledWith(1280, 720);
     expect(document.querySelector("[data-testid='remote-resolution-notice']")?.textContent).toContain("尚未生效");
-    expect(document.querySelector("[data-testid='remote-resolution-notice']")?.textContent).toContain("重新连接");
+    expect(document.querySelector("[data-testid='remote-resolution-notice']")?.textContent).toContain("Reconnect");
   });
 
   it("offers a reconnect when the server does not confirm a requested resolution", async () => {
@@ -216,7 +216,7 @@ describe("RemoteDesktopPane", () => {
     await mountPane();
     expect(pane().dataset.status).toBe("connected");
     await act(async () => {
-      [...pane().querySelectorAll("button")].find((button) => button.textContent === "分辨率")!.click();
+      [...pane().querySelectorAll("button")].find((button) => button.textContent === "Resolution")!.click();
     });
     await act(async () => {
       [...pane().querySelectorAll<HTMLButtonElement>("button[role=menuitem]")].find((button) => button.textContent === "1366 x 768")!.click();
@@ -226,7 +226,7 @@ describe("RemoteDesktopPane", () => {
     });
     expect(resize).toHaveBeenCalledWith(1366, 768);
     expect(document.querySelector("[data-testid='remote-resolution-notice']")?.textContent).toContain("尚未确认");
-    expect(document.querySelector("[data-testid='remote-resolution-notice']")?.textContent).toContain("重新连接");
+    expect(document.querySelector("[data-testid='remote-resolution-notice']")?.textContent).toContain("Reconnect");
   });
 
   describe("RDP resolution requests", () => {
@@ -420,7 +420,7 @@ describe("RemoteDesktopPane", () => {
 
   it("shows why a paste sent nothing and presses no paste keys", async () => {
     const { client } = await focusedScreen();
-    vi.mocked(client.sendClipboard).mockResolvedValue({ status: "unsupported", note: "VNC 只能同步文本，图片和文件未发送" });
+    vi.mocked(client.sendClipboard).mockResolvedValue({ status: "unsupported", note: "VNC carries text only; images and files were not sent" });
     const target = pane().querySelector<HTMLTextAreaElement>("[data-testid='remote-paste-target']")!;
     act(() => {
       const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
@@ -429,7 +429,7 @@ describe("RemoteDesktopPane", () => {
     });
     await flush();
     expect(vi.mocked(client.sendKey)).not.toHaveBeenCalled();
-    expect(pane().querySelector("[data-testid='remote-clipboard-notice']")?.textContent).toBe("VNC 只能同步文本，图片和文件未发送");
+    expect(pane().querySelector("[data-testid='remote-clipboard-notice']")?.textContent).toBe("VNC carries text only; images and files were not sent");
   });
 
   it("sends files dropped through the desktop shell, and names the folders it left out", async () => {
@@ -479,7 +479,7 @@ describe("RemoteDesktopPane", () => {
       await flush();
       expect(mocks.readLocal).not.toHaveBeenCalled();
       expect(client.sendClipboard).not.toHaveBeenCalled();
-      expect(pane().querySelector("[data-testid='remote-clipboard-notice']")?.textContent).toBe("VNC 只能同步文本，图片和文件未发送");
+      expect(pane().querySelector("[data-testid='remote-clipboard-notice']")?.textContent).toBe("VNC carries text only; images and files were not sent");
     } finally {
       mocks.desktop = false;
       Reflect.deleteProperty(document, "elementFromPoint");
@@ -530,7 +530,7 @@ describe("RemoteDesktopPane", () => {
     await mountPane();
     const client = mocks.createClient.mock.results[0].value as Promise<FakeClient>;
     const first = await client;
-    const drop: EngineFailure = { protocol: "vnc", stage: "closed", clean: false, wasConnected: true, message: "与远程桌面的连接已中断" };
+    const drop: EngineFailure = { protocol: "vnc", stage: "closed", clean: false, wasConnected: true, message: "The connection to the remote desktop was interrupted" };
     await act(async () => {
       first.callbacks.onDisconnected(drop);
     });
@@ -547,7 +547,7 @@ describe("RemoteDesktopPane", () => {
   it("asks before a fourth reconnect when the desktop keeps being taken over within five minutes", async () => {
     vi.useFakeTimers();
     await mountPane();
-    const drop: EngineFailure = { protocol: "vnc", stage: "closed", clean: false, wasConnected: true, message: "与远程桌面的连接已中断" };
+    const drop: EngineFailure = { protocol: "vnc", stage: "closed", clean: false, wasConnected: true, message: "The connection to the remote desktop was interrupted" };
     // Every reconnect succeeds and is dropped again, as when another device takes the same session back.
     for (let round = 0; round < 3; round++) {
       const live = (await mocks.createClient.mock.results.at(-1)!.value) as FakeClient;
@@ -568,7 +568,7 @@ describe("RemoteDesktopPane", () => {
     });
     expect(mocks.prepare).toHaveBeenCalledTimes(4);
 
-    const reconnect = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "重新连接")!;
+    const reconnect = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "Reconnect")!;
     await act(async () => reconnect.click());
     await flush();
     expect(mocks.prepare).toHaveBeenCalledTimes(5);
@@ -614,9 +614,9 @@ describe("RemoteDesktopPane", () => {
     await mountPane();
     await flush();
     const overlay = document.querySelector("[data-testid='remote-disconnect-overlay']")!;
-    expect(overlay.textContent).toContain("认证失败");
-    expect(overlay.textContent).toContain("重新连接");
-    expect(overlay.textContent).toContain("关闭");
+    expect(overlay.textContent).toContain("Authentication failed");
+    expect(overlay.textContent).toContain("Reconnect");
+    expect(overlay.textContent).toContain("Close");
     expect(document.querySelector("[data-testid='remote-retry-countdown']")).toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
@@ -630,7 +630,7 @@ describe("RemoteDesktopPane", () => {
     });
     mocks.certificate.mockResolvedValue({ status: "pinned", fingerprint: "x" });
     await mountPane();
-    const reconnect = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "重新连接")!;
+    const reconnect = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "Reconnect")!;
     await act(async () => reconnect.click());
     await flush();
     expect(mocks.prepare).toHaveBeenCalledTimes(2);
@@ -646,7 +646,7 @@ describe("RemoteDesktopPane", () => {
     await mountPane();
     const overlay = document.querySelector("[data-testid='remote-disconnect-overlay']")!;
     expect(overlay.textContent).toContain("不代表主机已经唤醒");
-    const wake = [...overlay.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "唤醒")!;
+    const wake = [...overlay.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Wake")!;
     await act(async () => wake.click());
     await flush();
     expect(mocks.wake).toHaveBeenCalledWith("asset-1");
@@ -660,7 +660,7 @@ describe("RemoteDesktopPane", () => {
     mocks.assetGet.mockResolvedValue({ id: "asset-1", kind: "vnc", name: "box", options: { wakeMac: "AA:BB:CC:DD:EE:01" } });
     mocks.wake.mockRejectedValue({ code: "unsupported", message: "该设备的 Agent 版本过旧" });
     await mountPane();
-    const wake = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "唤醒")!;
+    const wake = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "Wake")!;
     await act(async () => wake.click());
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Agent 版本过旧"));
@@ -668,7 +668,7 @@ describe("RemoteDesktopPane", () => {
 
     mocks.assetGet.mockResolvedValue({ id: "asset-1", kind: "vnc", name: "box", options: {} });
     await mountPane();
-    expect([...document.querySelectorAll("[data-testid='remote-disconnect-overlay'] button")].some((b) => b.textContent === "唤醒")).toBe(false);
+    expect([...document.querySelectorAll("[data-testid='remote-disconnect-overlay'] button")].some((b) => b.textContent === "Wake")).toBe(false);
     unmountPane();
 
     mocks.assetGet.mockResolvedValue({ id: "asset-1", kind: "vnc", name: "box", options: { wakeMac: "AA:BB:CC:DD:EE:01" } });
@@ -677,7 +677,7 @@ describe("RemoteDesktopPane", () => {
     });
     mocks.certificate.mockResolvedValue({ status: "pinned", fingerprint: "x" });
     await mountPane();
-    expect([...document.querySelectorAll("[data-testid='remote-disconnect-overlay'] button")].some((b) => b.textContent === "唤醒")).toBe(false);
+    expect([...document.querySelectorAll("[data-testid='remote-disconnect-overlay'] button")].some((b) => b.textContent === "Wake")).toBe(false);
   });
 
   it("closes the tab from the overlay", async () => {
@@ -686,7 +686,7 @@ describe("RemoteDesktopPane", () => {
     });
     mocks.certificate.mockResolvedValue({ status: "pinned", fingerprint: "x" });
     await mountPane();
-    const close = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "关闭")!;
+    const close = [...document.querySelectorAll<HTMLButtonElement>("[data-testid='remote-disconnect-overlay'] button")].find((b) => b.textContent === "Close")!;
     act(() => close.click());
     expect(mocks.closeTab).toHaveBeenCalledWith("tab-1");
   });
@@ -694,7 +694,7 @@ describe("RemoteDesktopPane", () => {
   it("gives the disconnect button the session-ends tooltip", async () => {
     await mountPane();
     const button = pane().querySelector<HTMLButtonElement>("button[aria-label='断开连接']")!;
-    expect(button.title).toBe("断开后会话结束");
+    expect(button.title).toBe("The session ends after disconnecting");
   });
 
   it("releases keyboard capture when the connection drops, so the app shortcuts return", async () => {
@@ -852,7 +852,7 @@ describe("RemoteDesktopPane", () => {
       act(() => keyboard.click());
       expect(document.activeElement).toBe(input);
       expect(keyboard.getAttribute("aria-pressed")).toBe("true");
-      expect(keyboard.title).toBe("收起系统键盘");
+      expect(keyboard.title).toBe("Hide the system keyboard");
       act(() => keyboard.click());
       expect(document.activeElement).not.toBe(input);
       expect(keyboard.getAttribute("aria-pressed")).toBe("false");

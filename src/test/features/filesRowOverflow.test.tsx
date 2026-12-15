@@ -180,7 +180,7 @@ describe("FileTree row actions", () => {
     openRowMore(rowByName(mounted!.container, "notes.txt"));
     await flush();
     const labels = menuLabels();
-    for (const label of ["在下方编辑", "下载当前文件", "重命名", "权限…", "校验值…", "删除"]) {
+    for (const label of ["Edit below", "Download current file", "Rename", "Permissions…", "Checksum…", "Delete"]) {
       expect(labels).toContain(label);
     }
 
@@ -225,9 +225,9 @@ describe("FileTree row actions", () => {
     openRowMore(rowByName(mounted!.container, "logs"));
     await flush();
     const labels = menuLabels();
-    expect(labels).toContain("打包下载当前目录");
-    expect(labels).toContain("删除");
-    expect(labels).not.toContain("下载当前文件");
-    expect(labels).not.toContain("校验值…");
+    expect(labels).toContain("Download current directory as archive");
+    expect(labels).toContain("Delete");
+    expect(labels).not.toContain("Download current file");
+    expect(labels).not.toContain("Checksum…");
   });
 });

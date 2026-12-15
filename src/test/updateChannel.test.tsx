@@ -101,7 +101,7 @@ describe("UpdateCard update channel", () => {
   it("shows both channels with stable selected by default", () => {
     resetStore(makeStatus());
     mounted = mount(createElement(UpdateCard));
-    expect(channelButton("稳定版").getAttribute("aria-pressed")).toBe("true");
+    expect(channelButton("Stable").getAttribute("aria-pressed")).toBe("true");
     expect(channelButton("RC").getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -132,7 +132,7 @@ describe("UpdateCard update channel", () => {
     await Promise.resolve();
     expect(mocks.setChannel).not.toHaveBeenCalled();
     expect(mocks.check).not.toHaveBeenCalled();
-    expect(channelButton("稳定版").getAttribute("aria-pressed")).toBe("true");
+    expect(channelButton("Stable").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("switches back to stable without a confirmation and rechecks", async () => {
@@ -140,7 +140,7 @@ describe("UpdateCard update channel", () => {
     mocks.setChannel.mockResolvedValue({ channel: "stable" });
     mocks.check.mockResolvedValue(makeStatus());
     mounted = mount(createElement(UpdateCard));
-    click(channelButton("稳定版"));
+    click(channelButton("Stable"));
     await flushUntil(() => mocks.check.mock.calls.length > 0);
     expect(mocks.confirmDialog).not.toHaveBeenCalled();
     expect(mocks.setChannel).toHaveBeenCalledWith("stable");
@@ -154,7 +154,7 @@ describe("UpdateCard update channel", () => {
     mocks.check.mockResolvedValue(makeStatus());
     mocks.state.mockResolvedValue({ phase: "idle", version: "", taskId: "", transferred: 0, total: 0, error: "", readyVersion: "" });
     mounted = mount(createElement(UpdateCard));
-    click(channelButton("稳定版"));
+    click(channelButton("Stable"));
     await flushUntil(() => useUpdateStore.getState().readyVersion === null);
     expect(mocks.state).toHaveBeenCalled();
     await flushUntil(() => !useUpdateStore.getState().checking && !useUpdateStore.getState().channelSaving);
@@ -181,7 +181,7 @@ describe("UpdateCard update channel", () => {
     click(channelButton("RC"));
     await flushUntil(() => (document.body.textContent ?? "").includes("更新通道保存失败"));
     expect(mocks.check).not.toHaveBeenCalled();
-    expect(channelButton("稳定版").getAttribute("aria-pressed")).toBe("true");
+    expect(channelButton("Stable").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("hides the control where updates are delivered elsewhere (iOS, Android)", () => {
@@ -236,7 +236,7 @@ describe("UpdateBanner view update", () => {
     const stop = onSettingsSection((id) => sections.push(id));
     try {
       mounted = mount(createElement(UpdateBanner, { onOpenSettings: openSettings }));
-      const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "查看更新");
+      const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "View update");
       if (!button) throw new Error("view update button not found");
       click(button);
       expect(openSettings).toHaveBeenCalledTimes(1);

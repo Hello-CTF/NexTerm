@@ -15,8 +15,8 @@ describe("resolveHostLabel", () => {
   it("names assets, deleted assets and the built-in local host", () => {
     expect(resolveHostLabel("A1", base)).toBe("web-1");
     expect(resolveHostLabel("A2", base)).toBe("old-db（已删除）");
-    expect(resolveHostLabel("A3", base)).toBe("已删除的主机");
-    expect(resolveHostLabel(BUILTIN_LOCAL_HOST_ID, base)).toBe("本机");
+    expect(resolveHostLabel("A3", base)).toBe("Deleted hosts");
+    expect(resolveHostLabel(BUILTIN_LOCAL_HOST_ID, base)).toBe("This computer");
   });
 
   it("names managed devices by their device name", () => {

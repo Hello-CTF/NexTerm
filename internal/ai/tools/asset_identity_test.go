@@ -178,7 +178,7 @@ func TestTerminalCreateAssetIdentityUnverifiableMarked(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("create = %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "The asset identity cannot be verified") || !strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("unverifiable identity not marked: %+v", result)
 	}
 }
@@ -197,7 +197,7 @@ func TestExecCommandsAssetIdentityUnverifiableMarked(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("exec = %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "The asset identity cannot be verified") || !strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("unverifiable identity not marked: %+v", result)
 	}
 }
@@ -219,7 +219,7 @@ func TestComposeAssetIdentityResolverBindsLiveSessionIdentity(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("create = %+v", result)
 	}
-	if strings.Contains(result.Text, "资产身份不可验证") || strings.Contains(result.Notes, "资产身份不可验证") {
+	if strings.Contains(result.Text, "The asset identity cannot be verified") || strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("composed resolver still marked unverifiable: %+v", result)
 	}
 	if len(fake.created) != 1 {
@@ -312,7 +312,7 @@ func TestComposeExecTargetIdentitiesBindsLiveSessionIdentity(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("exec = %+v", result)
 	}
-	if strings.Contains(result.Text, "资产身份不可验证") || strings.Contains(result.Notes, "资产身份不可验证") {
+	if strings.Contains(result.Text, "The asset identity cannot be verified") || strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("composed batch still marked unverifiable: %+v", result)
 	}
 }
@@ -337,7 +337,7 @@ func TestComposeAssetIdentityUnverifiableDegradesToMarkedOperation(t *testing.T)
 	if !result.OK {
 		t.Fatalf("device-like create failed: %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "The asset identity cannot be verified") || !strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("unverifiable identity not marked: %+v", result)
 	}
 	if len(fake.created) != 1 {
@@ -359,7 +359,7 @@ func TestComposeAssetIdentityUnverifiableDegradesToMarkedOperation(t *testing.T)
 	if !result.OK {
 		t.Fatalf("device-like exec failed: %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "The asset identity cannot be verified") || !strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("unverifiable batch not marked: %+v", result)
 	}
 }
@@ -421,7 +421,7 @@ func TestExecCommandsMixedBatchKeepsSSHIdentityBinding(t *testing.T) {
 	if !ok.OK || calls != 1 {
 		t.Fatalf("matching mixed batch = calls=%d %+v", calls, ok)
 	}
-	if !strings.Contains(ok.Notes, "受管设备") || strings.Contains(ok.Notes, "资产身份不可验证") {
+	if !strings.Contains(ok.Notes, "受管设备") || strings.Contains(ok.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("mixed batch note = %q", ok.Notes)
 	}
 

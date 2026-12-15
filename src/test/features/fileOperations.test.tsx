@@ -539,7 +539,7 @@ describe("rename (FileTree)", () => {
     mocks.promptText.mockResolvedValue(name);
     await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
   }
 
@@ -567,7 +567,7 @@ describe("rename (FileTree)", () => {
   it("renames within the same directory and refreshes the list", async () => {
     await triggerRename("c.txt");
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~/a.txt", "~/c.txt");
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Renamed"));
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(1));
   });
 
@@ -624,7 +624,7 @@ describe("rename (FileTree)", () => {
   it("symlinks: explains that only the link itself is renamed before proceeding", async () => {
     mocks.promptText.mockResolvedValue("link2");
     openRowMenu(mounted!.container, "~/link");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("符号链接"),
@@ -701,19 +701,19 @@ describe("rename (FileTree)", () => {
     expect(mocks.rename).toHaveBeenCalledTimes(1);
 
     openRowMenu(mounted!.container, "~/b.txt");
-    const renameItem = menuItem(mounted!.container, "重命名");
+    const renameItem = menuItem(mounted!.container, "Rename");
     expect(renameItem.disabled).toBe(true);
     click(renameItem);
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     expect(mocks.chmod).not.toHaveBeenCalled();
     expect(mocks.promptText).not.toHaveBeenCalledWith(
-      expect.stringContaining("权限"),
+      expect.stringContaining("Permissions"),
       expect.anything(),
     );
 
     pending.resolve();
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Renamed"));
   });
 
   it("reports completion through the global toast after unmount without calling back into the tree", async () => {
@@ -724,7 +724,7 @@ describe("rename (FileTree)", () => {
     mounted = undefined;
     pending.resolve();
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Renamed"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
   });
 });
@@ -781,7 +781,7 @@ describe("R2 rename editor locator migration", () => {
   async function triggerRename(name: string, path = "~/a.txt"): Promise<void> {
     mocks.promptText.mockResolvedValue(name);
     openRowMenu(mounted!.container, path);
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
   }
 
@@ -887,7 +887,7 @@ describe("R2 rename editor locator migration", () => {
 
     await triggerRename("c.txt");
     expect(mocks.rename).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("读取"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Read"));
 
     pending.resolve({ path: "~/a.txt", offset: 0, size: 8, contentBase64: "", truncated: false });
     await waitFor(() => expect(editors.views).toHaveLength(1));
@@ -923,7 +923,7 @@ describe("R2 rename editor locator migration", () => {
     expect(storedTab(target.id).path).toBe("~/b.txt");
     expect(useUi.getState().workspaces[0]).toMatchObject({ activePaneId: "p2" });
     expect(useUi.getState().workspaces[0]?.panes[1]?.activeTabId).toBe(target.id);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("目标"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Target"));
   });
 
   it("keeps source locators and dirty state when overwrite confirmation is canceled", async () => {
@@ -1065,7 +1065,7 @@ describe("R2 rename editor locator migration", () => {
     pending.resolve();
     await flush();
     expect(storedTab(tab.id)).toMatchObject({ path: "~/c.txt", title: "c.txt" });
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Renamed"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
   });
 
@@ -1112,10 +1112,10 @@ describe("R2 rename editor locator migration", () => {
 
     expect(mocks.write).not.toHaveBeenCalled();
     expect(mocks.rename).toHaveBeenCalledTimes(1);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("结果未知"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Result unknown"));
     expect(mocks.askChoice).toHaveBeenCalledWith(
       expect.stringContaining("确认旧路径和新路径"),
-      expect.objectContaining({ title: "确认文件位置" }),
+      expect.objectContaining({ title: "Confirm file location" }),
     );
     expect(mocks.askChoice.mock.calls[0]?.[1]?.choices.map((choice: { key: string }) => choice.key)).toEqual([
       "not-renamed",
@@ -1157,7 +1157,7 @@ describe("R2 rename editor locator migration", () => {
       expect(storedTab(tab.id)).toMatchObject({ path: "~/a.txt" });
       expect(view.state.doc.toString()).toBe("changed");
       expect(mocks.write).not.toHaveBeenCalled();
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("结果未知"));
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Result unknown"));
       expect(mocks.askChoice).toHaveBeenCalled();
       acknowledgeFileEditorLocation(SID, "~/a.txt");
       setFileEditorDirty(SID, "~/a.txt", false);
@@ -1418,7 +1418,7 @@ describe("R2 rename editor locator migration", () => {
     await triggerRename("b.txt");
     expect(mocks.rename).not.toHaveBeenCalled();
     expect(storedTab(target.id).path).toBe("~/B.TXT");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("目标"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Target"));
   });
 
   it("does not open source, target or log locators while their rename is pending", async () => {
@@ -1504,7 +1504,7 @@ describe("chmod permission changes (FileTree)", () => {
   async function triggerChmod(path: string, mode: string | null): Promise<void> {
     mocks.promptText.mockResolvedValue(mode);
     openRowMenu(mounted!.container, path);
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     await flush();
   }
 
@@ -1517,7 +1517,7 @@ describe("chmod permission changes (FileTree)", () => {
     await triggerChmod("~/a.txt", "888");
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("八进制"));
     await triggerChmod("~/a.txt", "7777");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("范围"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Scope"));
     await triggerChmod("~/a.txt", "rwx");
     expect(mocks.chmod).not.toHaveBeenCalled();
   });
@@ -1562,7 +1562,7 @@ describe("checksum (FileTree)", () => {
     mocks.askChoice.mockResolvedValue("md5");
     mocks.checksum.mockResolvedValue("md5-hash-value");
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "校验值…");
+    clickMenuItem(mounted!.container, "Checksum…");
     await flush();
 
     const choices = mocks.askChoice.mock.calls[0]?.[1]?.choices ?? [];
@@ -1581,7 +1581,7 @@ describe("checksum (FileTree)", () => {
     let resolveHash!: (hash: string) => void;
     mocks.checksum.mockReturnValue(new Promise<string>((resolve) => (resolveHash = resolve)));
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "校验值…");
+    clickMenuItem(mounted!.container, "Checksum…");
     await flush();
     expect(mocks.checksum).toHaveBeenCalledWith(SID, "~/a.txt", "sha256");
 
@@ -1602,7 +1602,7 @@ describe("checksum (FileTree)", () => {
   it("does not touch the backend when algorithm selection is canceled", async () => {
     mocks.askChoice.mockResolvedValue(null);
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "校验值…");
+    clickMenuItem(mounted!.container, "Checksum…");
     await flush();
     expect(mocks.checksum).not.toHaveBeenCalled();
     expect(mocks.promptText).not.toHaveBeenCalled();
@@ -1610,7 +1610,7 @@ describe("checksum (FileTree)", () => {
 
   it("does not offer checksum for directories", async () => {
     openRowMenu(mounted!.container, "~/sub");
-    expect(() => menuItem(mounted!.container, "校验值…")).toThrow();
+    expect(() => menuItem(mounted!.container, "Checksum…")).toThrow();
   });
 });
 
@@ -1622,9 +1622,9 @@ describe("FileTree entry points and state migration", () => {
 
   it("directory rows offer rename and permissions but not checksum", () => {
     openRowMenu(mounted!.container, "~/sub");
-    expect(menuItem(mounted!.container, "重命名")).toBeTruthy();
-    expect(menuItem(mounted!.container, "权限…")).toBeTruthy();
-    expect(() => menuItem(mounted!.container, "校验值…")).toThrow();
+    expect(menuItem(mounted!.container, "Rename")).toBeTruthy();
+    expect(menuItem(mounted!.container, "Permissions…")).toBeTruthy();
+    expect(() => menuItem(mounted!.container, "Checksum…")).toThrow();
   });
 
   it("moves expansion and selection state to the new path after renaming a directory", async () => {
@@ -1634,7 +1634,7 @@ describe("FileTree entry points and state migration", () => {
     );
     mocks.promptText.mockResolvedValue("sub2");
     openRowMenu(mounted!.container, "~/sub");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~/sub", "~/sub2");
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub2"));
@@ -1645,8 +1645,8 @@ describe("name preflight checks for new files and folders", () => {
   const invalidNames = ["..", "a/b", "a\\b", " name ", "a\0b"];
 
   for (const [label, ariaLabel, rpc] of [
-    ["new file", "新建文件", "create"],
-    ["new directory", "新建文件夹", "mkdir"],
+    ["new file", "New file", "create"],
+    ["new directory", "New folder", "mkdir"],
   ] as const) {
     it(`FileTree ${label} rejects dangerous names before joinPath`, async () => {
       mounted = mountTree();
@@ -1665,15 +1665,15 @@ describe("name preflight checks for new files and folders", () => {
     mounted = mountTree();
     await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
     mocks.promptText.mockResolvedValue("ok.txt");
-    clickBarAction(mounted.container, "新建文件");
+    clickBarAction(mounted.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "~/ok.txt"));
   });
 });
 
 describe("existing names for new files and folders", () => {
   for (const [label, ariaLabel, rpc] of [
-    ["new file", "新建文件", "create"],
-    ["new directory", "新建文件夹", "mkdir"],
+    ["new file", "New file", "create"],
+    ["new directory", "New folder", "mkdir"],
   ] as const) {
     it(`FileTree ${label} refuses a name the listing already holds and never writes`, async () => {
       mounted = mountTree();
@@ -1697,7 +1697,7 @@ describe("existing names for new files and folders", () => {
     mounted = mountTree();
     await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
     mocks.promptText.mockResolvedValue("A.TXT");
-    clickBarAction(mounted.container, "新建文件");
+    clickBarAction(mounted.container, "New file");
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("「a.txt」已存在"));
@@ -1708,7 +1708,7 @@ describe("existing names for new files and folders", () => {
     await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
     mocks.create.mockRejectedValueOnce({ code: "conflict", message: "同名文件或目录已存在，未创建也未修改" });
     mocks.promptText.mockResolvedValue("nginx.conf");
-    clickBarAction(mounted.container, "新建文件");
+    clickBarAction(mounted.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "~/nginx.conf"));
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("「nginx.conf」已存在，原有内容未被修改")),
@@ -1763,7 +1763,7 @@ describe("selection and expansion state after FileTree navigation", () => {
 
     expect(mounted.container.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
     mocks.promptText.mockResolvedValue("fresh.txt");
-    clickBarAction(mounted.container, "新建文件");
+    clickBarAction(mounted.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "/fresh.txt"));
 
     click(mounted.container.querySelector('button[aria-label="回到主目录（~）"]')!);
@@ -1781,7 +1781,7 @@ describe("selection and expansion state after FileTree navigation", () => {
 
     expect(mounted.container.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
     mocks.promptText.mockResolvedValue("fresh.txt");
-    clickBarAction(mounted.container, "新建文件");
+    clickBarAction(mounted.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "~/fresh.txt"));
   });
 
@@ -1795,7 +1795,7 @@ describe("selection and expansion state after FileTree navigation", () => {
 
     expect(mounted.container.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
     mocks.promptText.mockResolvedValue("fresh-dir");
-    clickBarAction(mounted.container, "新建文件夹");
+    clickBarAction(mounted.container, "New folder");
     await waitFor(() => expect(mocks.mkdir).toHaveBeenCalledWith(SID, "~/fresh-dir"));
   });
 });
@@ -1813,16 +1813,16 @@ describe("FileTree selected-item action validation", () => {
 
   it("keeps menu items consistent for directories and non-text files", () => {
     openRowMenu(mounted!.container, "~/sub");
-    expect([...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent?.includes("查看日志"))).toBe(false);
+    expect([...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent?.includes("View logs"))).toBe(false);
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
 
     // An image opens in the viewer below, but it is no log and no text for the editor.
     openRowMenu(mounted!.container, "~/image.png");
-    expect(menuItem(mounted!.container, "查看日志").disabled).toBe(true);
-    expect(menuItem(mounted!.container, "在下方打开").disabled).toBe(false);
-    expect([...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent?.includes("在下方编辑"))).toBe(false);
+    expect(menuItem(mounted!.container, "View logs").disabled).toBe(true);
+    expect(menuItem(mounted!.container, "Open below").disabled).toBe(false);
+    expect([...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent?.includes("Edit below"))).toBe(false);
   });
 
   it("a selection that disappears from a refreshed listing is cleared and triggers no action", async () => {
@@ -1844,9 +1844,9 @@ describe("disconnected-session feedback for terminal entry points", () => {
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
 
     openRowMenu(mounted!.container, "~/sub");
-    clickMenuItem(mounted!.container, "在新终端打开");
+    clickMenuItem(mounted!.container, "Open in new terminal");
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("error", "当前会话已断开，无法打开终端");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "The current session is disconnected, so the terminal cannot be opened");
   });
 
 });
@@ -1859,7 +1859,7 @@ describe("operations preserve existing state", () => {
     setFileEditorDirty(SID, "~/other.txt", true);
     mocks.promptText.mockResolvedValue("600");
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("权限已更新")),
     );
@@ -1902,22 +1902,22 @@ describe("operations under React StrictMode (review P1 regression)", () => {
   it("rename actually issues an RPC and shows a result toast under StrictMode", async () => {
     mocks.promptText.mockResolvedValue("c.txt");
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await waitFor(() => expect(mocks.rename).toHaveBeenCalledWith(SID, "~/a.txt", "~/c.txt"));
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Renamed"));
   });
 
   it("chmod actually issues an RPC under StrictMode", async () => {
     mocks.promptText.mockResolvedValue("600");
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     await waitFor(() => expect(mocks.chmod).toHaveBeenCalledWith(SID, "~/a.txt", 0o600));
   });
 
   it("checksum actually issues an RPC and presents the result under StrictMode", async () => {
     mocks.askChoice.mockResolvedValue("sha256");
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "校验值…");
+    clickMenuItem(mounted!.container, "Checksum…");
     await waitFor(() => expect(mocks.checksum).toHaveBeenCalledWith(SID, "~/a.txt", "sha256"));
     expect(mocks.promptText).toHaveBeenCalledWith(
       expect.stringContaining("SHA-256"),
@@ -1963,7 +1963,7 @@ describe("rename open-editor directory boundaries", () => {
   async function triggerDirectoryRename(): Promise<void> {
     mocks.promptText.mockResolvedValue("renamed");
     openRowMenu(mounted!.container, "/a");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
   }
 
@@ -1994,7 +1994,7 @@ describe("rename open-editor directory boundaries", () => {
     seedOpenEditor("/abc/file.txt");
     await triggerDirectoryRename();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "/a", "/renamed");
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已重命名"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Renamed"));
   });
 });
 
@@ -2050,7 +2050,7 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
   it("shows the usual overwrite confirmation for name conflicts in nested backslash directories", async () => {
     mocks.promptText.mockResolvedValue("b.txt");
     openRowMenu(mounted!.container, "~\\sub\\a.txt");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("已存在"),
@@ -2062,7 +2062,7 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
   it("migrates expansion and selection using the original separator style after directory rename while the backend still returns backslashes", async () => {
     mocks.promptText.mockResolvedValue("sub2");
     openRowMenu(mounted!.container, "~\\sub");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~\\sub", "~/sub2");
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2"));
@@ -2079,7 +2079,7 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
     );
     mocks.promptText.mockResolvedValue("sub2");
     openRowMenu(mounted!.container, "~\\sub");
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~\\sub", "~/sub2");
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2"));
@@ -2132,7 +2132,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
     mocks.promptText.mockResolvedValue("b.txt");
     mocks.ask.mockResolvedValueOnce(false);
     openRowMenu(mounted!.container, `${HOME_ABS}/a.txt`);
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("已存在"),
@@ -2142,7 +2142,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
 
     mocks.ask.mockResolvedValueOnce(true);
     openRowMenu(mounted!.container, `${HOME_ABS}/a.txt`);
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, `${HOME_ABS}/a.txt`, `${HOME_ABS}/b.txt`);
   });
@@ -2154,7 +2154,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
 
     mocks.promptText.mockResolvedValue("c.txt");
     openRowMenu(mounted!.container, `${HOME_ABS}/a.txt`);
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, `${HOME_ABS}/a.txt`, `${HOME_ABS}/c.txt`);
     await waitFor(() => expect(listCalls("~")).toBeGreaterThan(before));
@@ -2178,7 +2178,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
 
     mocks.promptText.mockResolvedValue("c.txt");
     openRowMenu(mounted!.container, `${HOME_ABS}/sub/a.txt`);
-    clickMenuItem(mounted!.container, "重命名");
+    clickMenuItem(mounted!.container, "Rename");
     await flush();
     await waitFor(() =>
       expect(rowByPath(mounted!.container, `${HOME_ABS}/sub/c.txt`)).toBeTruthy(),
@@ -2187,7 +2187,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
     const beforeChmod = listCalls(`${HOME_ABS}/sub`);
     mocks.promptText.mockResolvedValue("600");
     openRowMenu(mounted!.container, `${HOME_ABS}/sub/b.txt`);
-    clickMenuItem(mounted!.container, "权限…");
+    clickMenuItem(mounted!.container, "Permissions…");
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("权限已更新")),
     );
@@ -2227,7 +2227,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     return mounted!.container.querySelector<HTMLElement>(".nx-modal")!;
   }
 
-  async function closeModal(modal: HTMLElement, button: "取消" | "确定"): Promise<void> {
+  async function closeModal(modal: HTMLElement, button: "Cancel" | "OK"): Promise<void> {
     clickButton(modal, button);
     await waitFor(() =>
       expect(mounted!.container.querySelector(".nx-modal")).toBeNull(),
@@ -2239,18 +2239,18 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
 
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "删除");
+    clickMenuItem(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("删除 ~/a.txt");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.remove).not.toHaveBeenCalled();
 
     openRowMenu(mounted!.container, "~/a.txt");
-    clickMenuItem(mounted!.container, "删除");
+    clickMenuItem(mounted!.container, "Delete");
     const modal2 = await openModal();
     expect(modal2.getAttribute("role")).toBe("alertdialog");
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/a.txt", false));
   });
 
@@ -2259,17 +2259,17 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
 
     openRowMenu(mounted!.container, "~/sub");
-    clickMenuItem(mounted!.container, "删除");
+    clickMenuItem(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("递归删除，不可恢复");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.remove).not.toHaveBeenCalled();
 
     openRowMenu(mounted!.container, "~/sub");
-    clickMenuItem(mounted!.container, "删除");
+    clickMenuItem(mounted!.container, "Delete");
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/sub", true));
   });
 
@@ -2283,11 +2283,11 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     });
     await flush();
 
-    chooseSelectOption(mounted.container, "解码方式", "GBK");
+    chooseSelectOption(mounted.container, "Decoding", "GBK");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("未保存的改动会丢失");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.read).toHaveBeenCalledTimes(1);
 
     // The auto entry also reads UTF-8 once detected, so pick the explicit one, which is listed after it.
@@ -2297,7 +2297,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
       .at(-1);
     click(explicit!);
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await flush();
     await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2));
   });
@@ -2316,7 +2316,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("dialog");
     expect(modal.textContent).toContain("文件超过 5MB");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
@@ -2356,8 +2356,8 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     expect(
       mocks.askChoice.mock.calls[0]?.[1]?.choices.map((choice: { label: string }) => choice.label),
     ).toEqual([
-      "用日志查看器打开（只读）",
-      "编辑整个文件",
+      "Open in log viewer (read-only)",
+      "Edit the whole file",
     ]);
     const tabs = useUi.getState().workspaces[0]?.panes[0]?.tabs ?? [];
     expect(tabs.find((tab) => tab.kind === "log")).toMatchObject({
@@ -2423,7 +2423,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     expect(mocks.askChoice.mock.calls[0]?.[0]).toContain("20MB");
     expect(
       mocks.askChoice.mock.calls[0]?.[1]?.choices.map((choice: { label: string }) => choice.label),
-    ).toEqual(["用日志查看器打开（只读）"]);
+    ).toEqual(["Open in log viewer (read-only)"]);
   });
 
   it("FileEditor oversized binary file: refuses without a dialog", async () => {
@@ -2451,7 +2451,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     mounted = mountWithDialogHost(createElement(FileEditor, { sessionId: SID, path: "~/tool", onClose }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(mocks.askChoice.mock.calls[0]?.[1]?.title).toBe("二进制文件");
+    expect(mocks.askChoice.mock.calls[0]?.[1]?.title).toBe("Binary file");
     expect(mocks.read).not.toHaveBeenCalled();
 
     mounted.unmount();
@@ -2496,12 +2496,12 @@ describe("context menus: blank-area entries and wiring", () => {
 
     mocks.pickLocalFile.mockResolvedValue(null);
     openTreeBlankMenu();
-    clickMenuItem(mounted!.container, "上传到当前目录");
+    clickMenuItem(mounted!.container, "Upload to current directory");
     await flush();
     expect(mocks.pickLocalFile).toHaveBeenCalledTimes(1);
 
     openTreeBlankMenu();
-    clickMenuItem(mounted!.container, "上传文件夹到当前目录");
+    clickMenuItem(mounted!.container, "Upload folder to current directory");
     await flush();
     expect(mocks.pickFolderUpload).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: SID, dir: "~" }),
@@ -2509,7 +2509,7 @@ describe("context menus: blank-area entries and wiring", () => {
 
     const before = mocks.list.mock.calls.length;
     openTreeBlankMenu();
-    clickMenuItem(mounted!.container, "刷新");
+    clickMenuItem(mounted!.container, "Refresh");
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(before));
   });
 
@@ -2521,7 +2521,7 @@ describe("context menus: blank-area entries and wiring", () => {
     mocks.finishSave.mockResolvedValue("/local/sub.tar.gz");
     mocks.discardStaged.mockResolvedValue(undefined);
     openRowMenu(mounted!.container, "~/sub");
-    clickMenuItem(mounted!.container, "打包下载当前目录");
+    clickMenuItem(mounted!.container, "Download current directory as archive");
     await waitFor(() =>
       expect(mocks.packDownload).toHaveBeenCalledWith(
         SID,
@@ -2548,18 +2548,18 @@ describe("context menus: blank-area entries and wiring", () => {
     mounted = mountTree();
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
     openRowMenu(mounted!.container, "~/sub");
-    expect(menuLabels().some((t) => t.includes("打包下载"))).toBe(false);
+    expect(menuLabels().some((t) => t.includes("packed downloads"))).toBe(false);
     openTreeBlankMenu();
     const labels = menuLabels();
-    expect(labels.some((t) => t.includes("打包下载"))).toBe(false);
-    expect(labels.some((t) => t.includes("新建文件"))).toBe(true);
+    expect(labels.some((t) => t.includes("packed downloads"))).toBe(false);
+    expect(labels.some((t) => t.includes("New file"))).toBe(true);
     mounted.unmount();
 
     seedSessionKind("ssh");
     mounted = mountTree();
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
     openRowMenu(mounted!.container, "~/sub");
-    expect(menuLabels().some((t) => t.includes("打包下载当前目录"))).toBe(true);
+    expect(menuLabels().some((t) => t.includes("Download current directory as archive"))).toBe(true);
   });
 
   it("FileTree directory row menu also hides pack download for winrm sessions", async () => {
@@ -2570,7 +2570,7 @@ describe("context menus: blank-area entries and wiring", () => {
     mounted = mountTree();
     await waitFor(() => expect(rowByPath(mounted!.container, "/sub")).toBeTruthy());
     openRowMenu(mounted!.container, "/sub");
-    expect(menuLabels().some((t) => t.includes("打包下载"))).toBe(false);
+    expect(menuLabels().some((t) => t.includes("packed downloads"))).toBe(false);
   });
 
   it("FileTree blank-area menu has all entries; new blank file writes to the tree root", async () => {
@@ -2579,22 +2579,22 @@ describe("context menus: blank-area entries and wiring", () => {
     openTreeBlankMenu();
     const labels = menuLabels();
     for (const label of [
-      "上传到当前目录",
-      "上传文件夹到当前目录",
-      "新建文件夹",
-      "新建文件",
-      "刷新",
+      "Upload to current directory",
+      "Upload folder to current directory",
+      "New folder",
+      "New file",
+      "Refresh",
     ]) {
       expect(labels.some((t) => t.includes(label)), label).toBe(true);
     }
     mocks.promptText.mockResolvedValue("blank.txt");
-    clickMenuItem(mounted!.container, "新建文件");
+    clickMenuItem(mounted!.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "~/blank.txt"));
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(1));
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已创建"));
 
     openTreeBlankMenu();
-    clickMenuItem(mounted!.container, "上传文件夹到当前目录");
+    clickMenuItem(mounted!.container, "Upload folder to current directory");
     await flush();
     expect(mocks.pickFolderUpload).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: SID, dir: "~" }),

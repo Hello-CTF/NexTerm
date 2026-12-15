@@ -27,7 +27,7 @@ describe("host key status events", () => {
   });
 
   it("still reports other first-connect failures", () => {
-    applySessionStatusEvent({ sessionId: "s1", status: "failed", error: "认证失败", errorCode: "auth", version: 1 });
+    applySessionStatusEvent({ sessionId: "s1", status: "failed", error: "Authentication failed", errorCode: "auth", version: 1 });
     expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["会话失败：认证失败"]);
   });
 

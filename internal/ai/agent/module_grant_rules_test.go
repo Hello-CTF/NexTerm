@@ -109,7 +109,7 @@ func TestGrantRuleCommandsUnavailableWithoutGrants(t *testing.T) {
 		"ai_grant_rule_revoke": `{"id":"rule-a"}`,
 	} {
 		response := dispatchGrant(t, dispatcher, command, args)
-		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "设备授权未配置") {
+		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "Device authorization is not configured") {
 			t.Fatalf("%s without grants = %+v", command, response)
 		}
 	}

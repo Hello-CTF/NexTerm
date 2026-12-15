@@ -24,7 +24,7 @@ function mountTest() {
 }
 
 const testButton = (root: HTMLElement) =>
-  [...root.querySelectorAll("button")].find((b) => b.textContent === "测试")!;
+  [...root.querySelectorAll("button")].find((b) => b.textContent === "Test")!;
 
 beforeEach(() => {
   vi.clearAllMocks();

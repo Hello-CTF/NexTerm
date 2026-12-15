@@ -188,7 +188,7 @@ func TestDevicePermissionCommandsUnavailableWithoutManager(t *testing.T) {
 		"ai_permission_state": `{}`,
 	} {
 		response := dispatchGrant(t, dispatcher, command, args)
-		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "权限设置未配置") {
+		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "Permission settings are not configured") {
 			t.Fatalf("%s without manager = %+v", command, response)
 		}
 	}

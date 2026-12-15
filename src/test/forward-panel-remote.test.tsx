@@ -85,7 +85,7 @@ function inputBy(selector: string): HTMLInputElement {
 }
 
 function switchToRemote(): void {
-  clickButton(mounted!.container, "远程转发");
+  clickButton(mounted!.container, "Remote forwarding");
 }
 
 describe("ForwardPanel remote forwarding (-R)", () => {
@@ -107,7 +107,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     switchToRemote();
     const bindHost = inputBy('input[aria-label="远端监听地址"]');
     setInputValue(bindHost, " ");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(bindHost.getAttribute("aria-invalid")).toBe("true");
     const error = fieldError(bindHost);
     expect(error?.getAttribute("role")).toBe("alert");
@@ -125,7 +125,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     const targetPort = inputBy('input[aria-label="目标端口"]');
     setInputValue(bindPort, "70000");
     setInputValue(targetPort, "0");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(fieldError(bindPort)?.textContent).toBe("远端端口须为 1-65535 之间的整数");
     expect(fieldError(targetPort)?.textContent).toBe("目标端口须为 1-65535 之间的整数");
     expect(mocks.forwardCreateRemote).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     setInputValue(inputBy('input[placeholder="18080"]'), "18080");
     setInputValue(inputBy('input[aria-label="目标主机"]'), "127.0.0.1");
     setInputValue(inputBy('input[aria-label="目标端口"]'), "3306");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.forwardCreateRemote).toHaveBeenCalledTimes(1);
     expect(mocks.forwardCreateRemote).toHaveBeenCalledWith("s", "0.0.0.0", 18080, "127.0.0.1", 3306);
@@ -178,11 +178,11 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     setInputValue(inputBy('input[placeholder="18080"]'), "18080");
     setInputValue(inputBy('input[aria-label="目标主机"]'), "127.0.0.1");
     setInputValue(inputBy('input[aria-label="目标端口"]'), "3306");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("远端监听 0.0.0.0:18080"),
-      expect.objectContaining({ title: "确认远程转发风险" }),
+      expect.objectContaining({ title: "Confirm remote forwarding risk" }),
     );
     expect(mocks.forwardCreateRemote).toHaveBeenCalledTimes(2);
     expect(mocks.forwardCreateRemote).toHaveBeenLastCalledWith("s", "0.0.0.0", 18080, "127.0.0.1", 3306, true);
@@ -204,11 +204,11 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     setInputValue(inputBy('input[placeholder="18080"]'), "18080");
     setInputValue(inputBy('input[aria-label="目标主机"]'), "127.0.0.1");
     setInputValue(inputBy('input[aria-label="目标端口"]'), "3306");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("远端监听 0.0.0.0:18080"),
-      expect.objectContaining({ title: "确认远程转发风险" }),
+      expect.objectContaining({ title: "Confirm remote forwarding risk" }),
     );
     expect(mocks.forwardCreateRemote).toHaveBeenCalledTimes(1);
     expect(mocks.forwardCreateRemote).toHaveBeenCalledWith("s", "0.0.0.0", 18080, "127.0.0.1", 3306);
@@ -233,9 +233,9 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     mountForward();
     await flush();
     const row = mounted!.container.querySelector("tbody tr");
-    expect(row?.textContent).toContain("远程转发");
+    expect(row?.textContent).toContain("Remote forwarding");
     expect(row?.textContent).toContain("127.0.0.1:18080");
-    expect(row?.textContent).toContain("NexTerm 所在主机");
+    expect(row?.textContent).toContain("The host running NexTerm");
     expect(mounted!.container.textContent).toContain("0 条本地转发 · 1 条远程转发 · 0 条 SOCKS5 代理");
   });
 
@@ -258,7 +258,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     });
     mountForward();
     await flush();
-    clickButton(mounted!.container, "停止");
+    clickButton(mounted!.container, "Stop");
     await flush();
     expect(mocks.ask).toHaveBeenCalled();
     expect(mocks.forwardRemove).toHaveBeenCalledWith("f1");
@@ -339,7 +339,7 @@ describe("Forward settings", () => {
     expect(settingsMounted.container.textContent).toContain("127.0.0.1:13306 → db.internal:5432");
     expect(settingsMounted.container.textContent).toContain("127.0.0.1:16379 → cache.internal:6379");
 
-    clickButton(settingsMounted.container, "已关闭");
+    clickButton(settingsMounted.container, "Off");
     await waitFor(() => expect(api.setRuleAutoStart).toHaveBeenCalledWith("rule-a", true));
     expect(settingsSwitch(settingsMounted.container, "自动启动 database").getAttribute("aria-checked")).toBe("true");
   });
@@ -349,11 +349,11 @@ describe("Forward settings", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
 
-    const toggle = settingsSwitch(settingsMounted.container, "启动时自动恢复转发");
+    const toggle = settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup");
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(settingsMounted.container.textContent).toContain("默认关闭");
+    expect(settingsMounted.container.textContent).toContain("Off by default");
     expect(settingsMounted.container.textContent).toContain("最多同时连接 4 台主机");
-    expect(settingsMounted.container.textContent).toContain("自动跳过生产环境资产");
+    expect(settingsMounted.container.textContent).toContain("Skip production environment assets automatically");
     expect(settingsMounted.container.textContent).toContain("仅本地固定端口转发，只监听 127.0.0.1");
     expect(settingsMounted.container.textContent).toContain("SOCKS5、远程转发和公共监听不支持自动启动");
   });
@@ -363,7 +363,7 @@ describe("Forward settings", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
 
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() =>
       expect(api.setRecoverySettings).toHaveBeenCalledWith({
         enabled: true,
@@ -371,18 +371,18 @@ describe("Forward settings", () => {
         skipProduction: true,
       }),
     );
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("true");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("true");
   });
 
   it("offers recover-now only when startup recovery is enabled and calls the injected API", async () => {
     const api = fakeSettingsApi();
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
-    expect([...settingsMounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "立即恢复")).toBe(false);
+    expect([...settingsMounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Restore now")).toBe(false);
 
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() => expect(api.setRecoverySettings).toHaveBeenCalledOnce());
-    clickButton(settingsMounted.container, "立即恢复");
+    clickButton(settingsMounted.container, "Restore now");
     await waitFor(() => expect(api.recoverNow).toHaveBeenCalledOnce());
   });
 
@@ -390,15 +390,15 @@ describe("Forward settings", () => {
     const api = {
       ...fakeSettingsApi(),
       recoverNow: vi.fn().mockResolvedValue([
-        { assetId: "asset-1", reason: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-1", reason: "Production assets do not take part in startup recovery" },
         { assetId: "asset-2", reason: "未配置" },
       ]),
     };
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() => expect(api.setRecoverySettings).toHaveBeenCalledOnce());
-    clickButton(settingsMounted.container, "立即恢复");
+    clickButton(settingsMounted.container, "Restore now");
     await waitFor(() => expect(api.recoverNow).toHaveBeenCalledOnce());
     await waitFor(() => {
       const text = settingsMounted!.container.textContent ?? "";
@@ -426,7 +426,7 @@ describe("Forward settings generations and eligibility", () => {
     });
     settingsMounted = mountSettings(api);
 
-    const pending = settingsSwitch(settingsMounted.container, "启动时自动恢复转发");
+    const pending = settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup");
     expect(pending.disabled).toBe(true);
     expect(api.setRecoverySettings).not.toHaveBeenCalled();
 
@@ -435,10 +435,10 @@ describe("Forward settings generations and eligibility", () => {
       await settings.promise;
     });
     await waitFor(() =>
-      expect(settingsSwitch(settingsMounted!.container, "启动时自动恢复转发").disabled).toBe(false),
+      expect(settingsSwitch(settingsMounted!.container, "Restore forwarding automatically on startup").disabled).toBe(false),
     );
 
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() =>
       expect(api.setRecoverySettings).toHaveBeenCalledWith({
         enabled: true,
@@ -447,7 +447,7 @@ describe("Forward settings generations and eligibility", () => {
       }),
     );
     await flush();
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("true");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("true");
   });
 
   it("hides the previous account's rules immediately on API switch and never submits them to the new API", async () => {
@@ -464,7 +464,7 @@ describe("Forward settings generations and eligibility", () => {
     await flush();
 
     expect(settingsMounted.container.querySelector('button[aria-label="自动启动 database"]')).toBeNull();
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").disabled).toBe(true);
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").disabled).toBe(true);
     expect(apiB.setRuleAutoStart).not.toHaveBeenCalled();
     expect(apiB.setRuleAutoStart).not.toHaveBeenCalledWith("rule-a", expect.anything());
   });
@@ -477,18 +477,18 @@ describe("Forward settings generations and eligibility", () => {
     settingsMounted = mountSettings(apiA);
     await waitFor(() => expect(apiA.getRecoverySettings).toHaveBeenCalledOnce());
 
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() => expect(apiA.setRecoverySettings).toHaveBeenCalledOnce());
 
     const apiB = fakeSettingsApi();
     rerenderSettings(settingsMounted, apiB);
     await waitFor(() => expect(apiB.getRecoverySettings).toHaveBeenCalledOnce());
     await flush();
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("false");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("false");
 
     write.resolve(undefined);
     await flush();
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("false");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("false");
     expect(apiB.setRecoverySettings).not.toHaveBeenCalled();
   });
 
@@ -562,10 +562,10 @@ describe("Forward settings generations and eligibility", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
 
-    clickButton(settingsMounted.container, "立即恢复");
+    clickButton(settingsMounted.container, "Restore now");
     await waitFor(() => expect(api.recoverNow).toHaveBeenCalledOnce());
     const again = [...settingsMounted.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "立即恢复",
+      (b) => b.textContent?.trim() === "Restore now",
     );
     expect(again?.disabled).toBe(true);
     click(again as HTMLButtonElement);
@@ -579,7 +579,7 @@ describe("Forward settings generations and eligibility", () => {
     await waitFor(() =>
       expect(
         [...settingsMounted!.container.querySelectorAll("button")].find(
-          (b) => b.textContent?.trim() === "立即恢复",
+          (b) => b.textContent?.trim() === "Restore now",
         )?.disabled,
       ).toBe(false),
     );
@@ -603,7 +603,7 @@ describe("Forward settings write ownership", () => {
     });
     settingsMounted = mountSettings(apiA);
     await waitFor(() => expect(apiA.getRecoverySettings).toHaveBeenCalledOnce());
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() => expect(apiA.setRecoverySettings).toHaveBeenCalledOnce());
 
     const writeB = deferred<void>();
@@ -612,16 +612,16 @@ describe("Forward settings write ownership", () => {
     });
     rerenderSettings(settingsMounted, apiB);
     await waitFor(() => expect(apiB.getRecoverySettings).toHaveBeenCalledOnce());
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("false");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("false");
 
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await waitFor(() => expect(apiB.setRecoverySettings).toHaveBeenCalledOnce());
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").disabled).toBe(true);
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").disabled).toBe(true);
 
     writeA.resolve(undefined);
     await flush();
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").disabled).toBe(true);
-    click(settingsSwitch(settingsMounted.container, "启动时自动恢复转发"));
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").disabled).toBe(true);
+    click(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup"));
     await flush();
     expect(apiB.setRecoverySettings).toHaveBeenCalledTimes(1);
 
@@ -630,9 +630,9 @@ describe("Forward settings write ownership", () => {
       await writeB.promise;
     });
     await waitFor(() =>
-      expect(settingsSwitch(settingsMounted!.container, "启动时自动恢复转发").disabled).toBe(false),
+      expect(settingsSwitch(settingsMounted!.container, "Restore forwarding automatically on startup").disabled).toBe(false),
     );
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("true");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("true");
   });
 
   it("serializes same-generation writes so a second submit cannot start while one is in flight", async () => {
@@ -643,7 +643,7 @@ describe("Forward settings write ownership", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.getRecoverySettings).toHaveBeenCalledOnce());
 
-    const toggle = settingsSwitch(settingsMounted.container, "启动时自动恢复转发");
+    const toggle = settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup");
     click(toggle);
     await waitFor(() => expect(api.setRecoverySettings).toHaveBeenCalledTimes(1));
     expect(toggle.disabled).toBe(true);
@@ -656,8 +656,8 @@ describe("Forward settings write ownership", () => {
       await write.promise;
     });
     await waitFor(() =>
-      expect(settingsSwitch(settingsMounted!.container, "启动时自动恢复转发").disabled).toBe(false),
+      expect(settingsSwitch(settingsMounted!.container, "Restore forwarding automatically on startup").disabled).toBe(false),
     );
-    expect(settingsSwitch(settingsMounted.container, "启动时自动恢复转发").getAttribute("aria-checked")).toBe("true");
+    expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("true");
   });
 });

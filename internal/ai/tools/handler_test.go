@@ -114,7 +114,7 @@ func TestDatabaseQueryModelTextOnlyTranslatesGeneratedFooter(t *testing.T) {
 }
 
 func TestDatabaseQueryDriverErrorModelTextStaysOpaque(t *testing.T) {
-	driverDetail := "没有资产"
+	driverDetail := "No assets"
 	registry := NewRegistry(Dependencies{Database: &fakeDatabase{result: db.QueryResult{Error: &driverDetail}}})
 	result := registry.Execute(context.Background(), "job", Scope{ConnID: "conn"}, Call{ID: "query", Name: "db_query", Args: json.RawMessage(`{"sql":"SELECT broken"}`)}, nil)
 	if result.OK || result.ExitCode != 1 || result.Text != driverDetail || result.ModelText != driverDetail {
@@ -224,7 +224,7 @@ func TestExecModelTextUsesKnownFailureAndTruncation(t *testing.T) {
 func TestModelTextOnlyMarksGeneratedEmptyResults(t *testing.T) {
 	emptySearch, _ := fileRegistry(newFakeFS())
 	literalSearchFiles := newFakeFS()
-	literalSearchFiles.dirs["/src"] = []base.FileEntry{{Name: "无匹配", Path: "/src/无匹配", Kind: base.FileFile}}
+	literalSearchFiles.dirs["/src"] = []base.FileEntry{{Name: "No match", Path: "/src/无匹配", Kind: base.FileFile}}
 	literalSearch, _ := fileRegistry(literalSearchFiles)
 	tests := []struct {
 		name          string
@@ -235,16 +235,16 @@ func TestModelTextOnlyMarksGeneratedEmptyResults(t *testing.T) {
 		wantText      string
 		wantModelText string
 	}{
-		{name: "empty tables", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "无表", wantModelText: "no tables"},
-		{name: "literal table name", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{"无表"}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "无表"},
+		{name: "empty tables", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "No tables", wantModelText: "no tables"},
+		{name: "literal table name", registry: NewRegistry(Dependencies{Database: &fakeDatabase{tables: []string{"No tables"}}}), scope: Scope{ConnID: "c"}, tool: "db_list_tables", args: `{}`, wantText: "No tables"},
 		{name: "empty search", registry: emptySearch, scope: Scope{SessionID: "s"}, tool: "find_files", args: `{"path":"/src","pattern":"*"}`, wantText: "无匹配\n[目录：/src；路径相对于该目录；后端：file API walk]", wantModelText: "no matches\n[searched /src with file API walk; paths are relative to it]"},
 		{name: "literal search result", registry: literalSearch, scope: Scope{SessionID: "s"}, tool: "find_files", args: `{"path":"/src","pattern":"*"}`, wantText: "无匹配\n[目录：/src；路径相对于该目录；后端：file API walk]", wantModelText: "无匹配\n[searched /src with file API walk; paths are relative to it]"},
-		{name: "empty docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "日志为空", wantModelText: "no logs"},
-		{name: "literal docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "日志为空", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "日志为空"},
-		{name: "empty docker exec", registry: NewRegistry(Dependencies{DockerExec: func(context.Context, string, string, string) (ExecResult, error) { return ExecResult{}, nil }}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(无输出)", wantModelText: "(no output)"},
+		{name: "empty docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "The log is empty", wantModelText: "no logs"},
+		{name: "literal docker logs", registry: NewRegistry(Dependencies{DockerLogs: func(context.Context, string, string, int, string) (string, error) { return "The log is empty", nil }}), scope: Scope{SessionID: "s"}, tool: "docker_logs", args: `{"container_id":"web"}`, wantText: "The log is empty"},
+		{name: "empty docker exec", registry: NewRegistry(Dependencies{DockerExec: func(context.Context, string, string, string) (ExecResult, error) { return ExecResult{}, nil }}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(no output)", wantModelText: "(no output)"},
 		{name: "literal docker exec", registry: NewRegistry(Dependencies{DockerExec: func(context.Context, string, string, string) (ExecResult, error) {
-			return ExecResult{Output: "(无输出)"}, nil
-		}}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(无输出)"},
+			return ExecResult{Output: "(no output)"}, nil
+		}}), scope: Scope{SessionID: "s"}, tool: "docker_exec", args: `{"container_id":"web","cmd":"true"}`, wantText: "(no output)"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

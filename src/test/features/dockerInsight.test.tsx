@@ -185,18 +185,18 @@ describe("Docker insight controls (M61)", () => {
     const select = () => m.container.querySelector<HTMLElement>('button[aria-label="自动刷新间隔"]')!;
     expect(select().textContent).toContain("30 秒");
 
-    chooseSelectOption(m.container, "自动刷新间隔", "10 秒");
+    chooseSelectOption(m.container, "Auto refresh interval", "10 秒");
     expect(select().textContent).toContain("10 秒");
     expect(window.localStorage.getItem("nexterm.dockerRefreshMs.v1")).toBe("10000");
 
-    chooseSelectOption(m.container, "自动刷新间隔", "关闭");
-    expect(select().textContent).toContain("关闭");
+    chooseSelectOption(m.container, "Auto refresh interval", "Close");
+    expect(select().textContent).toContain("Close");
     expect(window.localStorage.getItem("nexterm.dockerRefreshMs.v1")).toBe("0");
 
     m.unmount();
     mounted = mountPanel();
     const persisted = mounted.container.querySelector<HTMLElement>('button[aria-label="自动刷新间隔"]')!;
-    expect(persisted.textContent).toContain("关闭");
+    expect(persisted.textContent).toContain("Close");
   });
 
   it("auto refreshes only the current tab and keeps manual refresh available when disabled", async () => {
@@ -213,7 +213,7 @@ describe("Docker insight controls (M61)", () => {
     expect(mocks.images).not.toHaveBeenCalled();
 
     const imagesTab = [...m.container.querySelectorAll(".nx-segment-item")].find((button) =>
-      button.textContent?.includes("镜像"),
+      button.textContent?.includes("Images"),
     )!;
     click(imagesTab);
     await waitFor(() => expect(mocks.images).toHaveBeenCalledTimes(1));
@@ -223,12 +223,12 @@ describe("Docker insight controls (M61)", () => {
     await waitFor(() => expect(mocks.images).toHaveBeenCalledTimes(2));
     expect(mocks.ps).toHaveBeenCalledTimes(1);
 
-    chooseSelectOption(m.container, "自动刷新间隔", "关闭");
+    chooseSelectOption(m.container, "Auto refresh interval", "Close");
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(mocks.images).toHaveBeenCalledTimes(2);
     expect(mocks.ps).toHaveBeenCalledTimes(1);
 
-    clickButton(m.container, "刷新");
+    clickButton(m.container, "Refresh");
     await waitFor(() => expect(mocks.images).toHaveBeenCalledTimes(3));
     expect(mocks.ps).toHaveBeenCalledTimes(1);
   });
@@ -239,9 +239,9 @@ describe("Docker insight controls (M61)", () => {
     const m = (mounted = mountPanel());
     await openInsight(m);
 
-    expect(m.container.textContent).toContain("读取容器配置…");
+    expect(m.container.textContent).toContain("Reading container configuration…");
     pending.resolve(inspectA);
-    await waitFor(() => expect(m.container.textContent).toContain("环境变量"));
+    await waitFor(() => expect(m.container.textContent).toContain("Environment variables"));
 
     expect(mockedText()).toContain("nginx:1.25");
     expect(mockedText()).toContain("POSTGRES_PASSWORD");
@@ -253,7 +253,7 @@ describe("Docker insight controls (M61)", () => {
     expect(mockedText()).toContain("com.docker.compose.project");
     expect(mockedText()).toContain("shop");
     expect(mockedText()).toContain("/home/alice/app");
-    expect(mockedText()).toContain("已根据变量名和连接字符串中的凭据自动脱敏敏感值");
+    expect(mockedText()).toContain("Sensitive values were masked automatically based on variable names and credentials in connection strings");
     expect(mockedText()).not.toContain("显示敏感值");
 
     const rowOf = (needle: string) =>
@@ -266,13 +266,13 @@ describe("Docker insight controls (M61)", () => {
     expect(volumeRow.textContent).toContain("RO");
     expect(volumeRow.textContent).not.toContain("RW");
 
-    clickButton(m.container, "刷新");
-    clickButton(m.container, "统计");
+    clickButton(m.container, "Refresh");
+    clickButton(m.container, "Statistics");
     await waitFor(() => expect(mockedText()).toContain("每 3 秒自动刷新"));
-    clickButton(m.container, "文件");
-    await waitFor(() => expect(mockedText()).toContain("仅列出容器目录内容，不读取文件"));
-    clickButton(m.container, "详情");
-    await waitFor(() => expect(mockedText()).toContain("环境变量"));
+    clickButton(m.container, "Files");
+    await waitFor(() => expect(mockedText()).toContain("Lists container directory contents only; does not read files"));
+    clickButton(m.container, "Details");
+    await waitFor(() => expect(mockedText()).toContain("Environment variables"));
     expect(mockedText()).not.toContain("hunter2secret");
     expect(mockedText()).not.toContain("tok-123456");
     expect(mockedText()).not.toContain("db-passwords");
@@ -285,8 +285,8 @@ describe("Docker insight controls (M61)", () => {
 
     await waitFor(() => expect(mockedText()).toContain("inspect 失败: no such container"));
     expect(mockedText()).toContain("web");
-    clickButton(m.container, "重试");
-    await waitFor(() => expect(mockedText()).toContain("环境变量"));
+    clickButton(m.container, "Retry");
+    await waitFor(() => expect(mockedText()).toContain("Environment variables"));
   });
 
   it("drops a stale inspect response after switching containers", async () => {
@@ -303,9 +303,9 @@ describe("Docker insight controls (M61)", () => {
     });
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    expect(mockedText()).toContain("读取容器配置…");
+    expect(mockedText()).toContain("Reading container configuration…");
 
-    clickButton(m.container, "返回");
+    clickButton(m.container, "Back");
     await waitFor(() => expect(m.container.querySelectorAll('button[title="详情 / 统计 / 文件"]').length).toBe(2));
     await openInsight(m, 1);
     await waitFor(() => expect(mockedText()).toContain("redis:7"));
@@ -320,12 +320,12 @@ describe("Docker insight controls (M61)", () => {
   it("stats tab renders rows for this session only and marks the current container", async () => {
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "统计");
+    clickButton(m.container, "Statistics");
 
     await waitFor(() => expect(mockedText()).toContain("每 3 秒自动刷新"));
     expect(mockedText()).toContain("web");
     expect(mockedText()).toContain("1.50%");
-    expect(mockedText()).toContain("当前");
+    expect(mockedText()).toContain("Current");
     expect(mockedText()).not.toContain("intruder");
     expect(mockedText()).not.toContain("98.00%");
     expect(mockedText().match(/100MiB \/ 2GiB/g)).toHaveLength(1);
@@ -335,9 +335,9 @@ describe("Docker insight controls (M61)", () => {
     mocks.stats.mockResolvedValue("");
     const m = (mounted = mountPanel());
     await openInsight(m, 1);
-    clickButton(m.container, "统计");
+    clickButton(m.container, "Statistics");
 
-    await waitFor(() => expect(mockedText()).toContain("当前容器已停止"));
+    await waitFor(() => expect(mockedText()).toContain("The container is stopped"));
     expect(mockedText()).toContain("只有运行中的容器才有统计");
   });
 
@@ -357,11 +357,11 @@ describe("Docker insight controls (M61)", () => {
 
     await openInsight(m, 1);
     const files = [...m.container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "文件",
+      (button) => button.textContent?.trim() === "Files",
     )!;
     expect(files.disabled).toBe(true);
-    expect(files.title).toBe("容器已停止，启动后可浏览文件");
-    expect(mockedText()).toContain("启动容器后可浏览文件");
+    expect(files.title).toBe("The container has stopped. Start it to browse files");
+    expect(mockedText()).toContain("Browse files after the container starts");
     expect(mocks.listDir).not.toHaveBeenCalled();
   });
 
@@ -371,7 +371,7 @@ describe("Docker insight controls (M61)", () => {
     await openInsight(m, 0);
     const files = () =>
       [...m.container.querySelectorAll<HTMLButtonElement>("button")].find(
-        (button) => button.textContent?.trim() === "文件",
+        (button) => button.textContent?.trim() === "Files",
       )!;
     expect(files().disabled).toBe(false);
 
@@ -381,26 +381,26 @@ describe("Docker insight controls (M61)", () => {
         [{ ...containerA, state: "exited", status: "Exited (0) just now" }],
       );
     });
-    await waitFor(() => expect(mockedText()).toContain("已停止"));
+    await waitFor(() => expect(mockedText()).toContain("Stopped"));
     expect(files().disabled).toBe(true);
-    expect(mockedText()).toContain("启动容器后可浏览文件");
+    expect(mockedText()).toContain("Browse files after the container starts");
 
     act(() => {
       client.setQueryData<ContainerSummary[]>(["docker-ps", "s1"], [containerA]);
     });
     await waitFor(() => expect(files().disabled).toBe(false));
-    expect(mockedText()).not.toContain("启动容器后可浏览文件");
+    expect(mockedText()).not.toContain("Browse files after the container starts");
   });
 
   it("stats polling stops after leaving the stats tab", async () => {
     vi.useFakeTimers();
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "统计");
+    clickButton(m.container, "Statistics");
     await waitFor(() => expect(mocks.stats).toHaveBeenCalledTimes(1));
 
-    clickButton(m.container, "文件");
-    await waitFor(() => expect(mockedText()).toContain("仅列出容器目录内容，不读取文件"));
+    clickButton(m.container, "Files");
+    await waitFor(() => expect(mockedText()).toContain("Lists container directory contents only; does not read files"));
     const callsAfterLeave = mocks.stats.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(CONTAINER_STATS_POLL_MS * 2));
     expect(mocks.stats.mock.calls.length).toBe(callsAfterLeave);
@@ -410,7 +410,7 @@ describe("Docker insight controls (M61)", () => {
     vi.useFakeTimers();
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "统计");
+    clickButton(m.container, "Statistics");
     await waitFor(() => expect(mocks.stats).toHaveBeenCalledTimes(1));
 
     m.unmount();
@@ -427,7 +427,7 @@ describe("Docker insight controls (M61)", () => {
     });
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "文件");
+    clickButton(m.container, "Files");
 
     await waitFor(() => expect(mockedText()).toContain("server.js"));
     const rows = m.container.querySelectorAll("tbody tr");
@@ -435,7 +435,7 @@ describe("Docker insight controls (M61)", () => {
     expect(mockedText()).not.toContain("etc/nginx");
     expect(mockedText()).not.toContain(".env");
     expect(mockedText()).toContain(REDACTED_MARK);
-    expect(mockedText()).toContain("敏感");
+    expect(mockedText()).toContain("Sensitive");
     for (const el of m.container.querySelectorAll("[title]")) {
       expect(el.getAttribute("title")).not.toContain(".env");
     }
@@ -446,7 +446,7 @@ describe("Docker insight controls (M61)", () => {
     );
     if (!serverRow) throw new Error("server.js row not found");
     expect(serverRow.className).not.toContain("cursor-pointer");
-    expect(serverRow.textContent).toContain("文件");
+    expect(serverRow.textContent).toContain("Files");
     click(serverRow);
     await flush();
     expect(mocks.listDir).not.toHaveBeenCalledWith("s1", containerA.id, "/server.js");
@@ -463,8 +463,8 @@ describe("Docker insight controls (M61)", () => {
       r.textContent?.includes(REDACTED_MARK),
     );
     if (!passwdRow) throw new Error("masked passwd row not found");
-    expect(passwdRow.getAttribute("title")).toBe("已脱敏");
-    expect(passwdRow.textContent).toContain("文件");
+    expect(passwdRow.getAttribute("title")).toBe("Masked");
+    expect(passwdRow.textContent).toContain("Files");
     click(passwdRow);
     await flush();
     expect(mocks.listDir).not.toHaveBeenCalledWith("s1", containerA.id, "/etc/passwd");
@@ -482,7 +482,7 @@ describe("Docker insight controls (M61)", () => {
     });
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "文件");
+    clickButton(m.container, "Files");
     await waitFor(() => expect(mockedText()).toContain("typed-dir"));
 
     const typedRow = [...m.container.querySelectorAll("tbody tr")].find((row) =>
@@ -491,9 +491,9 @@ describe("Docker insight controls (M61)", () => {
     const literalRow = [...m.container.querySelectorAll("tbody tr")].find((row) =>
       row.textContent?.includes("literal/"),
     )!;
-    expect(typedRow.textContent).toContain("目录");
+    expect(typedRow.textContent).toContain("Directory");
     expect(typedRow.className).toContain("cursor-pointer");
-    expect(literalRow.textContent).toContain("文件");
+    expect(literalRow.textContent).toContain("Files");
     expect(literalRow.className).not.toContain("cursor-pointer");
 
     click(literalRow);
@@ -513,7 +513,7 @@ describe("Docker insight controls (M61)", () => {
     });
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "文件");
+    clickButton(m.container, "Files");
     await waitFor(() => expect(mockedText()).toContain("app"));
 
     expect(mockedText()).not.toContain(".env.production");
@@ -522,10 +522,10 @@ describe("Docker insight controls (M61)", () => {
     expect(mockedText()).not.toContain("secrets");
 
     const secretsRow = [...m.container.querySelectorAll("tbody tr")].find(
-      (r) => r.textContent?.includes("敏感") && r.textContent?.includes("目录"),
+      (r) => r.textContent?.includes("Sensitive") && r.textContent?.includes("Directory"),
     );
     if (!secretsRow) throw new Error("masked secrets row not found");
-    expect(secretsRow.getAttribute("title")).toBe("已脱敏");
+    expect(secretsRow.getAttribute("title")).toBe("Masked");
     click(secretsRow);
     await waitFor(() => expect(mocks.listDir).toHaveBeenCalledWith("s1", containerA.id, "/secrets"));
     expect(mockedText()).toContain(REDACTED_MARK);
@@ -545,11 +545,11 @@ describe("Docker insight controls (M61)", () => {
     });
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "文件");
-    await waitFor(() => expect(mockedText()).toContain("敏感"));
+    clickButton(m.container, "Files");
+    await waitFor(() => expect(mockedText()).toContain("Sensitive"));
 
     const secretsRow = [...m.container.querySelectorAll("tbody tr")].find((r) =>
-      r.textContent?.includes("敏感"),
+      r.textContent?.includes("Sensitive"),
     );
     if (!secretsRow) throw new Error("secrets row not found");
     click(secretsRow);
@@ -598,7 +598,7 @@ describe("Docker insight controls (M61)", () => {
     });
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "文件");
+    clickButton(m.container, "Files");
     await waitFor(() => expect(mockedText()).toContain("etc"));
 
     const etcRow = [...m.container.querySelectorAll("tbody tr")].find((r) =>
@@ -614,9 +614,9 @@ describe("Docker insight controls (M61)", () => {
     if (!shadowRow) throw new Error("shadow row not found");
     click(shadowRow);
     await waitFor(() => expect(mockedText()).toContain("Permission denied"));
-    expect(mockedText()).toContain("重试");
+    expect(mockedText()).toContain("Retry");
 
-    clickButton(m.container, "返回上级");
+    clickButton(m.container, "Up one level");
     await waitFor(() => expect(mockedText()).toContain("shadow"));
     expect(mocks.listDir).toHaveBeenCalledWith("s1", containerA.id, "/etc");
   });
@@ -625,8 +625,8 @@ describe("Docker insight controls (M61)", () => {
     mocks.listDir.mockResolvedValue([".", ".."]);
     const m = (mounted = mountPanel());
     await openInsight(m, 0);
-    clickButton(m.container, "文件");
-    await waitFor(() => expect(mockedText()).toContain("该目录是空的"));
+    clickButton(m.container, "Files");
+    await waitFor(() => expect(mockedText()).toContain("This directory is empty"));
   });
 
   it("toolbar summary shows the loading state only while pending and the failure state after an error", async () => {
@@ -634,10 +634,10 @@ describe("Docker insight controls (M61)", () => {
     mocks.ps.mockReturnValue(pending.promise);
     mounted = mountPanel();
 
-    await waitFor(() => expect(mockedText()).toContain("容器状态加载中"));
+    await waitFor(() => expect(mockedText()).toContain("Loading container status"));
     pending.resolve([containerA]);
     await waitFor(() => expect(mockedText()).toContain("1 运行中 / 共 1"));
-    expect(mockedText()).not.toContain("容器状态加载中");
+    expect(mockedText()).not.toContain("Loading container status");
   });
 
   it("failed containers query shows a failure summary with an actionable Docker daemon hint", async () => {
@@ -646,9 +646,9 @@ describe("Docker insight controls (M61)", () => {
     );
     mounted = mountPanel();
 
-    await waitFor(() => expect(mockedText()).toContain("未能加载容器状态"));
-    expect(mockedText()).not.toContain("容器状态加载中");
-    expect(mockedText()).toContain("无法连接该主机上的 Docker 服务，请确认 Docker 已安装并正在运行");
+    await waitFor(() => expect(mockedText()).toContain("Failed to load container status"));
+    expect(mockedText()).not.toContain("Loading container status");
+    expect(mockedText()).toContain("Cannot connect to the Docker service on this host. Make sure Docker is installed and running.");
   });
 
   it("missing docker binary maps to an actionable not-installed hint", async () => {
@@ -669,7 +669,7 @@ describe("Docker insight controls (M61)", () => {
     await waitFor(() => expect(mockedText()).toContain("已选 2"));
 
     mocks.ps.mockResolvedValue([containerA]);
-    clickButton(m.container, "刷新");
+    clickButton(m.container, "Refresh");
     await waitFor(() =>
       expect(m.container.querySelectorAll('input[aria-label^="选择 "]').length).toBe(1),
     );
@@ -685,19 +685,19 @@ describe("Docker insight controls (M61)", () => {
 
     click(m.container.querySelector('button[title="查看日志"]')!);
     await flush();
-    await waitFor(() => expect(mockedText()).toContain("跟随中 · 关闭此标签页或返回即停止"));
+    await waitFor(() => expect(mockedText()).toContain("Following · closing this tab or going back stops it"));
 
     act(() => mocks.reopenCbs[mocks.reopenCbs.length - 1]());
     await flush();
-    await waitFor(() => expect(mockedText()).toContain("跟随中断"));
+    await waitFor(() => expect(mockedText()).toContain("Follow interrupted"));
     expect(mockedText()).toContain("ssh: session down");
-    expect(mockedText()).not.toContain("跟随中 · 关闭此标签页或返回即停止");
+    expect(mockedText()).not.toContain("Following · closing this tab or going back stops it");
 
     mocks.logsAttach.mockResolvedValueOnce("tab-2");
-    clickButton(m.container, "重新跟随");
+    clickButton(m.container, "Follow again");
     await flush();
-    await waitFor(() => expect(mockedText()).toContain("跟随中 · 关闭此标签页或返回即停止"));
-    expect(mockedText()).not.toContain("跟随中断");
+    await waitFor(() => expect(mockedText()).toContain("Following · closing this tab or going back stops it"));
+    expect(mockedText()).not.toContain("Follow interrupted");
   });
 
   it("log follow ends instead of reporting an active follow once the container is no longer running", async () => {
@@ -707,13 +707,13 @@ describe("Docker insight controls (M61)", () => {
 
     click(m.container.querySelectorAll('button[title="查看日志"]')[1]);
     await flush();
-    await waitFor(() => expect(mockedText()).toContain("跟随中 · 关闭此标签页或返回即停止"));
+    await waitFor(() => expect(mockedText()).toContain("Following · closing this tab or going back stops it"));
 
     act(() => mocks.reopenCbs[mocks.reopenCbs.length - 1]());
     await flush();
-    await waitFor(() => expect(mockedText()).toContain("跟随结束"));
-    expect(mockedText()).toContain("容器已停止，不再产生新日志");
-    expect(mockedText()).not.toContain("跟随中断");
+    await waitFor(() => expect(mockedText()).toContain("Follow ended"));
+    expect(mockedText()).toContain("The container has stopped and produces no new logs");
+    expect(mockedText()).not.toContain("Follow interrupted");
     expect(mocks.logsAttach).toHaveBeenCalledTimes(1);
   });
 
@@ -797,7 +797,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     return mounted!.container.querySelector<HTMLElement>(".nx-modal")!;
   }
 
-  async function closeModal(modal: HTMLElement, button: "取消" | "确定"): Promise<void> {
+  async function closeModal(modal: HTMLElement, button: "Cancel" | "OK"): Promise<void> {
     clickButton(modal, button);
     await waitFor(() =>
       expect(mounted!.container.querySelector(".nx-modal")).toBeNull(),
@@ -816,7 +816,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     click(container.querySelector('button[aria-label$="更多操作"]')!);
     await waitFor(() => expect(document.body.querySelector('[role="menuitem"]')).not.toBeNull());
     const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-      (el) => el.textContent?.includes("删除容器"),
+      (el) => el.textContent?.includes("Delete container"),
     );
     if (!item) throw new Error("delete menu item not found");
     click(item);
@@ -833,20 +833,20 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(m.container.querySelectorAll('button[aria-label$="更多操作"]').length).toBe(1);
     expect(modal.textContent).toContain("删除容器 worker（已停止，其数据卷不会删除）");
     expect(modal.textContent).toContain("挂载卷和主机目录不会被删除");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
 
     await removeFromRowMenu(m.container);
     const modal2 = await openModal();
     expect(modal2.getAttribute("role")).toBe("alertdialog");
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledWith("s1", containerB.id, "remove"));
   });
 
   it("image remove renders an alertdialog, cancel aborts", async () => {
     const m = (mounted = mountPanelWithDialogHost());
     await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
-    click(segmentItem(m.container, "镜像"));
+    click(segmentItem(m.container, "Images"));
     await waitFor(() => expect(m.container.querySelector('button[title="删除镜像"]')).not.toBeNull());
 
     click(m.container.querySelector('button[title="删除镜像"]')!);
@@ -854,12 +854,12 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("删除镜像 nginx:1.25");
     expect(modal.textContent).toContain("镜像本体也会被删除");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
 
     click(m.container.querySelector('button[title="删除镜像"]')!);
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.imageRemove).toHaveBeenCalledWith("s1", "nginx:1.25", false));
   });
 
@@ -867,7 +867,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     mocks.images.mockResolvedValue([imageA, imageUntagged]);
     const m = (mounted = mountPanelWithDialogHost());
     await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
-    click(segmentItem(m.container, "镜像"));
+    click(segmentItem(m.container, "Images"));
     await waitFor(() => expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(2));
 
     click(m.container.querySelectorAll('button[title="删除镜像"]')[1]);
@@ -876,19 +876,19 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.textContent).toContain("删除镜像 sha256:bbb222");
     expect(modal.textContent).toContain("镜像本体");
     expect(modal.textContent).toContain("之后无法再用它创建容器");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
 
     click(m.container.querySelectorAll('button[title="删除镜像"]')[1]);
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.imageRemove).toHaveBeenCalledWith("s1", "sha256:bbb222", false));
   });
 
   it("image remove explains the last-tag deletes the image itself", async () => {
     const m = (mounted = mountPanelWithDialogHost());
     await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
-    click(segmentItem(m.container, "镜像"));
+    click(segmentItem(m.container, "Images"));
     await waitFor(() => expect(m.container.querySelector('button[title="删除镜像"]')).not.toBeNull());
 
     click(m.container.querySelector('button[title="删除镜像"]')!);
@@ -897,14 +897,14 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.textContent).toContain("最后一个标签");
     expect(modal.textContent).toContain("将删除此镜像标签");
     expect(modal.textContent).toContain("镜像本体也会被删除");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
   });
 
   it("bulk image remove for tagged-only selection explains the last-tag consequence", async () => {
     const m = (mounted = mountPanelWithDialogHost());
     await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
-    click(segmentItem(m.container, "镜像"));
+    click(segmentItem(m.container, "Images"));
     await waitFor(() => expect(m.container.querySelector('button[title="删除镜像"]')).not.toBeNull());
 
     const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 nginx:1.25"]');
@@ -917,7 +917,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.textContent).toContain("删除选中的 1 个镜像");
     expect(modal.textContent).toContain("最后一个标签");
     expect(modal.textContent).toContain("镜像本体也会被删除");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
   });
 
@@ -925,7 +925,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     mocks.images.mockResolvedValue([imageA, imageUntagged]);
     const m = (mounted = mountPanelWithDialogHost());
     await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
-    click(segmentItem(m.container, "镜像"));
+    click(segmentItem(m.container, "Images"));
     await waitFor(() =>
       expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(2),
     );
@@ -934,7 +934,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     await waitFor(() => expect(m.container.textContent).toContain("已选 2"));
 
     mocks.images.mockResolvedValue([imageA]);
-    clickButton(m.container, "刷新");
+    clickButton(m.container, "Refresh");
     await waitFor(() =>
       expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(1),
     );
@@ -953,12 +953,12 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.textContent).toContain("停止容器 web");
     expect(modal.textContent).toContain("服务会中断");
     expect(modal.textContent).toContain("可以重新启动");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
 
     click(m.container.querySelector('button[title="停止"]')!);
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledWith("s1", containerA.id, "stop"));
   });
 
@@ -971,7 +971,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("重启容器 web");
     expect(modal.textContent).toContain("先停止再启动");
-    await closeModal(modal, "确定");
+    await closeModal(modal, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledWith("s1", containerA.id, "restart"));
   });
 
@@ -992,12 +992,12 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.textContent).toContain("删除选中的 1 个容器");
     expect(modal.textContent).toContain("另有 1 个容器尚未停止，不会被删除");
     expect(modal.textContent).toContain("挂载卷和主机目录不会被删除");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
 
     clickButton(m.container, "删除选中（2）");
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledTimes(1));
     expect(mocks.action).toHaveBeenCalledWith("s1", containerB.id, "remove");
     expect(mocks.action).not.toHaveBeenCalledWith("s1", containerA.id, "remove");
@@ -1019,7 +1019,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     mocks.images.mockResolvedValue([imageA, imageUntagged]);
     const m = (mounted = mountPanelWithDialogHost());
     await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
-    click(segmentItem(m.container, "镜像"));
+    click(segmentItem(m.container, "Images"));
     await waitFor(() => expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(2));
 
     const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 nginx:1.25"]');
@@ -1038,7 +1038,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
     expect(modal.textContent).toContain("无标签镜像的本体将被删除");
     expect(modal.textContent).toContain("其余镜像只删除对应标签");
     expect(modal.textContent).toContain("镜像本体也会被删除");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
   });
 });

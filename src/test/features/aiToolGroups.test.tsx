@@ -144,13 +144,13 @@ describe("tool call groups", () => {
       tool("exec_commands", "uptime"),
       tool("read_file", "/etc/hosts"),
       tool("read_file", "/etc/fstab"),
-      other("assistant", "完成"),
+      other("assistant", "Done"),
     ]);
     const [toggle] = groupToggles(container);
     expect(toggle.textContent).toContain("执行了 1 次命令，读取了 2 个文件");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(container.textContent).not.toContain("/etc/hosts");
-    expect(container.textContent).toContain("完成");
+    expect(container.textContent).toContain("Done");
 
     click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -184,9 +184,9 @@ describe("tool call groups", () => {
     expect(toggle.querySelector(".nx-badge-red")?.textContent).toBe("1 个失败");
     expect(container.textContent).not.toContain("folded.txt");
     expect(container.textContent).toContain("failing-cmd");
-    expect(container.textContent).toContain("工具执行失败");
+    expect(container.textContent).toContain("Tool failed");
     expect(container.textContent).toContain("running-tab");
-    expect(container.textContent).toContain("工具执行中");
+    expect(container.textContent).toContain("Tool running");
     expect(container.textContent).toContain("pending.conf");
   });
 

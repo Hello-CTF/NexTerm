@@ -132,7 +132,7 @@ const HOME_ENTRIES: FileEntryDto[] = [
 const GROUP = {
   id: "g1",
   parentId: null,
-  name: "生产",
+  name: "Production",
   sort: 0,
   createdAt: 1,
   updatedAt: 1,
@@ -249,13 +249,13 @@ describe("touch More buttons reuse the same action menus", () => {
       expect(mounted!.container.querySelector('[role="menu"]')).not.toBeNull(),
     );
     const labels = menuLabels(mounted!.container);
-    expect(labels.some((l) => l.includes("重命名"))).toBe(true);
-    expect(labels.some((l) => l.includes("权限…"))).toBe(true);
-    expect(labels.some((l) => l.includes("校验值…"))).toBe(true);
-    expect(labels.some((l) => l.includes("删除"))).toBe(true);
+    expect(labels.some((l) => l.includes("Rename"))).toBe(true);
+    expect(labels.some((l) => l.includes("Permissions…"))).toBe(true);
+    expect(labels.some((l) => l.includes("Checksum…"))).toBe(true);
+    expect(labels.some((l) => l.includes("Delete"))).toBe(true);
 
     const rename = [...mounted!.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (b) => b.textContent?.trim().startsWith("重命名") === true,
+      (b) => b.textContent?.trim().startsWith("Rename") === true,
     );
     if (!rename) throw new Error("rename item not found");
     click(rename);
@@ -292,7 +292,7 @@ describe("IME guards for single-line Enter-to-submit forms", () => {
 
   it("MountPanel remote path: Enter during IME composition does not create; regular Enter creates", async () => {
     mounted = mountWithClient(createElement(MountPanel, { sessionId: "s1" }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("断开"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Unmount"));
     const input = mounted!.container.querySelector<HTMLInputElement>(
       'input[aria-label="远端路径"]',
     );
@@ -310,7 +310,7 @@ describe("IME guards for single-line Enter-to-submit forms", () => {
   it("group rename: Enter during IME composition does not save; regular Enter saves", async () => {
     mocks.groupUpdate.mockClear();
     mounted = mountWithClient(createElement(AssetTree));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("生产"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Production"));
 
     const opener = mounted!.container.querySelector<HTMLButtonElement>(
       '[role="treeitem"][aria-expanded] button[aria-label^="更多操作 "]',
@@ -318,7 +318,7 @@ describe("IME guards for single-line Enter-to-submit forms", () => {
     if (!opener) throw new Error("group overflow button not found");
     click(opener);
     const rename = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("重命名分组"),
+      b.textContent?.includes("Rename group"),
     );
     if (!rename) throw new Error("group rename menu item not found");
     click(rename);
@@ -328,26 +328,26 @@ describe("IME guards for single-line Enter-to-submit forms", () => {
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-modal input");
     if (!input) throw new Error("rename input not found");
 
-    setInputValue(input, "生产环境");
+    setInputValue(input, "Production environment");
     keyDown(input, "Enter", { isComposing: true });
     await flush();
     expect(mocks.groupUpdate).not.toHaveBeenCalled();
 
     keyDown(input, "Enter");
-    await waitFor(() => expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "生产环境"));
+    await waitFor(() => expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment"));
   });
 });
 
 describe("MountPanel narrow-screen layout", () => {
   it("hint rows wrap, the column is labeled local mount point, and mount time is not shown", async () => {
     mounted = mountWithClient(createElement(MountPanel, { sessionId: "s1" }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("断开"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Unmount"));
 
     const hintRow = mounted!.container.querySelector(".nx-code")?.closest("div");
     expect(hintRow?.className ?? "").toContain("flex-wrap");
 
     const headers = [...mounted!.container.querySelectorAll("th")].map((th) => th.textContent?.trim());
-    expect(headers).toContain("本地挂载点");
+    expect(headers).toContain("Local mount point");
     expect(headers).not.toContain("挂载时间");
     expect(mounted!.container.querySelector("tbody tr")?.querySelectorAll("td")).toHaveLength(3);
   });
@@ -356,7 +356,7 @@ describe("MountPanel narrow-screen layout", () => {
 describe("MountPanel optional credentials collapse", () => {
   it("username and password are collapsed by default and expand after clicking Use other credentials (optional)", async () => {
     mounted = mountWithClient(createElement(MountPanel, { sessionId: "s1" }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("断开"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Unmount"));
 
     expect(mounted!.container.querySelector('input[aria-label="挂载用户名（可选）"]')).toBeNull();
     expect(mounted!.container.querySelector('input[aria-label="挂载密码（可选）"]')).toBeNull();
@@ -423,10 +423,10 @@ describe("credential overlay dock collapses after selection", () => {
 describe("narrow-screen layout for the credentials header and new-credential modal", () => {
   it("CredentialsPanel header keeps the lock status visible on narrow screens and the primary button is not clipped", async () => {
     mounted = mountWithClient(createElement(CredentialsPanel, { credId: "c1" }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("已解锁"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Unlocked"));
 
     const badges = [...mounted!.container.querySelectorAll(".nx-badge")].filter((b) =>
-      ["已解锁", "已锁定", "未启用密码保护"].includes(b.textContent?.trim() ?? ""),
+      ["Unlocked", "Locked", "Password protection is not enabled"].includes(b.textContent?.trim() ?? ""),
     );
     expect(badges.length).toBeGreaterThan(0);
     // The lock state matters on a phone too: the header wraps instead of hiding the badge.
@@ -434,14 +434,14 @@ describe("narrow-screen layout for the credentials header and new-credential mod
       expect(badge.className).not.toContain("hidden");
     }
     const title = [...mounted!.container.querySelectorAll("span")].find(
-      (s) => s.textContent?.trim() === "凭据",
+      (s) => s.textContent?.trim() === "Credentials",
     );
     expect(title?.className ?? "").toContain("whitespace-nowrap");
     const header = title?.closest("div.flex");
     expect(header?.className ?? "").toContain("flex-wrap");
     expect(header?.className ?? "").toContain("min-h-[38px]");
     const create = [...mounted!.container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent?.trim() === "新建凭据",
+      (b) => b.textContent?.trim() === "New credential",
     );
     expect(create?.className ?? "").toContain("shrink-0");
   });
@@ -455,14 +455,14 @@ describe("narrow-screen layout for the credentials header and new-credential mod
         createElement(NewCredentialModal, { onClose: () => undefined, onSaved: () => undefined }),
       ),
     );
-    await waitFor(() => expect(mounted!.container.textContent).toContain("新建凭据"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("New credential"));
 
     const modal = mounted!.container.querySelector(".nx-modal");
     expect(modal?.className ?? "").toContain("flex-col");
     const footer = mounted!.container.querySelector(".nx-modal-footer");
     expect(footer?.className ?? "").toContain("shrink-0");
     const kindButtons = [...mounted!.container.querySelectorAll<HTMLButtonElement>("button")].filter(
-      (b) => ["密码", "私钥", "API Key"].includes(b.textContent?.trim() ?? ""),
+      (b) => ["Password", "Private key", "API Key"].includes(b.textContent?.trim() ?? ""),
     );
     expect(kindButtons.length).toBe(3);
     for (const button of kindButtons) {

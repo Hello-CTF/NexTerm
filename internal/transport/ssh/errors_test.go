@@ -408,13 +408,13 @@ func TestConnectErrorUserMessage(t *testing.T) {
 		{
 			name:     "canceled",
 			err:      &ConnectError{Kind: ErrorKindCanceled, Op: "dial", Host: "203.0.113.10", Port: 22, Err: context.Canceled},
-			wants:    []string{"203.0.113.10:22", "已取消"},
-			excludes: []string{"失败"},
+			wants:    []string{"203.0.113.10:22", "Canceled"},
+			excludes: []string{"Failed"},
 		},
 		{
 			name:  "missing endpoint",
 			err:   &ConnectError{Kind: ErrorKindNetwork, Op: "dial", Err: errors.New("boom")},
-			wants: []string{"目标主机", "网络连接失败"},
+			wants: []string{"Target host", "网络连接失败"},
 		},
 	}
 	for _, test := range tests {

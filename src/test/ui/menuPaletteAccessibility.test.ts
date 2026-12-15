@@ -139,14 +139,14 @@ describe("menu and command palette accessibility", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.addTab).not.toHaveBeenCalled();
 
-    setInputValue(input, "设置");
+    setInputValue(input, "Settings");
     keyDown(input, "Enter");
     keyDown(input, "Enter");
     expect(mocks.addTab).toHaveBeenCalledOnce();
     expect(mocks.addTab).toHaveBeenCalledWith({
       id: "settings",
       kind: "settings",
-      title: "设置",
+      title: "Settings",
       closable: true,
     });
     expect(onClose).toHaveBeenCalledOnce();
@@ -173,32 +173,32 @@ describe("menu and command palette accessibility", () => {
     const tab = keyDown(input, "Tab");
     expect(tab.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(input);
-    expect(input.getAttribute("aria-label")).toBe("资产搜索");
-    expect([...mounted.container.querySelectorAll('[aria-live="polite"]')].map((node) => node.textContent)).toContain("只看主机");
+    expect(input.getAttribute("aria-label")).toBe("Asset search");
+    expect([...mounted.container.querySelectorAll('[aria-live="polite"]')].map((node) => node.textContent)).toContain("Hosts only");
     // With no assets the hosts scope offers first-connection actions, so Tab is left to move focus to them.
     expect(mounted.container.querySelector('[role="group"][aria-label="连接操作"]')).not.toBeNull();
     const toActions = keyDown(input, "Tab");
     expect(toActions.defaultPrevented).toBe(false);
-    expect(input.getAttribute("aria-label")).toBe("资产搜索");
+    expect(input.getAttribute("aria-label")).toBe("Asset search");
     const all = [...mounted.container.querySelectorAll<HTMLButtonElement>('[aria-label="跳转范围"] button')]
-      .find((button) => button.textContent === "全部");
+      .find((button) => button.textContent === "All");
     click(all!);
     await flush();
-    expect(input.getAttribute("aria-label")).toBe("搜索会话、主机或命令");
+    expect(input.getAttribute("aria-label")).toBe("Search sessions, hosts or commands");
     input.focus();
     const shiftTab = keyDown(input, "Tab", { shiftKey: true });
     expect(shiftTab.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(input);
     expect(document.activeElement?.getAttribute("role")).not.toBe("option");
 
-    setInputValue(input, "设置");
+    setInputValue(input, "Settings");
     keyDown(input, "Tab", { shiftKey: true });
     expect(document.activeElement).toBe(input);
     keyDown(input, "Enter");
     expect(mocks.addTab).toHaveBeenCalledExactlyOnceWith({
       id: "settings",
       kind: "settings",
-      title: "设置",
+      title: "Settings",
       closable: true,
     });
   });
@@ -216,14 +216,14 @@ describe("menu and command palette accessibility", () => {
     const state: ContextMenuState = {
       x: 12,
       y: 20,
-      title: "服务器",
+      title: "Server",
       items: [
         { kind: "group", label: "Actions" },
         { kind: "item", label: "Unavailable", disabled: true },
         { kind: "item", label: "一级" },
         {
           kind: "item",
-          label: "更多",
+          label: "More",
           submenu: [
             { kind: "item", label: "子项一" },
             { kind: "item", label: "子项二" },
@@ -236,9 +236,9 @@ describe("menu and command palette accessibility", () => {
     mounted = mount(createElement(ContextMenu, { state, onClose: vi.fn() }));
 
     const first = menuItem(mounted.container, "一级");
-    const more = menuItem(mounted.container, "更多");
+    const more = menuItem(mounted.container, "More");
     expect(document.activeElement).toBe(first);
-    expect(mounted.container.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("服务器");
+    expect(mounted.container.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Server");
     expect(mounted.container.querySelector('[role="separator"]')).not.toBeNull();
 
     keyDown(first, "ArrowDown");
@@ -267,13 +267,13 @@ describe("menu and command palette accessibility", () => {
     const state: ContextMenuState = {
       x: 0,
       y: 0,
-      items: [{ kind: "item", label: "执行", onSelect: () => calls.push("select") }],
+      items: [{ kind: "item", label: "Run", onSelect: () => calls.push("select") }],
     };
     const onClose = vi.fn(() => {
       calls.push("close");
     });
     mounted = mount(createElement(ContextMenu, { state, onClose }));
-    const item = menuItem(mounted.container, "执行");
+    const item = menuItem(mounted.container, "Run");
 
     click(item);
     click(item);

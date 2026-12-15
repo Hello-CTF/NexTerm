@@ -30,7 +30,7 @@ describe("PreviewGuestsBadge", () => {
     await flush();
     expect(view.container.querySelector("[data-preview-guests-toggle]")?.textContent).toBe("2 位访客");
     expect(view.container.querySelector("[data-preview-guests-controller]")?.textContent).toBe("Bob 正在控制");
-    clickButton(view.container, "收回控制");
+    clickButton(view.container, "Take back control");
     expect(onTakeBack).toHaveBeenCalledTimes(1);
   });
 

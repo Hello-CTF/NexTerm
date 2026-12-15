@@ -98,7 +98,7 @@ describe("LogViewer on narrow screens", () => {
     click(toggle);
     await flush();
     expect(c.querySelector('[role="log"]')!.getAttribute("data-wrap")).toBe("false");
-    const copy = [...c.querySelectorAll("button")].find((b) => b.textContent === "复制日志")!;
+    const copy = [...c.querySelectorAll("button")].find((b) => b.textContent === "Copy logs")!;
     click(copy);
     await flush();
     expect(mocks.copyText).toHaveBeenCalledWith("alpha\nbeta\ngamma\n");

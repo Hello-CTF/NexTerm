@@ -222,13 +222,13 @@ describe("terminal link menu", () => {
     const touchItems = menuItems();
     expect(touchItems).toHaveLength(2);
     expect(touchItems[0]).toMatch(/^打开链接/);
-    expect(touchItems[1]).toBe("复制链接");
+    expect(touchItems[1]).toBe("Copy link");
 
-    click(menuItem("打开链接"));
+    click(menuItem("Open link"));
     expect(harness.openLink).toHaveBeenCalledWith("https://example.com/docs");
 
     act(() => onLinkMenu({ uri: "https://example.com/docs\u200b", x: 30, y: 40 }));
-    click(menuItem("复制链接"));
+    click(menuItem("Copy link"));
     await waitForRendered(() => expect(harness.copyText).toHaveBeenCalledWith("https://example.com/docs"));
   });
 
@@ -242,8 +242,8 @@ describe("terminal link menu", () => {
     });
     const items = menuItems();
     expect(items[0]).toMatch(/^打开链接/);
-    expect(items[1]).toBe("复制链接");
-    expect(items).toContain("粘贴");
+    expect(items[1]).toBe("Copy link");
+    expect(items).toContain("Paste");
   });
 
   it("right-click elsewhere shows no link actions", async () => {
@@ -252,8 +252,8 @@ describe("terminal link menu", () => {
     act(() => {
       area!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
-    expect(menuItems()).not.toContain("打开链接");
-    expect(menuItems()).toContain("粘贴");
+    expect(menuItems()).not.toContain("Open link");
+    expect(menuItems()).toContain("Paste");
   });
 
   it("the open item says it ignores modifiers and mouse capture, and still opens the link", async () => {
@@ -263,8 +263,8 @@ describe("terminal link menu", () => {
     act(() => {
       area!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
-    expect(menuItem("打开链接").textContent).toContain("不受修饰键和鼠标捕获影响");
-    click(menuItem("打开链接"));
+    expect(menuItem("Open link").textContent).toContain("Not affected by modifier keys or mouse capture");
+    click(menuItem("Open link"));
     expect(harness.openLink).toHaveBeenCalledWith("https://example.com/x");
   });
 
@@ -277,8 +277,8 @@ describe("terminal link menu", () => {
     });
     const items = menuItems();
     expect(document.body.textContent).toContain("地址 10.0.0.5");
-    expect(items.slice(0, 3)).toEqual(["打开已有资产", "新建 SSH 资产", "复制地址"]);
-    expect(items).toContain("粘贴");
-    expect(items).not.toContain("打开链接");
+    expect(items.slice(0, 3)).toEqual(["Open existing asset", "New SSH asset", "Copy address"]);
+    expect(items).toContain("Paste");
+    expect(items).not.toContain("Open link");
   });
 });

@@ -192,7 +192,7 @@ describe("AiSidebar shortcut hints follow keybindings", () => {
     expect(takeoverBadge()?.getAttribute("title")).toBe("终端接管进行中：按 Ctrl+Shift+R 收回控制权");
 
     act(() => setKeybinding("reclaimTakeover", null));
-    expect(takeoverBadge()?.getAttribute("title")).toBe("终端接管进行中");
+    expect(takeoverBadge()?.getAttribute("title")).toBe("Terminal takeover in progress");
   });
 
   it("shows the reclaim hint on the takeover launch button and follows rebinds", () => {

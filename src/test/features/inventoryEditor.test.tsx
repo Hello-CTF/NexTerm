@@ -110,7 +110,7 @@ describe("managed asset editing and cloning", () => {
     expect(note.disabled).toBe(false);
     setInputValue(tags, "prod, web");
     setInputValue(note, "user note");
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     const patch = mocks.update.mock.calls[0]![0] as Record<string, unknown>;
     expect(patch).toMatchObject({

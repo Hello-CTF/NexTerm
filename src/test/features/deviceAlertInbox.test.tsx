@@ -79,10 +79,10 @@ describe("DeviceAlertInbox", () => {
 
   it("acknowledges all visible events at once, leaving muted records", async () => {
     await open();
-    click(button("全部确认")!);
+    click(button("Acknowledge all")!);
     await flush();
     expect(mocks.ack).toHaveBeenCalledWith(["a", "b"]);
-    expect(text()).not.toContain("全部确认");
+    expect(text()).not.toContain("Acknowledge all");
     expect(text()).toContain("静音期间的离线记录（1）");
   });
 
@@ -103,8 +103,8 @@ describe("DeviceAlertInbox", () => {
 
   it("shows the first-alert hint once and not again after it is acknowledged", async () => {
     await open();
-    expect(text()).toContain("可在设备详情关闭规则，或在通知设置里关闭系统通知");
-    click(button("知道了")!);
+    expect(text()).toContain("You can turn off the rule in the device details, or turn off system notifications in notification settings");
+    click(button("Got it")!);
     await flush();
     expect(text()).not.toContain("可在设备详情关闭规则");
     view!.unmount();

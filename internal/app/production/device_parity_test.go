@@ -178,7 +178,7 @@ func TestProductionAITargetResolutionIncludesOnlyExplicitOwnedDevices(t *testing
 func TestCronConnectNeverDialsDisconnectedDevices(t *testing.T) {
 	_, err := cronConnectEvidence{services: &ProductionServices{}}.OwnerMatch(context.Background(), cron.Trigger{}, "device/dev-1")
 	var appErr *ipc.Error
-	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeDisconnected || !strings.Contains(appErr.Error(), "设备") {
+	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeDisconnected || !strings.Contains(appErr.Error(), "Device") {
 		t.Fatalf("err = %v, want a Chinese disconnected error for devices", err)
 	}
 }

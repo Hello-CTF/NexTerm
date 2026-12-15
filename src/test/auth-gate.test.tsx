@@ -130,7 +130,7 @@ describe("AuthGate initial setup", () => {
   it("shows the setup form when uninitialized and displays the recovery key after submitting the initialization code, account, and password", async () => {
     mocks.status.mockResolvedValue({ initialized: false, registration_open: false, auth: "on" });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("初始化 NexTerm"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "console-init-code");
@@ -138,7 +138,7 @@ describe("AuthGate initial setup", () => {
     setInputValue(inputs[2], "pw-123456");
     setInputValue(inputs[3], "pw-123456");
     await flush();
-    clickButton(mounted.container, "创建超级管理员");
+    clickButton(mounted.container, "Create super administrator");
 
     await flushUntil(() => mocks.init.mock.calls.length > 0);
     expect(mocks.init).toHaveBeenCalledWith(
@@ -153,16 +153,16 @@ describe("AuthGate initial setup", () => {
     );
 
     // Recovery key is shown only once; entry is allowed after copying
-    await flushUntil(() => mounted!.container.textContent?.includes("恢复密钥（仅显示一次）"));
-    const copyBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("复制"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Recovery key (shown only once)"));
+    const copyBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Copy"));
     expect(copyBtn).toBeTruthy();
-    expect(mounted.container.textContent).toContain("已保存，进入应用");
+    expect(mounted.container.textContent).toContain("Saved, enter the app");
   });
 
   it("does not submit when the two passwords differ", async () => {
     mocks.status.mockResolvedValue({ initialized: false, registration_open: false, auth: "on" });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("初始化 NexTerm"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "console-init-code");
@@ -170,10 +170,10 @@ describe("AuthGate initial setup", () => {
     setInputValue(inputs[2], "pw-123456");
     setInputValue(inputs[3], "pw-different");
     await flush();
-    clickButton(mounted.container, "创建超级管理员");
+    clickButton(mounted.container, "Create super administrator");
     await flush();
     expect(mocks.init).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("两次输入的密码不一致");
+    expect(mounted.container.textContent).toContain("The two passwords do not match");
   });
 });
 
@@ -184,7 +184,7 @@ describe("AuthGate loopback login bypass", () => {
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(useAuth.getState().gate).toBe("ready");
     expect(mounted.container.querySelector(".fixed.inset-0")).toBeNull();
-    expect(mounted.container.textContent ?? "").not.toContain("初始化 NexTerm");
+    expect(mounted.container.textContent ?? "").not.toContain("Initialize NexTerm");
     expect(mocks.me).not.toHaveBeenCalled();
   });
 
@@ -203,8 +203,8 @@ describe("AuthGate loopback login bypass", () => {
 
     // "Initialize account" entry on the settings page account card
     act(() => useAuth.setState({ gate: "setup" }));
-    await flushUntil(() => mounted!.container.textContent?.includes("初始化 NexTerm"));
-    clickButton(mounted.container, "暂不初始化，匿名使用");
+    await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
+    clickButton(mounted.container, "Skip setup and use anonymously");
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(mounted.container.querySelector(".fixed.inset-0")).toBeNull();
   });
@@ -212,7 +212,7 @@ describe("AuthGate loopback login bypass", () => {
   it("offers no anonymous exit from the setup gate for an uninitialized auth=on instance", async () => {
     mocks.status.mockResolvedValue({ initialized: false, registration_open: false, auth: "on" });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("初始化 NexTerm"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
     const skip = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("暂不初始化"));
     expect(skip).toBeUndefined();
   });
@@ -223,19 +223,19 @@ describe("AuthGate loopback login bypass", () => {
     await flushUntil(() => useAuth.getState().gate === "ready");
 
     act(() => useAuth.setState({ gate: "setup" }));
-    await flushUntil(() => mounted!.container.textContent?.includes("初始化 NexTerm"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "console-init-code");
     setInputValue(inputs[1], "root");
     setInputValue(inputs[2], "pw-123456");
     setInputValue(inputs[3], "pw-123456");
     await flush();
-    clickButton(mounted.container, "创建超级管理员");
+    clickButton(mounted.container, "Create super administrator");
 
     await flushUntil(() => mocks.init.mock.calls.length > 0);
     await flushUntil(() => useAuth.getState().status?.initialized === true);
     expect(useAuth.getState().gate).toBe("ready");
-    await flushUntil(() => mounted!.container.textContent?.includes("恢复密钥（仅显示一次）"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Recovery key (shown only once)"));
   });
 });
 
@@ -251,11 +251,11 @@ describe("AuthGate auth=off", () => {
   });
 
   it("does not normalize other 403 errors to auth=off and preserves the error as-is", async () => {
-    mocks.status.mockRejectedValue(new AuthApiError("forbidden", "用户名或密码错误", 403));
+    mocks.status.mockRejectedValue(new AuthApiError("forbidden", "Incorrect username or password", 403));
     mounted = mountGate();
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(useAuth.getState().status).toBeNull();
-    expect(useAuth.getState().error?.message).toBe("用户名或密码错误");
+    expect(useAuth.getState().error?.message).toBe("Incorrect username or password");
   });
 
   it("offers an exit back to the app when setup is opened while auth=off", async () => {
@@ -264,8 +264,8 @@ describe("AuthGate auth=off", () => {
     await flushUntil(() => useAuth.getState().gate === "ready");
 
     act(() => useAuth.setState({ gate: "setup" }));
-    await flushUntil(() => mounted!.container.textContent?.includes("初始化 NexTerm"));
-    clickButton(mounted.container, "账号功能已关闭，返回应用");
+    await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
+    clickButton(mounted.container, "Accounts are turned off. Back to the app.");
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(mounted.container.querySelector(".fixed.inset-0")).toBeNull();
   });
@@ -283,21 +283,21 @@ describe("AuthGate fullscreen recovery-key gate", () => {
     });
     mounted = mountGate();
     await flush();
-    await flushUntil(() => mounted!.container.textContent?.includes("恢复密钥（仅显示一次）"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Recovery key (shown only once)"));
 
     // Fullscreen gate container (fixed inset-0) is present, the underlying app is covered
     const gate = mounted.container.querySelector(".fixed.inset-0");
     expect(gate).not.toBeNull();
 
     // "Saved manually" is unavailable before copying
-    const doneBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，进入应用")) as HTMLButtonElement | undefined;
+    const doneBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, enter the app")) as HTMLButtonElement | undefined;
     expect(doneBtn?.disabled).toBe(true);
 
     // Available after copying
-    const copyBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("复制")) as HTMLButtonElement | undefined;
+    const copyBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Copy")) as HTMLButtonElement | undefined;
     act(() => copyBtn?.click());
     await flush();
-    const doneBtn2 = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，进入应用")) as HTMLButtonElement | undefined;
+    const doneBtn2 = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, enter the app")) as HTMLButtonElement | undefined;
     expect(doneBtn2?.disabled).toBe(false);
   });
 
@@ -314,15 +314,15 @@ describe("AuthGate fullscreen recovery-key gate", () => {
     });
     mounted = mountGate();
     await flush();
-    await flushUntil(() => mounted!.container.textContent?.includes("恢复密钥（仅显示一次）"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Recovery key (shown only once)"));
 
-    clickButton(mounted.container, "复制");
-    await flushUntil(() => mounted!.container.textContent?.includes("复制失败，请手动复制恢复密钥"));
-    const doneBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，进入应用")) as HTMLButtonElement;
-    const copyBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "复制") as HTMLButtonElement;
+    clickButton(mounted.container, "Copy");
+    await flushUntil(() => mounted!.container.textContent?.includes("Copy failed. Copy the recovery key manually."));
+    const doneBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, enter the app")) as HTMLButtonElement;
+    const copyBtn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy") as HTMLButtonElement;
     expect(mocks.writeText).toHaveBeenCalledWith(formatted);
     expect(doneBtn.disabled).toBe(false);
-    expect(copyBtn.textContent).not.toContain("已复制");
+    expect(copyBtn.textContent).not.toContain("Copied");
     expect(mounted.container.textContent).toContain(formatted);
   });
 });
@@ -330,13 +330,13 @@ describe("AuthGate fullscreen recovery-key gate", () => {
 describe("AuthGate login", () => {
   it("shows the login form for an initialized signed-out instance and enters the app after login", async () => {
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");
     setInputValue(inputs[1], "pw-123456");
     await flush();
-    clickButton(mounted.container, "登录");
+    clickButton(mounted.container, "Sign in");
 
     await flushUntil(() => mocks.login.mock.calls.length > 0);
     expect(mocks.login).toHaveBeenCalledWith("root", "pw-123456", undefined);
@@ -351,16 +351,16 @@ describe("AuthGate login", () => {
       () => new Promise<{ user: typeof ADMIN; csrf_token: string }>((resolve) => { resolveLogin = resolve; }),
     );
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");
     setInputValue(inputs[1], "pw-123456");
     await flush();
-    clickButton(mounted.container, "登录");
+    clickButton(mounted.container, "Sign in");
 
-    await flushUntil(() => mounted!.container.textContent?.includes("正在登录…"));
-    expect(mounted.container.textContent).not.toContain("解锁");
+    await flushUntil(() => mounted!.container.textContent?.includes("Signing in…"));
+    expect(mounted.container.textContent).not.toContain("Unlock");
     expect(mounted.container.textContent).not.toContain("解密");
     resolveLogin({ user: ADMIN, csrf_token: "csrf-1" });
     await flushUntil(() => useAuth.getState().gate === "ready");
@@ -370,13 +370,13 @@ describe("AuthGate login", () => {
     // GET /auth/dek returns not_found (users created by an admin have no DEK envelope yet)
     mocks.dekGet.mockRejectedValue({ code: "not_found", message: "未找到: DEK 信封", status: 404 });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "alice");
     setInputValue(inputs[1], "pw-123456");
     await flush();
-    clickButton(mounted.container, "登录");
+    clickButton(mounted.container, "Sign in");
 
     await flushUntil(() => mocks.dekUpload.mock.calls.length > 0);
     expect(mocks.dekUpload).toHaveBeenCalledWith(
@@ -387,38 +387,38 @@ describe("AuthGate login", () => {
       }),
     );
     // After a successful upload, enter the one-time recovery key display
-    await flushUntil(() => mounted!.container.textContent?.includes("恢复密钥（仅显示一次）"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Recovery key (shown only once)"));
     expect(useAuth.getState().gate).toBe("ready");
   });
 
   it("shows the server error when login fails", async () => {
-    mocks.login.mockRejectedValue({ code: "forbidden", message: "用户名或密码错误", status: 403 });
+    mocks.login.mockRejectedValue({ code: "forbidden", message: "Incorrect username or password", status: 403 });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");
     setInputValue(inputs[1], "wrong-pw");
     await flush();
-    clickButton(mounted.container, "登录");
-    await flushUntil(() => mounted!.container.textContent?.includes("用户名或密码错误"));
+    clickButton(mounted.container, "Sign in");
+    await flushUntil(() => mounted!.container.textContent?.includes("Incorrect username or password"));
     expect(useAuth.getState().user).toBeNull();
   });
 
   it("hides registration while closed and shows a working registration entry while open", async () => {
     mocks.status.mockResolvedValue({ initialized: true, registration_open: true, auth: "on" });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
-    expect(mounted.container.textContent).toContain("注册新账号");
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
+    expect(mounted.container.textContent).toContain("Register a new account");
 
-    clickButton(mounted.container, "注册新账号");
-    await flushUntil(() => mounted!.container.textContent?.includes("注册"));
+    clickButton(mounted.container, "Register a new account");
+    await flushUntil(() => mounted!.container.textContent?.includes("Register"));
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "alice");
     setInputValue(inputs[2], "pw-123456");
     setInputValue(inputs[3], "pw-123456");
     await flush();
-    clickButton(mounted.container, "注册并登录");
+    clickButton(mounted.container, "Register and sign in");
     await flushUntil(() => useAuth.getState().user?.id === "u-admin");
     expect(mocks.init).not.toHaveBeenCalled();
   });
@@ -431,15 +431,15 @@ describe("AuthGate reset_required forced password change", () => {
       csrf_token: "csrf-1",
     });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");
     setInputValue(inputs[1], "temp-pw-123");
     await flush();
-    clickButton(mounted.container, "登录");
+    clickButton(mounted.container, "Sign in");
 
-    await flushUntil(() => mounted!.container.textContent?.includes("必须先设置新密码"));
+    await flushUntil(() => mounted!.container.textContent?.includes("You must set a new password first"));
     const resetText = mounted.container.textContent ?? "";
     expect(resetText).toContain("当前临时密码仅用于本次验证");
     expect(resetText).toContain("数据密钥、会话和两步验证已清除");
@@ -450,7 +450,7 @@ describe("AuthGate reset_required forced password change", () => {
     setInputValue(resetInputs[1], "new-pw-123");
     setInputValue(resetInputs[2], "new-pw-123");
     await flush();
-    clickButton(mounted.container, "设置新密码");
+    clickButton(mounted.container, "Set new password");
 
     await flushUntil(() => mocks.changePassword.mock.calls.length > 0);
     // changePassword upserts the envelope in a transaction and verifies the temp password; dekUpload no longer runs first (insert-only would 409 forever on retry)
@@ -467,28 +467,28 @@ describe("AuthGate reset_required forced password change", () => {
     });
     mocks.changePassword.mockRejectedValueOnce({ code: "forbidden", message: "原密码错误", status: 403 });
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");
     setInputValue(inputs[1], "temp-pw-123");
     await flush();
-    clickButton(mounted.container, "登录");
+    clickButton(mounted.container, "Sign in");
 
-    await flushUntil(() => mounted!.container.textContent?.includes("必须先设置新密码"));
+    await flushUntil(() => mounted!.container.textContent?.includes("You must set a new password first"));
     const resetInputs = mounted.container.querySelectorAll("input");
     setInputValue(resetInputs[0], "wrong-temp-pw");
     setInputValue(resetInputs[1], "new-pw-123");
     setInputValue(resetInputs[2], "new-pw-123");
     await flush();
-    clickButton(mounted.container, "设置新密码");
+    clickButton(mounted.container, "Set new password");
     await flushUntil(() => mounted!.container.textContent?.includes("原密码错误"));
 
     // Retry: the correct temp password should reach changePassword (not 409 at dekUpload first)
     const retryInputs = mounted.container.querySelectorAll("input");
     setInputValue(retryInputs[0], "temp-pw-123");
     await flush();
-    clickButton(mounted.container, "设置新密码");
+    clickButton(mounted.container, "Set new password");
     await flushUntil(() => mocks.changePassword.mock.calls.length >= 2);
     expect(mocks.changePassword).toHaveBeenLastCalledWith(
       expect.objectContaining({ oldPassword: "temp-pw-123", newPassword: "new-pw-123" }),
@@ -500,10 +500,10 @@ describe("AuthGate reset_required forced password change", () => {
 describe("AuthGate recovery-key reset", () => {
   it("resets a forgotten password with the recovery key and logs in again", async () => {
     mounted = mountGate();
-    await flushUntil(() => mounted!.container.textContent?.includes("登录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
-    clickButton(mounted.container, "使用恢复密钥重置密码");
-    await flushUntil(() => mounted!.container.textContent?.includes("用恢复密钥重置"));
+    clickButton(mounted.container, "Reset password with recovery key");
+    await flushUntil(() => mounted!.container.textContent?.includes("Reset with recovery key"));
     expect(mounted.container.textContent).toContain("重置后，旧密码、数据密钥、所有会话和两步验证绑定将失效");
 
     const inputs = mounted.container.querySelectorAll("input");
@@ -512,7 +512,7 @@ describe("AuthGate recovery-key reset", () => {
     setInputValue(inputs[2], "new-pw-123");
     setInputValue(inputs[3], "new-pw-123");
     await flush();
-    clickButton(mounted.container, "重置密码并登录");
+    clickButton(mounted.container, "Reset password and sign in");
 
     await flushUntil(() => mocks.recoveryReset.mock.calls.length > 0);
     expect(mocks.recoveryReset).toHaveBeenCalledWith(

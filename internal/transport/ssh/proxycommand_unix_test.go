@@ -144,7 +144,7 @@ func TestProxyCommandDiagnosticsDoNotRelabelPeerHandshakeErrors(t *testing.T) {
 		t.Fatalf("clean exit kind = %q, want %q", got.Kind, ErrorKindHandshake)
 	}
 	message := got.UserMessage()
-	if !strings.Contains(message, "Warning: Permanently added bastion") || strings.Contains(message, "退出码") {
+	if !strings.Contains(message, "Warning: Permanently added bastion") || strings.Contains(message, "Exit code") {
 		t.Fatalf("clean exit message = %q", message)
 	}
 }

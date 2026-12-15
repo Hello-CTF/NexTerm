@@ -533,7 +533,7 @@ describe("connection problem visibility and retry", () => {
       expect(section?.textContent).toContain("quick still visible");
     });
     const reconnect = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "重新连接",
+      (button) => button.textContent?.trim() === "Reconnect",
     );
     expect(reconnect).toBeDefined();
 

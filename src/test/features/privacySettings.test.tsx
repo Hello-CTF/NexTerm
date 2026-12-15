@@ -61,12 +61,12 @@ describe("AI privacy settings", () => {
     const toggle = mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(toggle.checked).toBe(false);
     expect(toggle.disabled).toBe(true);
-    expect(mounted.container.textContent).toContain("当前 NexTerm 服务端");
-    click(button("下载模型"));
+    expect(mounted.container.textContent).toContain("This NexTerm server");
+    click(button("Download model"));
     expect(document.body.textContent).toContain("下载 AstrLink Guard v0.1.3");
-    expect(document.body.textContent).toContain("模型从官方渠道下载，不随安装包分发。");
+    expect(document.body.textContent).toContain("The model is downloaded from the official source and is not shipped with the installer.");
     expect(document.body.textContent).not.toContain("Hugging Face");
-    expect(document.body.textContent).toContain("脱敏可能漏检或误报，请勿将其作为唯一的保护措施。");
+    expect(document.body.textContent).toContain("Masking can miss items or raise false positives. Do not rely on it as your only protection.");
     expect(document.body.textContent).not.toContain("每台设备需单独下载");
     expect(document.body.querySelector('button[aria-label="下载模型精度"]')).toBeNull();
     mocks.download.mockResolvedValue({ ...baseline(), download: { ...baseline().download, running: true, precision: "fp32" } });
@@ -77,7 +77,7 @@ describe("AI privacy settings", () => {
     expect(mocks.configure).not.toHaveBeenCalled();
     expect(toggle.checked).toBe(false);
     mocks.cancelDownload.mockResolvedValue(undefined);
-    click(button("取消"));
+    click(button("Cancel"));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="progressbar"]')).toBeNull());
     expect(mocks.cancelDownload).toHaveBeenCalledOnce();
     expect(mocks.configure).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe("AI privacy settings", () => {
     state.config = { enabled: false, precision: "fp32", revision: "a".repeat(40), version: "v0.1.3" };
     state.installed = [{ ...state.config, files: { "model.onnx": { size: 1024, sha256: "a".repeat(64) } } }];
     mocks.status.mockResolvedValue(state);
-    mocks.configure.mockRejectedValue(new Error("隐私模型格式、文件或算子与本地隐私引擎不兼容"));
+    mocks.configure.mockRejectedValue(new Error("The privacy model format, files, or operators are incompatible with the local privacy engine"));
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.querySelector('input[type="checkbox"]')).not.toBeNull());
     click(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
@@ -104,11 +104,11 @@ describe("AI privacy settings", () => {
     mocks.status.mockResolvedValue(state);
     mocks.configure.mockResolvedValue({ ...state, config: { ...state.config, ...installed } });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(button("管理")).toBeTruthy());
-    click(button("管理"));
-    choose("使用的本地隐私模型", "FP32");
+    await waitForRendered(() => expect(button("Manage")).toBeTruthy());
+    click(button("Manage"));
+    choose("Local privacy model in use", "FP32");
     await waitForRendered(() => expect(mocks.configure).toHaveBeenCalledWith(expect.objectContaining({ enabled: false, precision: "fp32", revision: installed.revision })));
-    await waitForRendered(() => expect(control("使用的本地隐私模型").disabled).toBe(false));
+    await waitForRendered(() => expect(control("Local privacy model in use").disabled).toBe(false));
   });
 
   it("fetches release sizes on first load and reports a newer release without switching models", async () => {
@@ -122,7 +122,7 @@ describe("AI privacy settings", () => {
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("可更新至 v0.2.0"));
     expect(mocks.checkUpdates).toHaveBeenCalledOnce();
-    click(button("管理"));
+    click(button("Manage"));
     expect(button("下载（约 200 MiB）")).toBeTruthy();
     expect(mocks.configure).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
@@ -137,12 +137,12 @@ describe("AI privacy settings", () => {
   it("warns that requests are blocked when the enabled selection is missing and keeps it visible", async () => {
     const state = baseline();
     state.config = { enabled: true, precision: "fp32", revision: "d".repeat(40), version: "v0.1.3" };
-    state.selection = { available: false, error: "本地隐私模型文件缺失，请重新下载模型" };
+    state.selection = { available: false, error: "The local privacy model files are missing. Download the model again." };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("已启用脱敏，但所选模型不可用：本地隐私模型文件缺失，请重新下载模型。在恢复或关闭脱敏前，所有 AI 请求都将被阻止。"));
-    click(button("下载模型"));
-    await waitForRendered(() => expect(control("使用的本地隐私模型").textContent).toContain("（文件缺失）"));
+    click(button("Download model"));
+    await waitForRendered(() => expect(control("Local privacy model in use").textContent).toContain("（文件缺失）"));
     const toggle = mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(toggle.disabled).toBe(false);
     mocks.configure.mockResolvedValue({ ...state, config: { ...state.config, enabled: false } });
@@ -155,7 +155,7 @@ describe("AI privacy settings", () => {
   it("tells the user to download FP32 when an enabled selection from before 1.4.6 blocks requests", async () => {
     const state = baseline();
     state.config = { enabled: true, precision: "fp32", revision: "", version: "" };
-    state.selection = { available: false, error: "本地隐私引擎只支持 FP32 模型，请下载 FP32 模型后选择它" };
+    state.selection = { available: false, error: "The local privacy engine supports only FP32 models. Download the FP32 model and select it" };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("已启用脱敏，但所选模型不可用：本地隐私引擎只支持 FP32 模型"));
@@ -165,19 +165,19 @@ describe("AI privacy settings", () => {
   it("asks accounts that cannot manage models to contact an administrator", async () => {
     mocks.status.mockResolvedValue({ ...baseline(), canManage: false });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("请联系超级管理员下载模型"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Ask a super administrator to download the model"));
     expect(mounted.container.textContent).not.toContain("需先下载并选择模型");
   });
 
   it("shows download failures with detail and cancellation as status", async () => {
-    mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, error: "磁盘空间不足，无法保存模型，请清理空间后重试", detail: "write model.onnx: no space left on device" } });
+    mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, error: "Not enough disk space to save the model. Free up space and try again.", detail: "write model.onnx: no space left on device" } });
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("磁盘空间不足"));
     expect(mounted.container.textContent).toContain("no space left on device");
     mounted.unmount();
-    mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, error: "下载已取消", canceled: true } });
+    mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, error: "Download canceled", canceled: true } });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.querySelector('[role="status"]')?.textContent).toBe("下载已取消"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('[role="status"]')?.textContent).toBe("Download canceled"));
     expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -186,22 +186,22 @@ describe("AI privacy settings", () => {
     const state = { ...baseline(), installed: [installed], diskUsage: 2 * 1024 * 1024, download: { ...baseline().download, precision: "fp32" as const, completed: { version: "v0.1.3", revision: installed.revision } } };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(button("管理")).toBeTruthy());
-    click(button("管理"));
+    await waitForRendered(() => expect(button("Manage")).toBeTruthy());
+    click(button("Manage"));
     expect(mounted.container.textContent).toContain("已下载 AstrLink Guard v0.1.3 FP32");
     expect(document.body.textContent).toContain("共占用 2.0 MiB");
     expect(document.body.textContent).toContain("AstrLink Guard · FP32 · v0.1.3 · 2.0 MiB");
     mocks.configure.mockResolvedValue({ ...state, config: { ...state.config, ...installed, enabled: false }, download: baseline().download });
-    click(button("使用此模型"));
+    click(button("Use this model"));
     await waitForRendered(() => expect(mocks.configure).toHaveBeenCalledWith({ enabled: false, precision: "fp32", revision: installed.revision }));
-    await waitForRendered(() => expect(button("删除").disabled).toBe(false));
+    await waitForRendered(() => expect(button("Delete").disabled).toBe(false));
     mocks.confirm.mockResolvedValue(false);
-    click(button("删除"));
+    click(button("Delete"));
     await waitForRendered(() => expect(mocks.confirm).toHaveBeenCalledWith("确定要删除模型 AstrLink Guard v0.1.3 FP32（2.0 MiB）吗？"));
     expect(mocks.remove).not.toHaveBeenCalled();
     mocks.confirm.mockResolvedValue(true);
     mocks.remove.mockResolvedValue({ ...baseline() });
-    click(button("删除"));
+    click(button("Delete"));
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith({ revision: installed.revision, precision: "fp32" }));
     await waitForRendered(() => expect(document.body.textContent).not.toContain("已下载 ·"));
   });
@@ -223,7 +223,7 @@ describe("AI privacy settings", () => {
     const installed = { version: "v0.1.3", revision: "c".repeat(40), precision: "fp32" as const, files: { "model.onnx": { size: 1024, sha256: "a".repeat(64) } } };
     mocks.status.mockResolvedValue({ ...baseline(), installed: [installed], download: { ...baseline().download, completed: { version: "v0.1.3", revision: installed.revision } } });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(button("管理")).toBeTruthy());
+    await waitForRendered(() => expect(button("Manage")).toBeTruthy());
     expect(useUi.getState().toasts).toEqual([]);
   });
 
@@ -232,7 +232,7 @@ describe("AI privacy settings", () => {
     const installed = { version: "v0.1.3", revision: "c".repeat(40), precision: "fp32" as const, files: { "model.onnx": { size: 1024, sha256: "a".repeat(64) } } };
     mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, running: true } });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("正在下载"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Downloading"));
     mocks.status.mockResolvedValue({ ...baseline(), installed: [installed], download: { ...baseline().download, completed: { version: "v0.1.3", revision: installed.revision } } });
     await waitForRendered(() => expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["模型 AstrLink Guard v0.1.3 FP32 下载完成"]), 3000);
   });

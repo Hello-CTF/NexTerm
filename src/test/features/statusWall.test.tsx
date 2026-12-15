@@ -123,7 +123,7 @@ describe("status wall model", () => {
     expect(model.groups.finished.map((card) => card.tabId)).toEqual(["far-done", "held-done"]);
     expect(model.groups.unknown.map((card) => card.tabId)).toEqual(["held-unknown"]);
     const far = model.groups.needs_me[1];
-    expect(far).toMatchObject({ hostName: "build box", title: "任务 far-ask", uiTabId: undefined, stateLabel: "需要处理" });
+    expect(far).toMatchObject({ hostName: "build box", title: "任务 far-ask", uiTabId: undefined, stateLabel: "Needs attention" });
     expect(far.badge?.kind).toBe("needs_me");
     expect(far.host?.deviceId).toBe("box");
     // A seen finished command keeps its badge on the wall, with its outcome.
@@ -143,7 +143,7 @@ describe("status wall muted sessions", () => {
       const model = buildStatusWall(new Map(), [], rows, hosts);
       expect(model.groups.needs_me).toEqual([]);
       expect(model.groups.running.map((card) => card.tabId)).toEqual([quiet]);
-      expect(model.groups.running[0]).toMatchObject({ stateLabel: "需要处理", badge: null });
+      expect(model.groups.running[0]).toMatchObject({ stateLabel: "Needs attention", badge: null });
     } finally {
       await setSessionMuted(quiet, false);
     }
@@ -163,7 +163,7 @@ describe("StatusWall", () => {
       expect(cards(view, "needs_me")).toEqual(["ask"]);
       const card = view.container.querySelector<HTMLElement>('[data-wall-card="ask"]')!;
       expect(card.querySelector('[data-testid="wall-host"]')?.textContent).toBe("build box");
-      expect(card.querySelector('[data-testid="wall-state"]')?.textContent).toBe("需要处理");
+      expect(card.querySelector('[data-testid="wall-state"]')?.textContent).toBe("Needs attention");
       expect(card.querySelector('[data-testid="wall-time"]')?.textContent).toBe("4 分钟前");
       expect(card.querySelector('[data-attention="needs_me"]')).not.toBeNull();
       expect(mocks.sessionsAggregate).not.toHaveBeenCalled();
@@ -244,7 +244,7 @@ describe("StatusWall", () => {
       const scroller = view.container.querySelector("[data-status-wall] > div.overflow-y-auto")!;
       touch(scroller, "touchstart", 100);
       touch(scroller, "touchmove", 100 + PULL_REFRESH_PX + 4);
-      expect(view.container.querySelector('[data-testid="wall-pull"]')?.textContent).toBe("松开刷新");
+      expect(view.container.querySelector('[data-testid="wall-pull"]')?.textContent).toBe("Release to refresh");
       touch(scroller, "touchend");
       await flush();
       expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(1);
@@ -339,9 +339,9 @@ describe("StatusWall", () => {
     mocks.sessionsAggregate.mockReturnValueOnce(new Promise<AggregateList>((resolve) => { answer = resolve; }));
     const view = mount(createElement(StatusWall, { onOpened: vi.fn() }));
     try {
-      const refresh = [...view.container.querySelectorAll("button")].find((candidate) => candidate.textContent?.includes("刷新"))!;
+      const refresh = [...view.container.querySelectorAll("button")].find((candidate) => candidate.textContent?.includes("Refresh"))!;
       act(() => refresh.click());
-      expect(view.container.querySelector('[data-testid="wall-progress"]')?.textContent).toBe("正在刷新…");
+      expect(view.container.querySelector('[data-testid="wall-progress"]')?.textContent).toBe("Refreshing…");
       expect(mocks.sessionsAggregate).toHaveBeenCalledTimes(1);
       await act(async () => {
         answer(listing([host("device:a")], [item("device:a", "one", "running", 1)]));
@@ -361,11 +361,11 @@ describe("StatusWall", () => {
     const view = mount(createElement(StatusWall, { onOpened: vi.fn() }));
     try {
       await act(async () => { await flush(); });
-      expect(view.container.querySelector('[data-testid="wall-progress"]')?.textContent).toBe("未能读取");
-      expect(view.container.querySelector('[data-testid="wall-empty"]')?.textContent).toContain("未能读取");
+      expect(view.container.querySelector('[data-testid="wall-progress"]')?.textContent).toBe("Failed to read");
+      expect(view.container.querySelector('[data-testid="wall-empty"]')?.textContent).toContain("Failed to read");
       expect(view.container.textContent).not.toContain("正在读取各主机的会话");
       mocks.sessionsAggregate.mockRejectedValueOnce(new Error("boom"));
-      const retry = [...view.container.querySelectorAll("button")].find((b) => b.textContent === "重试")!;
+      const retry = [...view.container.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
       await act(async () => { retry.click(); await flush(); });
       expect(useUi.getState().toasts.some((toast) => toast.kind === "error")).toBe(true);
       mocks.sessionsAggregate.mockResolvedValueOnce(listing([host("device:a")], [item("device:a", "one", "running", 1)]));
@@ -383,7 +383,7 @@ describe("StatusWall", () => {
     const view = mount(createElement(StatusWall, { onOpened: vi.fn(), onOpenAssets }));
     try {
       expect(view.container.querySelector('[data-testid="wall-empty"]')?.textContent).toContain("暂无会话");
-      act(() => [...view.container.querySelectorAll("button")].find((button) => button.textContent === "打开资产")?.click());
+      act(() => [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Open asset")?.click());
       expect(onOpenAssets).toHaveBeenCalledTimes(1);
     } finally {
       view.unmount();

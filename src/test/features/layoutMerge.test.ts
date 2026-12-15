@@ -82,7 +82,7 @@ describe("three-way shared layout merge", () => {
     const tools = (tabs: AppTab[]): Workspace => ({
       id: "ws-tools",
       kind: "tools",
-      title: "工具",
+      title: "Tools",
       panes: [pane("pane-tools", tabs)],
       activePaneId: "pane-tools",
       closable: true,

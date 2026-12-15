@@ -98,7 +98,7 @@ describe("WelcomePage", () => {
     mountWelcome({ onQuickConnect: vi.fn() });
     await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
     expect(document.querySelector('[aria-label="最近连接"]')).toBeNull();
-    expect(buttons().map((b) => b.textContent)).toEqual(expect.arrayContaining(["快速连接", "新建资产"]));
+    expect(buttons().map((b) => b.textContent)).toEqual(expect.arrayContaining(["Quick connect", "New asset"]));
   });
 
   it("offers importing hosts from the SSH config on a desktop first run", async () => {
@@ -106,7 +106,7 @@ describe("WelcomePage", () => {
     mocks.list.mockResolvedValue([]);
     mountWelcome();
     await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
-    const importButton = buttons().find((b) => b.textContent === "从 SSH 配置导入");
+    const importButton = buttons().find((b) => b.textContent === "Import from SSH config");
     expect(importButton?.className).toContain("nx-btn-primary");
     click(importButton!);
     await waitForRendered(() => expect(document.querySelector('[role="dialog"]')).toBeTruthy());
@@ -118,14 +118,14 @@ describe("WelcomePage", () => {
     mocks.list.mockResolvedValue([]);
     mountWelcome();
     await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
-    expect(buttons().some((b) => b.textContent === "从 SSH 配置导入")).toBe(false);
+    expect(buttons().some((b) => b.textContent === "Import from SSH config")).toBe(false);
     mounted?.unmount();
 
     mocks.web = true;
     mocks.shell.mockReturnValue("desktop");
     mountWelcome();
     await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
-    expect(buttons().some((b) => b.textContent === "从 SSH 配置导入")).toBe(false);
+    expect(buttons().some((b) => b.textContent === "Import from SSH config")).toBe(false);
   });
 
   it("shows an empty recent list gracefully when assets exist but nothing was connected yet", async () => {
@@ -161,23 +161,23 @@ describe("WelcomePage", () => {
     mocks.list.mockResolvedValue([]);
     const onQuickConnect = vi.fn();
     mountWelcome({ onQuickConnect });
-    await waitForRendered(() => expect(buttons().some((b) => b.textContent === "快速连接")).toBe(true));
-    click(buttons().find((b) => b.textContent === "快速连接")!);
+    await waitForRendered(() => expect(buttons().some((b) => b.textContent === "Quick connect")).toBe(true));
+    click(buttons().find((b) => b.textContent === "Quick connect")!);
     expect(onQuickConnect).toHaveBeenCalledTimes(1);
-    click(buttons().find((b) => b.textContent === "新建资产")!);
+    click(buttons().find((b) => b.textContent === "New asset")!);
     await waitForRendered(() => expect(document.querySelector('[role="dialog"]')).toBeTruthy());
   });
 
   it("hides the local terminal and the shortcut hints on the mobile shell and keeps the other entries", async () => {
     mocks.shell.mockReturnValue("mobile");
-    mocks.list.mockResolvedValue([asset("l", "本机", "local"), asset("a", "web-1", "ssh")]);
+    mocks.list.mockResolvedValue([asset("l", "This computer", "local"), asset("a", "web-1", "ssh")]);
     useConnectHistory.setState({ entries: { l: { count: 1, at: 2 }, a: { count: 1, at: 1 } } });
     mountWelcome({ onQuickConnect: vi.fn() });
     await waitForRendered(() => expect(document.body.textContent).toContain("web-1"));
-    expect(buttons().some((b) => b.textContent === "打开本机终端")).toBe(false);
-    expect(document.querySelector('[aria-label="最近连接"]')!.textContent).not.toContain("本机");
+    expect(buttons().some((b) => b.textContent === "Open local terminal")).toBe(false);
+    expect(document.querySelector('[aria-label="最近连接"]')!.textContent).not.toContain("This computer");
     expect(document.querySelector(".nx-kbd")).toBeNull();
-    expect(buttons().some((b) => b.textContent === "新建资产")).toBe(true);
+    expect(buttons().some((b) => b.textContent === "New asset")).toBe(true);
   });
 
   it("says so when the asset list cannot be loaded", async () => {

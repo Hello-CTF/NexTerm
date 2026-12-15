@@ -75,7 +75,7 @@ describe("ModelManager masked key boundary", () => {
   });
 
   it("sends the saved masked key to the backend for refresh without local resolution", async () => {
-    clickButton(view!.container, "刷新模型列表");
+    clickButton(view!.container, "Refresh model list");
     await flush();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.refresh.mock.calls[0][0]).toMatchObject({
@@ -91,7 +91,7 @@ describe("ModelManager masked key boundary", () => {
       'input[placeholder="sk-..."]',
     ) as HTMLInputElement;
     setInputValue(keyInput, "sk-new-explicit");
-    clickButton(view!.container, "刷新模型列表");
+    clickButton(view!.container, "Refresh model list");
     await flush();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.refresh.mock.calls[0][0]).toMatchObject({
@@ -102,7 +102,7 @@ describe("ModelManager masked key boundary", () => {
 
   it("surfaces backend refresh failures as honest errors", async () => {
     mocks.refresh.mockRejectedValue(new Error("AI model profile not found: p1"));
-    clickButton(view!.container, "刷新模型列表");
+    clickButton(view!.container, "Refresh model list");
     await flush();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledWith(
@@ -116,11 +116,11 @@ describe("ModelManager masked key boundary", () => {
     const keyInput = view!.container.querySelector('input[placeholder="sk-..."]') as HTMLInputElement;
     const eye = () => view!.container.querySelector('button[title*="密钥"]') as HTMLButtonElement;
     expect(eye().disabled).toBe(true);
-    expect(eye().title).toBe("已保存的密钥不可查看，只能替换");
+    expect(eye().title).toBe("A saved key cannot be viewed, only replaced");
 
     setInputValue(keyInput, "sk-new-explicit");
     await flush();
     expect(eye().disabled).toBe(false);
-    expect(eye().title).toBe("显示密钥");
+    expect(eye().title).toBe("Show key");
   });
 });

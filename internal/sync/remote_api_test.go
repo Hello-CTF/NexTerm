@@ -174,13 +174,13 @@ func (f *remoteAPIFixture) serveLogin(w http.ResponseWriter, r *http.Request) {
 	if f.requireDevice.Load() {
 		cookie, err := r.Cookie(loginDeviceCookieName)
 		if err != nil || !f.accounts.LoginDeviceKnown(cookie.Value, request.Username) {
-			writeSyncError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "登录尝试过于频繁，请稍后再试"))
+			writeSyncError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "Too many sign-in attempts. Try again later."))
 			return
 		}
 	}
 	user, err := f.accounts.Authenticate(r.Context(), request.Username, request.Password)
 	if err != nil {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "用户名或密码错误"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "Incorrect username or password"))
 		return
 	}
 	mfaEnabled, err := f.accounts.TOTPEnabled(r.Context(), user.ID)
@@ -214,7 +214,7 @@ func (f *remoteAPIFixture) serveTOTPLogin(w http.ResponseWriter, r *http.Request
 	userID, ok := f.mfaTickets[request.Ticket]
 	f.mu.Unlock()
 	if !ok {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "登录状态已过期，请重新登录"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "Your sign-in has expired. Sign in again."))
 		return
 	}
 	valid, err := f.accounts.VerifyTOTPLoginCode(r.Context(), userID, request.Code)
@@ -223,7 +223,7 @@ func (f *remoteAPIFixture) serveTOTPLogin(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !valid {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "验证码错误"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "Incorrect verification code"))
 		return
 	}
 	f.mu.Lock()
@@ -243,12 +243,12 @@ func (f *remoteAPIFixture) session(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(sessionCookieName)
 		if err != nil || cookie.Value == "" {
-			writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录"))
+			writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "The session is invalid or missing; sign in again"))
 			return
 		}
 		identity, err := f.accounts.ValidateSession(r.Context(), cookie.Value)
 		if err != nil {
-			writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录"))
+			writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "The session is invalid or missing; sign in again"))
 			return
 		}
 		ctx := context.WithValue(r.Context(), remoteIdentityKey{}, identity)
@@ -261,7 +261,7 @@ func (f *remoteAPIFixture) csrf(next http.Handler) http.Handler {
 		identity, _ := r.Context().Value(remoteIdentityKey{}).(*account.Identity)
 		presented := r.Header.Get(csrfHeaderName)
 		if identity == nil || presented != testCSRFToken(identity.SessionID) {
-			writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "CSRF 校验失败：页面已过期，请刷新后重试"))
+			writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "CSRF check failed: the page has expired; refresh and try again"))
 			return
 		}
 		f.lastWriteCSRF.Store(presented)
@@ -348,7 +348,7 @@ func (f *remoteAPIFixture) serveAccountDevices(w http.ResponseWriter, _ *http.Re
 
 func (f *remoteAPIFixture) serveAccountDeviceRevoke(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("id") == "missing" {
-		writeSyncError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "设备不存在"))
+		writeSyncError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "The device does not exist"))
 		return
 	}
 	writeSyncJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -356,7 +356,7 @@ func (f *remoteAPIFixture) serveAccountDeviceRevoke(w http.ResponseWriter, r *ht
 
 func (f *remoteAPIFixture) serveAdminUsers(w http.ResponseWriter, r *http.Request) {
 	if f.identity(r).Role != account.RoleSuperadmin {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "需要超级管理员权限"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "Super administrator permission is required"))
 		return
 	}
 	writeSyncJSON(w, http.StatusOK, map[string]any{"users": []map[string]any{
@@ -367,7 +367,7 @@ func (f *remoteAPIFixture) serveAdminUsers(w http.ResponseWriter, r *http.Reques
 
 func (f *remoteAPIFixture) serveAdminUserCreate(w http.ResponseWriter, r *http.Request) {
 	if f.identity(r).Role != account.RoleSuperadmin {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "需要超级管理员权限"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "Super administrator permission is required"))
 		return
 	}
 	var request struct {
@@ -391,7 +391,7 @@ func (f *remoteAPIFixture) serveOK(w http.ResponseWriter, _ *http.Request) {
 
 func (f *remoteAPIFixture) serveFleetDevices(w http.ResponseWriter, _ *http.Request) {
 	if f.failNextDevices401.CompareAndSwap(true, false) {
-		writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录"))
+		writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "The session is invalid or missing; sign in again"))
 		return
 	}
 	writeSyncJSON(w, http.StatusOK, map[string]any{"server_version": "9.9.9-test", "devices": []map[string]any{
@@ -420,7 +420,7 @@ func (f *remoteAPIFixture) serveFleetMetrics(w http.ResponseWriter, r *http.Requ
 
 func (f *remoteAPIFixture) serveFleetRevoke(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("id") == "missing" {
-		writeSyncError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "设备不存在"))
+		writeSyncError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "The device does not exist"))
 		return
 	}
 	writeSyncJSON(w, http.StatusOK, map[string]bool{"ok": true})

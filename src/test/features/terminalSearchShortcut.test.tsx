@@ -346,7 +346,7 @@ describe("terminal search shortcut", () => {
   });
 
   it("ignores the Enter that commits an IME composition", async () => {
-    const input = await openSearchWith("中文");
+    const input = await openSearchWith("Chinese");
     keyDown(input, "Enter", { isComposing: true });
     keyDown(input, "Enter", { keyCode: 229 });
     expect(harness.findNext).not.toHaveBeenCalled();
@@ -360,7 +360,7 @@ describe("terminal search shortcut", () => {
     act(() => harness.searchResults?.({ resultIndex: -1, resultCount: 1000 }));
     expect(searchStatus()).toBe("1000+ 个匹配");
     act(() => harness.searchResults?.({ resultIndex: -1, resultCount: 0 }));
-    expect(searchStatus()).toBe("无结果");
+    expect(searchStatus()).toBe("No results");
   });
 
   it("closes with Escape, clears the highlights and returns focus to the terminal", async () => {
@@ -375,17 +375,17 @@ describe("terminal search shortcut", () => {
 
   it("re-runs the search with the case, whole word and regex toggles", async () => {
     await openSearchWith("Needle");
-    const caseButton = searchButton("区分大小写");
+    const caseButton = searchButton("Case-sensitive");
     click(caseButton);
     expect(caseButton.getAttribute("aria-pressed")).toBe("true");
     await waitForRendered(() =>
       expect(harness.findNext).toHaveBeenCalledWith("Needle", { caseSensitive: true, wholeWord: false, regex: false }),
     );
-    click(searchButton("全字匹配"));
+    click(searchButton("Match whole word"));
     await waitForRendered(() =>
       expect(harness.findNext).toHaveBeenCalledWith("Needle", { caseSensitive: true, wholeWord: true, regex: false }),
     );
-    click(searchButton("正则表达式"));
+    click(searchButton("Regular expression"));
     await waitForRendered(() =>
       expect(harness.findNext).toHaveBeenCalledWith("Needle", { caseSensitive: true, wholeWord: true, regex: true }),
     );
@@ -393,9 +393,9 @@ describe("terminal search shortcut", () => {
 
   it("reports an invalid regular expression instead of searching", async () => {
     const input = await openSearchWith("a(");
-    click(searchButton("正则表达式"));
+    click(searchButton("Regular expression"));
     await flush();
-    expect(searchStatus()).toBe("正则表达式无效");
+    expect(searchStatus()).toBe("Invalid regular expression");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     keyDown(input, "Enter");
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -407,7 +407,7 @@ describe("terminal search shortcut", () => {
     await openSearchWith("needle");
     const inline = mounted?.container.querySelector<HTMLElement>('[data-testid="terminal-search-flags"]');
     expect(inline?.className).toContain("@max-[560px]:hidden");
-    const options = searchButton("搜索选项");
+    const options = searchButton("Search options");
     const optionsHost = options.parentElement as HTMLElement;
     expect(optionsHost.className).toContain("hidden");
     expect(optionsHost.className).toContain("@max-[560px]:block");
@@ -478,12 +478,12 @@ describe("terminal search shortcut", () => {
     });
     await flush();
     const copy = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent?.trim().startsWith("复制") && !item.textContent.includes("链接"),
+      (item) => item.textContent?.trim().startsWith("Copy") && !item.textContent.includes("Links"),
     );
     if (!copy) throw new Error("copy menu item not found");
     click(copy);
     await waitForRendered(() =>
-      expect(useUi.getState().toasts.some((toast) => toast.kind === "error" && toast.text === "复制失败，请重试")).toBe(true),
+      expect(useUi.getState().toasts.some((toast) => toast.kind === "error" && toast.text === "Copy failed. Try again.")).toBe(true),
     );
     expect(harness.copyText).toHaveBeenCalledWith("hello");
   });

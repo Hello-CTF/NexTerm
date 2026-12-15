@@ -90,13 +90,13 @@ describe("Mount disconnect confirmation (warning level)", () => {
     mounted = mountPanelWithDialogHost();
     await waitFor(() => expect(mounted!.container.textContent).toContain("nas"));
 
-    clickButton(mounted!.container, "断开");
+    clickButton(mounted!.container, "Unmount");
     await waitFor(() => expect(mounted!.container.querySelector(".nx-modal")).not.toBeNull());
     const modal = mounted!.container.querySelector(".nx-modal")!;
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.querySelector(".nx-modal-body")?.textContent).toContain("断开挂载点 Z:？");
 
-    clickButton(modal, "取消");
+    clickButton(modal, "Cancel");
     await waitFor(() => expect(mounted!.container.querySelector(".nx-modal")).toBeNull());
     expect(mocks.remove).not.toHaveBeenCalled();
   });
@@ -105,12 +105,12 @@ describe("Mount disconnect confirmation (warning level)", () => {
     mounted = mountPanelWithDialogHost();
     await waitFor(() => expect(mounted!.container.textContent).toContain("nas"));
 
-    clickButton(mounted!.container, "断开");
+    clickButton(mounted!.container, "Unmount");
     await waitFor(() => expect(mounted!.container.querySelector(".nx-modal")).not.toBeNull());
     const modal = mounted!.container.querySelector(".nx-modal")!;
     expect(modal.getAttribute("role")).toBe("alertdialog");
 
-    clickButton(modal, "确定");
+    clickButton(modal, "OK");
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("Z:", "s1"));
   });
 
@@ -119,9 +119,9 @@ describe("Mount disconnect confirmation (warning level)", () => {
     mounted = mountPanelWithDialogHost();
     await waitFor(() => expect(mounted!.container.textContent).toContain("nas"));
 
-    clickButton(mounted!.container, "断开");
+    clickButton(mounted!.container, "Unmount");
     await waitFor(() => expect(mounted!.container.querySelector(".nx-modal")).not.toBeNull());
-    clickButton(mounted!.container.querySelector(".nx-modal")!, "确定");
+    clickButton(mounted!.container.querySelector(".nx-modal")!, "OK");
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("Z:", "s1"));
     expect(mocks.toast).toHaveBeenCalledWith("error", "断开 Z: 失败：device busy。请确认没有程序正在使用该挂载点，然后重试。");
   });
@@ -133,10 +133,10 @@ describe("Mount disconnect confirmation (warning level)", () => {
 
     setInputValue(mounted!.container.querySelector('input[aria-label="本地挂载点"]')!, " Z: ");
     setInputValue(mounted!.container.querySelector('input[aria-label="远端路径"]')!, " \\\\nas\\share ");
-    clickButton(mounted!.container, "使用其他凭据（可选）");
+    clickButton(mounted!.container, "Use different credentials (optional)");
     setInputValue(mounted!.container.querySelector('input[aria-label="挂载用户名（可选）"]')!, "alice");
     setInputValue(mounted!.container.querySelector('input[aria-label="挂载密码（可选）"]')!, "mount-secret");
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
 
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({
       sessionId: "s1",
@@ -145,7 +145,7 @@ describe("Mount disconnect confirmation (warning level)", () => {
       username: "alice",
       password: "mount-secret",
     }));
-    clickButton(mounted!.container, "使用其他凭据（可选）");
+    clickButton(mounted!.container, "Use different credentials (optional)");
     expect(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="挂载密码（可选）"]')?.value).toBe("");
     expect(mounted!.container.textContent).not.toContain("mount-secret");
   });

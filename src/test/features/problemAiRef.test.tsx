@@ -13,7 +13,7 @@ function problem(overrides: Partial<WorkspaceProblem> = {}): WorkspaceProblem {
     generation: 1,
     createdAt: Date.UTC(2026, 10, 25, 8, 0, 0),
     source: "sql-query",
-    operation: "执行 SQL",
+    operation: "Run SQL",
     target: { title: "orders-db", identity: "postgres@db-01:5432/orders" },
     summary: "relation \"order_items\" does not exist",
     detail: "ERROR: relation \"order_items\" does not exist (SQLSTATE 42P01)",

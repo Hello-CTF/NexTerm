@@ -114,37 +114,37 @@ describe("Settings search", () => {
   });
 
   it("filters sections and individual settings by label", () => {
-    search("终端");
+    search("Terminal");
     const labels = resultLabels();
-    expect(labels).toContain("终端");
-    expect(labels).toContain("终端字体");
-    expect(labels).not.toContain("AI 拦截规则");
+    expect(labels).toContain("Terminal");
+    expect(labels).toContain("Terminal font");
+    expect(labels).not.toContain("AI block rules");
     // Each result names the section it lives in.
-    const font = [...mounted!.container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.includes("终端字体"));
-    expect(font?.textContent).toContain("外观");
+    const font = [...mounted!.container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.includes("Terminal font"));
+    expect(font?.textContent).toContain("Appearance");
   });
 
   it("matches Chinese and English synonyms", () => {
     search("shortcut");
-    expect(resultLabels()).toContain("快捷键");
-    search("快捷键");
-    expect(resultLabels()).toContain("快捷键");
+    expect(resultLabels()).toContain("Shortcuts");
+    search("Shortcuts");
+    expect(resultLabels()).toContain("Shortcuts");
     search("font");
-    expect(resultLabels()).toEqual(expect.arrayContaining(["终端字体", "界面字号"]));
-    search("字体");
-    expect(resultLabels()).toContain("终端字体");
+    expect(resultLabels()).toEqual(expect.arrayContaining(["Terminal font", "Interface font size"]));
+    search("Font");
+    expect(resultLabels()).toContain("Terminal font");
     search("credential");
-    expect(resultLabels()).toEqual(expect.arrayContaining(["凭据保护", "用密码保护凭据"]));
+    expect(resultLabels()).toEqual(expect.arrayContaining(["Credential protection", "Protect credentials with a password"]));
     search("sync");
-    expect(resultLabels()).toContain("账号与同步");
+    expect(resultLabels()).toContain("Account and sync");
     search("主题 theme");
-    expect(resultLabels()).toContain("界面主题");
+    expect(resultLabels()).toContain("Interface theme");
   });
 
   it("selecting a setting in another group opens it and highlights the setting", async () => {
-    search("闲置");
+    search("idle");
     const option = [...mounted!.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
-      o.textContent?.includes("闲置自动锁定"),
+      o.textContent?.includes("Auto-lock when idle"),
     );
     expect(option).toBeDefined();
     click(option!);
@@ -162,7 +162,7 @@ describe("Settings search", () => {
   });
 
   it("selecting a section result scrolls to that section and highlights it", async () => {
-    search("已知主机");
+    search("Known hosts");
     click(mounted!.container.querySelector<HTMLElement>('[role="option"]')!);
     await flush();
     expect(groupShown("security")).toBe(true);
@@ -173,8 +173,8 @@ describe("Settings search", () => {
 
   it("opens the collapsed advanced panel that holds a setting before highlighting it", async () => {
     expect(mounted!.container.querySelector('[data-setting="terminal-contrast"]')).toBeNull();
-    search("对比度");
-    click(optionStartingWith("终端对比度")!);
+    search("Contrast");
+    click(optionStartingWith("Terminal contrast")!);
     await flush();
     const target = mounted!.container.querySelector<HTMLElement>('[data-setting="terminal-contrast"]');
     expect(target).not.toBeNull();
@@ -183,8 +183,8 @@ describe("Settings search", () => {
     expect(document.activeElement).toBe(target);
 
     expect(mounted!.container.querySelector('[data-setting="terminal-scrollback"]')).toBeNull();
-    search("滚动历史行数");
-    click(optionStartingWith("滚动历史行数")!);
+    search("Scrollback history lines");
+    click(optionStartingWith("Scrollback history lines")!);
     await flush();
     expect(groupShown("terminal")).toBe(true);
     const scrollback = mounted!.container.querySelector<HTMLElement>('[data-setting="terminal-scrollback"]');
@@ -194,30 +194,30 @@ describe("Settings search", () => {
 
   it("finds moved settings in their new places", async () => {
     const sectionOf = optionStartingWith;
-    search("选中自动复制");
-    expect(sectionOf("选中自动复制")?.textContent).toContain("终端");
-    search("快捷命令");
-    expect(sectionOf("快捷命令")?.textContent).toContain("快捷命令");
-    search("系统通知");
-    const notifications = sectionOf("系统通知");
-    expect(notifications?.textContent).toContain("通知");
+    search("Copy on select");
+    expect(sectionOf("Copy on select")?.textContent).toContain("Terminal");
+    search("Quick commands");
+    expect(sectionOf("Quick commands")?.textContent).toContain("Quick commands");
+    search("System notifications");
+    const notifications = sectionOf("System notifications");
+    expect(notifications?.textContent).toContain("Notifications");
     click(notifications!);
     await flush();
     expect(groupShown("notifications")).toBe(true);
     const target = mounted!.container.querySelector<HTMLElement>('[data-setting="system-notifications"]');
     expect(target?.classList.contains("nx-setting-flash")).toBe(true);
-    search("倍率");
-    expect(resultLabels()).toContain("界面字号");
-    search("端口发现");
-    expect(sectionOf("端口发现")?.textContent).toContain("终端");
+    search("Scale");
+    expect(resultLabels()).toContain("Interface font size");
+    search("Port discovery");
+    expect(sectionOf("Port discovery")?.textContent).toContain("Terminal");
   });
 
   it("finds the terminal link activation setting and highlights its anchor", async () => {
     search("hyperlink");
-    expect(resultLabels()).toContain("链接打开方式");
-    search("链接");
+    expect(resultLabels()).toContain("How links open");
+    search("Links");
     const option = [...mounted!.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
-      o.textContent?.includes("链接打开方式"),
+      o.textContent?.includes("How links open"),
     );
     click(option!);
     await flush();
@@ -227,7 +227,7 @@ describe("Settings search", () => {
   });
 
   it("announces the result count", () => {
-    search("终端");
+    search("Terminal");
     const status = mounted!.container.querySelector(".nx-sr-only[role=\"status\"]");
     expect(status?.textContent).toBe(`${resultLabels().length} 个结果`);
     expect(searchInput().getAttribute("aria-expanded")).toBe("true");
@@ -237,7 +237,7 @@ describe("Settings search", () => {
   });
 
   it("ignores navigation keys while an IME composition is being committed", () => {
-    search("字体");
+    search("Font");
     const options = () => [...mounted!.container.querySelectorAll('[role="option"]')];
     act(() => {
       searchInput().dispatchEvent(
@@ -257,7 +257,7 @@ describe("Settings search", () => {
   it("restores the full navigation when the query is cleared", () => {
     const toc = () => mounted!.container.querySelector<HTMLElement>('[data-testid="settings-nav-toc"]')!;
     expect(toc().className).not.toContain("!hidden");
-    search("终端");
+    search("Terminal");
     expect(toc().className).toContain("!hidden");
     search("");
     expect(toc().className).not.toContain("!hidden");
@@ -265,18 +265,18 @@ describe("Settings search", () => {
   });
 
   it("clears the query with Escape", () => {
-    search("终端");
+    search("Terminal");
     key("Escape");
     expect(searchInput().value).toBe("");
   });
 
   it("moves through results with the arrow keys and opens the active one with Enter", async () => {
     search("rule");
-    expect(resultLabels()).toEqual(["状态规则", "AI 拦截规则"]);
+    expect(resultLabels()).toEqual(["Status rules", "AI block rules"]);
     search("shortcut");
     const before = mounted!.container.querySelectorAll('[role="option"]');
     expect(before[0].getAttribute("aria-selected")).toBe("true");
-    search("字体");
+    search("Font");
     const options = () => [...mounted!.container.querySelectorAll('[role="option"]')];
     expect(options().length).toBeGreaterThan(1);
     key("ArrowDown");
@@ -357,7 +357,7 @@ describe("Settings search focus and anchors", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     for (const toggle of [...mounted.container.querySelectorAll("button")].filter(
-      (b) => b.textContent?.trim() === "高级设置",
+      (b) => b.textContent?.trim() === "Advanced settings",
     )) {
       click(toggle);
     }
@@ -371,10 +371,10 @@ describe("Settings search focus and anchors", () => {
   });
 
   it("searches the Ctrl+V paste setting by vim and ^V terms only on Windows", () => {
-    const sections = [{ id: "settings-terminal", label: "终端" }];
+    const sections = [{ id: "settings-terminal", label: "Terminal" }];
     const ids = (q: string) => searchSettings(q, sections).flatMap((r) => (r.kind === "item" ? [r.itemId] : []));
     expect(ids("vim")).not.toContain("ctrl-v-paste");
     setWindowsPlatform(true);
-    for (const q of ["vim", "^V", "quoted-insert", "块选择"]) expect(ids(q)).toContain("ctrl-v-paste");
+    for (const q of ["vim", "^V", "quoted-insert", "Block selection"]) expect(ids(q)).toContain("ctrl-v-paste");
   });
 });

@@ -91,7 +91,7 @@ describe("step matchers", () => {
   });
 
   it("measures the pattern limit in UTF-8 bytes", () => {
-    expect(waitPatternBytes("密码")).toBe(6);
+    expect(waitPatternBytes("Password")).toBe(6);
   });
 
   it("uses the default timeout unless the step sets one", () => {

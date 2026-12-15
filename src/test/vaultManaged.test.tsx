@@ -61,8 +61,8 @@ describe("VaultCard on a server-managed vault", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("服务端凭据库由服务端托管") ?? false);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
     expect(mounted.container.querySelector('input[aria-label="闲置自动锁定分钟数"]')).toBeNull();
-    expect(mounted.container.textContent).not.toContain("修改密码");
-    expect(mounted.container.textContent).not.toContain("关闭加密");
+    expect(mounted.container.textContent).not.toContain("Change password");
+    expect(mounted.container.textContent).not.toContain("Turn off encryption");
   });
 
   it("warns that the server vault failed to unlock instead of only showing the managed text", async () => {
@@ -86,7 +86,7 @@ describe("VaultCard on a server-managed vault", () => {
     mounted = render(createElement(VaultCard));
     await flushUntil(() => !!mounted!.container.querySelector('input[aria-label="闲置自动锁定分钟数"]'));
     expect(mounted.container.textContent).not.toContain("服务端凭据库由服务端托管");
-    expect(mounted.container.textContent).toContain("修改密码");
+    expect(mounted.container.textContent).toContain("Change password");
   });
 });
 

@@ -19,7 +19,7 @@ import (
 // A relay refusal or goaway classifies like the control channel's frame for the same cause.
 func TestRelayRefusalClassifiesLikeTheControlChannel(t *testing.T) {
 	refused := func(reply relaymux.Reply) error { return relayServerError(&relaymux.RefusedError{Reply: reply}) }
-	if err := refused(relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "设备已撤销"}); !isForbidden(err) || isOwnerUnavailable(err) {
+	if err := refused(relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "The device has been revoked"}); !isForbidden(err) || isOwnerUnavailable(err) {
 		t.Fatalf("revoked = %v, want forbidden", err)
 	}
 	if err := refused(relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Reason: ErrorCodeOwnerUnavailable}); !isOwnerUnavailable(err) || isForbidden(err) {
@@ -200,7 +200,7 @@ func TestRelayConfigRefusalIsNotARevocation(t *testing.T) {
 			return
 		}
 		if pending, err := relaymux.AcceptHandshake(context.Background(), session); err == nil {
-			pending.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "设备已撤销"})
+			pending.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "The device has been revoked"})
 		}
 	})
 	server := httptest.NewServer(mux)

@@ -198,8 +198,8 @@ describe("LogViewer", () => {
     expect(mocks.readRange).toHaveBeenCalledWith(SESSION, LOG_PATH, 0, CHUNK);
     const text = mounted!.container.textContent ?? "";
     expect(text).toContain(`分块 1 / ${PAGES}`);
-    expect(text).toContain("只读");
-    expect(text).toContain("搜索仅过滤当前已加载分块");
+    expect(text).toContain("Read-only");
+    expect(text).toContain("Search filters only the chunks loaded so far");
     expect(text).not.toContain(`line ${FILE_LINES.length - 1}`);
   });
 
@@ -207,18 +207,18 @@ describe("LogViewer", () => {
     mounted = mountWithClient(createElement(LogViewer, { sessionId: SESSION, path: LOG_PATH }));
     await waitForText(mounted, "line 0 ERROR boom");
 
-    click(toolbarButton(mounted!.container, "下一页"));
+    click(toolbarButton(mounted!.container, "Next page"));
     await waitForSettled(mounted, CHUNK);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, CHUNK, CHUNK);
     expect(mounted!.container.textContent).toContain(`分块 2 / ${PAGES}`);
 
-    click(toolbarButton(mounted!.container, "最后一页（日志末尾）"));
+    click(toolbarButton(mounted!.container, "Last page (end of log)"));
     const lastOffset = (PAGES - 1) * CHUNK;
     await waitForSettled(mounted, lastOffset);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, lastOffset, CHUNK);
     expect(mounted!.container.textContent).toContain(`分块 ${PAGES} / ${PAGES}`);
 
-    const pageInput = inputByLabel(mounted!.container, "页码");
+    const pageInput = inputByLabel(mounted!.container, "Page number");
     setInputValue(pageInput, "1");
     const form = pageInput.closest("form");
     if (!form) throw new Error("page form not found");
@@ -226,9 +226,9 @@ describe("LogViewer", () => {
     await waitForSettled(mounted, 0);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, 0, CHUNK);
 
-    click(toolbarButton(mounted!.container, "下一页"));
+    click(toolbarButton(mounted!.container, "Next page"));
     await waitForSettled(mounted, CHUNK);
-    click(toolbarButton(mounted!.container, "上一页"));
+    click(toolbarButton(mounted!.container, "Previous page"));
     await waitForSettled(mounted, 0);
     expect(mounted!.container.textContent).toContain("分块 1 /");
   }, 15000);
@@ -367,10 +367,10 @@ describe("LogViewer", () => {
     mounted = mountWithClient(createElement(LogViewer, { sessionId: SESSION, path: LOG_PATH }));
     await waitForText(mounted, "line 0 ERROR boom");
 
-    click(toolbarButton(mounted!.container, "下一页"));
+    click(toolbarButton(mounted!.container, "Next page"));
     await waitForSettled(mounted, CHUNK);
 
-    click(toolbarButton(mounted!.container, "重新读取当前分块（日志文件可能已增长）"));
+    click(toolbarButton(mounted!.container, "Reload the current chunk (the log file may have grown)"));
     await flush();
     await flushUntil(() => mocks.readRange.mock.calls.length === 3);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, CHUNK, CHUNK);
@@ -408,7 +408,7 @@ describe("LogViewer", () => {
     if (!select) throw new Error("encoding select not found");
     expect(select.textContent).toBe("UTF-8");
 
-    chooseSelectOption(mounted!.container, "日志编码", "GBK");
+    chooseSelectOption(mounted!.container, "Log encoding", "GBK");
     await waitForText(mounted, "ERROR 中文");
     expect(select.textContent).toBe("GBK");
   });
@@ -451,9 +451,9 @@ describe("LogViewer", () => {
     mounted = mountWithClient(createElement(LogViewer, { sessionId: SESSION, path: LOG_PATH }));
     await waitForText(mounted, "line 0 ERROR boom");
 
-    click(toolbarButton(mounted.container, "下一页"));
+    click(toolbarButton(mounted.container, "Next page"));
     await flushUntil(() => mocks.readRange.mock.calls.length === 2);
-    const pageInput = inputByLabel(mounted.container, "页码");
+    const pageInput = inputByLabel(mounted.container, "Page number");
     setInputValue(pageInput, "3");
     act(() => pageInput.closest("form")?.requestSubmit());
     await flushUntil(() => mocks.readRange.mock.calls.length === 3);
@@ -480,9 +480,9 @@ describe("LogViewer", () => {
     mounted = mountWithClient(createElement(LogViewer, { sessionId: SESSION, path: LOG_PATH }));
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("�"));
 
-    click(toolbarButton(mounted.container, "重新读取当前分块（日志文件可能已增长）"));
+    click(toolbarButton(mounted.container, "Reload the current chunk (the log file may have grown)"));
     await flushUntil(() => mocks.readRange.mock.calls.length === 2);
-    chooseSelectOption(mounted.container, "日志编码", "GBK");
+    chooseSelectOption(mounted.container, "Log encoding", "GBK");
     await flushUntil(() => mocks.readRange.mock.calls.length === 3);
 
     current.resolve(gbkRangeResult());
@@ -514,10 +514,10 @@ describe("Log viewer entries", () => {
     await flush();
 
     const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
-      el.textContent?.includes("查看日志"),
+      el.textContent?.includes("View logs"),
     );
     expect(item).toBeDefined();
-    expect(item?.textContent).toContain("只读");
+    expect(item?.textContent).toContain("Read-only");
     click(item as Element);
     await flush();
 

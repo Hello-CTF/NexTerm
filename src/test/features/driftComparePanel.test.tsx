@@ -76,7 +76,7 @@ describe("DriftComparePanel", () => {
     const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="漂移文件路径"]');
     if (!input) throw new Error("drift path input not found");
     setInputValue(input, "/etc/a file");
-    clickButton(mounted.container, "执行对比");
+    clickButton(mounted.container, "Run comparison");
     await flushUntil(() => mounted?.container.querySelector('[data-testid="drift-diff"]') !== null);
 
     expect(mocks.execute).toHaveBeenCalledWith({
@@ -123,7 +123,7 @@ describe("DriftComparePanel", () => {
       });
     mounted = mount(createElement(DriftComparePanel, { targets }));
     click(mounted.container.querySelector('input[type="checkbox"]')!);
-    clickButton(mounted.container, "执行对比");
+    clickButton(mounted.container, "Run comparison");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
 
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]')!;

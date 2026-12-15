@@ -199,8 +199,8 @@ describe("AiSidebar board lifecycle", () => {
     useUi.setState({
       activeWorkspaceId: boardA,
       aiBoards: {
-        [boardA]: { tabs: [{ id: "tab-a", title: "新对话" }], activeTabId: "tab-a" },
-        [boardB]: { tabs: [{ id: "tab-b", title: "新对话" }], activeTabId: "tab-b" },
+        [boardA]: { tabs: [{ id: "tab-a", title: "New conversation" }], activeTabId: "tab-a" },
+        [boardB]: { tabs: [{ id: "tab-b", title: "New conversation" }], activeTabId: "tab-b" },
       },
     });
   });
@@ -404,15 +404,15 @@ describe("AiSidebar board lifecycle", () => {
 
     expect(view!.container.textContent).toContain("消息 150");
     expect(view!.container.textContent).not.toContain("消息 149");
-    clickButton(view!.container, "加载更早消息");
+    clickButton(view!.container, "Load earlier messages");
     await flush();
     expect(view!.container.textContent).toContain("消息 50");
     expect(view!.container.textContent).not.toContain("消息 49");
 
-    clickButton(view!.container, "加载更早消息");
+    clickButton(view!.container, "Load earlier messages");
     await flush();
     expect(view!.container.textContent).toContain("消息 0");
-    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "加载更早消息")).toBe(false);
+    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "Load earlier messages")).toBe(false);
     expect(mocks.messages).toHaveBeenCalledTimes(1);
   });
 
@@ -453,7 +453,7 @@ describe("AiSidebar board lifecycle", () => {
     act(() => scrollTo(0));
     await flush();
     expect(view!.container.textContent).toContain("消息 0");
-    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "加载更早消息")).toBe(false);
+    expect([...view!.container.querySelectorAll("button")].some((button) => button.textContent === "Load earlier messages")).toBe(false);
 
     act(() => scrollTo(0));
     await flush();

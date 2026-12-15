@@ -188,24 +188,24 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 8192, version: 1 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     await act(async () => {
       vi.advanceTimersByTime(60_000);
     });
-    expect(badge("传输延迟")).not.toBeNull();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
+    expect(badge("Output restored")).toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 128, recovered: true, version: 2 });
     });
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).not.toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).not.toBeNull();
 
     await act(async () => {
       vi.advanceTimersByTime(THROTTLE_RECOVERED_MS + 100);
     });
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Output restored")).toBeNull();
   });
 
   it("recovers on the single tab-level recovered after both channels drain (real production sequence)", async () => {
@@ -221,13 +221,13 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "b-1", inflightBytes: 8192, version: 2 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "b-1", inflightBytes: 64, recovered: true, version: 3 });
     });
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).not.toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).not.toBeNull();
   });
 
   it("clears the whole set on discard/detach-style tab-level recovered", async () => {
@@ -243,13 +243,13 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "b-1", inflightBytes: 8192, version: 2 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 0, recovered: true, version: 3 });
     });
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).not.toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).not.toBeNull();
   });
 
   it("re-arms active on a new episode and ignores stale replayed events", async () => {
@@ -265,19 +265,19 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 128, recovered: true, version: 2 });
     });
-    expect(badge("输出已恢复")).not.toBeNull();
+    expect(badge("Output restored")).not.toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 16384, version: 3 });
     });
-    expect(badge("输出已恢复")).toBeNull();
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Output restored")).toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 128, recovered: true, version: 2 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
+    expect(badge("Output restored")).toBeNull();
   });
 
   it("clears stale backlog on events resync and on channel reattach", async () => {
@@ -290,19 +290,19 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 8192, version: 1 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     act(() => {
       for (const cb of [...harness.resyncSubs]) cb();
     });
     await flush();
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-2", inflightBytes: 8192, version: 2 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     act(() => {
       (harness.xtermProps?.onAttachInfo as ((info: unknown) => void) | undefined)?.({
@@ -312,8 +312,8 @@ describe("terminal://throttled badge", () => {
         exited: false,
       });
     });
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).toBeNull();
   });
 
   it("accepts a genuine rewound episode after resync resets the version gate", async () => {
@@ -329,24 +329,24 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 128, recovered: true, version: 2 });
     });
-    expect(badge("输出已恢复")).not.toBeNull();
+    expect(badge("Output restored")).not.toBeNull();
 
     act(() => {
       for (const cb of [...harness.resyncSubs]) cb();
     });
     await flush();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Output restored")).toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 8192, version: 1 });
     });
-    expect(badge("传输延迟")).not.toBeNull();
+    expect(badge("Delivery delay")).not.toBeNull();
 
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 64, recovered: true, version: 2 });
     });
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).not.toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).not.toBeNull();
   });
 
   it("ignores throttle events for other tabs", async () => {
@@ -359,8 +359,8 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "someone-else", channelId: "a-1", inflightBytes: 8192, version: 1 });
     });
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).toBeNull();
   });
 
   it("shows a neutral resync notice when this view's channel is dropped, not when another one is", async () => {
@@ -385,11 +385,11 @@ describe("terminal://throttled badge", () => {
     act(() => {
       throttled?.({ tabId: "kernel-1", channelId: "a-1", inflightBytes: 0, recovered: true, version: 3 });
     });
-    const notice = badge("输出过快，正在同步画面");
+    const notice = badge("Output is too fast; syncing the display");
     expect(notice).not.toBeNull();
     expect(notice?.className).not.toContain("amber");
-    expect(badge("传输延迟")).toBeNull();
-    expect(badge("输出已恢复")).toBeNull();
+    expect(badge("Delivery delay")).toBeNull();
+    expect(badge("Output restored")).toBeNull();
 
     await act(async () => {
       vi.advanceTimersByTime(THROTTLE_RESYNC_MS + 100);

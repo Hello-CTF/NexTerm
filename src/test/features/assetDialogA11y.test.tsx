@@ -112,12 +112,12 @@ function mountWithClient(node: ReactNode): MountedView {
 
 // Actions that moved into the header or row menus are reached by opening the owning menu first.
 const MENU_ROUTES: Record<string, { opener: "group" | "asset" | "view"; item: string }> = {
-  重命名分组: { opener: "group", item: "重命名分组" },
-  删除分组: { opener: "group", item: "删除分组…" },
-  删除: { opener: "asset", item: "删除资产…" },
-  批量维护: { opener: "view", item: "批量维护" },
+  重命名分组: { opener: "group", item: "Rename group" },
+  删除分组: { opener: "group", item: "Delete group..." },
+  删除: { opener: "asset", item: "Delete asset..." },
+  批量维护: { opener: "view", item: "Bulk maintenance" },
   紧凑显示资产: { opener: "view", item: "紧凑显示" },
-  显示资产主机身份: { opener: "view", item: "显示主机地址" },
+  显示资产主机身份: { opener: "view", item: "Show host address" },
 };
 
 function buttonByTitle(container: ParentNode, title: string): HTMLButtonElement {
@@ -180,7 +180,7 @@ describe("GroupRenameDialog accessible overlay", () => {
   async function openRenameDialog(): Promise<HTMLElement> {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("production"));
-    click(buttonByTitle(mounted!.container, "重命名分组"));
+    click(buttonByTitle(mounted!.container, "Rename group"));
     const modal = mounted!.container.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     if (!modal) throw new Error("Rename dialog not found");
     return modal;
@@ -189,7 +189,7 @@ describe("GroupRenameDialog accessible overlay", () => {
   it("labels the dialog, focuses the name input with selection, and wraps Tab", async () => {
     const modal = await openRenameDialog();
     const title = document.getElementById(modal.getAttribute("aria-labelledby") ?? "");
-    expect(title?.textContent).toBe("重命名分组");
+    expect(title?.textContent).toBe("Rename group");
 
     const input = modal.querySelector<HTMLInputElement>("input.nx-input");
     if (!input) throw new Error("Rename input not found");
@@ -197,8 +197,8 @@ describe("GroupRenameDialog accessible overlay", () => {
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe("production".length);
 
-    const cancel = [...modal.querySelectorAll("button")].find((b) => b.textContent?.trim() === "取消");
-    const save = [...modal.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存");
+    const cancel = [...modal.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel");
+    const save = [...modal.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save");
     if (!cancel || !save) throw new Error("Footer buttons not found");
     act(() => save.focus());
     keyDown(save, "Tab");
@@ -225,7 +225,7 @@ describe("GroupRenameDialog accessible overlay", () => {
     keyDown(modal, "Escape");
     await flush();
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
-      "放弃未保存的修改？",
+      "Discard unsaved changes?",
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mounted!.container.querySelector(".nx-modal")).not.toBeNull();
@@ -252,7 +252,7 @@ describe("AssetEditor accessible overlay", () => {
     const modal = mounted!.container.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     if (!modal) throw new Error("Editor dialog not found");
     const title = document.getElementById(modal.getAttribute("aria-labelledby") ?? "");
-    expect(title?.textContent).toBe("新建资产");
+    expect(title?.textContent).toBe("New asset");
 
     const nameInput = modal.querySelector<HTMLInputElement>('input[placeholder="web-01"]');
     if (!nameInput) throw new Error("Name input not found");
@@ -303,13 +303,13 @@ describe("AssetEditor accessible overlay", () => {
     click(overlay);
     await flush();
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
-      "放弃未保存的修改？",
+      "Discard unsaved changes?",
       expect.objectContaining({ kind: "warning" }),
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(mounted!.container.querySelector(".nx-modal")).not.toBeNull();
 
-    clickButton(mounted!.container, "取消");
+    clickButton(mounted!.container, "Cancel");
     await flush();
     expect(mocks.ask).toHaveBeenCalledTimes(2);
     expect(onClose).toHaveBeenCalledOnce();
@@ -318,7 +318,7 @@ describe("AssetEditor accessible overlay", () => {
   it("asks before closing after only selecting an icon", async () => {
     const onClose = mountEditor();
     await flush();
-    clickButton(mounted!.container, "选择图标");
+    clickButton(mounted!.container, "Choose icon");
     const choice = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label^="选择图标 "]');
     if (!choice) throw new Error("Icon choice not found");
     click(choice);
@@ -329,7 +329,7 @@ describe("AssetEditor accessible overlay", () => {
     keyDown(modal, "Escape");
     await flush();
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
-      "放弃未保存的修改？",
+      "Discard unsaved changes?",
       expect.objectContaining({ kind: "warning" }),
     );
     expect(onClose).not.toHaveBeenCalled();
@@ -346,7 +346,7 @@ describe("AssetEditor accessible overlay", () => {
       }),
     );
     await flush();
-    clickButton(mounted!.container, "恢复默认");
+    clickButton(mounted!.container, "Restore defaults");
 
     mocks.ask.mockResolvedValueOnce(false);
     const modal = mounted!.container.querySelector<HTMLElement>(".nx-modal");
@@ -354,7 +354,7 @@ describe("AssetEditor accessible overlay", () => {
     keyDown(modal, "Escape");
     await flush();
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
-      "放弃未保存的修改？",
+      "Discard unsaved changes?",
       expect.objectContaining({ kind: "warning" }),
     );
     expect(onClose).not.toHaveBeenCalled();
@@ -372,7 +372,7 @@ describe("asset form field accessible names and group placeholder (M205 finding 
     );
     expect(passwordInput).not.toBeNull();
     expect(passwordInput!.type).toBe("password");
-    expect(passwordInput!.placeholder).toBe("密码");
+    expect(passwordInput!.placeholder).toBe("Password");
   });
 
   it("uses the group-specific placeholder for a new group name instead of the asset example", async () => {
@@ -390,12 +390,12 @@ describe("asset form field accessible names and group placeholder (M205 finding 
   it("offers SSH import and external host sync from the single 新建 menu", async () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("production"));
-    const create = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "新建") as HTMLButtonElement;
+    const create = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "New") as HTMLButtonElement;
     click(create);
     const labels = [...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent ?? "");
-    expect(labels.some((t) => t.includes("导入 SSH 配置"))).toBe(true);
-    expect(labels.some((t) => t.includes("从外部来源同步主机"))).toBe(true);
-    expect(labels.some((t) => t.includes("新建分组"))).toBe(true);
+    expect(labels.some((t) => t.includes("Import SSH config"))).toBe(true);
+    expect(labels.some((t) => t.includes("Sync hosts from an external source"))).toBe(true);
+    expect(labels.some((t) => t.includes("New group"))).toBe(true);
   });
 
 });
@@ -407,12 +407,12 @@ describe("asset list load failure", () => {
       .mockResolvedValueOnce([{ ...WEB }]);
     mounted = mountWithClient(createElement(AssetTree));
 
-    await waitFor(() => expect(mounted!.container.textContent).toContain("未能加载资产列表"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Failed to load asset list"));
     const alert = mounted!.container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("应用内部出现错误，请稍后重试");
     expect(mounted!.container.textContent).not.toContain("还没有资产");
 
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await waitFor(() => expect(mounted!.container.textContent).toContain("web-1"));
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(mounted!.container.querySelector('[role="alert"]')).toBeNull();
@@ -434,12 +434,12 @@ describe("asset list load failure", () => {
     setInputValue(searchInput, "web");
 
     await waitFor(() =>
-      expect(mounted!.container.textContent).toContain("搜索失败"),
+      expect(mounted!.container.textContent).toContain("Search failed"),
     );
-    expect(mounted!.container.textContent).not.toContain("没有匹配的资产");
+    expect(mounted!.container.textContent).not.toContain("No matching assets");
     expect(searchInput.value).toBe("web");
 
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await waitFor(() => expect(mounted!.container.textContent).toContain("web-1"));
     expect(mocks.search).toHaveBeenCalledTimes(2);
     expect(searchInput.value).toBe("web");
@@ -486,7 +486,7 @@ describe("asset list load failure", () => {
     setInputValue(input, "web");
     await waitFor(() => expect(mocks.searchMeta).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mounted!.container.textContent).toContain("找到 101 个匹配"));
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.searchMeta).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mounted!.container.textContent).toContain("找到 100 个匹配"));
@@ -502,10 +502,10 @@ describe("asset list load failure", () => {
     setInputValue(input, "production");
     await waitFor(() => expect(mocks.searchMeta).toHaveBeenCalledTimes(1));
 
-    click(buttonByTitle(mounted!.container, "重命名分组"));
+    click(buttonByTitle(mounted!.container, "Rename group"));
     const renameInput = mounted.container.querySelector<HTMLInputElement>('.nx-modal input.nx-input')!;
     setInputValue(renameInput, "renamed");
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await waitFor(() => expect(mocks.groupUpdate).toHaveBeenCalled());
     await waitFor(() => expect(mocks.searchMeta).toHaveBeenCalledTimes(2));
 
@@ -525,7 +525,7 @@ describe("asset delete failure", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("web-1"));
 
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledTimes(1));
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining("web-1"),
@@ -535,7 +535,7 @@ describe("asset delete failure", () => {
     expect(mounted!.container.textContent).toContain("删除失败：应用内部出现错误，请稍后重试");
     expect(mocks.toast).not.toHaveBeenCalledWith("info", "已删除资产「web-1」");
 
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledTimes(2));
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     await flush();
@@ -549,12 +549,12 @@ describe("asset delete failure", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("db-1"));
 
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledTimes(1));
     await flush();
     expect(mounted!.container.textContent).toContain("删除失败：应用内部出现错误，请稍后重试");
 
-    clickButton(mounted!.container, "知道了");
+    clickButton(mounted!.container, "Got it");
     await flush();
     expect(mounted!.container.textContent).not.toContain("disk on fire");
   });
@@ -584,7 +584,7 @@ describe("asset deletion with an open workspace", () => {
 
   it("offers an explicit choice and leaves the asset untouched when cancelled", async () => {
     await showAsset();
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.choice).toHaveBeenCalledOnce());
     expect(mocks.choice).toHaveBeenCalledWith(
       expect.stringContaining("有 1 个工作区正在使用"),
@@ -605,7 +605,7 @@ describe("asset deletion with an open workspace", () => {
     const close = vi.fn(async () => true);
     useUi.setState({ closeWorkspace: close });
     await showAsset();
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledWith("a1"));
     expect(close).not.toHaveBeenCalled();
     await waitFor(() => expect(useUi.getState().workspaces[0]).toMatchObject({ id: "ws-a1", deletedTarget: true }));
@@ -621,7 +621,7 @@ describe("asset deletion with an open workspace", () => {
         sessions: [{ id: "s1", assetId: "a1", name: "web-1", kind: "ssh", status: "connected", tabs: [], createdAt: 0 }],
       });
     });
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.sessionDisconnect).toHaveBeenCalledWith("s1"));
     expect(mocks.choice).toHaveBeenCalledWith(
       expect.stringContaining("有 1 个后台会话正在使用"),
@@ -642,7 +642,7 @@ describe("asset deletion with an open workspace", () => {
     const close = vi.fn(async () => false);
     useUi.setState({ closeWorkspace: close });
     await showAsset();
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(close).toHaveBeenCalledWith("ws-a1"));
     expect(mocks.assetDelete).not.toHaveBeenCalled();
     expect(useUi.getState().workspaces).toHaveLength(1);
@@ -657,11 +657,11 @@ describe("asset deletion with an open workspace", () => {
     });
     useUi.setState({ closeWorkspace: close });
     await showAsset();
-    click(buttonByTitle(mounted!.container, "删除"));
+    click(buttonByTitle(mounted!.container, "Delete"));
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledTimes(1));
     await flush();
     expect(mounted!.container.textContent).toContain("已关闭的工作区可在资产列表中重新打开");
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await waitFor(() => expect(mocks.assetDelete).toHaveBeenCalledTimes(2));
     expect(mocks.choice).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
@@ -672,7 +672,7 @@ describe("theme-aware hover feedback", () => {
   it("footer entries use a theme-aware hover class, not white 5%", async () => {
     mounted = mountWithClient(createElement(AssetTree));
     await flush();
-    for (const title of ["打开命令片段"]) {
+    for (const title of ["Open command snippets"]) {
       const button = buttonByTitle(mounted!.container, title);
       expect(button.className).toContain("hover:bg-neutral-800/70");
       expect(button.className).not.toContain("hover:bg-white/[.05]");

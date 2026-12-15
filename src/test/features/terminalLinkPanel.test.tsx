@@ -93,7 +93,7 @@ describe("TerminalLinkPanel", () => {
     key({ key: "c" });
     await flush();
     expect(harness.copyText).toHaveBeenCalledWith("https://new.example.com/a");
-    expect(harness.toast).toHaveBeenCalledWith("success", "已复制链接");
+    expect(harness.toast).toHaveBeenCalledWith("success", "Link copied");
   });
 
   it("reports a failed copy", async () => {
@@ -114,7 +114,7 @@ describe("TerminalLinkPanel", () => {
     const { onOpen } = render();
     key({ key: "Enter", shiftKey: true });
     expect(onOpen).not.toHaveBeenCalled();
-    expect(document.body.textContent).not.toContain("在 NexTerm 中打开");
+    expect(document.body.textContent).not.toContain("Open in NexTerm");
     expect(document.body.textContent).toContain("Enter 打开");
   });
 
@@ -154,7 +154,7 @@ describe("TerminalLinkPanel", () => {
 
   it("explains an empty list", () => {
     render({ links: [] });
-    expect(document.body.textContent).toContain("当前终端没有可识别的链接");
+    expect(document.body.textContent).toContain("The current terminal has no recognizable links");
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
   });
 });

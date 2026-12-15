@@ -359,7 +359,7 @@ func TestPostgresSchemaResolution(t *testing.T) {
 	}})}
 	_, err = postgresSchema(context.Background(), empty, "")
 	var ipcErr *ipc.Error
-	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeBadParam || !strings.Contains(ipcErr.Message, "请选择 schema") {
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeBadParam || !strings.Contains(ipcErr.Message, "Select a schema") {
 		t.Fatalf("empty schema error=%#v", err)
 	}
 }

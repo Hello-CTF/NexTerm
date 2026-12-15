@@ -165,9 +165,9 @@ describe("jump palette sessions", () => {
     noteTabActivated("t-build");
     const view = await mountPalette();
 
-    expect(view.container.querySelector('[data-command-section]')?.textContent).toBe("会话");
+    expect(view.container.querySelector('[data-command-section]')?.textContent).toBe("Sessions");
     expect(optionLabels(view).slice(0, 4)).toEqual(["deploy", "logs", "build", "web-01"]);
-    expect(options(view)[2].textContent).toContain("当前");
+    expect(options(view)[2].textContent).toContain("Current");
   });
 
   it("learns recency from tab activations while the app runs", async () => {
@@ -228,7 +228,7 @@ describe("jump palette sessions", () => {
     await flushUntil(() => optionLabels(view).includes("long job"));
 
     const row = options(view).find((option) => option.textContent?.includes("long job"));
-    expect(row?.textContent).toContain("后台");
+    expect(row?.textContent).toContain("Background");
     click(row!);
     expect(onClose).toHaveBeenCalledTimes(1);
     await flushUntil(() => ownerOf("durable-1") !== undefined);
@@ -245,7 +245,7 @@ describe("jump palette sessions", () => {
     click(options(view).find((option) => option.textContent?.includes("long job"))!);
 
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("主机未连接"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Host not connected"));
     expect(ownerOf("durable-1")).toBeUndefined();
   });
 
@@ -316,7 +316,7 @@ describe("jump palette hosts and commands", () => {
     const headers = [...view.container.querySelectorAll<HTMLElement>("[data-command-section]")];
     const names = headers.map((header) => header.textContent);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toEqual(expect.arrayContaining(["会话", "主机", "命令", "资产操作"]));
+    expect(names).toEqual(expect.arrayContaining(["Sessions", "Host", "Commands", "Asset actions"]));
     expect(headers.every((header) => header.getAttribute("role") === "presentation")).toBe(true);
   });
 
@@ -340,16 +340,16 @@ describe("jump palette hosts and commands", () => {
 describe("jump palette scopes", () => {
   it("switches between all results and hosts with Tab in the search field and announces it", async () => {
     const view = await mountPalette();
-    expect(optionLabels(view)).toContain("打开设置");
+    expect(optionLabels(view)).toContain("Open Settings");
 
     const event = keyDown(combobox(view), "Tab");
     expect(event.defaultPrevented).toBe(true);
     expect(optionLabels(view)).toEqual(["web-01"]);
-    expect(combobox(view).getAttribute("aria-label")).toBe("资产搜索");
-    expect(view.container.querySelector('[aria-live="polite"][aria-atomic="true"]')?.textContent).toBe("只看主机");
+    expect(combobox(view).getAttribute("aria-label")).toBe("Asset search");
+    expect(view.container.querySelector('[aria-live="polite"][aria-atomic="true"]')?.textContent).toBe("Hosts only");
 
     keyDown(combobox(view), "Tab");
-    expect(optionLabels(view)).toContain("打开设置");
+    expect(optionLabels(view)).toContain("Open Settings");
   });
 
   it("leaves Tab to focus movement while the panel shows a retry control", async () => {
@@ -358,14 +358,14 @@ describe("jump palette scopes", () => {
     await flushUntil(() => (view.container.textContent ?? "").includes("片段列表加载失败"));
     const event = keyDown(combobox(view), "Tab");
     expect(event.defaultPrevented).toBe(false);
-    expect(combobox(view).getAttribute("aria-label")).toBe("搜索会话、主机或命令");
+    expect(combobox(view).getAttribute("aria-label")).toBe("Search sessions, hosts or commands");
   });
 
   it("clears the query when the quick connect command switches to hosts", async () => {
     const onClose = vi.fn();
     const view = await mountPalette({ onClose });
-    setInputValue(combobox(view), "快速连接");
-    click(options(view).find((option) => option.textContent?.includes("快速连接…"))!);
+    setInputValue(combobox(view), "Quick connect");
+    click(options(view).find((option) => option.textContent?.includes("Quick connect…"))!);
     await flush();
 
     expect(onClose).not.toHaveBeenCalled();
@@ -378,7 +378,7 @@ describe("jump palette scopes", () => {
     const view = await mountPalette({ scope: "hosts" });
     expect(optionLabels(view)).toEqual(["web-01"]);
     const all = [...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="跳转范围"] button')].find(
-      (button) => button.textContent === "全部",
+      (button) => button.textContent === "All",
     );
     click(all!);
     await flush();
@@ -389,7 +389,7 @@ describe("jump palette scopes", () => {
     const view = await mountPalette({ scope: "database" });
     expect(view.container.querySelector('[aria-label="跳转范围"]')).toBeNull();
     keyDown(combobox(view), "Tab");
-    expect(combobox(view).getAttribute("aria-label")).toBe("数据库资产搜索");
+    expect(combobox(view).getAttribute("aria-label")).toBe("Search database assets");
     expect(optionLabels(view)).toEqual([]);
   });
 });
@@ -518,11 +518,11 @@ describe("jump palette search extras", () => {
   it("lists matching settings under their own header and opens the exact setting", async () => {
     const onClose = vi.fn();
     const view = await mountPalette({ onClose });
-    expect(sectionHeaders(view)).not.toContain("设置");
+    expect(sectionHeaders(view)).not.toContain("Settings");
 
     setInputValue(combobox(view), "OSC 52");
-    expect(sectionHeaders(view)).toEqual(["设置"]);
-    const row = options(view).find((option) => option.textContent?.includes("允许远程主机写入剪贴板（OSC 52）"));
+    expect(sectionHeaders(view)).toEqual(["Settings"]);
+    const row = options(view).find((option) => option.textContent?.includes("Allow the remote host to write to the clipboard (OSC 52)"));
     expect(row).toBeDefined();
 
     const requests: [string, string | undefined][] = [];
@@ -546,7 +546,7 @@ describe("jump palette search extras", () => {
     setInputValue(combobox(view), "why is nginx slow");
     const ask = options(view).find((option) => option.textContent?.includes("问 AI：why is nginx slow"));
     expect(ask).toBeDefined();
-    expect(view.container.textContent).toContain("没有匹配的会话、主机或命令");
+    expect(view.container.textContent).toContain("No matching sessions, hosts or commands");
 
     keyDown(combobox(view), "End");
     keyDown(combobox(view), "Enter");
@@ -581,21 +581,21 @@ describe("jump palette search extras", () => {
 
   it("puts recently used commands first within their section and remembers a run command", async () => {
     const commandLabels = (view: MountedView) =>
-      optionLabels(view).filter((label) => label === "快速连接…" || label === "打开设置");
+      optionLabels(view).filter((label) => label === "Quick connect…" || label === "Open Settings");
     let view = await mountPalette();
-    expect(commandLabels(view)).toEqual(["快速连接…", "打开设置"]);
+    expect(commandLabels(view)).toEqual(["Quick connect…", "Open Settings"]);
     mounted?.unmount();
 
     recordCommandUse("settings");
     view = await mountPalette();
-    expect(commandLabels(view)).toEqual(["打开设置", "快速连接…"]);
+    expect(commandLabels(view)).toEqual(["Open Settings", "Quick connect…"]);
     const headers = sectionHeaders(view);
     expect(new Set(headers).size).toBe(headers.length);
     mounted?.unmount();
 
     localStorage.clear();
     view = await mountPalette();
-    setInputValue(combobox(view), "打开设置");
+    setInputValue(combobox(view), "Open Settings");
     keyDown(combobox(view), "Enter");
     expect(JSON.parse(localStorage.getItem("nexterm.commandRecency.v1") ?? "{}")).toHaveProperty("settings");
   });

@@ -139,7 +139,7 @@ describe("ModelManager fallback editing", () => {
     useUi.setState({ pushToast: mocks.toast });
     view2 = mount(createElement(ModelManager));
     await flush();
-    clickButton(view2!.container, "高级参数");
+    clickButton(view2!.container, "Advanced parameters");
     await flush();
   });
 
@@ -164,7 +164,7 @@ describe("ModelManager fallback editing", () => {
       'input[placeholder="https://api.deepseek.com/v1"]',
     ) as HTMLInputElement;
     setInputValue(baseUrl, "https://new.example/v1");
-    clickButton(view2!.container, "保存");
+    clickButton(view2!.container, "Save");
     await flush();
     expect(mocks.save).toHaveBeenCalledOnce();
     expect(mocks.save.mock.calls[0][0]).toMatchObject({
@@ -176,16 +176,16 @@ describe("ModelManager fallback editing", () => {
 
   it("clears the fallback only when the field is explicitly emptied", async () => {
     setInputValue(fallbackInput(), "");
-    clickButton(view2!.container, "保存");
+    clickButton(view2!.container, "Save");
     await flush();
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ id: "p1", fallbackModel: null });
   });
 
   it("marks a fallback-only edit as unsaved and saves the new value", async () => {
-    expect(view2!.container.textContent).not.toContain("有未保存的修改");
+    expect(view2!.container.textContent).not.toContain("Unsaved changes");
     setInputValue(fallbackInput(), "fb-2");
-    expect(view2!.container.textContent).toContain("有未保存的修改");
-    clickButton(view2!.container, "保存");
+    expect(view2!.container.textContent).toContain("Unsaved changes");
+    clickButton(view2!.container, "Save");
     await flush();
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ id: "p1", fallbackModel: "fb-2" });
   });
@@ -194,10 +194,10 @@ describe("ModelManager fallback editing", () => {
     click(view2!.container.querySelector('button[title="新增档案"]')!);
     await flush();
     // New profile params all default: advanced params collapsed, the fallback model field only visible after expanding
-    clickButton(view2!.container, "高级参数");
+    clickButton(view2!.container, "Advanced parameters");
     await flush();
     expect(fallbackInput().value).toBe("");
-    clickButton(view2!.container, "保存");
+    clickButton(view2!.container, "Save");
     await flush();
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ id: "", fallbackModel: null });
   });
@@ -247,7 +247,7 @@ describe("ModelManager timeouts and connectivity testing", () => {
     useUi.setState({ pushToast: mocks.toast });
     view3 = mount(createElement(ModelManager));
     await flush();
-    clickButton(view3!.container, "高级参数");
+    clickButton(view3!.container, "Advanced parameters");
     await flush();
   });
 
@@ -268,7 +268,7 @@ describe("ModelManager timeouts and connectivity testing", () => {
 
   function testButton(): HTMLButtonElement {
     const button = [...view3!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "测试连接",
+      (b) => b.textContent?.trim() === "Test connection",
     );
     if (!button) throw new Error("test connection button not found");
     return button as HTMLButtonElement;
@@ -279,8 +279,8 @@ describe("ModelManager timeouts and connectivity testing", () => {
     expect(inputByLabel("响应空闲超时").value).toBe("60");
     setInputValue(inputByLabel("请求超时"), "30");
     setInputValue(inputByLabel("响应空闲超时"), "0");
-    expect(view3!.container.textContent).toContain("有未保存的修改");
-    clickButton(view3!.container, "保存");
+    expect(view3!.container.textContent).toContain("Unsaved changes");
+    clickButton(view3!.container, "Save");
     await flush();
     expect(mocks.save).toHaveBeenCalledOnce();
     expect(mocks.save.mock.calls[0][0]).toMatchObject({
@@ -321,7 +321,7 @@ describe("ModelManager timeouts and connectivity testing", () => {
 
   it("surfaces malformed model entries from the refresh probe", async () => {
     mocks.refresh.mockResolvedValue({ models: ["m1"], malformed: 2 });
-    clickButton(view3!.container, "刷新模型列表");
+    clickButton(view3!.container, "Refresh model list");
     await flush();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledWith(

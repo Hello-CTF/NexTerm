@@ -122,7 +122,7 @@ beforeEach(() => {
   mocks.listLive.mockResolvedValue([]);
   mocks.sessionList.mockImplementation(async () => useUi.getState().sessions);
   mocks.sessionConnect.mockResolvedValue(sessionInfo({ id: "s2" }));
-  mocks.assetGet.mockResolvedValue({ id: "asset-1", name: "主机", kind: "ssh", credId: null });
+  mocks.assetGet.mockResolvedValue({ id: "asset-1", name: "Host", kind: "ssh", credId: null });
   useUi.setState({ workspaces: [], activeWorkspaceId: null, sessions: [sessionInfo()], toasts: [] });
   useClosedTabs.getState().resetForTest();
   useClosedTabs.getState().ensureAccount(ACCOUNT_A);
@@ -171,7 +171,7 @@ describe("closeTab captures restorable entries", () => {
   });
 
   it("captures a file tab with its path and captures nothing for unsupported kinds", async () => {
-    seedWorkspace([fileTab("f1"), { id: "cfg", kind: "settings", title: "设置", closable: true }]);
+    seedWorkspace([fileTab("f1"), { id: "cfg", kind: "settings", title: "Settings", closable: true }]);
 
     await useUi.getState().closeTab("f1");
     await useUi.getState().closeTab("cfg");
@@ -242,7 +242,7 @@ describe("closeWorkspace captures the remaining restorable tabs", () => {
     seedWorkspace([
       terminalTab("t1"),
       fileTab("f1"),
-      { id: "background-ws-1", kind: "background", title: "后台会话", sessionId: "s1", closable: true },
+      { id: "background-ws-1", kind: "background", title: "Background sessions", sessionId: "s1", closable: true },
     ]);
 
     await expect(useUi.getState().closeWorkspace("ws-1")).resolves.toBe(true);
@@ -289,7 +289,7 @@ describe("restoreClosedTab applies the reviewed restore modes", () => {
     await expect(restoreClosedTab()).resolves.toBe(false);
 
     expect(stackEntries()).toHaveLength(1);
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("未连接"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Not connected"))).toBe(true);
   });
 
   it("restores a killed terminal as a pending tab that never carries a live tabId", async () => {
@@ -390,7 +390,7 @@ describe("reconnectRestoredTab reconnects only on explicit request", () => {
     const outcome = await reconnectRestoredTab("t1");
 
     expect(outcome.ok).toBe(false);
-    expect(!outcome.ok && outcome.error).toContain("已删除");
+    expect(!outcome.ok && outcome.error).toContain("Deleted");
     expect(findTab("t1")?.restorePending).toBe(true);
   });
 

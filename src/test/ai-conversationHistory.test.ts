@@ -172,7 +172,7 @@ describe("structured history mapping", () => {
     const items = historyToItems(
       state,
       [
-        msg("user", { role: "user", content: "问题", jobId: "job-2" }),
+        msg("user", { role: "user", content: "Problems", jobId: "job-2" }),
         msg("toolCall", { type: "toolCall", jobId: "job-2", id: "call-2", name: "exec_commands" }),
         msg("toolResult", {
           type: "toolResult",
@@ -189,7 +189,7 @@ describe("structured history mapping", () => {
       new Set(["job-2"]),
     );
     expect(items.map((i) => i.role)).toEqual(["user", "tool"]);
-    expect(items[0]).toMatchObject({ text: "问题" });
+    expect(items[0]).toMatchObject({ text: "Problems" });
     expect(items[1]).toMatchObject({ callId: "call-1", name: "read_file" });
   });
 
@@ -223,9 +223,9 @@ describe("structured history mapping", () => {
         id: "new",
         tool: "db_list_tables",
         ok: true,
-        text: "无表",
+        text: "No tables",
         modelText: "no tables",
-        summary: "无表",
+        summary: "No tables",
         exitCode: 0,
       }),
       msg("toolResult", {
@@ -234,14 +234,14 @@ describe("structured history mapping", () => {
         id: "legacy",
         tool: "search_files",
         ok: true,
-        text: "无匹配",
-        summary: "无匹配",
+        text: "No matches",
+        summary: "No matches",
         exitCode: 0,
       }),
     ]);
     expect(items.map((item) => item.role)).toEqual(["tool", "tool"]);
-    expect(items[0]).toMatchObject({ text: "无表", summary: "无表" });
-    expect(items[1]).toMatchObject({ text: "无匹配", summary: "无匹配" });
+    expect(items[0]).toMatchObject({ text: "No tables", summary: "No tables" });
+    expect(items[1]).toMatchObject({ text: "No matches", summary: "No matches" });
     expect(items[0]).not.toHaveProperty("modelText");
     expect(items[1]).not.toHaveProperty("modelText");
   });

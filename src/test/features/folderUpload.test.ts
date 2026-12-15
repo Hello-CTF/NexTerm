@@ -308,7 +308,7 @@ describe("desktop native folder picker", () => {
     h.listing = { name: "pics", files: [nativeFile("a.txt", "/local/pics/a.txt", 3)], emptyDirs: [] };
     h.localReads = { "/local/pics/a.txt": b64("abcd") };
     await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
-    expect(h.toasts.some((t) => t.level === "error" && t.text.includes("大小"))).toBe(true);
+    expect(h.toasts.some((t) => t.level === "error" && t.text.includes("Size"))).toBe(true);
     expect(h.calls.some((c) => c.startsWith("write:"))).toBe(false);
   });
 

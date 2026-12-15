@@ -79,7 +79,7 @@ describe("AI dock conversation export", () => {
     await flush();
     click(mounted.container.querySelector<HTMLButtonElement>('button[title="终端历史"]')!);
     await flushUntil(() => text().includes("Investigate nginx"));
-    const exportButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "导出…");
+    const exportButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Export…");
     click(exportButton!);
     await flush();
     expect(document.querySelector('[data-testid="ai-archive-dialog"]')).not.toBeNull();
@@ -95,7 +95,7 @@ describe("AI dock conversation export", () => {
     await flush();
     click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="更多"]')!);
     await flush();
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((candidate) => candidate.textContent?.includes("导出当前对话"));
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((candidate) => candidate.textContent?.includes("Export current conversation"));
     click(item!);
     await waitForRendered(() => expect(mocks.conversationExport).toHaveBeenCalled());
     expect(mocks.pickSavePath).toHaveBeenCalledWith("Investigate-nginx.md");

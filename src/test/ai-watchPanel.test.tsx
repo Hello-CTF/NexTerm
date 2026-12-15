@@ -69,7 +69,7 @@ describe("WatchPanel", () => {
     const api = new SyntheticApi();
     api.watches = [watch({ id: "w-state", name: "", condition: { type: "state", pattern: "just_finished" } })];
     view = mount(createElement(WatchPanel, { api, owner }));
-    await flushUntil(() => text().includes("命令结束"));
+    await flushUntil(() => text().includes("finishes a command"));
     expect(text()).toContain("终端 dev-1命令结束时唤醒 AI");
     expect(text()).not.toContain("just_finished");
   });
@@ -81,7 +81,7 @@ describe("WatchPanel", () => {
     await flushUntil(() => text().includes("等待构建"));
     expect(text()).toContain("AI 持续观察指定终端，出现指定输出或进程结束时会收到通知");
     expect(text()).toContain("终端 dev-1出现「ready」时通知 AI");
-    expect(text()).toContain("等待中");
+    expect(text()).toContain("Waiting");
     expect(text()).not.toContain("Watch");
     expect(text()).not.toContain(owner);
     expect(text()).not.toContain("锚点");
@@ -92,14 +92,14 @@ describe("WatchPanel", () => {
     api.watches = [watch({ id: "w-cap", name: "错误日志", status: "expired", repeat: true, lastError: "repeat_fire_limit" })];
     view = mount(createElement(WatchPanel, { api, owner }));
     await flushUntil(() => text().includes("已结束（1）"));
-    expect(text()).toContain("已达重复触发上限，监视已结束");
+    expect(text()).toContain("Repeat limit reached; the watch has ended");
     expect(text()).not.toContain("repeat_fire_limit");
   });
 
   it("shows an empty state when nothing is armed", async () => {
     const api = new SyntheticApi();
     view = mount(createElement(WatchPanel, { api, owner }));
-    await flushUntil(() => text().includes("暂无进行中的监视"));
+    await flushUntil(() => text().includes("No active watches"));
   });
 
   it("shows a spinner on refresh and ignores the response of a superseded load", async () => {
@@ -108,15 +108,15 @@ describe("WatchPanel", () => {
     await flush();
     const gate = deferred<WatchSummary[]>();
     api.listWatches = () => gate.promise;
-    click(button("刷新监视列表"));
+    click(button("Refresh watch list"));
     await flush();
-    expect(button("刷新监视列表").getAttribute("aria-busy")).toBe("true");
-    expect(button("刷新监视列表").disabled).toBe(true);
+    expect(button("Refresh watch list").getAttribute("aria-busy")).toBe("true");
+    expect(button("Refresh watch list").disabled).toBe(true);
     await act(async () => {
       gate.resolve([]);
     });
     await flush();
-    expect(button("刷新监视列表").getAttribute("aria-busy")).toBe("false");
+    expect(button("Refresh watch list").getAttribute("aria-busy")).toBe("false");
   });
 
   it("cancels with pressed feedback, blocks double submit, and moves the watch into the collapsed ended section", async () => {
@@ -142,7 +142,7 @@ describe("WatchPanel", () => {
     });
     await flush();
     expect(text()).toContain("已取消监视「等待构建」");
-    expect(text()).toContain("暂无进行中的监视");
+    expect(text()).toContain("No active watches");
     const ended = view!.container.querySelector("details");
     expect(ended).not.toBeNull();
     expect(ended!.open).toBe(false);

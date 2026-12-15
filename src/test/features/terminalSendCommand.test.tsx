@@ -187,7 +187,7 @@ describe("TerminalPane truthful command-input send feedback", () => {
     );
     await flush();
 
-    await clickMenuItem("命令输入");
+    await clickMenuItem("Command input");
     await waitForRendered(() => expect(toastTexts()).toContain("success:命令已发送"));
 
     expect(mocks.write).toHaveBeenCalledTimes(1);
@@ -223,7 +223,7 @@ describe("TerminalPane truthful command-input send feedback", () => {
     );
     await flush();
 
-    await clickMenuItem("命令输入");
+    await clickMenuItem("Command input");
     await waitForRendered(() => expect(toastTexts()).toContain("success:命令已发送"));
 
     expect(mocks.write).toHaveBeenCalledTimes(1);
@@ -242,7 +242,7 @@ describe("TerminalPane truthful command-input send feedback", () => {
     );
     await flush();
 
-    await clickMenuItem("命令输入");
+    await clickMenuItem("Command input");
     await waitForRendered(() =>
       expect(toastTexts().some((t) => t.startsWith("error:写入终端失败："))).toBe(true),
     );

@@ -89,7 +89,7 @@ describe("AuthCard cleanup evidence", () => {
 		expect(alert?.textContent).toContain("8 秒");
 		expect(alert?.textContent).toContain("补充清理");
 
-		clickButton(mounted!.container, "知道了");
+		clickButton(mounted!.container, "Got it");
 		await flush();
 		expect(mounted!.container.querySelector("[role=alert]")).toBeNull();
 		expect(useAuth.getState().error).toBeNull();
@@ -107,7 +107,7 @@ describe("AuthCard cleanup evidence", () => {
 		expect(alert?.textContent).toContain("新登录失败");
 		expect(alert?.textContent).not.toContain("补充清理");
 
-		clickButton(mounted!.container, "知道了");
+		clickButton(mounted!.container, "Got it");
 		await flush();
 		expect(useAuth.getState().error).toBeNull();
 		alert = mounted!.container.querySelector("[role=alert]");

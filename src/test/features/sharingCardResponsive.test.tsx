@@ -92,7 +92,7 @@ let mounted: MountedView | undefined;
 
 function shareRows(): HTMLElement[] {
   const card = [...document.querySelectorAll<HTMLElement>(".nx-card")].find((c) =>
-    c.textContent?.includes("主机分享"),
+    c.textContent?.includes("Host sharing"),
   );
   if (!card) throw new Error("share card not found");
   return [...card.querySelectorAll<HTMLElement>("div.border-b")];
@@ -160,8 +160,8 @@ describe("ShareCard narrow-screen row layout (M233)", () => {
 
     const rowButtons = rows.flatMap((r) => [...r.querySelectorAll("button")]);
     expect(rowButtons.length).toBe(3);
-    expect(rowButtons.filter((button) => button.textContent?.trim() === "打开终端")).toHaveLength(1);
-    expect(rowButtons.filter((button) => button.textContent?.trim() === "撤销")).toHaveLength(2);
+    expect(rowButtons.filter((button) => button.textContent?.trim() === "Open terminal")).toHaveLength(1);
+    expect(rowButtons.filter((button) => button.textContent?.trim() === "Revoke")).toHaveLength(2);
     for (const button of rowButtons) {
       expect(button.className).toContain("shrink-0");
     }

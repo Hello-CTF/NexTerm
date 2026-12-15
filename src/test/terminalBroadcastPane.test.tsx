@@ -293,7 +293,7 @@ describe("terminal command broadcast", () => {
     sendInput("ls\n");
     await flush();
     expect(writtenTabIds()).toEqual(["kernel-1"]);
-    expect(bodyText()).not.toContain("广播");
+    expect(bodyText()).not.toContain("Broadcast");
   });
 
   it("withholds key bar input while keyboard copy mode is active", async () => {
@@ -317,12 +317,12 @@ describe("terminal command broadcast", () => {
     expect(bodyText()).toContain("广播 2");
     expect(bodyText()).toContain("输入将发送到 2 个目标");
     expect(bodyText()).toContain("ws-4");
-    expect(bodyText()).toContain("等待输入");
+    expect(bodyText()).toContain("Waiting for input");
     sendInput("ls\n");
     await flush();
     expect(new Set(writtenTabIds())).toEqual(new Set(["kernel-1", "kernel-4"]));
     expect(document.querySelectorAll('[data-status="sent"]')).toHaveLength(2);
-    expect(bodyText()).toContain("已发送");
+    expect(bodyText()).toContain("Sent");
   });
 
   it("remains usable after StrictMode effect replay", async () => {
@@ -351,7 +351,7 @@ describe("terminal command broadcast", () => {
     expect(harness.write).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll('[data-status="sent"]')).toHaveLength(1);
     expect(document.querySelectorAll('[data-status="failed"]')).toHaveLength(1);
-    expect(bodyText()).toContain("失败");
+    expect(bodyText()).toContain("Failed");
   });
 
   it("skips dead targets without writing to them and records the reason", async () => {
@@ -364,8 +364,8 @@ describe("terminal command broadcast", () => {
     await flush();
     expect(writtenTabIds()).toEqual(["kernel-1"]);
     const skipped = document.querySelector('[data-status="skipped"]');
-    expect(skipped?.getAttribute("title")).toBe("终端已失效");
-    expect(bodyText()).toContain("已跳过");
+    expect(skipped?.getAttribute("title")).toBe("The terminal is no longer valid");
+    expect(bodyText()).toContain("Skipped");
   });
 
   it("activates broadcast only from the origin terminal", async () => {
@@ -484,13 +484,13 @@ describe("terminal command broadcast", () => {
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') !== null);
 
     const cancel = [...broadcastProductionDialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "取消",
+      (button) => button.textContent?.trim() === "Cancel",
     );
     if (!cancel) throw new Error("broadcast cancel button not found");
     click(cancel);
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') === null);
     expect(harness.write).not.toHaveBeenCalled();
-    expect(toastTexts()).toContain("已取消生产广播，待确认输入未发送");
+    expect(toastTexts()).toContain("Production broadcast canceled; the pending input was not sent");
 
     act(() => useUi.getState().setBroadcast(null));
     await flush();
@@ -526,7 +526,7 @@ describe("terminal command broadcast", () => {
     click(confirm);
     await flushUntil(() => harness.prepareBroadcast.mock.calls.length === 2);
     const cancel = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "取消",
+      (button) => button.textContent?.trim() === "Cancel",
     );
     if (!cancel) throw new Error("broadcast cancel button not found");
     click(cancel);
@@ -541,7 +541,7 @@ describe("terminal command broadcast", () => {
 describe("broadcast enable flow", () => {
   async function openOverflowMenu(): Promise<void> {
     const overflow = [...document.querySelectorAll<HTMLElement>("button")].find(
-      (element) => element.getAttribute("aria-label") === "更多终端操作",
+      (element) => element.getAttribute("aria-label") === "More terminal actions",
     );
     expect(overflow).toBeDefined();
     act(() => {
@@ -566,7 +566,7 @@ describe("broadcast enable flow", () => {
     mounted = mountPane();
     await flush();
     await openOverflowMenu();
-    clickMenuItem("广播到全部终端");
+    clickMenuItem("Broadcast to all terminals");
     await flush();
     expect(harness.ask).toHaveBeenCalledTimes(1);
     expect(harness.ask.mock.calls[0]?.[0]).toContain("3 个终端");
@@ -579,7 +579,7 @@ describe("broadcast enable flow", () => {
     mounted = mountPane();
     await flush();
     await openOverflowMenu();
-    clickMenuItem("广播到全部终端");
+    clickMenuItem("Broadcast to all terminals");
     await flush();
     expectBroadcast(["t1", "t2", "t3", "t4"]);
   });
@@ -588,7 +588,7 @@ describe("broadcast enable flow", () => {
     mounted = mountPane();
     await flush();
     await openOverflowMenu();
-    clickMenuItem("广播到当前分屏");
+    clickMenuItem("Broadcast to the current split panes");
     await flush();
     expectBroadcast(["t1", "t2"]);
   });
@@ -616,7 +616,7 @@ describe("broadcast enable flow", () => {
     mounted = mountPane();
     await flush();
     await openOverflowMenu();
-    clickMenuItem("广播到全部终端");
+    clickMenuItem("Broadcast to all terminals");
     await flush();
     expect(harness.ask).not.toHaveBeenCalled();
     expect(useUi.getState().broadcast).toBeNull();
@@ -628,14 +628,14 @@ describe("broadcast enable flow", () => {
     mounted = mountPane();
     await flush();
     await openOverflowMenu();
-    clickMenuItem("选择广播目标…");
+    clickMenuItem("Choose broadcast targets…");
     await flush();
-    expect(bodyText()).toContain("命令广播目标");
+    expect(bodyText()).toContain("Command broadcast targets");
     expect(bodyText()).toContain("工作区：ws-4");
     expect(bodyText()).toContain("t4");
     expect(bodyText()).toContain("已选 2 个");
     const allButton = [...document.querySelectorAll<HTMLElement>("button")].find(
-      (element) => element.textContent?.trim() === "全部终端",
+      (element) => element.textContent?.trim() === "All terminals",
     );
     expect(allButton).toBeDefined();
     act(() => {

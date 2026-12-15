@@ -202,7 +202,7 @@ describe("ImportReportView skipped-item details", () => {
     mounted = view({ title: "Import results", data: { ...REPORT_BASE } });
     text = mounted.container.textContent ?? "";
     expect(text).not.toContain("删除 0");
-    expect(text).not.toContain("片段");
+    expect(text).not.toContain("Snippets");
   });
 
   it("falls back to the entry ID for credential tombstones and other details with empty names", () => {
@@ -258,7 +258,7 @@ describe("SyncCard comparison clock hint", () => {
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mounted = mount(createElement(QueryClientProvider, { client }, createElement(SyncCard)));
-    clickButton(mounted.container, "对比详情");
+    clickButton(mounted.container, "Comparison details");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("web-01"));
     await flushUntil(() => !(mounted!.container.textContent ?? "").includes("正在读取本机与服务端数据"));
 

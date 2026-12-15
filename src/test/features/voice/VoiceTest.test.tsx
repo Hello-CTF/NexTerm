@@ -51,13 +51,13 @@ function harness(overrides: Partial<VoiceApi> = {}) {
 describe("voice settings test", () => {
   it("records with the unsaved form values, shows the result and reports the verification token", async () => {
     const { api, onVerified, button, speak } = harness();
-    await act(async () => button("测试").click());
+    await act(async () => button("Test").click());
     await flush();
     expect(api.start).toHaveBeenCalledWith({ test: expect.objectContaining({ provider: "openai", apiKey: "gsk-typed", cleanup: "off", maxRecordingSeconds: 5 }) });
     expect(mounted!.container.querySelector(".nx-voice-meter")).not.toBeNull();
     act(() => speak());
     await flush();
-    await act(async () => button("完成").click());
+    await act(async () => button("Done").click());
     await flush();
     expect(mounted!.container.textContent).toContain("测试成功");
     expect(mounted!.container.textContent).toContain("测试一下");
@@ -67,7 +67,7 @@ describe("voice settings test", () => {
 
   it("shows a provider error through the voice messages", async () => {
     const { button } = harness({ start: vi.fn(async () => Promise.reject(new Error("语音识别服务拒绝了密钥（HTTP 401）"))) });
-    await act(async () => button("测试").click());
+    await act(async () => button("Test").click());
     await flush();
     expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("拒绝了密钥");
   });

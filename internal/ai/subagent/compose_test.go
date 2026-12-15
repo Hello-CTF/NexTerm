@@ -71,7 +71,7 @@ func TestProfileModelFactory(t *testing.T) {
 		t.Fatal(err)
 	}
 	factory = subagent.NewProfileModelFactory(manager)
-	if _, err := factory(ctx); err == nil || !strings.Contains(err.Error(), "未配置活动 AI 模型") {
+	if _, err := factory(ctx); err == nil || !strings.Contains(err.Error(), "No active AI model configured") {
 		t.Fatalf("missing active profile error = %v", err)
 	}
 	if _, err := manager.Save(ctx, profiles.Profile{BaseURL: "http://127.0.0.1:1/v1", APIKey: "key", Model: "model", Stream: false}); err != nil {

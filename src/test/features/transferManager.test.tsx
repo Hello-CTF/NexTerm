@@ -226,7 +226,7 @@ function sessionOfKind(kind: string): SessionInfo {
 }
 
 function modeDialogChoices(): string[] {
-  const call = mocks.askChoice.mock.calls.find(([msg]) => String(msg).includes("上传文件夹"));
+  const call = mocks.askChoice.mock.calls.find(([msg]) => String(msg).includes("Upload folder"));
   const options = call?.[1] as { choices?: { key: string }[] } | undefined;
   return (options?.choices ?? []).map((c) => c.key);
 }
@@ -349,7 +349,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     let resolveUpload!: (v: number) => void;
     mocks.upload.mockReturnValueOnce(new Promise<number>((r) => (resolveUpload = r)));
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith(SID, LOCAL_FILE, "~/nginx-access.log", false, expect.any(String), expect.any(String)));
 
     const panel = mounted!.container.querySelector('[data-testid="transfer-panel"]');
@@ -362,7 +362,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     expect(panel!.textContent).toContain("1 个进行中");
 
     resolveUpload(42_118);
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("已完成"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("~/nginx-access.log"));
     const successText = mocks.toast.mock.calls.find((c) => c[0] === "success")?.[1] ?? "";
     expect(successText).not.toMatch(/task/i);
@@ -372,7 +372,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     let resolveUpload!: (v: number) => void;
     mocks.upload.mockReturnValueOnce(new Promise<number>((r) => (resolveUpload = r)));
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalled());
 
     emitProgress({ taskId: useTransferStore.getState().tasks[0].id, transferred: 50, total: 100, done: false });
@@ -380,14 +380,14 @@ describe("unified transfer queue panel (FileTree)", () => {
 
     emitProgress({ taskId: useTransferStore.getState().tasks[0].id, transferred: 100, total: 100, done: true });
     resolveUpload(100);
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("已完成"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
   });
 
   it("shows task errors in the panel and includes the path and reason in the toast without exposing the internal taskId", async () => {
     mocks.upload.mockRejectedValueOnce(new Error("connection reset"));
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("失败"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Failed"));
 
     const row = panelRows(mounted!.container)[0];
     expect(row?.textContent).toContain("connection reset");
@@ -411,7 +411,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     });
     click(
       [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
-        b.textContent?.includes("下载当前文件"),
+        b.textContent?.includes("Download current file"),
       )!,
     );
     await waitFor(() =>
@@ -430,7 +430,7 @@ describe("unified transfer queue panel (FileTree)", () => {
       expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining(LOCAL_SAVE)),
     );
     expect(mocks.finishSave).toHaveBeenCalledWith(LOCAL_SAVE, "a.txt");
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("已完成"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
   });
 
   it("allows cancelling queued tasks without affecting the running task", async () => {
@@ -439,24 +439,24 @@ describe("unified transfer queue panel (FileTree)", () => {
       .mockReturnValueOnce(new Promise<number>((r) => (resolveFirst = r)))
       .mockResolvedValueOnce(100);
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
     mocks.pickLocalFile.mockResolvedValueOnce("/local/second.txt");
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(panelRows(mounted!.container).length).toBe(2));
-    expect(panelRows(mounted!.container)[1]?.textContent).toContain("排队中");
+    expect(panelRows(mounted!.container)[1]?.textContent).toContain("Queued");
 
     const cancelButton = [...panelRows(mounted!.container)[1].querySelectorAll("button")].find((b) =>
-      b.title.includes("取消"),
+      b.title.includes("Cancel"),
     );
     expect(cancelButton).toBeTruthy();
     click(cancelButton!);
-    await waitFor(() => expect(panelRows(mounted!.container)[1]?.textContent).toContain("已取消"));
+    await waitFor(() => expect(panelRows(mounted!.container)[1]?.textContent).toContain("Canceled"));
     expect(mocks.upload).toHaveBeenCalledTimes(1);
 
     resolveFirst(100);
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("已完成"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
     await flush();
     expect(mocks.upload).toHaveBeenCalledTimes(1);
   });
@@ -467,19 +467,19 @@ describe("unified transfer queue panel (FileTree)", () => {
     let resolveFirst!: (v: number) => void;
     mocks.upload.mockReturnValueOnce(new Promise<number>((r) => (resolveFirst = r)));
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
     mocks.pickLocalFile.mockResolvedValueOnce("/local/staged-second.txt");
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(panelRows(mounted!.container).length).toBe(2));
 
     const cancelButton = [...panelRows(mounted!.container)[1].querySelectorAll("button")].find((b) =>
-      b.title.includes("取消"),
+      b.title.includes("Cancel"),
     );
     expect(cancelButton).toBeTruthy();
     click(cancelButton!);
-    await waitFor(() => expect(panelRows(mounted!.container)[1]?.textContent).toContain("已取消"));
+    await waitFor(() => expect(panelRows(mounted!.container)[1]?.textContent).toContain("Canceled"));
     await waitFor(() =>
       expect(mocks.discardStaged).toHaveBeenCalledWith("/local/staged-second.txt"),
     );
@@ -487,7 +487,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     expect(mocks.upload).toHaveBeenCalledTimes(1);
 
     resolveFirst(100);
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("已完成"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
   });
 
   it("exposes complete aria numeric attributes on the progress bar", async () => {
@@ -496,7 +496,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     let resolveUpload!: (v: number) => void;
     mocks.upload.mockReturnValueOnce(new Promise<number>((r) => (resolveUpload = r)));
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalled());
 
     const bar = mounted!.container.querySelector('[role="progressbar"]');
@@ -516,10 +516,10 @@ describe("unified transfer queue panel (FileTree)", () => {
   });
 
   it("collapses the panel after clearing finished tasks", async () => {
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
-    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("已完成"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
+    await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
 
-    click(buttonByTitle(mounted!.container, "清除已结束"));
+    click(buttonByTitle(mounted!.container, "Clear finished"));
     await waitFor(() =>
       expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')).toBeNull(),
     );
@@ -543,12 +543,12 @@ describe("unified transfer queue panel (FileTree)", () => {
     ]);
     expect(mounted!.container.textContent).not.toContain("Beta");
 
-    click(buttonByTitle(mounted!.container, "清除已结束"));
+    click(buttonByTitle(mounted!.container, "Clear finished"));
     expect(useTransferStore.getState().tasks.map((task) => task.id)).toEqual(["other"]);
     expect(panelRows(mounted!.container)).toHaveLength(0);
-    expect(mounted!.container.textContent).toContain("没有传输任务");
+    expect(mounted!.container.textContent).toContain("No transfer tasks");
 
-    click(buttonByTitle(mounted!.container, "本机"));
+    click(buttonByTitle(mounted!.container, "This computer"));
     expect(panelRows(mounted!.container).map((row) => row.dataset.taskKey)).toEqual(["other"]);
     expect(mounted!.container.textContent).toContain("Beta");
   });
@@ -564,26 +564,26 @@ describe("unified transfer queue panel (FileTree)", () => {
         ],
       });
     });
-    click(buttonByTitle(mounted!.container, "本机"));
+    click(buttonByTitle(mounted!.container, "This computer"));
     expect(panelRows(mounted!.container)).toHaveLength(3);
     const otherRow = mounted!.container.querySelector<HTMLElement>('[data-task-key="other"]');
     expect(otherRow).not.toBeNull();
-    click(buttonByTitle(otherRow!, "取消这个排队任务"));
+    click(buttonByTitle(otherRow!, "Cancel this queued task"));
     expect(useTransferStore.getState().tasks.find((task) => task.id === "other")?.status).toBe("cancelled");
     expect(useTransferStore.getState().tasks.find((task) => task.id === "current")?.status).toBe("queued");
 
-    click(buttonByTitle(mounted!.container, "清除已结束"));
+    click(buttonByTitle(mounted!.container, "Clear finished"));
     expect(useTransferStore.getState().tasks.map((task) => task.id)).toEqual(["current"]);
   });
 
   it("account reset hides old paths, discards queued staging, and ignores late completion", async () => {
     let resolveUpload!: (bytes: number) => void;
     mocks.upload.mockReturnValueOnce(new Promise<number>((resolve) => (resolveUpload = resolve)));
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
     mocks.pickLocalFile.mockResolvedValueOnce("/local/queued.txt");
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(panelRows(mounted!.container)).toHaveLength(2));
 
     act(() => resetTransferQueue());
@@ -662,7 +662,7 @@ describe("drag-and-drop upload (FileTree)", () => {
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.askChoice).toHaveBeenCalledWith(
       expect.stringContaining("d.txt"),
-      expect.objectContaining({ title: "上传冲突" }),
+      expect.objectContaining({ title: "Upload conflict" }),
     );
   });
 
@@ -730,9 +730,9 @@ describe("drag-and-drop upload (FileTree)", () => {
     await flush();
     expect(mocks.upload).not.toHaveBeenCalled();
     for (const row of panelRows(mounted!.container)) {
-      expect(row.textContent).toContain("已跳过");
+      expect(row.textContent).toContain("Skipped");
     }
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("跳过"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Skip"));
   });
 
   it("cancels the entire batch without uploading when the conflict dialog is cancelled and leaves the remote unchanged", async () => {
@@ -764,7 +764,7 @@ describe("folder upload (FileTree)", () => {
   it("provides a folder upload entry in the file bar menu", () => {
     click(mounted!.container.querySelector('button[aria-label="更多文件操作"]')!);
     const item = [...mounted!.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
-      b.textContent?.startsWith("上传文件夹…"),
+      b.textContent?.startsWith("Upload folder…"),
     );
     expect(item?.disabled).toBe(false);
   });
@@ -793,7 +793,7 @@ describe("folder upload (FileTree)", () => {
     expect(mocks.askChoice).toHaveBeenCalledTimes(1);
     expect(mocks.askChoice).toHaveBeenCalledWith(
       expect.stringContaining("「pics」"),
-      expect.objectContaining({ title: "上传文件夹" }),
+      expect.objectContaining({ title: "Upload folder" }),
     );
     expect(mocks.askChoice.mock.calls[0]?.[0]).toContain("共 2 个文件");
     expect(modeDialogChoices()).toEqual(["perFile"]);
@@ -916,11 +916,11 @@ describe("folder upload (FileTree)", () => {
     expect(mocks.askChoice).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("同名文件"),
-      expect.objectContaining({ title: "上传文件夹" }),
+      expect.objectContaining({ title: "Upload folder" }),
     );
     await waitFor(() => expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/a.jpg"));
     await waitFor(() =>
-      expect(panelRows(mounted!.container).some((r) => r.textContent?.includes("已跳过"))).toBe(
+      expect(panelRows(mounted!.container).some((r) => r.textContent?.includes("Skipped"))).toBe(
         true,
       ),
     );

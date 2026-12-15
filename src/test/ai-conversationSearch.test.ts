@@ -30,7 +30,7 @@ describe("conversation search", () => {
       outcome("本轮出错：超时"),
     ];
     expect(findItemMatches(items, "nginx")).toEqual([0, 1, 2]);
-    expect(findItemMatches(items, "超时")).toEqual([3]);
+    expect(findItemMatches(items, "Timed out")).toEqual([3]);
     expect(findItemMatches(items, "  ")).toEqual([]);
     expect(findItemMatches(items, "不存在的关键词")).toEqual([]);
   });
@@ -70,11 +70,11 @@ describe("conversation search", () => {
       callId: "c1",
       nonce: "n1",
       question: "继续吗",
-      options: ["继续", "停止"],
+      options: ["Continue", "Stop"],
     };
-    expect(findItemMatches([withSubagent], "磁盘")).toEqual([0]);
+    expect(findItemMatches([withSubagent], "Disk")).toEqual([0]);
     expect(findItemMatches([confirm, question], "hosts")).toEqual([0]);
-    expect(findItemMatches([confirm, question], "停止")).toEqual([1]);
+    expect(findItemMatches([confirm, question], "Stop")).toEqual([1]);
   });
 
   it("steps the match cursor with wraparound in both directions", () => {

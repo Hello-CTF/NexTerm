@@ -98,7 +98,7 @@ function workspace(tabs: AppTab[], activeTabId: string | null = tabs[tabs.length
   return {
     id: "ws",
     kind: "tools",
-    title: "工具",
+    title: "Tools",
     panes: [{ id: "pane", tabs, activeTabId }],
     activePaneId: "pane",
     closable: true,
@@ -108,7 +108,7 @@ function workspace(tabs: AppTab[], activeTabId: string | null = tabs[tabs.length
 function toolTabs(): AppTab[] {
   return [
     panelTab("settings", "settings", "Settings"),
-    { ...panelTab("history", "history", "终端历史"), sessionId: "s1", assetId: "asset-1" },
+    { ...panelTab("history", "history", "Terminal history"), sessionId: "s1", assetId: "asset-1" },
     panelTab("audit", "audit", "Audit log"),
   ];
 }
@@ -152,7 +152,7 @@ function legacyWorkspaces(activeTabId: string): Workspace[] {
     workspace(
       [
         panelTab("settings", "settings", "Settings"),
-        { ...panelTab("history", "history", "终端历史"), sessionId: "s1", assetId: "asset-1" },
+        { ...panelTab("history", "history", "Terminal history"), sessionId: "s1", assetId: "asset-1" },
         background("background", { sessionId: "s1", assetId: "asset-1" }),
         panelTab("audit", "audit", "Audit log"),
       ],
@@ -272,7 +272,7 @@ describe("history tab in the layout pane contract", () => {
     expect(pane?.tabs.map((t) => t.kind)).toEqual(["settings", "history", "audit"]);
     expect(pane?.activeTabId).toBe("history");
     expect(pane?.tabs.find((t) => t.id === "history")).toMatchObject({
-      title: "终端历史",
+      title: "Terminal history",
       closable: true,
       sessionId: "s1",
       assetId: "asset-1",
@@ -388,7 +388,7 @@ describe("history tab in the layout pane contract", () => {
     expect(db?.panes[0].activeTabId).toBe("db-tab");
     const tools = parsed?.workspaces.filter((w) => w.kind === "tools");
     expect(tools).toHaveLength(1);
-    expect(tools?.[0].title).toBe("工具");
+    expect(tools?.[0].title).toBe("Tools");
     expect(tools?.[0].panes[0].tabs.map((t) => t.kind)).toEqual([
       "audit",
       "settings",
@@ -405,7 +405,7 @@ describe("history tab in the layout pane contract", () => {
     const host = state.workspaces.find((w) => w.id === "host");
     expect(tools?.panes[0].tabs.map((t) => t.kind)).toEqual(["settings", "history", "audit"]);
     expect(tools?.panes[0].activeTabId).toBe(activeTabId);
-    expect(findTab(state, "history")?.title).toBe("终端历史");
+    expect(findTab(state, "history")?.title).toBe("Terminal history");
     expect(host?.panes[0].tabs.map((t) => t.kind)).toEqual(["terminal", "background"]);
     expect(host?.panes[0].tabs[1]).toMatchObject({
       id: "background-host",
@@ -432,7 +432,7 @@ describe("history tab in the layout pane contract", () => {
     layout.onRemoteChange({ revision: 1 });
 
     await vi.waitFor(() => {
-      expect(findTab(store.getState(), "history")?.title).toBe("终端历史");
+      expect(findTab(store.getState(), "history")?.title).toBe("Terminal history");
     });
     expectLegacyLayout(store.getState(), "settings");
   });

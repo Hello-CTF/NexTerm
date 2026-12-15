@@ -130,7 +130,7 @@ function inputOf(label: string): HTMLInputElement {
 
 function portInput(): HTMLInputElement {
   const label = [...mounted!.container.querySelectorAll<HTMLLabelElement>("label")].find(
-    (l) => l.textContent?.trim() === "端口",
+    (l) => l.textContent?.trim() === "Ports",
   );
   const input = label?.htmlFor
     ? mounted!.container.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`)
@@ -154,15 +154,15 @@ describe("AssetEditor save as template", () => {
     mocks.promptText.mockResolvedValue("production template");
     mountEditor();
     await flush();
-    setInputValue(inputOf("名称"), "web-01");
+    setInputValue(inputOf("Name"), "web-01");
     fillHost("10.0.0.8");
-    setInputValue(inputOf("用户名"), "deploy");
+    setInputValue(inputOf("Username"), "deploy");
     setInputValue(portInput(), "2222");
 
-    clickButton(mounted!.container, "存为模板");
+    clickButton(mounted!.container, "Save as template");
     await flushUntil(() => useConnectTemplates.getState().templates.length === 1);
 
-    expect(mocks.promptText).toHaveBeenCalledWith("模板名称", "web-01");
+    expect(mocks.promptText).toHaveBeenCalledWith("Template name", "web-01");
     const saved = useConnectTemplates.getState().templates[0]!;
     expect(saved).toMatchObject({
       name: "production template",
@@ -182,7 +182,7 @@ describe("AssetEditor save as template", () => {
     mocks.promptText.mockResolvedValue(null);
     mountEditor();
     await flush();
-    clickButton(mounted!.container, "存为模板");
+    clickButton(mounted!.container, "Save as template");
     await flush();
     expect(useConnectTemplates.getState().templates).toEqual([]);
     expect(localStorage.getItem(KEY)).toBeNull();
@@ -214,7 +214,7 @@ describe("AssetEditor save as template", () => {
     expect(templateSelect()).toBeNull();
     expect(
       [...mounted!.container.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "存为模板",
+        (b) => b.textContent?.trim() === "Save as template",
       ),
     ).toBe(false);
   });
@@ -232,12 +232,12 @@ describe("AssetEditor creation from templates", () => {
     mountEditor();
     await flush();
     if (!templateSelect()) throw new Error("template select not found");
-    chooseSelectOption(mounted!.container, "从模板创建", TEMPLATE.name);
+    chooseSelectOption(mounted!.container, "Create from template", TEMPLATE.name);
     await flush();
 
     expect(portInput().value).toBe("2222");
-    expect(inputOf("用户名").value).toBe("deploy");
-    expect(inputOf("名称").value).toBe("");
+    expect(inputOf("Username").value).toBe("deploy");
+    expect(inputOf("Name").value).toBe("");
     expect(
       mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')?.value,
     ).toBe("");
@@ -252,12 +252,12 @@ describe("AssetEditor creation from templates", () => {
     const { onSaved } = mountEditor();
     await flush();
     if (!templateSelect()) throw new Error("template select not found");
-    chooseSelectOption(mounted!.container, "从模板创建", TEMPLATE.name);
+    chooseSelectOption(mounted!.container, "Create from template", TEMPLATE.name);
     await flush();
-    setInputValue(inputOf("名称"), "web-01");
+    setInputValue(inputOf("Name"), "web-01");
     fillHost("10.0.0.8");
 
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flushUntil(() => onSaved.mock.calls.length > 0);
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -278,13 +278,13 @@ describe("AssetEditor creation from templates", () => {
     mountEditor();
     await flush();
     if (!templateSelect()) throw new Error("template select not found");
-    chooseSelectOption(mounted!.container, "从模板创建", TEMPLATE.name);
+    chooseSelectOption(mounted!.container, "Create from template", TEMPLATE.name);
     await flush();
 
-    clickButton(mounted!.container, "删除模板");
+    clickButton(mounted!.container, "Delete template");
     await flushUntil(() => useConnectTemplates.getState().templates.length === 0);
     expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual([]);
     expect(templateSelect()).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已删除该模板");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Template deleted");
   });
 });

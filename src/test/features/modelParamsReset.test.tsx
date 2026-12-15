@@ -118,46 +118,46 @@ describe("ModelManager reset parameters to defaults", () => {
   it("resets parameters without saving while preserving the key and identity fields", async () => {
     await mountManager(SAVED);
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
-    clickButton(view!.container, "恢复默认参数");
+    clickButton(view!.container, "Restore default parameters");
     await flush();
 
-    expect(inputFor("温度").value).toBe("");
-    expect(inputFor("上下文窗口").value).toBe("");
-    expect(inputFor("代理").value).toBe("");
+    expect(inputFor("Temperature").value).toBe("");
+    expect(inputFor("Context window").value).toBe("");
+    expect(inputFor("Proxy").value).toBe("");
     expect(inputFor("回退模型").value).toBe("");
-    expect(inputFor("思考强度").value).toBe("");
-    expect(inputFor("最大输出").value).toBe("");
+    expect(inputFor("Reasoning effort").value).toBe("");
+    expect(inputFor("Max output").value).toBe("");
     expect(inputFor("请求超时").value).toBe("");
     expect(inputFor("响应空闲超时").value).toBe("");
     expect(inputFor("自动暂停阈值").value).toBe("");
     expect(inputFor("自动暂停时长").value).toBe("");
-    expect(inputFor("思考强度").placeholder).toContain("使用服务商默认值");
+    expect(inputFor("Reasoning effort").placeholder).toContain("Use the provider default");
     expect(view!.container.textContent).toContain("请求超时");
     expect(view!.container.textContent).toContain("响应空闲超时");
     const stream = view!.container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(stream.checked).toBe(true);
 
-    expect(inputFor("显示名称").value).toBe("公司 DeepSeek");
+    expect(inputFor("Display name").value).toBe("公司 DeepSeek");
     expect(inputFor("Base URL").value).toBe("https://api.deepseek.com/v1");
     expect(inputFor("API Key").value).toBe("sk-secret-1");
-    expect(inputFor("模型名").value).toBe("deepseek-chat");
+    expect(inputFor("Model name").value).toBe("deepseek-chat");
 
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.activate).not.toHaveBeenCalled();
-    expect(view!.container.textContent).toContain("有未保存的修改");
+    expect(view!.container.textContent).toContain("Unsaved changes");
   });
 
   it("saves cleared parameters after reset and omits temperature and context window", async () => {
     await mountManager(SAVED);
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
-    clickButton(view!.container, "恢复默认参数");
+    clickButton(view!.container, "Restore default parameters");
     await flush();
-    clickButton(view!.container, "保存");
+    clickButton(view!.container, "Save");
     await flush();
 
     expect(mocks.save).toHaveBeenCalledTimes(1);
@@ -174,7 +174,7 @@ describe("ModelManager reset parameters to defaults", () => {
     await mountManager({ ...SAVED, ...MODEL_PARAM_DEFAULTS, fallbackModel: null });
 
     const reset = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "恢复默认参数",
+      (b) => b.textContent?.trim() === "Restore default parameters",
     ) as HTMLButtonElement;
     expect(reset.disabled).toBe(true);
   });
@@ -199,16 +199,16 @@ describe("ModelManager advanced parameters collapsed", () => {
     await mountManager({ ...SAVED, ...MODEL_PARAM_DEFAULTS, fallbackModel: null });
 
     const toggle = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "高级参数",
+      (b) => b.textContent?.trim() === "Advanced parameters",
     ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(() => inputFor("温度")).toThrow();
+    expect(() => inputFor("Temperature")).toThrow();
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
 
-    expect(inputFor("温度").value).toBe("0.3");
-    expect(inputFor("上下文窗口").value).toBe("262144");
+    expect(inputFor("Temperature").value).toBe("0.3");
+    expect(inputFor("Context window").value).toBe("262144");
     expect(inputFor("回退模型").value).toBe("");
   });
 
@@ -216,15 +216,15 @@ describe("ModelManager advanced parameters collapsed", () => {
     await mountManager(SAVED);
 
     const toggle = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "高级参数",
+      (b) => b.textContent?.trim() === "Advanced parameters",
     ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(() => inputFor("温度")).toThrow();
+    expect(() => inputFor("Temperature")).toThrow();
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
 
-    expect(inputFor("温度").value).toBe("1.2");
+    expect(inputFor("Temperature").value).toBe("1.2");
     expect(inputFor("回退模型").value).toBe("fb-1");
   });
 
@@ -237,15 +237,15 @@ describe("ModelManager advanced parameters collapsed", () => {
     });
 
     const toggle = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "高级参数",
+      (b) => b.textContent?.trim() === "Advanced parameters",
     ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(() => inputFor("最大输出")).toThrow();
+    expect(() => inputFor("Max output")).toThrow();
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
 
-    expect(inputFor("最大输出").value).toBe("4096");
+    expect(inputFor("Max output").value).toBe("4096");
   });
 
   it("collapses advanced parameters again after switching profiles", async () => {
@@ -260,17 +260,17 @@ describe("ModelManager advanced parameters collapsed", () => {
     view = mount(createElement(ModelManager));
     await flush();
 
-    clickButton(view!.container, "高级参数");
+    clickButton(view!.container, "Advanced parameters");
     await flush();
-    expect(inputFor("温度").value).toBe("1.2");
+    expect(inputFor("Temperature").value).toBe("1.2");
 
     click(view!.container.querySelector('[data-profile-option="p2"]')!);
     await flush();
 
     const toggle = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "高级参数",
+      (b) => b.textContent?.trim() === "Advanced parameters",
     ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(() => inputFor("温度")).toThrow();
+    expect(() => inputFor("Temperature")).toThrow();
   });
 });

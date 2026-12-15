@@ -186,7 +186,7 @@ describe("FileEditor in-flight save safeguards", () => {
     expect(mocks.ask).not.toHaveBeenCalled();
 
     await resolveInAct(write, undefined);
-    expect(mounted.container.textContent).not.toContain("未保存");
+    expect(mounted.container.textContent).not.toContain("Unsaved");
     expect(reload.disabled).toBe(false);
   });
 
@@ -202,10 +202,10 @@ describe("FileEditor in-flight save safeguards", () => {
     expect(mounted.container.querySelector('[role="listbox"]')).toBeNull();
     expect(mocks.read).toHaveBeenCalledOnce();
     expect(mocks.ask).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("未保存");
+    expect(mounted.container.textContent).toContain("Unsaved");
 
     await resolveInAct(write, undefined);
-    expect(mounted.container.textContent).not.toContain("未保存");
+    expect(mounted.container.textContent).not.toContain("Unsaved");
   });
 
   it("rechecks save ownership after an encoding confirmation started before the write", async () => {
@@ -216,7 +216,7 @@ describe("FileEditor in-flight save safeguards", () => {
     mounted = await mountEditor();
     editDocument("changed");
     await flush();
-    chooseSelectOption(mounted.container, "解码方式", "GBK");
+    chooseSelectOption(mounted.container, "Decoding", "GBK");
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalledOnce());
 
     await startSave(mounted.container);

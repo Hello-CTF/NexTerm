@@ -66,7 +66,7 @@ function editor(initial?: Asset): MountedView {
 }
 
 function openAdvanced(c: HTMLElement) {
-  const toggle = [...c.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => b.textContent?.includes("高级选项"))!;
+  const toggle = [...c.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => b.textContent?.includes("Advanced options"))!;
   if (toggle.getAttribute("aria-expanded") !== "true") click(toggle);
 }
 
@@ -121,7 +121,7 @@ describe("AssetEditor on a multi-user server", () => {
     await flush();
     openAdvanced(mounted.container);
     await flush();
-    expect(input(mounted.container, "ssh-agent 转发").disabled).toBe(true);
+    expect(input(mounted.container, "ssh-agent forwarding").disabled).toBe(true);
   });
 
   it("leaves everything editable without a signed-in account", async () => {
@@ -141,13 +141,13 @@ describe("NewCredentialModal on a multi-user server", () => {
     mounted = mount(
       createElement(QueryClientProvider, { client }, createElement(NewCredentialModal, { onClose: vi.fn(), onSaved: vi.fn() })),
     );
-    const btn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "私钥");
+    const btn = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Private key");
     click(btn!);
     await flush();
     return mounted.container;
   }
   const refButton = (c: HTMLElement) =>
-    [...c.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("引用"))!;
+    [...c.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("Reference"))!;
 
   it("disables referencing a server file", async () => {
     signIn(true);

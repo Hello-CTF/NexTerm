@@ -88,7 +88,7 @@ describe("circuit runtime state classification and copy", () => {
 
   it("renders accurate copy per state", () => {
     expect(circuitStatusText({ consecutiveFailures: 0, openUntil: null }, now)).toBe(
-      "运行正常：暂无连续失败",
+      "Running normally: no consecutive failures",
     );
     expect(circuitStatusText({ consecutiveFailures: 2, openUntil: null }, now)).toBe(
       "运行中：最近连续失败 2 次",

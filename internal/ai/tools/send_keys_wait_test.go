@@ -32,7 +32,7 @@ func TestSendKeysWaitReturnsExitCodeAndTail(t *testing.T) {
 	if result.ExitCode != 2 {
 		t.Fatalf("exit code = %d, want 2: %+v", result.ExitCode, result)
 	}
-	for _, want := range []string{"命令已完成", "退出码 2", "命令序号 4", "屏幕尾部"} {
+	for _, want := range []string{"Command completed", "退出码 2", "命令序号 4", "屏幕尾部"} {
 		if !strings.Contains(result.Text, want) {
 			t.Fatalf("text missing %q: %q", want, result.Text)
 		}
@@ -89,7 +89,7 @@ func TestSendKeysWaitFirstCommandWithZeroSequence(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令已完成") || !strings.Contains(result.Text, "退出码 3") || result.ExitCode != 3 {
+	if !strings.Contains(result.Text, "Command completed") || !strings.Contains(result.Text, "退出码 3") || result.ExitCode != 3 {
 		t.Fatalf("first command not tracked: %+v", result)
 	}
 }
@@ -110,7 +110,7 @@ func TestSendKeysWaitTimeoutDoesNotBorrowPreviousExitCode(t *testing.T) {
 	if !strings.Contains(result.Text, "命令仍在运行") {
 		t.Fatalf("text=%q", result.Text)
 	}
-	if strings.Contains(result.Text, "退出码") || result.ExitUnknown != true {
+	if strings.Contains(result.Text, "Exit code") || result.ExitUnknown != true {
 		t.Fatalf("stale exit code leaked into running timeout: %+v", result)
 	}
 }
@@ -132,10 +132,10 @@ func TestSendKeysWaitBareFinishDoesNotBorrowPreviousExitCode(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("result=%+v", result)
 	}
-	if !strings.Contains(result.Text, "命令已完成") {
+	if !strings.Contains(result.Text, "Command completed") {
 		t.Fatalf("text=%q", result.Text)
 	}
-	if strings.Contains(result.Text, "退出码") || result.ExitUnknown != true {
+	if strings.Contains(result.Text, "Exit code") || result.ExitUnknown != true {
 		t.Fatalf("bare D borrowed the previous exit code: %+v", result)
 	}
 }
@@ -223,7 +223,7 @@ func TestSendKeysWithoutWaitKeepsFireAndForget(t *testing.T) {
 	terminal.commandState = CommandState{Sequence: 9, Running: true}
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond})
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"}, sendKeysCall(`{"keys":"ls","enter":true}`), nil)
-	if !result.OK || result.Text != "已发送" {
+	if !result.OK || result.Text != "Sent" {
 		t.Fatalf("result=%+v", result)
 	}
 }

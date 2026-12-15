@@ -89,7 +89,7 @@ describe("classifyFailure", () => {
 
   it("classifies a vnc security failure by its reason", () => {
     expect(classifyFailure({ protocol: "vnc", stage: "security", message: "VNC 认证失败: Authentication failed" }).kind).toBe("auth");
-    expect(classifyFailure({ protocol: "vnc", stage: "security", message: "服务器证书需要确认" }).kind).toBe("certificate");
+    expect(classifyFailure({ protocol: "vnc", stage: "security", message: "The server certificate needs to be confirmed" }).kind).toBe("certificate");
     expect(classifyFailure({ protocol: "vnc", stage: "security", message: "something else" }).kind).toBe("fatal");
   });
 
@@ -268,9 +268,9 @@ describe("runConnectFlow", () => {
   });
 
   it("reports a prepare failure as a failure of the flow", async () => {
-    const { api, ui } = setup({ api: { prepare: vi.fn(async () => Promise.reject({ code: "not_found", message: "资产不存在" })) } });
+    const { api, ui } = setup({ api: { prepare: vi.fn(async () => Promise.reject({ code: "not_found", message: "The asset does not exist" })) } });
     const result = await runConnectFlow({ api, ui, open: vi.fn() }, "asset-1");
-    expect(result).toMatchObject({ ok: false, failure: { kind: "fatal", message: "资产不存在" } });
+    expect(result).toMatchObject({ ok: false, failure: { kind: "fatal", message: "The asset does not exist" } });
   });
 
   it("does not leave the typed password in anything the flow returns", async () => {

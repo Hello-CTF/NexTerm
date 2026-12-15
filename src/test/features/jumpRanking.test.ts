@@ -28,12 +28,12 @@ describe("jumpMatchTier", () => {
 
 describe("rankJumpItems", () => {
   const items = [
-    item("cmd-split", "command", "向右分屏"),
+    item("cmd-split", "command", "Split right"),
     item("host-web", "host", "web-01", { recency: 0.4 }),
     item("session-old", "session", "build", { recency: 1 }),
     item("host-db", "host", "db-01", { recency: 0.9 }),
     item("session-new", "session", "deploy", { recency: 5 }),
-    item("cmd-settings", "command", "打开设置"),
+    item("cmd-settings", "command", "Open Settings"),
   ];
 
   it("groups an empty query into sessions, hosts and commands, newest first and commands in input order", () => {

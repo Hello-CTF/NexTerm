@@ -78,7 +78,7 @@ func TestObjectTamperAndWrongKeyFail(t *testing.T) {
 }
 
 func TestObjectPayloadHashDeterministic(t *testing.T) {
-	payload := groupObject{ID: "g-1", Name: "分组", Sort: 3, CreatedAt: 1, UpdatedAt: 2}
+	payload := groupObject{ID: "g-1", Name: "Group", Sort: 3, CreatedAt: 1, UpdatedAt: 2}
 	first, err := marshalObject(payload)
 	if err != nil {
 		t.Fatal(err)

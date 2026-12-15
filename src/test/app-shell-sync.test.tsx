@@ -116,14 +116,14 @@ function syncStatusText(): string | null {
   if (!side) return null;
   for (const el of side.querySelectorAll<HTMLElement>("span")) {
     const text = el.textContent ?? "";
-    if (text.includes("同步") || text.includes("服务端")) return text;
+    if (text.includes("Sync") || text.includes("Server")) return text;
   }
   return null;
 }
 
 function syncFailureControl(): HTMLButtonElement | null {
   const side = document.querySelector<HTMLElement>(".nx-statusbar-side");
-  return [...(side?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.includes("同步失败")) ?? null;
+  return [...(side?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.includes("Sync failed")) ?? null;
 }
 
 // The status bar renders sync only when it failed, so a quiet state is proven by waiting for the status
@@ -276,7 +276,7 @@ describe("status bar sync state", () => {
     };
     fireSyncEvent("sync://round-complete");
     await flushUntil(() => syncFailureControl() !== null);
-    expect(syncFailureControl()?.textContent).toContain("查看");
+    expect(syncFailureControl()?.textContent).toContain("View");
     expect(document.body.textContent).not.toContain("同步警告 1");
 
     current = {
@@ -285,14 +285,14 @@ describe("status bar sync state", () => {
     };
     fireSyncEvent("sync://round-complete");
     await flushUntil(() => syncFailureControl() === null);
-    expect(document.querySelector(".nx-statusbar-side")?.textContent ?? "").not.toContain("同步失败");
+    expect(document.querySelector(".nx-statusbar-side")?.textContent ?? "").not.toContain("Sync failed");
   });
 
   it("shows a locked configured sync as paused rather than failed", async () => {
     mocks.syncLinkGet.mockResolvedValue(SAVED_LINK);
     mocks.syncStatus.mockResolvedValue({
       configured: true, loggedIn: false, seq: 0, verifiedAt: 1,
-      lastError: "凭据库已锁定，请先解锁", lastAttemptAt: "2026-01-02T04:05:00.000Z",
+      lastError: "The credential vault is locked; unlock it first", lastAttemptAt: "2026-01-02T04:05:00.000Z",
       lastSuccessAt: "2026-01-02T03:04:00.000Z", paused: true, vaultLocked: true, warnings: [],
     });
     mounted = mountApp();
@@ -310,12 +310,12 @@ describe("status bar sync state", () => {
     await flush();
     act(() => {
       window.dispatchEvent(new CustomEvent(WEB_SYNC_ERROR_EVENT, {
-        detail: { code: "vault_locked", message: "凭据库已锁定，请先解锁" },
+        detail: { code: "vault_locked", message: "The credential vault is locked; unlock it first" },
       }));
     });
     await flush();
     expect(syncFailureControl()).toBeNull();
-    expect(useUi.getState().toasts.some((toast) => toast.kind === "error" && toast.text.includes("同步失败"))).toBe(false);
+    expect(useUi.getState().toasts.some((toast) => toast.kind === "error" && toast.text.includes("Sync failed"))).toBe(false);
     expect(document.querySelector(".nx-statusbar-side .text-red-300")).toBeNull();
   });
 
@@ -393,12 +393,12 @@ async function loginSyncAccount(): Promise<void> {
   setInputValue(document.querySelector<HTMLInputElement>("#sync-pass")!, "correct horse battery staple");
   await flushUntil(() => {
     const btn = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "登录",
+      (b) => b.textContent?.trim() === "Sign in",
     ) as HTMLButtonElement | undefined;
     return !!btn && !btn.disabled;
   });
   await act(async () => {
-    clickButton(document.body, "登录");
+    clickButton(document.body, "Sign in");
     await flush();
   });
 }
@@ -427,7 +427,7 @@ describe("desktop account sync card", () => {
 
     await flushUntil(() => {
       const login = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-        (button) => button.textContent?.trim() === "登录",
+        (button) => button.textContent?.trim() === "Sign in",
       );
       return mocks.syncLinkSet.mock.calls.length > 0 && login?.disabled === false;
     });
@@ -439,7 +439,7 @@ describe("desktop account sync card", () => {
       }),
     );
     expect(document.body.textContent).toContain("自动同步已开启");
-    expect(document.body.textContent).not.toContain("立即同步");
+    expect(document.body.textContent).not.toContain("Sync now");
   });
 
   it("keeps sync guidance out of the login form until there is a sync to configure", async () => {
@@ -447,7 +447,7 @@ describe("desktop account sync card", () => {
     await flushUntil(() => document.querySelector("#sync-url") !== null);
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("服务端账号");
+    expect(text).toContain("Server account");
     expect(text).not.toContain("终端录像默认不同步");
     expect(text).not.toContain("到「会话记录」里");
   });
@@ -489,6 +489,6 @@ describe("removed manual sync entry", () => {
     keyDown(window, "l", { ctrlKey: true, shiftKey: true });
     await flushUntil(() => mocks.vaultLock.mock.calls.length > 0);
     expect(mocks.vaultLock).toHaveBeenCalled();
-    expect(useUi.getState().toasts.some((toast) => toast.text === "凭据库已锁定")).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text === "Credential vault locked")).toBe(true);
   });
 });

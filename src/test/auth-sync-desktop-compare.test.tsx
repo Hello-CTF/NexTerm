@@ -68,7 +68,7 @@ function text(): string {
 
 const FIRST_ROWS = [
   { id: "a1", kind: "asset", name: "web-01", state: "same" },
-  { id: "g1", kind: "group", name: "生产环境", state: "local-only" },
+  { id: "g1", kind: "group", name: "Production environment", state: "local-only" },
 ];
 
 beforeEach(() => {
@@ -103,8 +103,8 @@ describe("desktop sync console row-by-row comparison", () => {
     mounted = mountSyncCard();
     await flushUntil(() => text().includes("差异 1 条"));
     const titles = [...mounted.container.querySelectorAll(".nx-card-title")].map((el) => el.textContent ?? "");
-    expect(titles[0]).toBe("服务端账号");
-    expect(titles.indexOf("账号同步")).toBe(1);
+    expect(titles[0]).toBe("Server account");
+    expect(titles.indexOf("Account sync")).toBe(1);
     expect(text()).toContain("终端录像默认不同步，可在「终端历史」中单独开启");
   });
 
@@ -115,11 +115,11 @@ describe("desktop sync console row-by-row comparison", () => {
     expect(text()).toContain("服务端共 2 项数据");
     expect(text()).toContain("资产 1 · 分组 1 — 差异 1 条");
 
-    clickButton(mounted.container, "对比详情");
-    await flushUntil(() => text().includes("生产环境"));
+    clickButton(mounted.container, "Comparison details");
+    await flushUntil(() => text().includes("Production environment"));
     expect(text()).not.toContain("web-01");
-    expect(text()).not.toContain("已一致");
-    expect(text()).toContain("仅本机");
+    expect(text()).not.toContain("In sync");
+    expect(text()).toContain("This machine only");
   });
 
   it("refreshes the comparison and renders the latest rows", async () => {
@@ -130,11 +130,11 @@ describe("desktop sync console row-by-row comparison", () => {
       remote: 3,
       warnings: [],
     });
-    clickButton(mounted.container, "刷新对比");
+    clickButton(mounted.container, "Refresh comparison");
     await flushUntil(() => mocks.compare.mock.calls.length >= 2 && text().includes("服务端共 3 项数据"));
-    clickButton(mounted.container, "对比详情");
+    clickButton(mounted.container, "Comparison details");
     await flushUntil(() => text().includes("部署片段"));
-    expect(text()).toContain("服务端较新");
+    expect(text()).toContain("Server is newer");
     expect(text()).not.toContain("web-01");
   });
 
@@ -145,7 +145,7 @@ describe("desktop sync console row-by-row comparison", () => {
     expect(text()).toContain("无法连接远端同步服务");
 
     mocks.compare.mockResolvedValue({ rows: FIRST_ROWS, remote: 2, warnings: [] });
-    clickButton(mounted.container, "重试");
+    clickButton(mounted.container, "Retry");
     await flushUntil(() => text().includes("差异 1 条"));
     expect(text()).not.toContain("对比读取失败");
     expect(mocks.compare.mock.calls.length).toBe(2);
@@ -169,7 +169,7 @@ describe("desktop sync console row-by-row comparison", () => {
     });
     mounted = mountSyncCard();
     await flushUntil(() => text().includes("差异 1 条"));
-    clickButton(mounted.container, "对比详情");
-    await flushUntil(() => text().includes("无法解密"));
+    clickButton(mounted.container, "Comparison details");
+    await flushUntil(() => text().includes("Cannot decrypt"));
   });
 });

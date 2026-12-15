@@ -150,7 +150,7 @@ func TestSchtasksInstallReportsCreateAndRunFailures(t *testing.T) {
 	capture := &xmlCaptureRunner{fakeRunner: &fakeRunner{responses: baseResponses(), errors: baseErrors()}}
 	capture.createOut, capture.createErr = "ERROR: Access is denied.\n", realExitError(t)
 	err := newTestWindowsManager(capture).Install(context.Background(), `C:\NexTerm\nexterm-agent.exe`, `C:\NexTerm`)
-	if err == nil || !strings.Contains(err.Error(), "拒绝访问") {
+	if err == nil || !strings.Contains(err.Error(), "Access denied") {
 		t.Fatalf("registration denial must be actionable, got %v", err)
 	}
 
@@ -263,7 +263,7 @@ func TestSchtasksUninstall(t *testing.T) {
 
 	runner.responses[deleteKey] = "ERROR: Access is denied.\n"
 	err := manager.Uninstall(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "拒绝访问") {
+	if err == nil || !strings.Contains(err.Error(), "Access denied") {
 		t.Fatalf("deletion denial must be actionable, got %v", err)
 	}
 }

@@ -95,9 +95,9 @@ afterEach(() => {
 
 describe("dynamic inventory dialog on a multi-user server", () => {
   const TEXTS = [
-    "多用户服务端不支持从服务器路径导入：它会读取服务器上的 SSH 配置和私钥",
-    "多用户服务端不支持从服务器路径导入：它会读取服务器上的 Docker 上下文",
-    "多用户服务端不支持从 kubeconfig 导入：它会读取服务器上的 kubeconfig，属于跨账号共享凭据",
+    "The multi-user server does not support importing from a server path: it would read SSH config and private keys on the server",
+    "The multi-user server does not support importing from a server path: it would read Docker contexts on the server",
+    "The multi-user server does not support importing from kubeconfig: it would read the kubeconfig on the server, which shares credentials across accounts",
   ];
 
   it("disables every server-reading source with its reason and never calls the IPC", async () => {
@@ -112,9 +112,9 @@ describe("dynamic inventory dialog on a multi-user server", () => {
     const notes = [...c.querySelectorAll('[role="note"]')].map((n) => n.textContent);
     for (const text of TEXTS) expect(notes).toContain(`↳ ${text}`);
     const find = (label: string) => [...c.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label)!;
-    expect(find("预览").disabled).toBe(true);
-    expect(find("立即同步并开启自动同步").disabled).toBe(true);
-    click(find("预览"));
+    expect(find("Preview").disabled).toBe(true);
+    expect(find("Sync now and turn on auto sync").disabled).toBe(true);
+    click(find("Preview"));
     await flush();
     expect(mocks.discover).not.toHaveBeenCalled();
     expect(mocks.sync).not.toHaveBeenCalled();
@@ -131,25 +131,25 @@ describe("dynamic inventory dialog on a multi-user server", () => {
 describe("dynamic inventory dialog", () => {
   it("discovers read-only candidates and syncs only selected Docker keys", async () => {
     clickButton(mounted!.container, "Docker contexts");
-    chooseSelectOption(mounted!.container, "同步到分组", "fleet");
-    clickButton(mounted!.container, "预览");
+    chooseSelectOption(mounted!.container, "Sync to group", "fleet");
+    clickButton(mounted!.container, "Preview");
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith("docker-context", undefined));
     await waitFor(() => expect(mounted!.container.querySelectorAll('input[aria-label^="选择清单项"]').length).toBe(2));
     const local = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="选择清单项 local"]')!;
     expect(local.checked).toBe(true);
     click(local);
-    clickButton(mounted!.container, "同步选中的主机");
+    clickButton(mounted!.container, "Sync selected hosts");
     await waitFor(() => expect(mocks.sync).toHaveBeenCalledWith({ source: "docker-context", groupId: "g1", keys: ["context/prod"] }));
     expect(mounted!.container.textContent).toContain("新增 1");
   });
 
   it("requires confirmation before synchronizing an empty selection", async () => {
     clickButton(mounted!.container, "Docker contexts");
-    clickButton(mounted!.container, "预览");
+    clickButton(mounted!.container, "Preview");
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith("docker-context", undefined));
     await waitFor(() => expect(mounted!.container.querySelectorAll('input[aria-label^="选择清单项"]').length).toBe(2));
-    clickButton(mounted!.container, "全不选");
-    clickButton(mounted!.container, "同步选中的主机");
+    clickButton(mounted!.container, "Deselect all");
+    clickButton(mounted!.container, "Sync selected hosts");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("移除此来源在当前账号下导入的全部资产"), expect.objectContaining({ kind: "warning" }));
     expect(mocks.sync).not.toHaveBeenCalled();
@@ -171,11 +171,11 @@ describe("dynamic inventory dialog", () => {
     mocks.watchStatus.mockResolvedValue({ watching: true, path: "/home/a/.ssh/config", groupId: "g1", lastSyncAt: 1, lastResult: null, lastError: "" });
     mounted = mountDialog();
     clickButton(mounted!.container, "Docker contexts");
-    clickButton(mounted!.container, "预览");
+    clickButton(mounted!.container, "Preview");
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith("docker-context", undefined));
     await waitFor(() => expect(mounted!.container.querySelectorAll('input[aria-label^="选择清单项"]').length).toBe(2));
-    clickButton(mounted!.container, "全不选");
-    clickButton(mounted!.container, "同步选中的主机");
+    clickButton(mounted!.container, "Deselect all");
+    clickButton(mounted!.container, "Sync selected hosts");
     await waitFor(() => expect(mocks.ask).toHaveBeenCalled());
 
     // Account switch: the epoch bumps, the asset tree remounts the dialog, and the account
@@ -204,16 +204,16 @@ describe("dynamic inventory dialog", () => {
     expect(mocks.groupList.mock.calls.length).toBe(groupCallsAfterBLoads);
     expect(client.getQueryData(["inventory-ssh-watch"])).toMatchObject({ watching: true, path: "/home/b/.ssh/config" });
     // A's sync result badges must not render in B's dialog.
-    expect(mounted!.container.textContent).not.toContain("新增");
+    expect(mounted!.container.textContent).not.toContain("Add");
     expect(mounted!.container.textContent).not.toContain("移除 1");
   });
 
   it("starts SSH watching with the selected path and group", async () => {
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')!, "/tmp/config");
-    chooseSelectOption(mounted!.container, "同步到分组", "fleet");
-    clickButton(mounted!.container, "立即同步并开启自动同步");
+    chooseSelectOption(mounted!.container, "Sync to group", "fleet");
+    clickButton(mounted!.container, "Sync now and turn on auto sync");
     await waitFor(() => expect(mocks.setWatch).toHaveBeenCalledWith({ enabled: true, path: "/tmp/config", groupId: "g1" }));
-    expect(mounted!.container.textContent).toContain("关闭自动同步");
+    expect(mounted!.container.textContent).toContain("Turn off auto sync");
     expect(mounted!.container.textContent).toContain("新增 1");
   });
 
@@ -235,7 +235,7 @@ describe("dynamic inventory dialog", () => {
       resolveWatch = resolve;
     }));
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')!, "/home/a/.ssh/config");
-    clickButton(mounted!.container, "立即同步并开启自动同步");
+    clickButton(mounted!.container, "Sync now and turn on auto sync");
     await waitFor(() => expect(mocks.setWatch).toHaveBeenCalledWith({ enabled: true, path: "/home/a/.ssh/config" }));
 
     // Account switch: the epoch bumps, the asset tree remounts the dialog, and the account
@@ -284,14 +284,14 @@ describe("dynamic inventory dialog", () => {
     const path = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')!;
     const group = mounted!.container.querySelector<HTMLButtonElement>("#inventory-group")!;
     await waitFor(() => expect(mocks.watchStatus).toHaveBeenCalled());
-    await waitFor(() => expect(mounted!.container.textContent).toContain("关闭自动同步"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Turn off auto sync"));
     await waitFor(() => {
       expect(path.value).toBe("/custom/ssh-config");
       expect(group.textContent).toBe("fleet");
     });
-    clickButton(mounted!.container, "预览");
+    clickButton(mounted!.container, "Preview");
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith("ssh-config", "/custom/ssh-config"));
-    clickButton(mounted!.container, "同步全部");
+    clickButton(mounted!.container, "Sync all");
     await waitFor(() => expect(mocks.sync).toHaveBeenCalledWith({ source: "ssh-config", path: "/custom/ssh-config", groupId: "g1" }));
   });
 
@@ -309,19 +309,19 @@ describe("dynamic inventory dialog", () => {
     });
     mocks.discover.mockResolvedValue(EXEC_DISCOVERY);
     clickButton(mounted!.container, "Docker contexts");
-    clickButton(mounted!.container, "预览");
+    clickButton(mounted!.container, "Preview");
     await flush();
     await waitFor(() => expect(mounted!.container.querySelectorAll('input[aria-label^="选择清单项"]').length).toBe(1));
 
-    clickButton(mounted!.container, "执行命令");
+    clickButton(mounted!.container, "Run commands");
     expect(mounted!.container.textContent).toContain("context/prod");
     // Server mode (the web transport under test) requires the caller's own
     // managed session for docker-context exec.
     setInputValue(mounted!.container.querySelector('input[aria-label="命令"]')!, "uname -a");
     setInputValue(mounted!.container.querySelector('input[aria-label="容器"]')!, "web");
-    chooseSelectOption(mounted!.container, "受管会话", "prod-host");
+    chooseSelectOption(mounted!.container, "Managed session", "prod-host");
     mocks.call.mockResolvedValue({ output: "Linux\n", exitCode: 0 });
-    clickButton(mounted!.container, "执行");
+    clickButton(mounted!.container, "Run");
     await flush();
 
     expect(mocks.call).toHaveBeenCalledTimes(1);
@@ -342,14 +342,14 @@ describe("dynamic inventory dialog", () => {
   it("offers exec only for executable kubernetes candidates", async () => {
     mocks.discover.mockResolvedValue(K8S_DISCOVERY);
     clickButton(mounted!.container, "Kubernetes");
-    clickButton(mounted!.container, "预览");
+    clickButton(mounted!.container, "Preview");
     await flush();
     await waitFor(() => expect(mounted!.container.querySelectorAll('input[aria-label^="选择清单项"]').length).toBe(2));
 
     // The pod candidate offers the exec disclosure; the context candidate does not.
-    const disclosures = [...mounted!.container.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "执行命令");
+    const disclosures = [...mounted!.container.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Run commands");
     expect(disclosures.length).toBe(1);
-    clickButton(mounted!.container, "执行命令");
+    clickButton(mounted!.container, "Run commands");
     expect(mounted!.container.textContent).toContain("ops/api-0");
     const select = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="容器"]')!;
     click(select);
@@ -364,20 +364,20 @@ describe("dynamic inventory dialog", () => {
     // before the account signs in; the exec binding under test only depends on the account at launch.
     mocks.discover.mockResolvedValue(EXEC_DISCOVERY);
     clickButton(mounted!.container, "Docker contexts");
-    clickButton(mounted!.container, "预览");
+    clickButton(mounted!.container, "Preview");
     await flush();
     await waitFor(() => expect(mounted!.container.querySelectorAll('input[aria-label^="选择清单项"]').length).toBe(1));
     act(() => {
       useAuth.setState({ user: { id: "user-a", username: "a", display_name: "A", role: "user", state: "active", must_change_password: false, mfa_enabled: false, created_at: 1, updated_at: 1, last_login_at: 1 } });
       useUi.setState({ sessions: [DOCKER_SESSION] });
     });
-    clickButton(mounted!.container, "执行命令");
+    clickButton(mounted!.container, "Run commands");
     setInputValue(mounted!.container.querySelector('input[aria-label="命令"]')!, "true");
     setInputValue(mounted!.container.querySelector('input[aria-label="容器"]')!, "web");
-    chooseSelectOption(mounted!.container, "受管会话", "prod-host");
+    chooseSelectOption(mounted!.container, "Managed session", "prod-host");
     let resolveExec!: (value: { output: string; exitCode: number }) => void;
     mocks.call.mockImplementation(() => new Promise<{ output: string; exitCode: number }>((resolve) => { resolveExec = resolve; }));
-    clickButton(mounted!.container, "执行");
+    clickButton(mounted!.container, "Run");
     await flush();
     expect(mounted!.container.textContent).toContain("正在执行");
 

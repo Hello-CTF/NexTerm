@@ -174,12 +174,12 @@ describe("AiSidebar background tasks", () => {
       if (cmd === "ai_watch_list") return Promise.resolve([]);
       return Promise.reject(new Error(`unexpected call: ${cmd}`));
     });
-    expect(tasksButton(view!).getAttribute("aria-label")).toBe("后台任务");
+    expect(tasksButton(view!).getAttribute("aria-label")).toBe("Background tasks");
     await send(view!, "Question A");
     emit({ type: "done", answer: "Answer A" });
     await flushUntil(() => mocks.call.mock.calls.some(([cmd]) => cmd === "ai_watch_list"));
     await flush();
-    expect(tasksButton(view!).getAttribute("aria-label")).toBe("后台任务");
+    expect(tasksButton(view!).getAttribute("aria-label")).toBe("Background tasks");
     expect(tasksButton(view!).querySelector(".nx-badge")).toBeNull();
   });
 
@@ -234,14 +234,14 @@ describe("AiSidebar background tasks", () => {
       attempt: 1,
       requiredEnvironmentNames: ["managed-device"],
     });
-    await flushUntil(() => textOf(view!).includes("需要你确认"));
+    await flushUntil(() => textOf(view!).includes("Needs your confirmation"));
     const text = textOf(view!);
-    expect(text).toContain("受管设备（无环境标签，按生产环境处理）");
+    expect(text).toContain("Managed device (no environment label, treated as production)");
     expect(text).toContain("请在对应输入框输入 managed-device");
     const envInput = view!.container.querySelector<HTMLInputElement>('input[aria-label="输入环境名 managed-device"]');
     if (!envInput) throw new Error("environment input not found");
     setInputValue(envInput, "managed-device");
     await flush();
-    expect(view!.container.textContent).not.toContain("环境名不匹配");
+    expect(view!.container.textContent).not.toContain("Environment name does not match");
   });
 });

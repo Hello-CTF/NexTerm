@@ -68,7 +68,7 @@ describe("software updates - WEB gating", () => {
   it("does not show the install button for available updates and explains the server-mode restriction", async () => {
     mocks.check.mockResolvedValue(DEMO_STATUS);
     mounted = mount(createElement(UpdateCard));
-    clickButton(mounted.container, "立即检查");
+    clickButton(mounted.container, "Check now");
     await flushUntil(() => (mounted?.container.textContent ?? "").includes("发现新版本 v0.2.0-demo"));
 
     const text = mounted.container.textContent ?? "";

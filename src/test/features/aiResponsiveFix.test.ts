@@ -191,7 +191,7 @@ describe("M119 AI responsive fixes", () => {
     const log = view!.container.querySelector('div[role="log"]');
     expect(log).not.toBeNull();
     const allow = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "允许一次",
+      (b) => b.textContent?.trim() === "Allow once",
     );
     expect(allow).not.toBeNull();
     expect(log!.contains(allow!)).toBe(true);
@@ -202,7 +202,7 @@ describe("M119 AI responsive fixes", () => {
     expect(body).not.toBeNull();
     expect(body!.textContent).toContain("rm -rf");
     const submit = [...alert!.querySelectorAll("button")];
-    expect(submit.map((button) => button.textContent)).toEqual(expect.arrayContaining(["允许一次", "拒绝"]));
+    expect(submit.map((button) => button.textContent)).toEqual(expect.arrayContaining(["Allow once", "Deny"]));
   });
 
   it("makes the UsageRing details reachable by keyboard focus, not hover only", () => {

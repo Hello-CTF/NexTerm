@@ -226,25 +226,25 @@ describe("terminal toolbar overflow", () => {
     await flush();
 
     expect(menuLabels()).toEqual([
-      "搜索终端内容",
-      "快速选择",
-      "语音输入",
-      "会话侧栏",
-      "上一条命令",
-      "下一条命令",
-      "复制上一条命令的输出",
-      "用 AI 生成命令",
-      "命令列表",
-      "广播到当前分屏",
-      "广播到全部终端",
-      "选择广播目标…",
-      "开始录制…",
-      "字符编码",
-      "持久终端组件…",
-      "导入离线组件文件…",
+      "Search terminal content",
+      "Quick select",
+      "Voice input",
+      "Session sidebar",
+      "Previous command",
+      "Next command",
+      "Copy output of last command",
+      "Generate command with AI",
+      "Command list",
+      "Broadcast to the current split panes",
+      "Broadcast to all terminals",
+      "Choose broadcast targets…",
+      "Starting recording…",
+      "Character encoding",
+      "Persistent terminal component…",
+      "Import offline component file…",
     ]);
     await waitFor(() =>
-      expect(document.activeElement?.textContent).toContain("搜索终端内容"),
+      expect(document.activeElement?.textContent).toContain("Search terminal content"),
     );
   });
 
@@ -260,7 +260,7 @@ describe("terminal toolbar overflow", () => {
     const search = toolbar.querySelector<HTMLButtonElement>('button[title^="搜索终端内容"]');
     expect(search?.className).toContain("@max-[560px]:hidden");
     const blocks = [...toolbar.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-      b.textContent?.includes("命令列表"),
+      b.textContent?.includes("Command list"),
     );
     expect(blocks?.className).toContain("@max-[560px]:hidden");
     expect(overflowButton().className).not.toContain("hidden");
@@ -270,7 +270,7 @@ describe("terminal toolbar overflow", () => {
     await flush();
     click(overflowButton());
     await flush();
-    clickMenuItem("搜索终端内容");
+    clickMenuItem("Search terminal content");
     await flush();
     const input = mounted!.container.querySelector<HTMLInputElement>(
       'input[placeholder="搜索终端内容…"]',
@@ -284,7 +284,7 @@ describe("terminal toolbar overflow", () => {
     await flush();
     click(overflowButton());
     await flush();
-    clickMenuItem("字符编码");
+    clickMenuItem("Character encoding");
     await flush();
 
     const submenu = document.querySelector(".nx-submenu");
@@ -294,7 +294,7 @@ describe("terminal toolbar overflow", () => {
     );
     expect(labels).toEqual(["utf-8", "gbk", "gb18030", "big5", "latin1"]);
     const current = [...submenu!.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("当前"),
+      b.textContent?.includes("Current"),
     );
     expect(current?.textContent).toContain("utf-8");
 
@@ -315,16 +315,16 @@ describe("terminal toolbar overflow", () => {
     click(overflowButton());
     await flush();
     await waitFor(() =>
-      expect(document.activeElement?.textContent).toContain("搜索终端内容"),
+      expect(document.activeElement?.textContent).toContain("Search terminal content"),
     );
 
     keyDown(document.activeElement as Element, "ArrowDown");
     await flush();
-    expect(document.activeElement?.textContent).toContain("快速选择");
+    expect(document.activeElement?.textContent).toContain("Quick select");
 
     keyDown(document.activeElement as Element, "ArrowUp");
     await flush();
-    expect(document.activeElement?.textContent).toContain("搜索终端内容");
+    expect(document.activeElement?.textContent).toContain("Search terminal content");
 
     keyDown(document.activeElement as Element, "Escape");
     await flush();
@@ -342,7 +342,7 @@ describe("terminal toolbar overflow", () => {
       toolbar.querySelector('button[title^="搜索终端内容"]'),
       toolbar.querySelector('button[title="上一条命令"]'),
       toolbar.querySelector('button[title="下一条命令"]'),
-      [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("命令列表")),
+      [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("Command list")),
       toolbar.querySelector(".nx-divider-v"),
     ];
     for (const el of collapsible) {
@@ -366,8 +366,8 @@ describe("terminal toolbar overflow", () => {
     expect(panel().getAttribute("data-open-request")).toBe("0");
     click(overflowButton());
     await flush();
-    expect(menuLabels()).toContain("预览链接");
-    clickMenuItem("预览链接");
+    expect(menuLabels()).toContain("Preview link");
+    clickMenuItem("Preview link");
     await flush();
     expect(panel().getAttribute("data-open-request")).toBe("1");
     expect(mounted!.container.querySelector('[data-testid="preview-active-dot"]')).toBeNull();
@@ -379,9 +379,9 @@ describe("terminal toolbar overflow", () => {
     click(overflowButton());
     await flush();
     const item = [...document.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.querySelector(".nx-menu-label")?.textContent?.includes("预览链接"),
+      b.querySelector(".nx-menu-label")?.textContent?.includes("Preview link"),
     );
-    expect(item?.textContent).toContain("分享中");
+    expect(item?.textContent).toContain("Sharing");
   });
 
   it("lists second-row status in the overflow menu and flags it on the button", async () => {
@@ -395,7 +395,7 @@ describe("terminal toolbar overflow", () => {
     expect(mounted!.container.querySelector('[data-testid="toolbar-status-dot"]')).not.toBeNull();
     click(overflowButton());
     await flush();
-    expect(menuLabels()).toEqual(expect.arrayContaining(["配置已修改，重连后生效", "使用当前配置重连"]));
+    expect(menuLabels()).toEqual(expect.arrayContaining(["The configuration was changed and takes effect after reconnecting", "Reconnect with the current configuration"]));
   });
 
   it("keeps the narrow toolbar to one row", async () => {
@@ -415,7 +415,7 @@ describe("terminal toolbar overflow", () => {
     for (const el of [
       toolbar.querySelector('button[title^="搜索终端内容"]'),
       toolbar.querySelector('button[title="上一条命令"]'),
-      [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("命令列表")),
+      [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("Command list")),
       toolbar.querySelector('button[title^="会话侧栏"]'),
     ]) {
       expect(el?.classList.contains("nx-term-collapsible")).toBe(true);
@@ -434,6 +434,6 @@ describe("terminal toolbar overflow", () => {
   it("does not offer the preview link when previews are unavailable", async () => {
     click(overflowButton());
     await flush();
-    expect(menuLabels()).not.toContain("预览链接");
+    expect(menuLabels()).not.toContain("Preview link");
   });
 });

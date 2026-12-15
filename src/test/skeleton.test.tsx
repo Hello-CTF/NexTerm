@@ -169,19 +169,19 @@ describe("FileTree skeleton", () => {
 
     await flushUntil(() => mounted!.container.querySelectorAll(".nx-skeleton-row").length > 0);
     expect(mounted!.container.querySelectorAll(".nx-skeleton-row").length).toBeGreaterThan(0);
-    expect(mounted!.container.textContent).not.toContain("该目录是空的");
+    expect(mounted!.container.textContent).not.toContain("This directory is empty");
 
     d.resolve(HOME_ENTRIES.map((e) => ({ ...e })));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("notes.txt"));
     expect(mounted!.container.querySelector(".nx-skeleton-row")).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("该目录是空的");
+    expect(mounted!.container.textContent).not.toContain("This directory is empty");
   });
 
   it("shows the empty state instead of skeleton rows after a genuinely empty directory arrives", async () => {
     mocks.fsList.mockResolvedValue([]);
     mounted = mountWithClient(createElement(FileTree, { sessionId: "s1" }));
     await waitForRendered(() =>
-      expect(mounted!.container.textContent).toContain("该目录是空的"),
+      expect(mounted!.container.textContent).toContain("This directory is empty"),
     );
     expect(mounted!.container.querySelector(".nx-skeleton-row")).toBeNull();
   });
@@ -202,7 +202,7 @@ describe("FileTree skeleton", () => {
 
       d.resolve([]);
       await waitForRendered(() =>
-        expect(mounted!.container.textContent).toContain("该目录是空的"),
+        expect(mounted!.container.textContent).toContain("This directory is empty"),
       );
       mounted.unmount();
       mounted = undefined;
@@ -222,12 +222,12 @@ describe("DockerPanel skeleton", () => {
     );
     expect(mounted!.container.querySelectorAll('tbody tr[aria-hidden="true"]').length).toBeGreaterThan(0);
     expect(mounted!.container.querySelector(".nx-table-empty")).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("该主机上暂无容器");
+    expect(mounted!.container.textContent).not.toContain("No containers on this host");
 
     ps.resolve(CONTAINERS.map((c) => ({ ...c })));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("web"));
     expect(mounted!.container.querySelector('tbody tr[aria-hidden="true"]')).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("该主机上暂无容器");
+    expect(mounted!.container.textContent).not.toContain("No containers on this host");
   });
 
   it("shows skeleton rows while the images tab is pending and replaces them when data arrives", async () => {
@@ -238,7 +238,7 @@ describe("DockerPanel skeleton", () => {
 
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("web"));
     const imagesTab = [...mounted!.container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent?.includes("镜像"),
+      (b) => b.textContent?.includes("Images"),
     );
     if (!imagesTab) throw new Error("images tab not found");
     click(imagesTab);
@@ -247,12 +247,12 @@ describe("DockerPanel skeleton", () => {
       () => mounted!.container.querySelectorAll('tbody tr[aria-hidden="true"]').length > 0,
     );
     expect(mounted!.container.querySelectorAll('tbody tr[aria-hidden="true"]').length).toBeGreaterThan(0);
-    expect(mounted!.container.textContent).not.toContain("该主机上暂无镜像");
+    expect(mounted!.container.textContent).not.toContain("No images on this host");
 
     images.resolve(IMAGES.map((i) => ({ ...i })));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("nginx"));
     expect(mounted!.container.querySelector('tbody tr[aria-hidden="true"]')).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("该主机上暂无镜像");
+    expect(mounted!.container.textContent).not.toContain("No images on this host");
   });
 
   it("uses only percentage or automatic widths at 320 and 390 without fixed minimum widths", async () => {

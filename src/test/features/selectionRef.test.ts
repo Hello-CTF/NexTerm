@@ -27,7 +27,7 @@ describe("terminal selection references", () => {
   it("refuses an empty selection visibly", () => {
     expect(askAiAboutSelection("  \n", source)).toBe(false);
     expect(useUi.getState().aiPendingRefs).toEqual([]);
-    expect(pushToast).toHaveBeenCalledWith("info", "请先在终端中选中要询问的内容");
+    expect(pushToast).toHaveBeenCalledWith("info", "Select the text to ask about in the terminal first");
   });
 
   it("keeps the tail of a long selection within the reference budget and says so", () => {

@@ -261,7 +261,7 @@ describe("LogViewer viewport virtualization (real virtualizer)", () => {
     await waitForText(mounted, "line 0 ERROR boom");
 
     const next = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.title === "下一页",
+      (b) => b.title === "Next page",
     );
     if (!next) throw new Error("next page button not found");
     click(next);

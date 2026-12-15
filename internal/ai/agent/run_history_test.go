@@ -124,7 +124,7 @@ func TestRunHistoryStatusFiltersAreServerSide(t *testing.T) {
 	otherConversation := historyConversation(t, database, ctx)
 	insertHistoryRun(t, database, ctx, "run-completed", conversationID, store.RunStatusCompleted, 1, true, "部署完成", "")
 	insertHistoryRun(t, database, ctx, "run-idle", conversationID, store.RunStatusInterrupted, 2, false, "", "")
-	insertHistoryRun(t, database, ctx, "run-interrupted-done", conversationID, store.RunStatusInterrupted, 3, true, "", "AI 任务因应用重启而中断")
+	insertHistoryRun(t, database, ctx, "run-interrupted-done", conversationID, store.RunStatusInterrupted, 3, true, "", "AI task was interrupted by an app restart")
 	insertHistoryRun(t, database, ctx, "run-failed", conversationID, store.RunStatusFailed, 4, true, "", "boom")
 	insertHistoryRun(t, database, ctx, "run-canceled", conversationID, store.RunStatusCanceled, 5, true, "", "")
 	insertHistoryRun(t, database, ctx, "run-running", conversationID, store.RunStatusRunning, 6, false, "", "")
@@ -176,7 +176,7 @@ func TestRunHistoryStatusFiltersAreServerSide(t *testing.T) {
 		t.Fatal(err)
 	}
 	idle := idlePage.Entries[0]
-	if idle.State != "idle" || idle.Evidence != nil || idle.Summary != "中断待恢复" {
+	if idle.State != "idle" || idle.Evidence != nil || idle.Summary != "Interrupted, pending recovery" {
 		t.Fatalf("idle entry = %+v", idle)
 	}
 	errorPage, err := runner.RunHistory(ctx, conversationID, "error", "", 50)
@@ -187,7 +187,7 @@ func TestRunHistoryStatusFiltersAreServerSide(t *testing.T) {
 	for _, entry := range errorPage.Entries {
 		byID[entry.RunID] = entry
 	}
-	if entry := byID["run-interrupted-done"]; entry.State != "error" || entry.Evidence == nil || entry.Evidence.Kind != "exit" || entry.Evidence.Summary != "AI 任务因应用重启而中断" {
+	if entry := byID["run-interrupted-done"]; entry.State != "error" || entry.Evidence == nil || entry.Evidence.Kind != "exit" || entry.Evidence.Summary != "AI task was interrupted by an app restart" {
 		t.Fatalf("finished interrupted entry = %+v", entry)
 	}
 	if entry := byID["run-failed"]; entry.Evidence == nil || entry.Evidence.Summary != "boom" {
@@ -247,13 +247,13 @@ func TestRunHistoryEvidenceStaysHonest(t *testing.T) {
 	if long.FinishedAt == nil || long.Evidence == nil || !strings.HasSuffix(long.Evidence.Summary, "…") || long.Evidence.ObservedAt != *long.FinishedAt {
 		t.Fatalf("long answer evidence = %+v", long.Evidence)
 	}
-	if empty := byID["run-empty"]; empty.Evidence == nil || empty.Evidence.Summary != "已完成" || empty.Summary != "已完成" {
+	if empty := byID["run-empty"]; empty.Evidence == nil || empty.Evidence.Summary != "Completed" || empty.Summary != "Completed" {
 		t.Fatalf("empty answer entry = %+v", empty)
 	}
 	if anomaly := byID["run-anomaly"]; anomaly.State != "done" || anomaly.Evidence != nil {
 		t.Fatalf("unfinished completed row must not fabricate evidence: %+v", anomaly)
 	}
-	if weird := byID["run-weird"]; weird.State != "error" || weird.Evidence == nil || !strings.Contains(weird.Summary, "未知运行状态") {
+	if weird := byID["run-weird"]; weird.State != "error" || weird.Evidence == nil || !strings.Contains(weird.Summary, "Unknown run status") {
 		t.Fatalf("unknown status entry = %+v", weird)
 	}
 }
@@ -267,7 +267,7 @@ func TestConversationRecoverySummary(t *testing.T) {
 	conversationID := historyConversation(t, database, ctx)
 	emptyConversation := historyConversation(t, database, ctx)
 	insertHistoryRun(t, database, ctx, "run-stuck", conversationID, store.RunStatusInterrupted, 1, false, "", "")
-	insertHistoryRun(t, database, ctx, "run-dead", conversationID, store.RunStatusInterrupted, 2, true, "", "AI 任务因应用重启而中断")
+	insertHistoryRun(t, database, ctx, "run-dead", conversationID, store.RunStatusInterrupted, 2, true, "", "AI task was interrupted by an app restart")
 	insertHistoryRun(t, database, ctx, "run-done", conversationID, store.RunStatusCompleted, 3, true, "完成", "")
 	insertHistoryRun(t, database, ctx, "run-live", conversationID, store.RunStatusRunning, 4, false, "", "")
 	insertHistoryRun(t, database, ctx, "run-resume", conversationID, store.RunStatusInterrupted, 5, false, "", "")

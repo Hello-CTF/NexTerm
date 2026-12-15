@@ -175,7 +175,7 @@ describe("IME guards for Enter submission", () => {
     await settle();
     await flushUntil(() => mounted!.container.textContent?.includes("k1") ?? false);
     const bar = [...mounted.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("控制台"),
+      b.textContent?.includes("Console"),
     );
     if (!bar) throw new Error("console collapse bar not found");
     click(bar);
@@ -210,7 +210,7 @@ describe("IME guards for Enter submission", () => {
     keyDown(host, "Enter", { ctrlKey: true });
     await settle();
     await flushUntil(() =>
-      mocks.query.mock.calls.length === 1 && mounted!.container.textContent?.includes("运行成功") === true && !runButton.disabled,
+      mocks.query.mock.calls.length === 1 && mounted!.container.textContent?.includes("Run succeeded") === true && !runButton.disabled,
     );
   });
 
@@ -227,23 +227,23 @@ describe("IME guards for Enter submission", () => {
     await settle();
     expect(mocks.imagePull).toHaveBeenCalledTimes(1);
     const currentInput = mounted.container.querySelector<HTMLInputElement>('[aria-label="拉取镜像名称"]')!;
-    const currentButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.includes("拉取"))!;
+    const currentButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.includes("Pull"))!;
     expect(currentInput.value).toBe("");
-    expect(currentButton.textContent?.trim()).toBe("拉取");
+    expect(currentButton.textContent?.trim()).toBe("Pull");
   });
 
   it("does not create from the forward target port during composition and creates on normal Enter", async () => {
     mounted = mount(withQueryClient(createElement(ForwardPanel, { sessionId: "s" })));
     await settle();
     await flushUntil(() =>
-      mounted!.container.textContent?.includes("暂无任何转发") === true &&
+      mounted!.container.textContent?.includes("No forwards yet") === true &&
       [...mounted!.container.querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "创建" && !button.disabled,
+        (button) => button.textContent?.trim() === "Create" && !button.disabled,
       ),
     );
     const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="目标端口"]');
     if (!input) throw new Error("target port input not found");
-    const createButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "创建")!;
+    const createButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Create")!;
     mocks.list.mockResolvedValue([{
       id: "f1", sessionId: "s", listenPort: 13306, targetHost: "127.0.0.1", targetPort: 3306, kind: "local", createdAt: 1,
     }]);
@@ -263,7 +263,7 @@ describe("small-screen responsive structure contract", () => {
     await settle();
     await flushUntil(() => mounted!.container.textContent?.includes("mydb") ?? false);
     const runButton = [...mounted.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.includes("运行") && b.className.includes("nx-btn-primary"),
+      (b) => b.textContent?.includes("Run") && b.className.includes("nx-btn-primary"),
     );
     expect(runButton?.className).toContain("sticky");
     expect(runButton?.className).toContain("right-0");
@@ -329,7 +329,7 @@ describe("small-screen responsive structure contract", () => {
     mounted = mount(withQueryClient(createElement(DockerPanel, { sessionId: "s" })));
     await flushUntil(() => mocks.images.mock.calls.length > 0);
     const imagesTab = [...mounted.container.querySelectorAll(".nx-segment button")].find((b) =>
-      b.textContent?.includes("镜像"),
+      b.textContent?.includes("Images"),
     );
     if (!imagesTab) throw new Error("images tab not found");
     click(imagesTab);
@@ -352,7 +352,7 @@ describe("small-screen responsive structure contract", () => {
     );
     const toolbar = mounted.container.querySelector(".nx-toolbar");
     expect(toolbar?.className).toContain("flex-wrap");
-    clickButton(mounted.container, "统计");
+    clickButton(mounted.container, "Statistics");
     await flushUntil(() => Boolean(mounted!.container.querySelector("tbody td.sticky")));
     const table = mounted.container.querySelector("table");
     expect(table?.className).toContain("min-w-[620px]");

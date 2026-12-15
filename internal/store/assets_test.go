@@ -193,14 +193,14 @@ func TestBuiltinAssetChineseCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.Name != "当前设备" {
+	if row.Name != "This device" {
 		t.Fatalf("built-in asset name = %q", row.Name)
 	}
-	if err := db.AssetDelete(ctx, BuiltinLocalAssetID); err == nil || !strings.Contains(err.Error(), "\"当前设备\"是内置资产，不能删除") {
+	if err := db.AssetDelete(ctx, BuiltinLocalAssetID); err == nil || !strings.Contains(err.Error(), "\"This device\" is a built-in asset and cannot be deleted") {
 		t.Fatalf("built-in delete error = %v", err)
 	}
 	_, err = db.AssetUpsert(ctx, AssetRow{ID: BuiltinLocalAssetID})
-	if err == nil || !strings.Contains(err.Error(), "内置资产\"当前设备\"不接受同步写入（各设备身份相互独立）") {
+	if err == nil || !strings.Contains(err.Error(), "The built-in asset \"This device\" does not accept sync writes (each device has an independent identity)") {
 		t.Fatalf("built-in sync error = %v", err)
 	}
 }

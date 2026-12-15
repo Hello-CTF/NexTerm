@@ -91,7 +91,7 @@ describe("SavedTargetSets", () => {
   it("shows an empty state when no sets are saved", async () => {
     const api = fakeApi({ list: vi.fn().mockResolvedValue([]) });
     mounted = mountSets(api);
-    await flushUntil(() => mounted?.container.textContent?.includes("暂无保存的目标集") ?? false);
+    await flushUntil(() => mounted?.container.textContent?.includes("No saved target sets") ?? false);
   });
 
   it("surfaces a load failure", async () => {
@@ -107,7 +107,7 @@ describe("SavedTargetSets", () => {
     const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "  cache  ");
-    clickButton(mounted.container, "保存当前选择");
+    clickButton(mounted.container, "Save current selection");
     await flush();
     expect(api.create).toHaveBeenCalledWith("cache", ["s1", "s2"]);
     expect(api.list).toHaveBeenCalledTimes(2);
@@ -118,7 +118,7 @@ describe("SavedTargetSets", () => {
     const api = fakeApi();
     mounted = await mountLoaded(api, { selectedIds: [] });
     const save = [...mounted.container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "保存当前选择",
+      (button) => button.textContent?.trim() === "Save current selection",
     );
     expect(save?.disabled).toBe(true);
     const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
@@ -130,12 +130,12 @@ describe("SavedTargetSets", () => {
   it("renames a set while keeping its sessions", async () => {
     const api = fakeApi();
     mounted = await mountLoaded(api);
-    clickButton(mounted.container, "重命名");
+    clickButton(mounted.container, "Rename");
     const renameInput = mounted.container.querySelector<HTMLInputElement>("input[aria-label='重命名目标集 web']");
     if (!renameInput) throw new Error("rename input missing");
     expect(renameInput.value).toBe("web");
     setInputValue(renameInput, "  web primary  ");
-    clickButton(mounted.container, "保存名称");
+    clickButton(mounted.container, "Save name");
     await flush();
     expect(api.update).toHaveBeenCalledWith("set-1", "web primary", ["s1", "s2"]);
     expect(api.list).toHaveBeenCalledTimes(2);
@@ -145,8 +145,8 @@ describe("SavedTargetSets", () => {
   it("cancels renaming without touching the store", async () => {
     const api = fakeApi();
     mounted = await mountLoaded(api);
-    clickButton(mounted.container, "重命名");
-    clickButton(mounted.container, "取消");
+    clickButton(mounted.container, "Rename");
+    clickButton(mounted.container, "Cancel");
     expect(api.update).not.toHaveBeenCalled();
     expect(mounted.container.textContent).toContain("web");
   });
@@ -154,7 +154,7 @@ describe("SavedTargetSets", () => {
   it("overwrites a set with the current selection", async () => {
     const api = fakeApi();
     mounted = await mountLoaded(api, { selectedIds: ["s2"] });
-    clickButton(mounted.container, "覆盖");
+    clickButton(mounted.container, "Overwrite");
     await flush();
     expect(api.update).toHaveBeenCalledWith("set-1", "web", ["s2"]);
     expect(api.list).toHaveBeenCalledTimes(2);
@@ -163,9 +163,9 @@ describe("SavedTargetSets", () => {
   it("deletes a set only after confirmation", async () => {
     const api = fakeApi();
     mounted = await mountLoaded(api);
-    clickButton(mounted.container, "删除");
+    clickButton(mounted.container, "Delete");
     expect(api.delete).not.toHaveBeenCalled();
-    clickButton(mounted.container, "确认删除");
+    clickButton(mounted.container, "Confirm deletion");
     await flush();
     expect(api.delete).toHaveBeenCalledWith("set-1");
     expect(api.list).toHaveBeenCalledTimes(2);
@@ -189,7 +189,7 @@ describe("SavedTargetSets", () => {
     const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
-    clickButton(mounted.container, "保存当前选择");
+    clickButton(mounted.container, "Save current selection");
     await flushUntil(() => mounted?.container.querySelector("[role='alert']") !== null);
     expect(mounted.container.querySelector("[role='alert']")?.textContent).toContain("disk on fire");
     expect(api.list).toHaveBeenCalledTimes(1);
@@ -204,12 +204,12 @@ describe("SavedTargetSets", () => {
 
     rerenderSets(mounted, apiB);
     expect(mounted.container.textContent).not.toContain("web");
-    expect(mounted.container.textContent).toContain("正在加载");
+    expect(mounted.container.textContent).toContain("Loading");
 
     await act(async () => {
       listB.resolve([]);
     });
-    expect(mounted.container.textContent).toContain("暂无保存的目标集");
+    expect(mounted.container.textContent).toContain("No saved target sets");
   });
 
   it("discards a stale list response that resolves after an API switch", async () => {
@@ -258,7 +258,7 @@ describe("SavedTargetSets", () => {
     const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
-    clickButton(mounted.container, "保存当前选择");
+    clickButton(mounted.container, "Save current selection");
     await flushUntil(() => listCalls === 2);
 
     await act(async () => {
@@ -283,7 +283,7 @@ describe("SavedTargetSets", () => {
     const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
-    clickButton(mounted.container, "保存当前选择");
+    clickButton(mounted.container, "Save current selection");
     await flushUntil(() => (apiA.create as ReturnType<typeof vi.fn>).mock.calls.length === 1);
 
     rerenderSets(mounted, apiB);
@@ -296,7 +296,7 @@ describe("SavedTargetSets", () => {
       createA.resolve({ id: "a-new", name: "cache", sessionIds: ["s1"], createdAt: 2, updatedAt: 2 });
     });
     expect(mounted.container.textContent).toContain("owner-b-set");
-    expect(mounted.container.textContent).not.toContain("正在加载");
+    expect(mounted.container.textContent).not.toContain("Loading");
     expect(apiA.list).toHaveBeenCalledTimes(1);
   });
 
@@ -310,7 +310,7 @@ describe("SavedTargetSets", () => {
     const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
-    clickButton(mounted.container, "保存当前选择");
+    clickButton(mounted.container, "Save current selection");
     await flushUntil(() => (apiA.create as ReturnType<typeof vi.fn>).mock.calls.length === 1);
 
     rerenderSets(mounted, apiB);
@@ -321,7 +321,7 @@ describe("SavedTargetSets", () => {
       listB.resolve([{ id: "b1", name: "owner-b-set", sessionIds: ["s1"], createdAt: 1, updatedAt: 1 }]);
     });
     expect(mounted.container.textContent).toContain("owner-b-set");
-    expect(mounted.container.textContent).not.toContain("正在加载");
+    expect(mounted.container.textContent).not.toContain("Loading");
     expect(apiA.list).toHaveBeenCalledTimes(1);
   });
 });

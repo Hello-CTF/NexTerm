@@ -79,7 +79,7 @@ function input(label: string): HTMLInputElement {
 }
 
 function saveButton(): HTMLButtonElement {
-  const button = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存");
+  const button = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save");
   if (!button) throw new Error("save button not found");
   return button as HTMLButtonElement;
 }
@@ -108,15 +108,15 @@ describe("local asset shell picker", () => {
     await flush();
     const picker = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="选择本机 Shell"]');
     expect(picker?.textContent).toContain("WSL: Ubuntu");
-    expect(input("Shell 启动参数").value).toBe("-d Ubuntu");
+    expect(input("Shell arguments").value).toBe("-d Ubuntu");
 
     click(picker!);
     await flush();
     const option = [...document.querySelectorAll('[role="option"]')].find((item) => item.textContent?.includes("Git Bash"));
     click(option!);
     await flush();
-    expect(input("Shell 路径").value).toBe(GIT_BASH);
-    expect(input("Shell 启动参数").value).toBe("--login -i");
+    expect(input("Shell path").value).toBe(GIT_BASH);
+    expect(input("Shell arguments").value).toBe("--login -i");
 
     click(saveButton());
     await flush();
@@ -130,8 +130,8 @@ describe("local asset shell picker", () => {
     await flush();
     await flush();
     const picker = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="选择本机 Shell"]');
-    expect(picker?.textContent).toContain("自定义");
-    setInputValue(input("Shell 启动参数"), "   ");
+    expect(picker?.textContent).toContain("Custom");
+    setInputValue(input("Shell arguments"), "   ");
     click(saveButton());
     await flush();
     await flush();
@@ -144,7 +144,7 @@ describe("local asset shell picker", () => {
   it("blocks saving arguments the backend would reject", async () => {
     mountLocalEditor({ shell: "/bin/zsh" });
     await flush();
-    setInputValue(input("Shell 启动参数"), Array.from({ length: 33 }, () => "-x").join(" "));
+    setInputValue(input("Shell arguments"), Array.from({ length: 33 }, () => "-x").join(" "));
     await flush();
     expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("32");
     click(saveButton());
@@ -158,6 +158,6 @@ describe("local asset shell picker", () => {
     await flush();
     await flush();
     expect(mounted!.container.querySelector('button[aria-label="选择本机 Shell"]')).toBeNull();
-    expect(input("Shell 路径").value).toBe("");
+    expect(input("Shell path").value).toBe("");
   });
 });

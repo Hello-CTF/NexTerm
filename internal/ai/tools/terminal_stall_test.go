@@ -114,7 +114,7 @@ func TestSendKeysHealthyWriteUnaffectedByBound(t *testing.T) {
 	terminal := &fakeTerminal{screen: Screen{Text: "$ "}}
 	registry := NewRegistry(Dependencies{Terminal: terminal, PollInterval: time.Millisecond})
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s", TabID: "tab"}, sendKeysCall(`{"keys":"ls","enter":true}`), nil)
-	if !result.OK || !strings.Contains(result.Text, "已发送") {
+	if !result.OK || !strings.Contains(result.Text, "Sent") {
 		t.Fatalf("result = %+v", result)
 	}
 	if len(terminal.writes) != 1 || string(terminal.writes[0]) != "ls\r" {

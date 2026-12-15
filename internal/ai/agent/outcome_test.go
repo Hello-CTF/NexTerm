@@ -274,10 +274,10 @@ func TestEditResendRejectsNonUserAndMissingMessages(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows = %+v err=%v", rows, err)
 	}
-	if err := runner.EditResend(context.Background(), conversation.ID, rows[0].ID); err == nil || !strings.Contains(err.Error(), "只能编辑用户消息") {
+	if err := runner.EditResend(context.Background(), conversation.ID, rows[0].ID); err == nil || !strings.Contains(err.Error(), "Only user messages can be edited") {
 		t.Fatalf("assistant edit error = %v", err)
 	}
-	if err := runner.EditResend(context.Background(), conversation.ID, ids.New()); err == nil || !strings.Contains(err.Error(), "消息不存在") {
+	if err := runner.EditResend(context.Background(), conversation.ID, ids.New()); err == nil || !strings.Contains(err.Error(), "The message does not exist") {
 		t.Fatalf("missing edit error = %v", err)
 	}
 }

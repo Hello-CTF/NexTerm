@@ -77,20 +77,20 @@ describe("buffered input", () => {
   it("is off by default and toggles on with one tap, focusing the line field", () => {
     renderBar();
     expect(composer()).toBeNull();
-    expect(button("缓冲输入").getAttribute("aria-pressed")).toBe("false");
+    expect(button("Buffered input").getAttribute("aria-pressed")).toBe("false");
 
-    click(button("缓冲输入"));
-    expect(button("缓冲输入").getAttribute("aria-pressed")).toBe("true");
+    click(button("Buffered input"));
+    expect(button("Buffered input").getAttribute("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(composer());
 
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     expect(composer()).toBeNull();
     expect(terminalFocus).toBe(1);
   });
 
   it("sends the edited line with Enter and clears the field", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     setInputValue(composer()!, "ls -la");
     pressEnter(composer()!);
     expect(lines).toEqual([["ls -la", true]]);
@@ -100,15 +100,15 @@ describe("buffered input", () => {
 
   it("sends without Enter from its own button", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     setInputValue(composer()!, "git commit -m ");
-    click(button("发送但不回车"));
+    click(button("Send without Enter"));
     expect(lines).toEqual([["git commit -m ", false]]);
   });
 
   it("takes dictated and autocorrected text as one line and ignores the Enter that commits an IME composition", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     // Dictation inserts whole phrases and autocorrect replaces words; the field only sees value changes.
     setInputValue(field, "echo hello");
@@ -122,15 +122,15 @@ describe("buffered input", () => {
 
   it("sends a bare Enter from an empty line", () => {
     renderBar();
-    click(button("缓冲输入"));
-    click(button("发送并回车"));
-    click(button("发送但不回车"));
+    click(button("Buffered input"));
+    click(button("Send and press Enter"));
+    click(button("Send without Enter"));
     expect(lines).toEqual([["", true]]);
   });
 
   it("remembers the choice on this device", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     mounted!.unmount();
     reloadTerminalInputMode();
     renderBar();
@@ -140,9 +140,9 @@ describe("buffered input", () => {
 
   it("focuses the line field instead of the terminal from the keyboard button", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     (document.activeElement as HTMLElement | null)?.blur();
-    click(button("聚焦终端并打开系统键盘"));
+    click(button("Focus the terminal and open the system keyboard"));
     expect(document.activeElement).toBe(composer());
     expect(terminalFocus).toBe(0);
   });
@@ -159,7 +159,7 @@ describe("a tap on the terminal in buffered mode", () => {
 
   it("focuses the rendered line field", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     rendered(field, true);
     field.blur();
@@ -169,7 +169,7 @@ describe("a tap on the terminal in buffered mode", () => {
 
   it("falls back to the terminal when the line field is not rendered", () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     rendered(field, false);
     field.blur();
@@ -188,13 +188,13 @@ describe("a tap on the terminal in buffered mode", () => {
 
 describe("quick commands in the key bar", () => {
   async function openQuickCommands() {
-    click(button("快捷命令"));
+    click(button("Quick commands"));
     await flush();
   }
 
   it("sends a command with and without Enter", async () => {
     await saveQuickCommands([
-      { label: "状态", text: "git status", appendEnter: true },
+      { label: "Status", text: "git status", appendEnter: true },
       { label: "前缀", text: "sudo ", appendEnter: false },
     ]);
     renderBar();
@@ -228,15 +228,15 @@ describe("quick commands in the key bar", () => {
   it("adds a command from the panel's manage view", async () => {
     renderBar();
     await openQuickCommands();
-    click(button("管理快捷命令"));
-    click(button("添加快捷命令"));
+    click(button("Manage quick commands"));
+    click(button("Add quick command"));
     const dialog = document.querySelector('[role="dialog"]')!;
     const [label] = dialog.querySelectorAll<HTMLInputElement>("input.nx-input");
-    setInputValue(label, "日志");
+    setInputValue(label, "Logs");
     setInputValue(dialog.querySelector<HTMLTextAreaElement>("textarea")!, "tail -f app.log");
-    click(button("保存"));
+    click(button("Save"));
     await flush();
-    click(button("返回发送"));
+    click(button("Back to sending"));
     click(button("发送快捷命令 日志"));
     await flush();
     expect(lines).toEqual([["tail -f app.log", true]]);
@@ -249,7 +249,7 @@ describe("quick commands in the key bar", () => {
   });
 
   it("sends plain bytes without the terminal's paste path", async () => {
-    await saveQuickCommands([{ label: "退出", text: "exit", appendEnter: true }]);
+    await saveQuickCommands([{ label: "quit", text: "exit", appendEnter: true }]);
     keys = [];
     mounted = mount(createElement(TerminalKeysBar, { onSend: (data: string) => keys.push(data), onFocus: () => {} }));
     await openQuickCommands();
@@ -276,10 +276,10 @@ describe("choice keys", () => {
   it("sends the choice keys from the bar once enabled, with a latched Alt", () => {
     localStorage.setItem("nexterm.terminalKeys.v1", JSON.stringify(["digit-1", "y", "enter"]));
     renderBar();
-    click(button("数字 1（选择第 1 项）"));
-    click(button("字母 y（确认）"));
-    click(button("Alt 修饰键"));
-    click(button("回车"));
+    click(button("Number 1 (select item 1)"));
+    click(button("The letter y (confirm)"));
+    click(button("Alt modifier"));
+    click(button("Enter"));
     expect(keys).toEqual(["1", "y", "\x1b\r"]);
   });
 });
@@ -298,11 +298,11 @@ describe("buffered input with an input method", () => {
 
   it("ends a composition before a send button sends, then sends the final text and clears the field", async () => {
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     compose(field, "compositionstart");
     setInputValue(field, "ls nihao");
-    click(button("发送并回车"));
+    click(button("Send and press Enter"));
     // Nothing is sent and the field keeps the marked text while the input method still owns it.
     expect(lines).toEqual([]);
     expect(field.value).toBe("ls nihao");
@@ -318,11 +318,11 @@ describe("buffered input with an input method", () => {
   it("still sends when the forced composition end never reports compositionend", () => {
     vi.useFakeTimers();
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     compose(field, "compositionstart");
     setInputValue(field, "echo かな");
-    click(button("发送但不回车"));
+    click(button("Send without Enter"));
     expect(lines).toEqual([]);
     act(() => {
       vi.advanceTimersByTime(300);
@@ -334,7 +334,7 @@ describe("buffered input with an input method", () => {
   it("ignores the Enter WebKit delivers right after compositionend, and the next Enter sends", () => {
     configureImeCommitEnter({ webkit: true, now: () => 0 });
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     compose(field, "compositionstart");
     setInputValue(field, "cat 文档");
@@ -349,7 +349,7 @@ describe("buffered input with an input method", () => {
   it("sends on an Enter right after compositionend where the engine reports the committing Enter as IME input", () => {
     configureImeCommitEnter({ webkit: false });
     renderBar();
-    click(button("缓冲输入"));
+    click(button("Buffered input"));
     const field = composer()!;
     compose(field, "compositionstart");
     setInputValue(field, "ls");

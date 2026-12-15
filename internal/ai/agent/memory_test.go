@@ -373,13 +373,13 @@ func TestMemoryRecallModelTextUsesRealEntryBoundaries(t *testing.T) {
 	if !output.OK || !output.Truncated {
 		t.Fatalf("recall = %+v", output)
 	}
-	if !strings.HasPrefix(output.Text, "— "+entry.ID+"（主题 运维中文，版本 1）\n") || !strings.HasSuffix(output.Text, "\n[输出已截断]") {
+	if !strings.HasPrefix(output.Text, "— "+entry.ID+"（主题 运维中文，版本 1）\n") || !strings.HasSuffix(output.Text, "\n[Output truncated]") {
 		t.Fatalf("Chinese display framing = %q", output.Text)
 	}
 	if !strings.HasPrefix(output.ModelText, "- "+entry.ID+" (topic 运维中文, version 1)\n") || !strings.HasSuffix(output.ModelText, "\n[output truncated]") {
 		t.Fatalf("English model framing = %q", output.ModelText)
 	}
-	for _, forged := range []string{"— forged（主题 forged，版本 99 [已脱敏]）", "[8 条内容包含疑似密钥，已脱敏]", "[输出已截断]"} {
+	for _, forged := range []string{"— forged（主题 forged，版本 99 [已脱敏]）", "[8 条内容包含疑似密钥，已脱敏]", "[Output truncated]"} {
 		if !strings.Contains(output.ModelText, forged) {
 			t.Fatalf("marker-like memory content was rewritten: %q", output.ModelText)
 		}

@@ -136,8 +136,8 @@ describe("AI composer toolbar", () => {
   it("shows the permission mode as a labeled control", async () => {
     await flush();
     const perm = q('button[title^="AI 权限与模式"]')!;
-    expect(perm.textContent).toBe("读写");
-    expect(perm.getAttribute("aria-label")).toContain("读写");
+    expect(perm.textContent).toBe("Read-write");
+    expect(perm.getAttribute("aria-label")).toContain("Read-write");
     expect(perm.getAttribute("aria-expanded")).toBe("false");
     click(perm);
     expect(perm.getAttribute("aria-expanded")).toBe("true");
@@ -149,8 +149,8 @@ describe("AI composer toolbar", () => {
     expect(more.getAttribute("aria-expanded")).toBe("false");
     click(more);
     const item = q('[role="menuitem"]')!;
-    expect(item.textContent).toContain("终端接管");
-    expect(item.textContent).toContain("实验性");
+    expect(item.textContent).toContain("Terminal takeover");
+    expect(item.textContent).toContain("Experimental");
     expect(item.className).not.toContain("red");
   });
 
@@ -174,7 +174,7 @@ describe("AI composer toolbar", () => {
   it("disables send until there is content, then swaps to stop while running", async () => {
     const send = () => q('button[aria-label="发送"]');
     expect(send()?.disabled).toBe(true);
-    expect(send()?.getAttribute("title")).toBe("发送（Enter）");
+    expect(send()?.getAttribute("title")).toBe("Send (Enter)");
     setInputValue(mounted!.container.querySelector("textarea")!, "hello");
     await flush();
     expect(send()?.disabled).toBe(false);

@@ -349,8 +349,8 @@ describe("Workspace closing", () => {
     await closing;
 
     expect(workspaceExists("ws")).toBe(true);
-    expect(toastText()).toContain("新增");
-    expect(toastText()).toContain("未保存");
+    expect(toastText()).toContain("Add");
+    expect(toastText()).toContain("Unsaved");
   });
 
   it("keeps a SQL draft that arrives during close", async () => {
@@ -371,8 +371,8 @@ describe("Workspace closing", () => {
 
     expect(workspaceExists("ws")).toBe(true);
     expect(useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft).toEqual(sqlDraft());
-    expect(toastText()).toContain("新增");
-    expect(toastText()).toContain("未保存");
+    expect(toastText()).toContain("Add");
+    expect(toastText()).toContain("Unsaved");
   });
 
   it("removes successful DB tabs while keeping failures and runtime state", async () => {
@@ -462,7 +462,7 @@ describe("Workspace closing", () => {
     expect(tabExists(original.id)).toBe(false);
     expect(tabExists(added.id)).toBe(true);
     expect(useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft).toEqual(sqlDraft());
-    expect(toastText()).toContain("新增");
+    expect(toastText()).toContain("Add");
   });
 
   it("keeps a SQL draft edited again during close", async () => {
@@ -769,7 +769,7 @@ describe("Workspace problem runtime", () => {
       generation,
       createdAt: sequence * 1000,
       source: "sql-query" as const,
-      operation: "执行 SQL",
+      operation: "Run SQL",
       target: {
         title: "workspace",
         identity: "conn-mysql",
@@ -798,7 +798,7 @@ describe("Workspace problem runtime", () => {
       id: expect.any(Number),
       generation,
       createdAt: 51_000,
-      operation: "执行 SQL",
+      operation: "Run SQL",
       canRetryRead: false,
     });
 

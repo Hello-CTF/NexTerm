@@ -79,7 +79,7 @@ function languageSelect(): HTMLButtonElement {
 }
 
 function chooseLanguage(optionText: string): void {
-  chooseSelectOption(mounted!.container, "语法高亮", optionText);
+  chooseSelectOption(mounted!.container, "Syntax highlighting", optionText);
 }
 
 function highlightedSpan(text: string): HTMLSpanElement | null {
@@ -149,7 +149,7 @@ describe("FileEditor language selection and highlighting", () => {
     // Auto detection shows the detected encoding on the trigger.
     expect(encodingLabel).toContain("UTF-8");
     expect(eol.textContent).toBe("LF");
-    expect(mounted!.container.textContent).toContain("未保存");
+    expect(mounted!.container.textContent).toContain("Unsaved");
 
     chooseLanguage("JavaScript");
     await expectHighlight("const");
@@ -159,7 +159,7 @@ describe("FileEditor language selection and highlighting", () => {
     expect(view.state.doc.toString()).toBe(edited);
     expect(view.state.selection.main.anchor).toBe(cursor);
     expect(view.scrollDOM.scrollTop).toBe(20);
-    expect(mounted!.container.textContent).toContain("未保存");
+    expect(mounted!.container.textContent).toContain("Unsaved");
     expect(encoding.textContent).toBe(encodingLabel);
     expect(eol.textContent).toBe("LF");
     expect(mocks.read).toHaveBeenCalledOnce();
@@ -172,12 +172,12 @@ describe("FileEditor language selection and highlighting", () => {
       expect(redo(view)).toBe(true);
     });
     expect(view.state.doc.toString()).toBe(edited);
-    expect(mounted!.container.textContent).toContain("未保存");
+    expect(mounted!.container.textContent).toContain("Unsaved");
 
-    chooseLanguage("纯文本");
+    chooseLanguage("Plain text");
     await waitFor(() => expect(mounted!.container.querySelector(".cm-line span")).toBeNull());
     expect(view.state.doc.toString()).toBe(edited);
-    expect(mounted!.container.textContent).toContain("未保存");
+    expect(mounted!.container.textContent).toContain("Unsaved");
 
     const save = mounted!.container.querySelector<HTMLButtonElement>('button[title="保存"]');
     if (!save) throw new Error("Save button not found");
@@ -205,8 +205,8 @@ describe("FileEditor language selection and highlighting", () => {
     expect(view.state.doc.toString()).toBe("const answer = 1;");
     expect(mocks.read).toHaveBeenCalledOnce();
 
-    chooseLanguage("纯文本");
-    expect(languageSelect().textContent).toBe("纯文本");
+    chooseLanguage("Plain text");
+    expect(languageSelect().textContent).toBe("Plain text");
     mounted!.unmount();
     mounted = undefined;
     await mountEditor("/tmp/example.JS");

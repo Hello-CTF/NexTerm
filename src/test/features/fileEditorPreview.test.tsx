@@ -44,7 +44,7 @@ async function mountEditor(path: string, text: string): Promise<void> {
 
 function previewButton(): HTMLButtonElement | null {
   return [...mounted!.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) =>
-    b.textContent?.includes("预览"),
+    b.textContent?.includes("Preview"),
   ) ?? null;
 }
 
@@ -78,7 +78,7 @@ describe("FileEditor rendered preview", () => {
     act(() => previewButton()!.click());
     expect(mounted!.container.querySelector('[data-testid="markdown-preview"]')).toBeNull();
     expect(editor().state.doc.toString()).toContain("Second paragraph");
-    expect(mounted!.container.textContent).toContain("未保存");
+    expect(mounted!.container.textContent).toContain("Unsaved");
   });
 
   it("shows HTML in a frame without script, network or popup permissions", async () => {

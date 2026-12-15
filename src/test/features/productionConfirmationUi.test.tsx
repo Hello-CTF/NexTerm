@@ -116,7 +116,7 @@ async function openTypedChallenge(): Promise<void> {
   if (!checkbox) throw new Error("target checkbox not found");
   click(checkbox);
   setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="批量执行命令"]')!, "deploy --safe");
-  clickButton(mounted!.container, "执行");
+  clickButton(mounted!.container, "Run");
   await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
 }
 
@@ -159,7 +159,7 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
 
     setInputValue(environmentInput("one.prod.internal"), "staging");
     expect(confirm.disabled).toBe(true);
-    expect(dialog().textContent).toContain("环境名不匹配");
+    expect(dialog().textContent).toContain("Environment name does not match");
 
     setInputValue(environmentInput("one.prod.internal"), " production ");
     setInputValue(environmentInput("two.prod.internal"), "PRODUCTION");
@@ -183,7 +183,7 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
       }),
     );
     expect(dialog().textContent).toContain("受管设备没有环境标签，一律按生产环境处理");
-    expect(dialog().textContent).toContain("受管设备（无环境标签，按生产环境处理）");
+    expect(dialog().textContent).toContain("Managed device (no environment label, treated as production)");
     const confirm = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
       (candidate) => candidate.textContent?.trim() === "确认执行（1）",
     );
@@ -266,7 +266,7 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
     expect(confirm.disabled).toBe(true);
     expect(dialog().textContent).toContain("不属于当前目标集合");
 
-    clickButton(dialog(), "清除过期输入");
+    clickButton(dialog(), "Clear expired input");
     expect(confirm.disabled).toBe(true);
     setInputValue(environmentInput("one.prod.internal"), "production");
     expect(confirm.disabled).toBe(false);
@@ -333,7 +333,7 @@ describe("ExecBatchPanel typed production confirmation", () => {
 
   it("cancel sends nothing and keeps the challenge closed", async () => {
     await openTypedChallenge();
-    clickButton(dialog(), "取消");
+    clickButton(dialog(), "Cancel");
     expect(document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]')).toBeNull();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).not.toHaveBeenCalled();

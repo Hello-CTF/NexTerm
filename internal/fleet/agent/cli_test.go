@@ -256,7 +256,7 @@ func TestCLIEnrollSurfacesServerRejection(t *testing.T) {
 	if code != ExitError {
 		t.Fatalf("enroll against dead server = %d", code)
 	}
-	if !strings.Contains(stderr.String(), "注册失败") {
+	if !strings.Contains(stderr.String(), "Enrollment failed") {
 		t.Fatalf("enroll stderr = %q", stderr.String())
 	}
 }

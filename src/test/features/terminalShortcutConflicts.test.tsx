@@ -179,7 +179,7 @@ describe("terminal shortcut conflict table", () => {
     const table = mounted.container.querySelector<HTMLTableElement>('table[aria-label="与终端按键的冲突"]');
     expect(table).not.toBeNull();
     const row = table!.querySelector<HTMLTableRowElement>('tr[data-terminal-conflict="splitDown"]');
-    expect([...row!.cells].map((cell) => cell.textContent)).toEqual(["Ctrl+Shift+D", "向下分屏", "无（终端默认不发送）"]);
+    expect([...row!.cells].map((cell) => cell.textContent)).toEqual(["Ctrl+Shift+D", "Split down", "None (the terminal sends nothing by default)"]);
     const nextTab = table!.querySelector<HTMLTableRowElement>('tr[data-terminal-conflict="nextTab"]');
     expect(nextTab!.cells[0].textContent).toBe("Ctrl+Tab");
   });

@@ -143,7 +143,7 @@ describe("manual reconnect session generation", () => {
     mocks.sessionList
       .mockResolvedValueOnce([session("reconnecting")])
       .mockResolvedValue([session("failed", {
-        error: "认证失败",
+        error: "Authentication failed",
         errorCode: "auth",
         attempt: 1,
         nextRetryAt: null,
@@ -151,7 +151,7 @@ describe("manual reconnect session generation", () => {
 
     await expect(
       reconnectSessionAndWait(session("disconnected"), { timeoutMs: 2_000, intervalMs: 1 }),
-    ).rejects.toMatchObject({ message: "认证失败", code: "auth" });
+    ).rejects.toMatchObject({ message: "Authentication failed", code: "auth" });
   });
 
   it("accepts a first-poll connected frame when the session was already disconnected at start", async () => {
@@ -172,13 +172,13 @@ describe("manual reconnect session generation", () => {
     const waiting = reconnectSessionAndWait(session("disconnected"), { timeoutMs: 2_000, intervalMs: 1 });
     // Attach the rejection assertion before the poll loop can reject: a handler added after the
     // rejection is an unhandled rejection even when the assertion later passes.
-    const rejection = expect(waiting).rejects.toMatchObject({ message: "认证失败", code: "auth", attempt: 1 });
+    const rejection = expect(waiting).rejects.toMatchObject({ message: "Authentication failed", code: "auth", attempt: 1 });
     await flushPolls(1);
     applySessionStatusEvent({ sessionId: "s1", status: "reconnecting", error: null, version: 2 });
     applySessionStatusEvent({
       sessionId: "s1",
       status: "failed",
-      error: "认证失败",
+      error: "Authentication failed",
       errorCode: "auth",
       attempt: 1,
       nextRetryAt: null,
@@ -192,9 +192,9 @@ describe("manual reconnect session generation", () => {
     applySessionStatusEvent({ sessionId: "s1", status: "disconnected", error: null, version: 1 });
     mocks.sessionList
       .mockResolvedValueOnce([session("reconnecting")])
-      .mockResolvedValue([session("failed", { error: "认证失败", errorCode: "auth", attempt: 1 })]);
+      .mockResolvedValue([session("failed", { error: "Authentication failed", errorCode: "auth", attempt: 1 })]);
     const waiting = reconnectSessionAndWait(session("disconnected"), { timeoutMs: 2_000, intervalMs: 1 });
-    const rejection = expect(waiting).rejects.toMatchObject({ message: "认证失败", code: "auth" });
+    const rejection = expect(waiting).rejects.toMatchObject({ message: "Authentication failed", code: "auth" });
     await flushPolls(1);
     applySessionStatusEvent({ sessionId: "s1", status: "reconnecting", error: null, version: 2 });
 

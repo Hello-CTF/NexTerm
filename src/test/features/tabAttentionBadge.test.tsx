@@ -56,8 +56,8 @@ describe("tab attention badge", () => {
   it("marks a terminal that needs its user", () => {
     report({ state: "needs_me" });
     const signalled = renderTab(terminal());
-    expect(signalled.badge?.getAttribute("aria-label")).toBe("需要处理");
-    expect(signalled.title).toContain("需要处理");
+    expect(signalled.badge?.getAttribute("aria-label")).toBe("Needs attention");
+    expect(signalled.title).toContain("Needs attention");
   });
 
   it("shows a grey question mark instead of an old state when the state is unknown", () => {
@@ -65,7 +65,7 @@ describe("tab attention badge", () => {
     report({ state: "unknown", confidence: undefined, reason: "disconnected" });
     const { badge } = renderTab(terminal());
     expect(badge?.textContent).toBe("?");
-    expect(badge?.getAttribute("aria-label")).toContain("状态未知");
+    expect(badge?.getAttribute("aria-label")).toContain("Status unknown");
   });
 
   it("gives each state its own shape, not only a colour", () => {
@@ -107,7 +107,7 @@ describe("tab attention badge", () => {
     report({ state: "needs_me" });
     expect(renderTab(terminal(), true).badge).toBeNull();
     expect(renderTab(terminal({ exited: true })).badge).toBeNull();
-    expect(renderTab({ id: "f1", kind: "files", title: "文件", tabId: "T1", closable: true }).badge).toBeNull();
+    expect(renderTab({ id: "f1", kind: "files", title: "Files", tabId: "T1", closable: true }).badge).toBeNull();
   });
 
   it("holds a needs_me badge back until the state has lasted, so a flapping state never flashes", () => {

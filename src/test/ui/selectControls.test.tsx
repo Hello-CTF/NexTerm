@@ -54,9 +54,9 @@ describe("select controls", () => {
   it("does not reopen when it sits inside a label and an option is clicked", () => {
     const onChange = vi.fn();
     mounted = mount(createElement("label", null,
-      createElement("span", null, "来源"),
+      createElement("span", null, "Source"),
       createElement(Select, {
-        ariaLabel: "来源", value: "a", onChange,
+        ariaLabel: "Source", value: "a", onChange,
         options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
       })));
     const trigger = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="来源"]')!;
@@ -73,7 +73,7 @@ describe("select controls", () => {
   it("passes the validation state to the control", () => {
     mounted = mount(createElement("div", null,
       createElement(Select, {
-        ariaLabel: "规则", value: "a", onChange: vi.fn(), ariaInvalid: true, ariaDescribedBy: "rule-hint",
+        ariaLabel: "Rules", value: "a", onChange: vi.fn(), ariaInvalid: true, ariaDescribedBy: "rule-hint",
         options: [{ value: "a", label: "A" }],
       })));
     const trigger = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="规则"]')!;
@@ -83,7 +83,7 @@ describe("select controls", () => {
 
   it("closes when the page scrolls outside the list", () => {
     mounted = mount(createElement(Select, {
-      ariaLabel: "滚动", value: "a", onChange: vi.fn(),
+      ariaLabel: "Scrolling", value: "a", onChange: vi.fn(),
       options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
     }));
     const trigger = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="滚动"]')!;
@@ -97,7 +97,7 @@ describe("select controls", () => {
 
   it("places the list again on a resize while the trigger is on screen and closes it otherwise", () => {
     mounted = mount(createElement(Select, {
-      ariaLabel: "折叠", value: "a", onChange: vi.fn(),
+      ariaLabel: "Collapse", value: "a", onChange: vi.fn(),
       options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
     }));
     const trigger = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="折叠"]')!;
@@ -143,7 +143,7 @@ describe("select controls", () => {
   it("keeps combobox input editable while offering styled presets", () => {
     const onChange = vi.fn();
     mounted = mount(createElement(Combobox, {
-      ariaLabel: "思考强度", value: "high", onChange,
+      ariaLabel: "Reasoning effort", value: "high", onChange,
       options: [{ value: "low" }, { value: "medium" }, { value: "high" }],
     }));
     const input = mounted.container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
@@ -175,7 +175,7 @@ describe("select controls", () => {
 
   it("places the combobox list from its input and closes it on an outside scroll", () => {
     mounted = mount(createElement(Combobox, {
-      ariaLabel: "端口", value: "22", onChange: vi.fn(),
+      ariaLabel: "Ports", value: "22", onChange: vi.fn(),
       options: Array.from({ length: 40 }, (_, index) => ({ value: String(index) })),
     }));
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });

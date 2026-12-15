@@ -118,7 +118,7 @@ describe("asset form host/port inline validation", () => {
     expect(host.getAttribute("aria-invalid")).toBe("true");
     const error = fieldError(host);
     expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.textContent).toBe("主机不能包含空格");
+    expect(error?.textContent).toBe("The host cannot contain spaces");
     expect(host.parentElement?.contains(error)).toBe(true);
   });
 
@@ -132,7 +132,7 @@ describe("asset form host/port inline validation", () => {
     expect(fieldError(host)).toBeNull();
     await advance(1);
     expect(host.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(host)?.textContent).toBe("主机不能包含空格");
+    expect(fieldError(host)?.textContent).toBe("The host cannot contain spaces");
   });
 
   it("reports a required host when it is empty on blur", async () => {
@@ -141,7 +141,7 @@ describe("asset form host/port inline validation", () => {
     const host = hostInput();
     blur(host);
     expect(host.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(host)?.textContent).toBe("请填写主机");
+    expect(fieldError(host)?.textContent).toBe("Enter a host");
   });
 
   it("clears the host error automatically after 500ms idle once corrected", async () => {
@@ -164,7 +164,7 @@ describe("asset form host/port inline validation", () => {
     setInputValue(port, "70000");
     blur(port);
     expect(port.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(port)?.textContent).toBe("端口需在 1-65535 之间");
+    expect(fieldError(port)?.textContent).toBe("The port must be between 1 and 65535");
     setInputValue(port, "22");
     blur(port);
     expect(port.getAttribute("aria-invalid")).toBeNull();
@@ -178,7 +178,7 @@ describe("asset form host/port inline validation", () => {
     setInputValue(port, "22.5");
     await advance(500);
     expect(port.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(port)?.textContent).toBe("端口需在 1-65535 之间");
+    expect(fieldError(port)?.textContent).toBe("The port must be between 1 and 65535");
   });
 
   it("produces no errors for a valid host and port", async () => {
@@ -224,7 +224,7 @@ describe("asset form host/port inline validation", () => {
 describe("asset form saving is blocked by host/port validation", () => {
   function saveButton(): HTMLButtonElement {
     const button = [...mounted!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "保存",
+      (b) => b.textContent?.trim() === "Save",
     ) as HTMLButtonElement;
     if (!button) throw new Error("save button not found");
     return button;

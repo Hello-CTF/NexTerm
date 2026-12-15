@@ -145,20 +145,20 @@ describe("AuditView command view", () => {
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
 
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
     expect(mocks.commandQuery).toHaveBeenCalledWith({ assetId: undefined, userId: undefined, sessionId: undefined, limit: 100, offset: 0 });
     const body = text(mounted.container);
-    expect(body).toContain("命令记录");
+    expect(body).toContain("Command log");
     expect(body).toContain("[root@web-01 ~]# systemctl status nginx");
     expect(body).toContain("Get-Service Winmgmt");
     expect(body).toContain("web-01");
     expect(body).toContain("u-1");
     expect(body).toContain("s-1");
     const badges = [...mounted.container.querySelectorAll("tbody .nx-badge")].map((b) => b.textContent);
-    expect(badges).toContain("终端");
-    expect(badges).toContain("执行");
+    expect(badges).toContain("Terminal");
+    expect(badges).toContain("Run");
     expect(body).toContain("✓ 0");
     expect(body).toContain("✗ 1");
     expect(body).toContain("—");
@@ -170,10 +170,10 @@ describe("AuditView command view", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
-    chooseSelectOption(mounted.container, "按设备过滤", "web-01");
+    chooseSelectOption(mounted.container, "Filter by device", "web-01");
     await flushUntil(() => mocks.commandQuery.mock.calls.length >= 2);
     expect(mocks.commandQuery).toHaveBeenLastCalledWith({ assetId: "a-1", userId: undefined, sessionId: undefined, limit: 100, offset: 0 });
     expect(mocks.commandCount).toHaveBeenLastCalledWith({ assetId: "a-1", userId: undefined, sessionId: undefined });
@@ -198,14 +198,14 @@ describe("AuditView command view", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => text(mounted!.container).includes("暂无记录"));
     expect(text(mounted.container)).toContain("仅记录启用了 OSC 133 集成的 shell 中执行的命令");
     expect(text(mounted.container)).toContain("命令文本取自屏幕行");
 
     mocks.commandQuery.mockRejectedValue(new Error("网络中断"));
-    clickButton(mounted.container, "刷新");
-    await flushUntil(() => text(mounted!.container).includes("未能加载命令记录"));
+    clickButton(mounted.container, "Refresh");
+    await flushUntil(() => text(mounted!.container).includes("Failed to load command records"));
     expect(text(mounted.container)).toContain("网络中断");
   });
 
@@ -214,7 +214,7 @@ describe("AuditView command view", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
     expect(mounted.container.querySelector('input[aria-label="按用户过滤"]')).toBeNull();
@@ -227,7 +227,7 @@ describe("AuditView command view", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
     expect(mounted.container.querySelector('input[aria-label="按用户过滤"]')).not.toBeNull();
@@ -237,11 +237,11 @@ describe("AuditView command view", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
-    clickButton(mounted.container, "命令");
+    clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
-    clickButton(mounted.container, "审计");
-    await flushUntil(() => text(mounted!.container).includes("审计日志"));
+    clickButton(mounted.container, "Audit");
+    await flushUntil(() => text(mounted!.container).includes("Audit log"));
     expect(mocks.auditQuery.mock.calls.length).toBeGreaterThan(0);
     expect(mounted.container.querySelector('input[aria-label="按用户过滤"]')).toBeNull();
   });

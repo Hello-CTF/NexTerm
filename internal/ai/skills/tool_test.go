@@ -89,7 +89,7 @@ func TestLoadSkillRejectsUnknownAndInvalidNames(t *testing.T) {
 	manager := newLoadSkillTestManager(t, false)
 	ctx := ipc.WithUserID(t.Context(), "owner-a")
 
-	if output := manager.LoadSkill(ctx, json.RawMessage(`{"name":"missing-skill"}`)); output.OK || !strings.Contains(output.Text, "不存在") {
+	if output := manager.LoadSkill(ctx, json.RawMessage(`{"name":"missing-skill"}`)); output.OK || !strings.Contains(output.Text, "does not exist") {
 		t.Fatalf("unknown skill output = %+v", output)
 	}
 	if output := manager.LoadSkill(ctx, json.RawMessage(`{}`)); output.OK {

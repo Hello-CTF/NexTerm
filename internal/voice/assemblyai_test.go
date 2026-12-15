@@ -136,7 +136,7 @@ func TestAssemblyAIQueryNamesAChosenModelAndKeepsTheCeiling(t *testing.T) {
 }
 
 func TestAssemblyAIReportsACloseReason(t *testing.T) {
-	for reason, want := range map[string]string{"Unauthorized connection: invalid API key": "拒绝了密钥", "Too many concurrent sessions": "Too many concurrent sessions"} {
+	for reason, want := range map[string]string{"Unauthorized connection: invalid API key": "rejected the key", "Too many concurrent sessions": "Too many concurrent sessions"} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			conn, err := websocket.Accept(w, r, nil)
 			if err != nil {
@@ -167,7 +167,7 @@ func TestAssemblyAIRejectedKeyAtHandshake(t *testing.T) {
 	}))
 	defer server.Close()
 	_, err := Open(context.Background(), Credentials{Provider: ProviderAssemblyAI, APIKey: "bad", Endpoint: wsURL(server)}, StreamOptions{})
-	if err == nil || !strings.Contains(err.Error(), "拒绝了密钥") {
+	if err == nil || !strings.Contains(err.Error(), "rejected the key") {
 		t.Fatalf("err = %v", err)
 	}
 }

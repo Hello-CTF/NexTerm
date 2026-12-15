@@ -162,17 +162,17 @@ describe("Command palette reachability and quick connect", () => {
   it("switches to the hosts scope in place from the quick connect action", async () => {
     const onClose = vi.fn();
     const view = await mountPalette({ onClose });
-    setInputValue(searchInput(view.container), "快速连接");
-    click(optionByText(view.container, "快速连接"));
+    setInputValue(searchInput(view.container), "Quick connect");
+    click(optionByText(view.container, "Quick connect"));
     await flush();
     expect(onClose).not.toHaveBeenCalled();
-    expect(view.container.querySelector('[role="listbox"]')?.getAttribute("aria-label")).toBe("资产连接");
+    expect(view.container.querySelector('[role="listbox"]')?.getAttribute("aria-label")).toBe("Asset connections");
   });
 
   it("shows a connecting state on entries while a connection is in flight", async () => {
     const view = await mountPalette({ onClose: vi.fn() });
     act(() => useUi.setState({ connectingAssetIds: ["a-web"] }));
     await flush();
-    expect(optionByText(view.container, "web-01").textContent).toContain("连接中…");
+    expect(optionByText(view.container, "web-01").textContent).toContain("Connecting…");
   });
 });

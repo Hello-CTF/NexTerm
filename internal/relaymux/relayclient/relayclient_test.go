@@ -198,7 +198,7 @@ func TestDialDeviceFallsBackWhenTheCarrierFails(t *testing.T) {
 // A refusal is final: it is returned with the server's reply and never retried over the bridge.
 func TestDialDeviceReturnsRefusals(t *testing.T) {
 	relay := newFakeRelay(t)
-	refusal := relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "设备已关闭远程访问"}
+	refusal := relaymux.Reply{Status: http.StatusForbidden, Code: "forbidden", Message: "The device has disabled remote access"}
 	relay.mu.Lock()
 	relay.refusal = &refusal
 	relay.mu.Unlock()

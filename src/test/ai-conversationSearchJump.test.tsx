@@ -280,7 +280,7 @@ describe("AiSidebar search jump", () => {
     topOf = (i) => VIEWPORT + i * STEP;
     conversationWith(
       Array.from({ length: 80 }, (_, i) =>
-        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "问题" : "回答"}`),
+        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "Problems" : "Answer"}`),
       ),
     );
     await flushUntil(() => text().includes("词1 回答"));
@@ -340,7 +340,7 @@ describe("AiSidebar search jump", () => {
     topOf = (i) => VIEWPORT + 12 + i * STEP;
     conversationWith(
       Array.from({ length: 80 }, (_, i) =>
-        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "问题" : "回答"}`),
+        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "Problems" : "Answer"}`),
       ),
     );
     await flushUntil(() => text().includes("词1 回答"));
@@ -372,7 +372,7 @@ describe("AiSidebar search jump", () => {
     };
     conversationWith(
       Array.from({ length: 100 }, (_, i) =>
-        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "问题" : "回答"}`),
+        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "Problems" : "Answer"}`),
       ),
     );
     await flushUntil(() => text().includes("词1 回答"));
@@ -408,7 +408,7 @@ describe("AiSidebar search jump", () => {
     heightOf = (i) => (i === 99 ? 30 : VIRTUAL_ITEM_ESTIMATE_PX);
     conversationWith(
       Array.from({ length: 100 }, (_, i) =>
-        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "问题" : "回答"}`),
+        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "Problems" : "Answer"}`),
       ),
     );
     await flushUntil(() => text().includes("词1 回答"));
@@ -442,7 +442,7 @@ describe("AiSidebar search jump", () => {
     topOf = (i) => VIEWPORT + i * STEP;
     conversationWith(
       Array.from({ length: 80 }, (_, i) =>
-        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "问题" : "回答"}`),
+        message(`m${i}`, i % 2 === 0 ? "user" : "assistant", `词${i} ${i % 2 === 0 ? "Problems" : "Answer"}`),
       ),
     );
     await flushUntil(() => text().includes("词1 回答"));

@@ -234,7 +234,7 @@ describe("ExecBatchPanel", () => {
     await flush();
     expect(visibleTargetIds()).toEqual(["s1", "s2", "s4", "s5", "s6"]);
     expect(text()).toContain("device-online");
-    expect(text()).toContain("受管设备 · 执行前需确认");
+    expect(text()).toContain("Managed device · Confirm before running");
     expect(text()).toContain("ssh-one");
     expect(text()).toContain("ssh-two");
     expect(text()).toContain("ssh-three");
@@ -243,15 +243,15 @@ describe("ExecBatchPanel", () => {
     expect(text()).not.toContain("docker-online");
 
     setInputValue(commandInput(), "hostname");
-    clickButton(panel().container, "执行");
+    clickButton(panel().container, "Run");
     await flushUntil(() => text().includes("请至少选择一个"));
     expect(mocks.execute).not.toHaveBeenCalled();
 
     click(targetCheckbox("s1"));
     click(targetCheckbox("s2"));
     expect(targetCheckbox("s6").checked).toBe(false);
-    clickButton(panel().container, "执行");
-    await flushUntil(() => text().includes("结果矩阵"));
+    clickButton(panel().container, "Run");
+    await flushUntil(() => text().includes("Result matrix"));
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.execute).toHaveBeenCalledWith({
       batchId: "batch-ui-test",
@@ -261,10 +261,10 @@ describe("ExecBatchPanel", () => {
       maxConcurrent: 4,
     });
     expect(mocks.execute.mock.calls[0][0].sessionIds).not.toContain("s6");
-    expect(text()).toContain("非零退出");
-    expect(text()).toContain("传输错误");
+    expect(text()).toContain("Non-zero exit");
+    expect(text()).toContain("Transfer error");
     expect(text()).toContain("17");
-    expect(text()).toContain("已截断");
+    expect(text()).toContain("Truncated");
     expect(text()).toContain("partial-out");
     expect(text()).toContain("connection reset");
   });
@@ -276,12 +276,12 @@ describe("ExecBatchPanel", () => {
     await flush();
     click(targetCheckboxes()[0]);
     setInputValue(commandInput(), "sleep 60");
-    clickButton(panel().container, "执行");
+    clickButton(panel().container, "Run");
     await flush();
     await flushUntil(() => text().includes("正在执行批次 batch-ui-test"));
 
-    clickButton(panel().container, "取消本批次");
-    await flushUntil(() => mocks.cancel.mock.calls.length === 1 && text().includes("取消本批次"));
+    clickButton(panel().container, "Cancel this batch");
+    await flushUntil(() => mocks.cancel.mock.calls.length === 1 && text().includes("Cancel this batch"));
     expect(mocks.cancel).toHaveBeenCalledWith("batch-ui-test");
     expect(mocks.execute).toHaveBeenCalledTimes(1);
 
@@ -306,7 +306,7 @@ describe("ExecBatchPanel", () => {
       });
       await flushMacrotask();
     });
-    await flushUntil(() => text().includes("结果矩阵") && text().includes("已取消"));
+    await flushUntil(() => text().includes("Result matrix") && text().includes("Canceled"));
     panel().unmount();
     mounted = undefined;
     expect(mocks.cancel).toHaveBeenCalledTimes(1);
@@ -326,7 +326,7 @@ describe("ExecBatchPanel", () => {
         tags: "production, 欧洲",
         options: { env: { APP_ENV: "production", SECRET_TOKEN: "hidden-env-value" } },
       }),
-      asset("asset-s2", "数据库", {
+      asset("asset-s2", "Databases", {
         host: "db.internal",
         username: "root",
         tags: "production, mysql",
@@ -382,13 +382,13 @@ describe("ExecBatchPanel", () => {
     expect(targetCheckbox("s1").checked).toBe(true);
     expect(targetCheckbox("s3").checked).toBe(true);
 
-    clickButton(panel().container, "清空");
+    clickButton(panel().container, "Clear all");
     expect(text()).toContain("目标会话（已选 0）");
     click(targetCheckbox("s3"));
     setInputValue(searchInput(), "production");
     expect(visibleTargetIds()).toEqual(["s1", "s2"]);
     expect(text()).toContain("目标会话（已选 1）");
-    clickButton(panel().container, "全选筛选结果");
+    clickButton(panel().container, "Select all filtered results");
     expect(text()).toContain("目标会话（已选 3）");
     expect(targetCheckbox("s1").checked).toBe(true);
     expect(targetCheckbox("s2").checked).toBe(true);
@@ -403,8 +403,8 @@ describe("ExecBatchPanel", () => {
       results: [],
     });
     setInputValue(commandInput(), "hostname");
-    clickButton(panel().container, "执行");
-    await flushUntil(() => text().includes("结果矩阵"));
+    clickButton(panel().container, "Run");
+    await flushUntil(() => text().includes("Result matrix"));
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.execute).toHaveBeenCalledWith({
       batchId: "batch-ui-test",
@@ -414,7 +414,7 @@ describe("ExecBatchPanel", () => {
       maxConcurrent: 4,
     });
 
-    clickButton(panel().container, "清空");
+    clickButton(panel().container, "Clear all");
     expect(text()).toContain("目标会话（已选 0）");
     expect(targetCheckboxes().every((checkbox) => !checkbox.checked)).toBe(true);
   });
@@ -440,8 +440,8 @@ describe("ExecBatchPanel", () => {
     expect(visibleTargetIds()).toEqual(["s1"]);
     click(targetCheckbox("s1"));
     setInputValue(commandInput(), "hostname");
-    clickButton(panel().container, "执行");
-    await flushUntil(() => text().includes("结果矩阵"));
+    clickButton(panel().container, "Run");
+    await flushUntil(() => text().includes("Result matrix"));
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.execute).toHaveBeenCalledWith({
       batchId: "batch-ui-test",
@@ -473,7 +473,7 @@ describe("ExecBatchPanel", () => {
     mocks.execute
       .mockRejectedValueOnce({
         code: "needs_confirm",
-        message: "生产环境批量执行需要显式确认",
+        message: "Batch runs in a production environment require explicit confirmation",
         detail: {
           kind: "exec_batch_production_confirmation",
           batchId: "batch-ui-test",
@@ -495,7 +495,7 @@ describe("ExecBatchPanel", () => {
     mounted = mountPanel([sessions[0], sessions[1]]);
     for (const checkbox of targetCheckboxes()) click(checkbox);
     setInputValue(commandInput(), "deploy --safe");
-    clickButton(panel().container, "执行");
+    clickButton(panel().container, "Run");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
 
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]');
@@ -516,7 +516,7 @@ describe("ExecBatchPanel", () => {
     expect(confirm.disabled).toBe(false);
     click(confirm);
 
-    await flushUntil(() => mocks.execute.mock.calls.length === 2 && text().includes("结果矩阵"));
+    await flushUntil(() => mocks.execute.mock.calls.length === 2 && text().includes("Result matrix"));
     expect(mocks.execute).toHaveBeenNthCalledWith(2, {
       batchId: "batch-ui-test",
       sessionIds: ["s1", "s2"],
@@ -536,7 +536,7 @@ describe("ExecBatchPanel", () => {
   async function mountProductionDialog(command = "deploy --safe", commandHash = "b".repeat(64)): Promise<HTMLElement> {
     mocks.execute.mockRejectedValueOnce({
       code: "needs_confirm",
-      message: "生产环境批量执行需要显式确认",
+      message: "Batch runs in a production environment require explicit confirmation",
       detail: {
         kind: "exec_batch_production_confirmation",
         batchId: "batch-ui-test",
@@ -550,7 +550,7 @@ describe("ExecBatchPanel", () => {
     mounted = mountPanel([sessions[0]]);
     click(targetCheckbox("s1"));
     setInputValue(commandInput(), command);
-    clickButton(panel().container, "执行");
+    clickButton(panel().container, "Run");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
     return productionDialog();
   }
@@ -559,12 +559,12 @@ describe("ExecBatchPanel", () => {
     expect(document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]')).toBeNull();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).not.toHaveBeenCalled();
-    expect(text()).not.toContain("结果矩阵");
+    expect(text()).not.toContain("Result matrix");
   }
 
   it("cancel closes production confirmation after exactly one rejected execute and no result matrix", async () => {
     const dialog = await mountProductionDialog();
-    clickButton(dialog, "取消");
+    clickButton(dialog, "Cancel");
     expectClosedWithoutExecution();
   });
 
@@ -588,7 +588,7 @@ describe("ExecBatchPanel", () => {
     await mountProductionDialog("deploy --safe", "b".repeat(64));
     mocks.execute.mockRejectedValueOnce({
       code: "needs_confirm",
-      message: "生产环境批量执行需要显式确认",
+      message: "Batch runs in a production environment require explicit confirmation",
       detail: {
         kind: "exec_batch_production_confirmation",
         batchId: "batch-ui-test",
@@ -602,7 +602,7 @@ describe("ExecBatchPanel", () => {
 
     setInputValue(commandInput(), "deploy --changed");
     expect(document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]')).toBeNull();
-    clickButton(panel().container, "执行");
+    clickButton(panel().container, "Run");
     await flushUntil(
       () => mocks.execute.mock.calls.length === 2 &&
         document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null,
@@ -612,12 +612,12 @@ describe("ExecBatchPanel", () => {
     expect(mocks.execute.mock.calls[1][0]).toMatchObject({ command: "deploy --changed" });
     expect(mocks.execute.mock.calls[1][0].productionConfirmation).toBeUndefined();
     expect(productionDialog().textContent).toContain("deploy --changed");
-    expect(text()).not.toContain("结果矩阵");
+    expect(text()).not.toContain("Result matrix");
   });
 
   function variablePrompt(): HTMLElement {
     const dialog = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
-      (candidate) => candidate.textContent?.includes("填写批量执行变量"),
+      (candidate) => candidate.textContent?.includes("Fill in batch run variables"),
     );
     if (!dialog) throw new Error("variable prompt not found");
     return dialog;
@@ -640,8 +640,8 @@ describe("ExecBatchPanel", () => {
     click(targetCheckbox("s1"));
     click(targetCheckbox("s2"));
     setInputValue(commandInput(), "echo {{asset.name}} {{asset.host}} {{asset.tags}} {{service=nginx}}");
-    clickButton(panel().container, "执行");
-    await flushUntil(() => document.body.textContent?.includes("填写批量执行变量") ?? false);
+    clickButton(panel().container, "Run");
+    await flushUntil(() => document.body.textContent?.includes("Fill in batch run variables") ?? false);
 
     const prompt = variablePrompt();
     expect(prompt.querySelectorAll("input, textarea")).toHaveLength(1);
@@ -649,8 +649,8 @@ describe("ExecBatchPanel", () => {
     if (!service) throw new Error("service input not found");
     expect(service.value).toBe("nginx");
     expect(mocks.execute).not.toHaveBeenCalled();
-    clickButton(prompt, "继续");
-    await flushUntil(() => mocks.execute.mock.calls.length === 2 && text().includes("结果矩阵"));
+    clickButton(prompt, "Continue");
+    await flushUntil(() => mocks.execute.mock.calls.length === 2 && text().includes("Result matrix"));
 
     const requests = mocks.execute.mock.calls.map(([request]) => request);
     const first = requests.find((request) => request.sessionIds.includes("s1"));
@@ -676,7 +676,7 @@ describe("ExecBatchPanel", () => {
     mocks.execute
       .mockRejectedValueOnce({
         code: "needs_confirm",
-        message: "生产环境批量执行需要显式确认",
+        message: "Batch runs in a production environment require explicit confirmation",
         detail: {
           kind: "exec_batch_production_confirmation",
           batchId: "batch-ui-test",
@@ -698,12 +698,12 @@ describe("ExecBatchPanel", () => {
     await flush();
     click(targetCheckbox("s1"));
     setInputValue(commandInput(), "deploy {{service}}");
-    clickButton(panel().container, "执行");
-    await flushUntil(() => document.body.textContent?.includes("填写批量执行变量") ?? false);
+    clickButton(panel().container, "Run");
+    await flushUntil(() => document.body.textContent?.includes("Fill in batch run variables") ?? false);
     const service = variablePrompt().querySelector<HTMLInputElement>('input[aria-label="变量 service"]');
     if (!service) throw new Error("service input not found");
     setInputValue(service, "api; printf '%s' \"$HOME\"");
-    clickButton(variablePrompt(), "继续");
+    clickButton(variablePrompt(), "Continue");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
 
     const dialog = productionDialog();
@@ -717,7 +717,7 @@ describe("ExecBatchPanel", () => {
     if (!environmentInput || !confirm) throw new Error("production confirmation controls not found");
     setInputValue(environmentInput, "production");
     click(confirm);
-    await flushUntil(() => mocks.execute.mock.calls.length === 2 && text().includes("结果矩阵"));
+    await flushUntil(() => mocks.execute.mock.calls.length === 2 && text().includes("Result matrix"));
     expect(mocks.execute).toHaveBeenNthCalledWith(2, {
       batchId: "batch-ui-test",
       sessionIds: ["s1"],
@@ -733,11 +733,11 @@ describe("ExecBatchPanel", () => {
     await flush();
     click(targetCheckbox("s1"));
     setInputValue(commandInput(), "echo {{asset.environment}}");
-    clickButton(panel().container, "执行");
+    clickButton(panel().container, "Run");
     await flushUntil(() => text().includes("未知变量"));
 
     expect(text()).toContain("asset.environment");
-    expect(document.body.textContent).not.toContain("填写批量执行变量");
+    expect(document.body.textContent).not.toContain("Fill in batch run variables");
     expect(mocks.execute).not.toHaveBeenCalled();
   });
 
@@ -777,8 +777,8 @@ describe("ExecBatchPanel", () => {
     expect(badges).toContain("POSIX · 将跳过");
 
     setInputValue(commandInput(), "Get-Date");
-    clickButton(panel().container, "执行");
-    await flushUntil(() => text().includes("结果矩阵"));
+    clickButton(panel().container, "Run");
+    await flushUntil(() => text().includes("Result matrix"));
     expect(mocks.execute).toHaveBeenCalledWith({
       batchId: "batch-ui-test",
       sessionIds: ["w1", "w2", "l1"],
@@ -787,7 +787,7 @@ describe("ExecBatchPanel", () => {
       timeoutMs: 30000,
       maxConcurrent: 4,
     });
-    expect(text()).toContain("已跳过");
+    expect(text()).toContain("Skipped");
     expect(text()).toContain("目标不是 Windows");
   });
 

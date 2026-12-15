@@ -70,7 +70,7 @@ describe("background session badge and page share one rule", () => {
       sessions: [
         session("sA", "ssh", "主机甲", "asset-a"),
         session("sB", "ssh", "主机乙", "asset-b"),
-        session("sL", "local", "本机", null),
+        session("sL", "local", "This computer", null),
       ],
       workspaces: [workspace("wA", "sA", "ssh", "asset-a"), workspace("wB", "sB", "ssh", "asset-b"), workspace("wL", "sL", "local")],
       activeWorkspaceId: "wA",
@@ -87,7 +87,7 @@ describe("background session badge and page share one rule", () => {
 
   const badge = (c: HTMLElement) => c.querySelector('[data-testid="badge"]')?.textContent;
   const rows = (c: HTMLElement) =>
-    [...c.querySelectorAll("tbody button")].filter((b) => b.textContent?.trim() === "接管").length;
+    [...c.querySelectorAll("tbody button")].filter((b) => b.textContent?.trim() === "Take over").length;
 
   it("matches rows on the page, excludes local terminals from a remote host and follows host switches", async () => {
     const view = mount(createElement(Probe, { id: "wA" }));
@@ -104,7 +104,7 @@ describe("background session badge and page share one rule", () => {
       try {
         await flush();
         await waitForRendered(() => expect(badge(other.container)).toBe("0"));
-        await waitForRendered(() => expect(other.container.textContent).toContain("该主机上没有在后台运行的终端"));
+        await waitForRendered(() => expect(other.container.textContent).toContain("No terminals are running in the background on this host"));
         expect(rows(other.container)).toBe(0);
         expect(other.container.querySelector('[data-testid="background-host"]')?.textContent).toBe("主机乙");
       } finally {

@@ -79,6 +79,6 @@ describe("production host marking", () => {
 
   it("gives the tab badge a class the tab strip can style", () => {
     view = mount(createElement(TabProductionBadge, { sessionId: "s-prod" }));
-    expect(document.querySelector(".nx-tab-production-badge")?.textContent).toBe("生产");
+    expect(document.querySelector(".nx-tab-production-badge")?.textContent).toBe("Production");
   });
 });

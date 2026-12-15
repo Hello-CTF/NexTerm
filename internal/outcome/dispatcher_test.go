@@ -407,7 +407,7 @@ func TestDispatcherAuditFailureWithModelTextWire(t *testing.T) {
 	if !output.OK || output.ModelText == "" {
 		t.Fatalf("output = %+v", output)
 	}
-	if want := "\n[结果审计写入失败: " + auditErr.Error() + "]"; !strings.HasSuffix(output.Text, want) {
+	if want := "\n[Failed to write result audit: " + auditErr.Error() + "]"; !strings.HasSuffix(output.Text, want) {
 		t.Fatalf("UI text = %q, want suffix %q", output.Text, want)
 	}
 	if want := "\n[audit write failed: " + auditErr.Error() + "]"; !strings.HasSuffix(output.ModelText, want) {
@@ -447,7 +447,7 @@ func TestDispatcherAuditFailureWithModelTextWire(t *testing.T) {
 func TestDispatcherAuditFailureProjectsOnlyRealSuffix(t *testing.T) {
 	const markerLikeData = "[结果审计写入失败: 用户数据]"
 	auditErr := errors.New("数据编码失败: json: unsupported value")
-	uiSuffix := "\n[结果审计写入失败: " + auditErr.Error() + "]"
+	uiSuffix := "\n[Failed to write result audit: " + auditErr.Error() + "]"
 	modelSuffix := "\n[audit write failed: failed to encode data: json: unsupported value]"
 	tests := []struct {
 		name      string

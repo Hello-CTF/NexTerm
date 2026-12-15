@@ -81,22 +81,22 @@ describe("TakeoverBanner controls", () => {
     let reply!: (value: { phase: string }) => void;
     mocks.pause.mockImplementation(() => new Promise((resolve) => (reply = resolve)));
     const banner = show();
-    expect(toggle(banner).textContent).toBe("暂停");
+    expect(toggle(banner).textContent).toBe("Pause");
 
     press(toggle(banner));
     expect(mocks.pause).toHaveBeenCalledExactlyOnceWith("tab-1", "token-1");
     expect(toggle(banner).disabled).toBe(true);
-    expect(toggle(banner).textContent).toBe("暂停中…");
-    expect(banner.container.textContent).toContain("正在暂停");
+    expect(toggle(banner).textContent).toBe("Pausing…");
+    expect(banner.container.textContent).toContain("Pausing");
 
     await act(async () => reply({ phase: "pausing" }));
-    expect(toggle(banner).textContent).toBe("暂停中…");
+    expect(toggle(banner).textContent).toBe("Pausing…");
 
     // The run's paused event lands through the AI panel as withTakeoverPaused.
     act(() => useUi.getState().setTakeover(withTakeoverPaused(useUi.getState().takeover!, true)));
     expect(toggle(banner).disabled).toBe(false);
-    expect(toggle(banner).textContent).toBe("继续");
-    expect(banner.container.textContent).toContain("AI 接管已暂停");
+    expect(toggle(banner).textContent).toBe("Continue");
+    expect(banner.container.textContent).toContain("AI take-over paused");
   });
 
   it("does not claim a pause while the AI waits for a confirmation", async () => {
@@ -106,12 +106,12 @@ describe("TakeoverBanner controls", () => {
     await flush();
     expect(useUi.getState().takeover?.paused).not.toBe(true);
     expect(useUi.getState().takeover?.control).toBeUndefined();
-    expect(toggle(banner).textContent).toBe("暂停");
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("确认"));
+    expect(toggle(banner).textContent).toBe("Pause");
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Confirm"));
   });
 
   it("resumes the same job through the panel handler and keeps it paused when that fails", async () => {
-    const handler = vi.fn().mockRejectedValueOnce(new Error("接管仍在暂停中，AI 完成当前步骤后才能继续")).mockResolvedValue(undefined);
+    const handler = vi.fn().mockRejectedValueOnce(new Error("The takeover is still pausing; you can continue once the AI finishes its current step")).mockResolvedValue(undefined);
     const unregister = registerTakeoverResumeHandler("job-1", handler);
     try {
       const banner = show(withTakeoverPaused(base, true));
@@ -126,7 +126,7 @@ describe("TakeoverBanner controls", () => {
       await flush();
       expect(handler).toHaveBeenCalledTimes(2);
       expect(useUi.getState().takeover?.paused).toBe(false);
-      expect(toggle(banner).textContent).toBe("暂停");
+      expect(toggle(banner).textContent).toBe("Pause");
     } finally {
       unregister();
     }
@@ -137,10 +137,10 @@ describe("TakeoverBanner controls", () => {
     press(reclaim(banner));
     press(reclaim(banner));
     await flush();
-    expect(mocks.exit).toHaveBeenCalledExactlyOnceWith("tab-1", "token-1", "用户收回控制权");
+    expect(mocks.exit).toHaveBeenCalledExactlyOnceWith("tab-1", "token-1", "The user took back control");
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(useUi.getState().takeover).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith("info", "已收回终端控制权，AI 已停止");
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith("info", "Terminal control returned to you and the AI has stopped");
     expect(banner.container.textContent).toBe("");
   });
 

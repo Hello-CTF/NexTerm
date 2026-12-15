@@ -74,7 +74,7 @@ func TestComposedCronRuntimeCommandsAndSessionIsolation(t *testing.T) {
 	}
 
 	requireCronError(t, dispatchCronTest(dispatcher, "cron_register",
-		`{"sessionId":"missing","prompt":"p","schedule":"0 0 1 1 *"}`), "会话")
+		`{"sessionId":"missing","prompt":"p","schedule":"0 0 1 1 *"}`), "Session")
 
 	var job cron.Job
 	requireCronData(t, dispatchCronTest(dispatcher, "cron_register",
@@ -100,11 +100,11 @@ func TestComposedCronRuntimeCommandsAndSessionIsolation(t *testing.T) {
 	}
 
 	requireCronError(t, dispatchCronTest(dispatcher, "cron_get",
-		`{"sessionId":"`+conversationB.ID+`","jobId":"`+job.ID+`"}`), "定时任务不存在")
+		`{"sessionId":"`+conversationB.ID+`","jobId":"`+job.ID+`"}`), "The scheduled task does not exist")
 	requireCronError(t, dispatchCronTest(dispatcher, "cron_set_enabled",
-		`{"sessionId":"`+conversationB.ID+`","jobId":"`+job.ID+`","enabled":false}`), "定时任务不存在")
+		`{"sessionId":"`+conversationB.ID+`","jobId":"`+job.ID+`","enabled":false}`), "The scheduled task does not exist")
 	requireCronError(t, dispatchCronTest(dispatcher, "cron_unregister",
-		`{"sessionId":"`+conversationB.ID+`","jobId":"`+job.ID+`"}`), "定时任务不存在")
+		`{"sessionId":"`+conversationB.ID+`","jobId":"`+job.ID+`"}`), "The scheduled task does not exist")
 
 	var disabled cron.Job
 	requireCronData(t, dispatchCronTest(dispatcher, "cron_set_enabled",

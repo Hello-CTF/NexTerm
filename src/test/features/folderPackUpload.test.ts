@@ -316,7 +316,7 @@ describe("packUploadAndExtract (device flow, in-place extraction)", () => {
         files: files(),
         onProgress: () => {},
       }),
-    ).rejects.toThrow("输入内容不正确，请检查后重试");
+    ).rejects.toThrow("The input is not valid. Check it and try again.");
     expect(h.calls).toContain("abort");
     expect(h.calls).not.toContain("commit");
     expect(h.calls.some((call) => call.startsWith("extract:"))).toBe(false);
@@ -411,7 +411,7 @@ describe("packUploadAndExtract (input validation)", () => {
         files: [],
         onProgress: () => {},
       }),
-    ).rejects.toThrow("没有可上传的文件");
+    ).rejects.toThrow("No files to upload");
     await expect(
       packUploadAndExtract({
         sessionId: "s1",
@@ -538,7 +538,7 @@ describe("buildFolderTar (desktop native picker entries without File)", () => {
   it("errors when the read size differs from the enumerated size, producing no partial tar", async () => {
     h.localReads = { "/local/pics/a.txt": btoa("abcd") };
     await expect(buildFolderTar([nativeEntry("a.txt", "/local/pics/a.txt", 3)])).rejects.toThrow(
-      "大小",
+      "Size",
     );
   });
 

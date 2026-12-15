@@ -55,7 +55,7 @@ describe("AI chat privacy indicator", () => {
     // A lone shield: the wording is the tooltip, not text on the toolbar.
     const shield = mounted.container.querySelector<HTMLElement>('[aria-label="脱敏已开启"]')!;
     expect(shield.textContent).toBe("");
-    expect(shield.title).toContain("脱敏已开启");
+    expect(shield.title).toContain("Masking on");
     expect(shield.querySelector("svg")).not.toBeNull();
   });
 

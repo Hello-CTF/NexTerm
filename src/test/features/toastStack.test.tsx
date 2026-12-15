@@ -63,7 +63,7 @@ describe("ToastStack", () => {
         useUi.getState().pushToast("error", describeError({ code: "db", message: "SQLITE_BUSY: database is locked" }));
       });
       const details = view.container.querySelector("details");
-      expect(details?.textContent).toContain("详情");
+      expect(details?.textContent).toContain("Details");
       expect(details?.textContent).toContain("SQLITE_BUSY");
       expect(view.container.querySelector("span")?.textContent).not.toContain("SQLITE_BUSY");
     } finally {

@@ -161,12 +161,12 @@ describe("session and terminal facade IPC contracts", () => {
   });
 
   it("prepares durable terminals through the generated non-nested contract", async () => {
-    const calls = captureRpc({ session_prepare_durable: { state: "unavailable", reason: "目标主机不支持持久终端组件" } });
+    const calls = captureRpc({ session_prepare_durable: { state: "unavailable", reason: "The target host does not support the persistent terminal component" } });
     const { sessionApi } = await import("../ipc/commands");
 
     await expect(sessionApi.prepareDurable("session-1")).resolves.toEqual({
       state: "unavailable",
-      reason: "目标主机不支持持久终端组件",
+      reason: "The target host does not support the persistent terminal component",
     });
     expect(calls).toHaveLength(1);
     expectManifestEnvelope(calls[0], "session_prepare_durable", { sessionId: "session-1" });
@@ -947,7 +947,7 @@ describe("platform, update and biometric facade IPC contracts", () => {
   });
 
   it("passes a failed biometric unlock through without inventing password material", async () => {
-    const failure = { ok: false, message: "用户取消" };
+    const failure = { ok: false, message: "Canceled by user" };
     const calls = captureRpc({ biometric_unlock: failure });
     const { biometricApi } = await import("../ipc/commands");
 

@@ -193,8 +193,8 @@ describe("DockerPanel copy", () => {
   it("localizes status badges while preserving the original Docker status beside them", async () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
     await flushUntil(() => text().includes("worker"));
-    expect(text()).toContain("运行中");
-    expect(text()).toContain("已停止");
+    expect(text()).toContain("Running");
+    expect(text()).toContain("Stopped");
     expect(text()).toContain("Up 2 hours");
     expect(text()).toContain("Exited (0) 1 hour ago");
     expect(text()).not.toContain("exit 0 · 已停止");
@@ -202,16 +202,16 @@ describe("DockerPanel copy", () => {
 
   it("states the actual refresh cadence in the toolbar and uses the same empty-state style for images and containers", async () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
-    await flushUntil(() => text().includes("自动刷新"));
+    await flushUntil(() => text().includes("Auto refresh"));
     expect(text()).not.toContain("容器 5s · 镜像与主机概览 30s 自动刷新");
     const select = mounted.container.querySelector<HTMLElement>('button[aria-label="自动刷新间隔"]');
     expect(select).not.toBeNull();
     expect(select!.textContent).toContain("30 秒");
     const segment = [...mounted.container.querySelectorAll(".nx-segment-item")].find((b) =>
-      b.textContent?.includes("镜像"),
+      b.textContent?.includes("Images"),
     );
     click(segment!);
-    await flushUntil(() => text().includes("该主机上暂无镜像"));
+    await flushUntil(() => text().includes("No images on this host"));
     expect(text()).not.toContain("本机没有镜像");
   });
 
@@ -220,7 +220,7 @@ describe("DockerPanel copy", () => {
     await flushUntil(() => text().includes("web"));
     const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="拉取镜像名称"]')!;
     setInputValue(input, "nginx:alpine");
-    clickButton(mounted.container, "拉取");
+    clickButton(mounted.container, "Pull");
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith("info", "正在拉取 nginx:alpine（最长 10 分钟）…"),
     );
@@ -230,7 +230,7 @@ describe("DockerPanel copy", () => {
 
     setInputValue(input, "redis:7");
     mocks.imagePull.mockRejectedValueOnce(new Error("registry timeout"));
-    clickButton(mounted.container, "拉取");
+    clickButton(mounted.container, "Pull");
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith("error", "拉取失败：registry timeout"),
     );
@@ -259,24 +259,24 @@ describe("DbPanel copy", () => {
     act(() => {
       view.dispatch({ changes: { from: 0, insert: "UPDATE t SET x = 1;" } });
     });
-    expect(run!.textContent).toContain("运行");
+    expect(run!.textContent).toContain("Run");
     click(run!);
-    await flushUntil(() => text().includes("运行成功"));
+    await flushUntil(() => text().includes("Run succeeded"));
     expect(text()).toContain("3 行受影响");
     expect(text()).not.toContain("执行成功");
   });
 
   it("describes actual Redis console behavior without internal section references", async () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "redis" }));
-    await flushUntil(() => !text().includes("正在加载键列表…"));
+    await flushUntil(() => !text().includes("Loading key list…"));
     const bar = [...mounted.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("控制台"),
+      b.textContent?.includes("Console"),
     );
     if (!bar) throw new Error("console collapse bar not found");
     click(bar);
-    await flushUntil(() => text().includes("控制台 · 使用 Redis 命令协议，不支持 SQL"));
-    expect(text()).toContain("控制台 · 使用 Redis 命令协议，不支持 SQL");
-    expect(text()).toContain("危险命令执行前需要确认，其余命令直接执行");
+    await flushUntil(() => text().includes("Console · uses the Redis command protocol; SQL is not supported"));
+    expect(text()).toContain("Console · uses the Redis command protocol; SQL is not supported");
+    expect(text()).toContain("Dangerous commands require confirmation before running; other commands run directly");
     expect(text()).not.toContain("§");
     expect(text()).not.toContain("M3");
   });
@@ -286,15 +286,15 @@ describe("ForwardPanel copy", () => {
   it("uses matching forward type badges and form button labels", async () => {
     mounted = withClient(createElement(ForwardPanel, { sessionId: "s" }));
     await flushUntil(() => text().includes("10.0.0.8"));
-    expect(text()).toContain("本地转发");
-    expect(text()).toContain("SOCKS5 代理");
+    expect(text()).toContain("Local forwarding");
+    expect(text()).toContain("SOCKS5 proxy");
     expect(text()).not.toContain("本地静态");
   });
 
   it("states localhost-only access in the successful local-listen toast", async () => {
     mounted = withClient(createElement(ForwardPanel, { sessionId: "s" }));
     await flushUntil(() => text().includes("10.0.0.8"));
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith(
         "success",
@@ -332,7 +332,7 @@ describe("AuditView copy", () => {
     ]);
     mounted = mount(createElement(AuditView));
     await flushUntil(() => text().includes("✓ 0"));
-    expect(text()).toContain("记录会话命令、AI 操作、文件写入和设备上下线，并标注来源，附退出码和耗时。");
+    expect(text()).toContain("Records session commands, AI actions, file writes and device online/offline events, with source, exit code and duration.");
     expect(text()).not.toContain("齐全");
     expect(text()).not.toContain("可导出");
     expect(text()).not.toContain("§");

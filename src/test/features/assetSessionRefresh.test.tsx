@@ -393,9 +393,9 @@ async function openPaletteEditor(): Promise<void> {
 
 async function saveAndExpectStale(): Promise<void> {
   const before = mocks.sessionList.mock.calls.length;
-  clickButton(document.body, "保存");
+  clickButton(document.body, "Save");
   await flushUntil(() =>
-    mocks.sessionList.mock.calls.length > before && (document.body.textContent?.includes("资产配置已修改，重新连接后生效") ?? false),
+    mocks.sessionList.mock.calls.length > before && (document.body.textContent?.includes("The asset configuration was changed and takes effect after reconnecting") ?? false),
   );
 }
 
@@ -422,7 +422,7 @@ async function reconnectAndExpectStaleCleared(): Promise<void> {
   });
   // The reconnect settles the session list first; the stale banner follows the store, not the poll.
   await flushUntil(() => useUi.getState().sessions[0]?.staleConfig === false);
-  expect(document.body.textContent).not.toContain("资产配置已修改，重新连接后生效");
+  expect(document.body.textContent).not.toContain("The asset configuration was changed and takes effect after reconnecting");
   expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1");
 }
 
@@ -437,25 +437,25 @@ describe("persistent asset session refresh", () => {
       expect(mocks.assetUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: "a1", port: 2202 }));
       expect(useUi.getState().leftOpen).toBe(leftOpen);
       expect(useUi.getState().sessions[0]?.staleConfig).toBe(true);
-      expect(document.body.textContent).toContain("资产配置已修改，重新连接后生效");
+      expect(document.body.textContent).toContain("The asset configuration was changed and takes effect after reconnecting");
       await reconnectAndExpectStaleCleared();
       expect(useUi.getState().sessions[0]?.staleConfig).toBe(false);
-      expect(document.body.textContent).not.toContain("资产配置已修改，重新连接后生效");
+      expect(document.body.textContent).not.toContain("The asset configuration was changed and takes effect after reconnecting");
     });
 
     it(`executes the real conflict overwrite flow with leftOpen=${leftOpen}`, async () => {
       mounted = mountApp(true, leftOpen);
       await flush();
-      clickButton(document.body, "预览");
-      await flushUntil(() => document.body.textContent?.includes("导入选中项") ?? false);
-      chooseSelectOption(document.body, "主机 web-01 的冲突处理", "覆盖同名项");
+      clickButton(document.body, "Preview");
+      await flushUntil(() => document.body.textContent?.includes("Import selected") ?? false);
+      chooseSelectOption(document.body, "主机 web-01 的冲突处理", "Overwrite items with the same name");
       await flush();
 
       const before = mocks.sessionList.mock.calls.length;
-      clickButton(document.body, "导入选中项");
+      clickButton(document.body, "Import selected");
       await flushUntil(() =>
         mocks.sshApply.mock.calls.length === 1 && mocks.sessionList.mock.calls.length > before &&
-        (document.body.textContent?.includes("资产配置已修改，重新连接后生效") ?? false),
+        (document.body.textContent?.includes("The asset configuration was changed and takes effect after reconnecting") ?? false),
       );
 
       expect(mocks.sshApply).toHaveBeenCalledWith(expect.objectContaining({
@@ -464,7 +464,7 @@ describe("persistent asset session refresh", () => {
       }));
       expect(useUi.getState().leftOpen).toBe(leftOpen);
       expect(useUi.getState().sessions[0]?.staleConfig).toBe(true);
-      expect(document.body.textContent).toContain("资产配置已修改，重新连接后生效");
+      expect(document.body.textContent).toContain("The asset configuration was changed and takes effect after reconnecting");
     });
   }
 
@@ -493,7 +493,7 @@ describe("persistent asset session refresh", () => {
     first.resolve(sessionRows(true));
     await flushUntil(() => eventCalls === 2);
     second.resolve(sessionRows(false));
-    await flushUntil(() => !(document.body.textContent?.includes("资产配置已修改，重新连接后生效") ?? false));
+    await flushUntil(() => !(document.body.textContent?.includes("The asset configuration was changed and takes effect after reconnecting") ?? false));
     expect(eventCalls).toBe(2);
     expect(useUi.getState().workspaces[0]?.panes).toHaveLength(2);
   });
@@ -515,7 +515,7 @@ describe("persistent asset session refresh", () => {
     await flush();
 
     expect(document.body.textContent).toContain("web-01");
-    expect(document.body.textContent).not.toContain("应用界面发生错误");
+    expect(document.body.textContent).not.toContain("An app interface error occurred");
     expect(warning).toHaveBeenCalledWith("[NexTerm] Failed to subscribe asset session refresh", expect.any(Error));
     warning.mockRestore();
   });

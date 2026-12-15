@@ -93,7 +93,7 @@ function installWorkspaces(specs: WorkspaceSpec[]): string[] {
     aiBoards: Object.fromEntries(
       ids.map((id, index) => [
         id,
-        { tabs: [{ id: `ai-tab-${index}`, title: "新对话" }], activeTabId: `ai-tab-${index}` },
+        { tabs: [{ id: `ai-tab-${index}`, title: "New conversation" }], activeTabId: `ai-tab-${index}` },
       ]),
     ),
   });
@@ -341,7 +341,7 @@ describe("AiSidebar database workspace scope", () => {
     await flushUntil(() => mocks.assetGet.mock.calls.length === 1);
     await flush();
     expect(headerText()).toContain("数据库：conn-missing · PostgreSQL");
-    expect(headerText()).not.toContain("当前实例 / 全局");
+    expect(headerText()).not.toContain("Current instance / Global");
   });
 
   it("falls back to connId when a database workspace has no assetId", async () => {
@@ -373,7 +373,7 @@ describe("AiSidebar database workspace scope", () => {
     });
     expect(args).not.toHaveProperty("scope");
 
-    act(() => mocks.channels[0].onEvent({ type: "done", answer: "完成" }));
+    act(() => mocks.channels[0].onEvent({ type: "done", answer: "Done" }));
     await flush();
   });
 });

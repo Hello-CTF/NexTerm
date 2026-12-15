@@ -29,12 +29,12 @@ describe("base64 codec", () => {
 
 describe("strict text decoding", () => {
   it("decodes UTF-8 and falls back to valid GBK in auto mode", () => {
-    expect(decodeContent(new TextEncoder().encode("中文"), "auto")).toEqual({
-      text: "中文",
+    expect(decodeContent(new TextEncoder().encode("Chinese"), "auto")).toEqual({
+      text: "Chinese",
       encoding: "utf-8",
     });
     expect(decodeContent(Uint8Array.from([0xd6, 0xd0, 0xce, 0xc4]), "auto")).toEqual({
-      text: "中文",
+      text: "Chinese",
       encoding: "gbk",
     });
   });

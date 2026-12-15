@@ -96,7 +96,7 @@ describe("openDeepLink", () => {
     expect(mocks.connectAsset).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("打开链接对应的资产失败，请确认资产仍存在后重试"),
+      expect.stringContaining("Failed to open the asset the link points to. Make sure the asset still exists and try again"),
     );
   });
 
@@ -106,7 +106,7 @@ describe("openDeepLink", () => {
     expect(mocks.connectAsset).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("打开链接对应的资产失败，请确认资产仍存在后重试"),
+      expect.stringContaining("Failed to open the asset the link points to. Make sure the asset still exists and try again"),
     );
   });
 
@@ -125,7 +125,7 @@ describe("copyAssetDeepLink", () => {
     copyAssetDeepLink("a-1");
     expect(writeText).toHaveBeenCalledWith("nexterm://connect/a-1");
     await vi.waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已复制")),
+      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Copied")),
     );
   });
 
@@ -133,7 +133,7 @@ describe("copyAssetDeepLink", () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     copyAssetDeepLink("a-1");
     await vi.waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "复制失败，请重试"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Copy failed. Try again."),
     );
   });
 });
@@ -179,7 +179,7 @@ describe("host detail links", () => {
       useUi.setState({ workspaces: [], activeWorkspaceId: null });
       await openDeepLink(link);
       expect(hostTabs()).toEqual([]);
-      expect(mocks.toast).toHaveBeenCalledWith("error", "无效的主机链接");
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Invalid host link");
       expect(mocks.get).not.toHaveBeenCalled();
     },
   );

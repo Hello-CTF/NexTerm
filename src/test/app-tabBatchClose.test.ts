@@ -81,7 +81,7 @@ describe("partial failures during batch close", () => {
 
     expect(tabById("t1")).toBeUndefined();
     expect(tabById("t3")).toBeUndefined();
-    expect(tabById("t2")?.closeError).toBe("连接已断开，请重新连接后再试");
+    expect(tabById("t2")?.closeError).toBe("The connection was lost. Reconnect and try again.");
     // One error notice for the batch, carrying the reason.
     const errors = useUi.getState().toasts.filter((t) => t.kind === "error").map((t) => t.text);
     expect(errors).toEqual(["1 个标签页未能关闭，已保留并在标签页上标出原因：连接已断开，请重新连接后再试"]);
@@ -157,7 +157,7 @@ describe("partial failures during batch close", () => {
     await requestCloseTabs(["t1", "db1"]);
 
     expect(tabById("t1")).toBeUndefined();
-    expect(tabById("db1")?.closeError).toBe("读写文件失败，请检查磁盘空间和文件权限后重试");
+    expect(tabById("db1")?.closeError).toBe("Reading or writing the file failed. Check disk space and file permissions, then try again.");
     expect(useUi.getState().toasts.map((t) => t.text)).toContain(
       "1 个标签页未能关闭，已保留并在标签页上标出原因",
     );

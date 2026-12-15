@@ -150,7 +150,7 @@ describe("upload overwrite confirmation (FileTree)", () => {
   });
 
   it("uploads directly without asking when no same-named file exists", async () => {
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitForRendered(() => expect(mocks.upload).toHaveBeenCalledWith(SID, LOCAL_FILE, "~/nginx-access.log", false, expect.any(String), expect.any(String)));
     expect(mocks.ask).not.toHaveBeenCalled();
   });
@@ -161,7 +161,7 @@ describe("upload overwrite confirmation (FileTree)", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("nginx-access.log"));
 
     mocks.ask.mockResolvedValueOnce(false);
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalled());
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("~/nginx-access.log"),
@@ -171,7 +171,7 @@ describe("upload overwrite confirmation (FileTree)", () => {
     await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("保持原样")));
 
     mocks.ask.mockResolvedValueOnce(true);
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitForRendered(() => expect(mocks.upload).toHaveBeenCalledWith(SID, LOCAL_FILE, "~/nginx-access.log", false, expect.any(String), expect.any(String)));
   });
 
@@ -181,11 +181,11 @@ describe("upload overwrite confirmation (FileTree)", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("nginx-access.log"));
 
     mocks.ask.mockResolvedValueOnce(false);
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalled());
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("目录"),
+      expect.stringContaining("Directory"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.upload).not.toHaveBeenCalled();
@@ -201,7 +201,7 @@ describe("upload overwrite confirmation (FileTree)", () => {
     await waitForRendered(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
 
     click(rowByPath(mounted!.container, "~/sub"));
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("stat boom")));
 
     expect(mocks.upload).not.toHaveBeenCalled();
@@ -215,7 +215,7 @@ describe("upload overwrite confirmation (FileTree)", () => {
     remountTree();
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("a.txt"));
 
-    click(buttonByTitle(mounted!.container, "上传到当前目录"));
+    click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("stat offline")));
 
     expect(mocks.upload).not.toHaveBeenCalled();

@@ -54,7 +54,7 @@ func TestAssetReadKeyFileServerAssemblyRejected(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeUnsupported {
 		t.Fatalf("server assembly asset_read_key_file = %+v, want unsupported", response)
 	}
-	if response.Error.Message != "读取本地密钥文件只在桌面端可用" {
+	if response.Error.Message != "Reading local key files is only available on the desktop app" {
 		t.Fatalf("asset_read_key_file message = %q", response.Error.Message)
 	}
 }

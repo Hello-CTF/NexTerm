@@ -115,7 +115,7 @@ describe("ForwardPanel inline validation on submit", () => {
     const listenPort = inputBy('input[placeholder="13306"]');
     setInputValue(listenPort, "70000");
     expect(listenPort.getAttribute("aria-invalid")).toBeNull();
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(listenPort.getAttribute("aria-invalid")).toBe("true");
     const error = fieldError(listenPort);
     expect(error?.getAttribute("role")).toBe("alert");
@@ -201,23 +201,23 @@ describe("ForwardPanel inline validation on submit", () => {
     setInputValue(targetHost, " ");
     setInputValue(targetPort, "0");
 
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(listenPort.getAttribute("aria-invalid")).toBe("true");
     expect(targetHost.getAttribute("aria-invalid")).toBe("true");
     expect(targetPort.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(targetHost)?.textContent).toBe("目标主机不能为空");
+    expect(fieldError(targetHost)?.textContent).toBe("The target host cannot be empty");
     expect(document.activeElement).toBe(listenPort);
 
     setInputValue(listenPort, "13306");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(document.activeElement).toBe(targetHost);
 
     setInputValue(targetHost, "10.0.0.8");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(document.activeElement).toBe(targetPort);
 
     setInputValue(targetPort, "3306");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.forwardCreate).toHaveBeenCalledWith("s", 13306, "10.0.0.8", 3306);
     expect(mounted!.container.querySelector('[role="alert"]')).toBeNull();
@@ -227,10 +227,10 @@ describe("ForwardPanel inline validation on submit", () => {
     mountForward();
     await flush();
     const listenPort = inputBy('input[placeholder="13306"]');
-    clickButton(mounted!.container, "SOCKS5 代理");
+    clickButton(mounted!.container, "SOCKS5 proxy");
     expect(mounted!.container.querySelector('input[aria-label="目标主机"]')).toBeNull();
     setInputValue(listenPort, "99999");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Create");
     expect(listenPort.getAttribute("aria-invalid")).toBe("true");
     expect(fieldError(listenPort)?.textContent).toBe("本地端口须为 1-65535 之间的整数");
     expect(document.activeElement).toBe(listenPort);
@@ -268,11 +268,11 @@ describe("MountPanel inline validation on submit", () => {
     mountMountPanel();
     await flush();
     const remotePath = inputBy('input[aria-label="远端路径"]');
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
     expect(remotePath.getAttribute("aria-invalid")).toBe("true");
     const error = fieldError(remotePath);
     expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.textContent).toBe("远端路径不能为空");
+    expect(error?.textContent).toBe("The remote path cannot be empty");
     expect(remotePath.parentElement?.contains(error)).toBe(true);
     expect(document.activeElement).toBe(remotePath);
     expect(mocks.mountCreate).not.toHaveBeenCalled();
@@ -285,11 +285,11 @@ describe("MountPanel inline validation on submit", () => {
     const localPoint = inputBy('input[aria-label="本地挂载点"]');
     const remotePath = inputBy('input[aria-label="远端路径"]');
     setInputValue(localPoint, "");
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
     expect(localPoint.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(localPoint)?.textContent).toBe("挂载点不能为空");
+    expect(fieldError(localPoint)?.textContent).toBe("The mount point cannot be empty");
     expect(remotePath.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(remotePath)?.textContent).toBe("远端路径不能为空");
+    expect(fieldError(remotePath)?.textContent).toBe("The remote path cannot be empty");
     expect(document.activeElement).toBe(localPoint);
     expect(mocks.mountCreate).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe("MountPanel inline validation on submit", () => {
     const remotePath = inputBy('input[aria-label="远端路径"]');
     blur(remotePath);
     expect(remotePath.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(remotePath)?.textContent).toBe("远端路径不能为空");
+    expect(fieldError(remotePath)?.textContent).toBe("The remote path cannot be empty");
     setInputValue(remotePath, "user@host:/data");
     blur(remotePath);
     expect(remotePath.getAttribute("aria-invalid")).toBeNull();
@@ -318,7 +318,7 @@ describe("MountPanel inline validation on submit", () => {
     expect(fieldError(localPoint)).toBeNull();
     await advance(1);
     expect(localPoint.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(localPoint)?.textContent).toBe("挂载点不能为空");
+    expect(fieldError(localPoint)?.textContent).toBe("The mount point cannot be empty");
   });
 
   it("valid input submits successfully with no inline errors", async () => {
@@ -326,7 +326,7 @@ describe("MountPanel inline validation on submit", () => {
     mountMountPanel();
     await flush();
     setInputValue(inputBy('input[aria-label="远端路径"]'), "user@host:/data");
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
     await flush();
     expect(mocks.mountCreate).toHaveBeenCalledWith({
       sessionId: "s1",
@@ -380,7 +380,7 @@ describe("MountPanel credential collapse accessibility", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     const panelId = toggle.getAttribute("aria-controls");
     expect(panelId).toBeTruthy();
-    expect(toggle.textContent).not.toContain("已配置");
+    expect(toggle.textContent).not.toContain("Configured");
 
     click(toggle);
     await flush();
@@ -392,7 +392,7 @@ describe("MountPanel credential collapse accessibility", () => {
     await flush();
     expect(mounted!.container.querySelector('input[aria-label="挂载用户名（可选）"]')).toBeNull();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).toContain("已配置");
+    expect(toggle.textContent).toContain("Configured");
   });
 
   it("summary does not show configured while credentials stay empty", async () => {
@@ -404,7 +404,7 @@ describe("MountPanel credential collapse accessibility", () => {
     click(toggle);
     await flush();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).not.toContain("已配置");
+    expect(toggle.textContent).not.toContain("Configured");
   });
 });
 
@@ -468,15 +468,15 @@ describe("MountPanel platform defaults and connection constraints", () => {
     expect(localPoint.placeholder).toBe("/mnt/point");
     expect(inputBy('input[aria-label="远端路径"]').placeholder).toBe("user@host:/data");
     const headers = [...mounted!.container.querySelectorAll("th")].map((th) => th.textContent?.trim());
-    expect(headers).toContain("本地挂载点");
+    expect(headers).toContain("Local mount point");
     expect(headers).not.toContain("挂载时间");
   });
 
   it("mount is disabled without sessionId or with a local session, prompting to connect an SSH asset first", async () => {
     mountMountPanel(null);
     await flush();
-    expect(actionButton("挂载").disabled).toBe(true);
-    expect(mounted!.container.textContent).toContain("请先连接 SSH 资产");
+    expect(actionButton("Mount").disabled).toBe(true);
+    expect(mounted!.container.textContent).toContain("Connect an SSH asset first");
 
     mounted!.unmount();
     mounted = undefined;
@@ -495,8 +495,8 @@ describe("MountPanel platform defaults and connection constraints", () => {
     });
     mountMountPanel();
     await flush();
-    expect(actionButton("挂载").disabled).toBe(true);
-    expect(mounted!.container.textContent).toContain("请先连接 SSH 资产");
+    expect(actionButton("Mount").disabled).toBe(true);
+    expect(mounted!.container.textContent).toContain("Connect an SSH asset first");
   });
 
   it("a successful mount clears this round of credentials and collapses; the next request carries none", async () => {
@@ -509,7 +509,7 @@ describe("MountPanel platform defaults and connection constraints", () => {
     setInputValue(inputBy('input[aria-label="挂载用户名（可选）"]'), "alice");
     setInputValue(inputBy('input[aria-label="挂载密码（可选）"]'), "secret");
     setInputValue(inputBy('input[aria-label="远端路径"]'), "user@host:/one");
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
     await flush();
 
     expect(mocks.mountCreate).toHaveBeenNthCalledWith(1, {
@@ -520,10 +520,10 @@ describe("MountPanel platform defaults and connection constraints", () => {
       password: "secret",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).not.toContain("已配置");
+    expect(toggle.textContent).not.toContain("Configured");
 
     setInputValue(inputBy('input[aria-label="远端路径"]'), "user@host:/two");
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
     await flush();
     expect(mocks.mountCreate).toHaveBeenNthCalledWith(2, {
       sessionId: "s1",
@@ -619,7 +619,7 @@ describe("MountPanel defaults the target to the current asset", () => {
     const remotePath = inputBy('input[aria-label="远端路径"]');
     setInputValue(inputBy('input[aria-label="本地挂载点"]'), "/mnt/data");
     setInputValue(remotePath, "root@10.0.0.8:/data");
-    clickButton(mounted!.container, "挂载");
+    clickButton(mounted!.container, "Mount");
     await flush();
     expect(mocks.mountCreate).toHaveBeenCalledWith({
       sessionId: "s1",
@@ -638,13 +638,13 @@ describe("ForwardPanel env status, polling, and browser wording", () => {
     mocks.forwardEnv.mockReturnValue(env.promise);
     mountForward();
     await flush();
-    expect(actionButton("创建").disabled).toBe(true);
+    expect(actionButton("Create").disabled).toBe(true);
     expect(mounted!.container.textContent).toContain("正在检查转发环境");
     expect(mounted!.container.textContent).not.toContain("127.0.0.1:13306");
 
     env.resolve({ listenHost: "0.0.0.0" });
     await flush();
-    expect(actionButton("创建").disabled).toBe(false);
+    expect(actionButton("Create").disabled).toBe(false);
     expect(mounted!.container.textContent).toContain("0.0.0.0:13306");
     expect(mocks.forwardCreate).not.toHaveBeenCalled();
   });
@@ -676,13 +676,13 @@ describe("ForwardPanel env status, polling, and browser wording", () => {
       .mockResolvedValueOnce({ listenHost: "0.0.0.0" });
     mountForward();
     await flush();
-    expect(actionButton("创建").disabled).toBe(true);
+    expect(actionButton("Create").disabled).toBe(true);
     expect(mounted!.container.textContent).toContain("未能检查转发环境：env probe failed");
 
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await flush();
     expect(mocks.forwardEnv).toHaveBeenCalledTimes(2);
-    expect(actionButton("创建").disabled).toBe(false);
+    expect(actionButton("Create").disabled).toBe(false);
     expect(mounted!.container.textContent).toContain("0.0.0.0:13306");
   });
 
@@ -705,14 +705,14 @@ describe("ForwardPanel env status, polling, and browser wording", () => {
     await flush();
     expect(mounted!.container.textContent).toContain("10.0.0.8");
 
-    clickButton(mounted!.container, "刷新");
+    clickButton(mounted!.container, "Refresh");
     await flush();
     expect(mocks.forwardList).toHaveBeenCalledTimes(2);
     expect(client.getQueryState(["forwards"])?.status).toBe("error");
     expect(mounted!.container.textContent).toContain("10.0.0.8");
     expect(mounted!.container.textContent).toContain("未能刷新转发列表：temporarily offline");
     expect(mounted!.container.textContent).toContain("已保留上次成功结果");
-    expect(actionButton("创建").disabled).toBe(false);
+    expect(actionButton("Create").disabled).toBe(false);
   });
 
   it("polling stops when hidden and refetches immediately when visible again", async () => {
@@ -735,14 +735,14 @@ describe("ForwardPanel env status, polling, and browser wording", () => {
     mocks.forwardCreate.mockResolvedValue({ id: "f1", kind: "local" });
     mountForward();
     await flush();
-    clickButton(mounted!.container, "远程转发");
-    expect(mounted!.container.textContent).toContain("NexTerm 所在主机");
+    clickButton(mounted!.container, "Remote forwarding");
+    expect(mounted!.container.textContent).toContain("The host running NexTerm");
     expect(mounted!.container.textContent).not.toContain("你本机");
-    expect(mounted!.container.textContent).not.toContain("本地服务");
-    expect(inputBy('input[aria-label="目标主机"]').placeholder).toContain("NexTerm 所在主机");
+    expect(mounted!.container.textContent).not.toContain("Local service");
+    expect(inputBy('input[aria-label="目标主机"]').placeholder).toContain("The host running NexTerm");
 
-    clickButton(mounted!.container, "本地转发");
-    clickButton(mounted!.container, "创建");
+    clickButton(mounted!.container, "Local forwarding");
+    clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith(
       "success",
@@ -782,12 +782,12 @@ describe("ForwardPanel and MountPanel session scope", () => {
     expect(mounted!.container.textContent).toContain("10.0.0.8");
     expect(mounted!.container.textContent).not.toContain("10.0.0.9");
 
-    clickButton(mounted!.container, "仅当前会话");
+    clickButton(mounted!.container, "Current session only");
     await flush();
     expect(mounted!.container.textContent).toContain("10.0.0.9");
     expect(
       [...mounted!.container.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "全部会话",
+        (b) => b.textContent?.trim() === "All sessions",
       ),
     ).toBe(true);
   });
@@ -805,10 +805,10 @@ describe("ForwardPanel and MountPanel session scope", () => {
     await flush();
 
     expect(mounted!.container.textContent).toContain("远端监听已断开");
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "转发已恢复"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "success" && text === "Forward restored"));
     expect(mocks.forwardRetry.mock.calls.some(([id, connectedSession]) => id === "f1" && connectedSession === "s")).toBe(true);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "转发已恢复");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Forward restored");
   });
 
   it("a sessionless forward tab shows all and renders no scope toggle button", async () => {
@@ -820,7 +820,7 @@ describe("ForwardPanel and MountPanel session scope", () => {
     await flush();
     expect(mounted!.container.textContent).toContain("10.0.0.8");
     expect(mounted!.container.textContent).toContain("10.0.0.9");
-    for (const label of ["仅当前会话", "全部会话"]) {
+    for (const label of ["Current session only", "All sessions"]) {
       expect(
         [...mounted!.container.querySelectorAll("button")].some(
           (b) => b.textContent?.trim() === label,
@@ -843,7 +843,7 @@ describe("ForwardPanel and MountPanel session scope", () => {
     expect(mounted!.container.textContent).not.toContain("other@host:/data");
     expect(
       [...mounted!.container.querySelectorAll("button")].filter(
-        (button) => button.textContent?.trim() === "断开",
+        (button) => button.textContent?.trim() === "Unmount",
       ),
     ).toHaveLength(1);
   });
@@ -852,6 +852,6 @@ describe("ForwardPanel and MountPanel session scope", () => {
     mountMountPanel(null);
     await flush();
     expect(mocks.mountList).not.toHaveBeenCalled();
-    expect(mounted!.container.textContent).toContain("请先连接 SSH 资产后查看挂载");
+    expect(mounted!.container.textContent).toContain("Connect an SSH asset to view mounts");
   });
 });

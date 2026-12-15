@@ -195,12 +195,12 @@ describe("asset cloning", () => {
 
   it("creates an asset that shares credential references after confirmation without copying credential contents", async () => {
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "克隆");
+    clickMenuItem(mounted!.container, "Clone");
     await waitForRendered(() => expect(mocks.create).toHaveBeenCalled());
 
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("web-1 副本"),
-      expect.objectContaining({ title: "克隆资产" }),
+      expect.objectContaining({ title: "Clone asset" }),
     );
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -222,7 +222,7 @@ describe("asset cloning", () => {
 
   it("shares private key path references unchanged", async () => {
     openRowMenu(mounted!.container, "build-1");
-    clickMenuItem(mounted!.container, "克隆");
+    clickMenuItem(mounted!.container, "Clone");
     await waitForRendered(() => expect(mocks.create).toHaveBeenCalled());
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({ name: "build-1 副本", keyPath: "/keys/ci_ed25519", credId: null }),
@@ -232,7 +232,7 @@ describe("asset cloning", () => {
   it("does not create an asset when cancelled", async () => {
     mocks.ask.mockResolvedValueOnce(false);
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "克隆");
+    clickMenuItem(mounted!.container, "Clone");
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
   });
@@ -246,7 +246,7 @@ describe("asset hiding and unhiding", () => {
 
   it("hiding only affects visibility: removes the row, preserves data, and allows recovery", async () => {
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "在列表中隐藏");
+    clickMenuItem(mounted!.container, "Hide from list");
     await waitForRendered(() => {
       if (!viewMenuItem(mounted!.container, "显示已隐藏的资产")) throw new Error("Show-hidden toggle not found yet");
     });
@@ -264,13 +264,13 @@ describe("asset hiding and unhiding", () => {
     await waitForRendered(() => {
       row = rowByText(mounted!.container, "web-1");
     });
-    expect(row?.textContent).toContain("已隐藏");
+    expect(row?.textContent).toContain("Hidden");
     expect(row?.className).toContain("opacity-55");
 
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "取消隐藏");
+    clickMenuItem(mounted!.container, "Unhide");
     await waitForRendered(() =>
-      expect(rowByText(mounted!.container, "web-1").textContent).not.toContain("已隐藏"),
+      expect(rowByText(mounted!.container, "web-1").textContent).not.toContain("Hidden"),
     );
     expect(viewMenuItem(mounted!.container, "已隐藏的资产")).toBeUndefined();
     expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).not.toContain("a1");
@@ -285,7 +285,7 @@ describe("asset hiding and unhiding", () => {
     setInputValue(input, "web");
     await waitForRendered(() => expect(mocks.search).toHaveBeenCalledWith("web"));
     await flush();
-    expect(mounted!.container.textContent).toContain("没有匹配的资产");
+    expect(mounted!.container.textContent).toContain("No matching assets");
 
     act(() => {
       useAssetVisibility.getState().setShowHidden(true);
@@ -304,7 +304,7 @@ describe("asset hiding and unhiding", () => {
     expect(viewMenuItem(mounted!.container, "已隐藏的资产")).toBeTruthy();
 
     openRowMenu(mounted!.container, "web-1");
-    clickMenuItem(mounted!.container, "删除资产…");
+    clickMenuItem(mounted!.container, "Delete asset...");
     await waitForRendered(() => expect(mocks.assetDelete).toHaveBeenCalledWith("a1"));
 
     expect(useAssetVisibility.getState().hiddenIds).not.toContain("a1");

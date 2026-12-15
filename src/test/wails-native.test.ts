@@ -16,30 +16,30 @@ afterEach(() => {
 
 describe("Wails native dialogs", () => {
   it("preserves the title and kind for ask and returns a boolean based on the selected button", async () => {
-    runtime.Dialogs.Warning.mockResolvedValue("确定");
+    runtime.Dialogs.Warning.mockResolvedValue("OK");
     const { ask } = await import("../ui/dialogs");
 
-    await expect(ask("继续吗？", { title: "确认", kind: "warning" })).resolves.toBe(true);
+    await expect(ask("继续吗？", { title: "Confirm", kind: "warning" })).resolves.toBe(true);
     expect(runtime.Dialogs.Warning).toHaveBeenCalledWith({
-      Title: "确认",
+      Title: "Confirm",
       Message: "继续吗？",
       Buttons: [
-        { Label: "取消", IsCancel: true },
-        { Label: "确定", IsDefault: true },
+        { Label: "Cancel", IsCancel: true },
+        { Label: "OK", IsDefault: true },
       ],
     });
   });
 
   it("uses native question and info dialogs for confirm/message", async () => {
-    runtime.Dialogs.Question.mockResolvedValue("取消");
-    runtime.Dialogs.Info.mockResolvedValue("确定");
+    runtime.Dialogs.Question.mockResolvedValue("Cancel");
+    runtime.Dialogs.Info.mockResolvedValue("OK");
     const { confirmDialog, messageBox } = await import("../ui/dialogs");
 
     await expect(confirmDialog("删除吗？")).resolves.toBe(false);
-    await messageBox("已完成");
+    await messageBox("Completed");
     expect(runtime.Dialogs.Info).toHaveBeenCalledWith({
-      Message: "已完成",
-      Buttons: [{ Label: "确定", IsDefault: true }],
+      Message: "Completed",
+      Buttons: [{ Label: "OK", IsDefault: true }],
     });
   });
 
@@ -56,7 +56,7 @@ describe("Wails native dialogs", () => {
     };
     expect(options.AllowsMultipleSelection).toBe(false);
     expect(options.Filters[0].Pattern).toBe("*.pem;*.key;*.ppk;*.id_rsa;*.id_ed25519;*.openssh");
-    expect(options.Filters[1]).toEqual({ DisplayName: "所有文件", Pattern: "*" });
+    expect(options.Filters[1]).toEqual({ DisplayName: "All files", Pattern: "*" });
   });
 
   it("passes the default filename to save and normalizes cancellation to null", async () => {
@@ -77,8 +77,8 @@ describe("Wails native dialogs", () => {
       choose: vi.fn(),
     });
 
-    await expect(ask("自定义")).resolves.toBe(true);
-    expect(customAsk).toHaveBeenCalledWith("自定义", undefined);
+    await expect(ask("Custom")).resolves.toBe(true);
+    expect(customAsk).toHaveBeenCalledWith("Custom", undefined);
     expect(runtime.Dialogs.Question).not.toHaveBeenCalled();
   });
 });

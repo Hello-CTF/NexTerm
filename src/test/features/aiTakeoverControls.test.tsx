@@ -191,7 +191,7 @@ describe("AiSidebar takeover controls", () => {
       confirmationNonce: "nonce-chat",
     });
     await flush();
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flush();
     expect(mocks.confirm).toHaveBeenCalledWith({
       jobId: "job-chat",
@@ -204,7 +204,7 @@ describe("AiSidebar takeover controls", () => {
     click(view!.container.querySelector('button[title^="停止当前任务"]')!);
     await flushUntil(() => mocks.cancel.mock.calls.length === 1);
     expect(mocks.takeoverCancel).not.toHaveBeenCalled();
-    emit(chatChannel, { type: "canceled", message: "已停止本轮" });
+    emit(chatChannel, { type: "canceled", message: "Stopped this turn" });
     await flush();
 
     const takeoverChannel = await startTakeover();
@@ -216,7 +216,7 @@ describe("AiSidebar takeover controls", () => {
       confirmationNonce: "nonce-takeover",
     });
     await flush();
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flush();
     expect(mocks.takeoverConfirm).toHaveBeenCalledWith({
       jobId: "job-t",
@@ -247,7 +247,7 @@ describe("AiSidebar takeover controls", () => {
     });
     await flush();
 
-    clickButton(view!.container, "永久允许");
+    clickButton(view!.container, "Always allow");
     await flush();
 
     expect(mocks.takeoverConfirm).toHaveBeenCalledWith({
@@ -262,18 +262,18 @@ describe("AiSidebar takeover controls", () => {
 
   it("shows paused state and resumes the same job on a rebound channel with continuous sequence", async () => {
     const original = await startTakeover();
-    clickButton(view!.container, "暂停");
+    clickButton(view!.container, "Pause");
     await flush();
     expect(mocks.takeoverPause).toHaveBeenCalledWith("t1", "tok-2");
 
-    emit(original, { type: "paused", reason: "用户暂停", seq: 1 });
+    emit(original, { type: "paused", reason: "Paused by user", seq: 1 });
     await flush();
     expect(view!.container.textContent).toContain("接管已暂停");
-    expect(view!.container.textContent).toContain("AI 接管已暂停");
+    expect(view!.container.textContent).toContain("AI take-over paused");
     expect(takeoverPaused(useUi.getState().takeover!)).toBe(true);
     expect(JSON.parse(localStorage.getItem("nexterm.takeover.v1")!).paused).toBe(true);
 
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     const resumed = mocks.channels[1];
     expect(mocks.takeoverResume).toHaveBeenCalledWith({
@@ -289,7 +289,7 @@ describe("AiSidebar takeover controls", () => {
     expect(takeoverPaused(useUi.getState().takeover!)).toBe(false);
     expect(view!.container.textContent).not.toContain("迟到暂停");
     emit(resumed, { type: "delta", text: "RESUMED-OUTPUT", seq: 2 });
-    emit(resumed, { type: "done", answer: "完成", seq: 3 });
+    emit(resumed, { type: "done", answer: "Done", seq: 3 });
     await flush();
 
     expect(view!.container.textContent).toContain("RESUMED-OUTPUT");
@@ -300,9 +300,9 @@ describe("AiSidebar takeover controls", () => {
 
   it("resumes the paused takeover after the user switched to another terminal tab", async () => {
     const original = await startTakeover();
-    clickButton(view!.container, "暂停");
+    clickButton(view!.container, "Pause");
     await flush();
-    emit(original, { type: "paused", reason: "用户暂停", seq: 1 });
+    emit(original, { type: "paused", reason: "Paused by user", seq: 1 });
     await flush();
     act(() =>
       view!.root.render(
@@ -316,7 +316,7 @@ describe("AiSidebar takeover controls", () => {
     );
     await flush();
 
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
     expect(mocks.takeoverResume).toHaveBeenCalledWith({
@@ -331,8 +331,8 @@ describe("AiSidebar takeover controls", () => {
   it("reports an AI-finished takeover once and removes the banner", async () => {
     const original = await startTakeover();
     mocks.toast.mockClear();
-    emit(original, { type: "done", answer: "nginx 已启动", reason: "任务完成", status: "completed", seq: 1 });
-    emit(original, { type: "done", answer: "nginx 已启动", reason: "任务完成", status: "completed", seq: 1 });
+    emit(original, { type: "done", answer: "nginx 已启动", reason: "Task completed", status: "completed", seq: 1 });
+    emit(original, { type: "done", answer: "nginx 已启动", reason: "Task completed", status: "completed", seq: 1 });
     await flush();
     expect(useUi.getState().takeover).toBeNull();
     expect(mocks.toast.mock.calls.filter(([, text]) => text === "接管结束：nginx 已启动")).toHaveLength(1);
@@ -341,20 +341,20 @@ describe("AiSidebar takeover controls", () => {
 
   it("keeps a failed resume paused and retries with the same job and a fresh channel", async () => {
     const original = await startTakeover();
-    emit(original, { type: "paused", reason: "用户暂停", seq: 1 });
+    emit(original, { type: "paused", reason: "Paused by user", seq: 1 });
     await flush();
     mocks.takeoverResume
       .mockRejectedValueOnce(new Error("factory failed"))
       .mockResolvedValueOnce({ jobId: "job-t", token: "tok-2" });
 
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "error" && String(text).includes("factory failed")));
     expect(takeoverPaused(useUi.getState().takeover!)).toBe(true);
     expect(disposeCalls(original)).toBe(0);
     expect(disposeCalls(mocks.channels[1])).toBe(1);
 
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     const resumed = mocks.channels[2];
     expect(mocks.takeoverResume).toHaveBeenLastCalledWith({
@@ -367,7 +367,7 @@ describe("AiSidebar takeover controls", () => {
     expect(takeoverPaused(useUi.getState().takeover!)).toBe(false);
 
     emit(resumed, { type: "delta", text: "RETRY-OUTPUT", seq: 2 });
-    emit(resumed, { type: "done", answer: "完成", seq: 3 });
+    emit(resumed, { type: "done", answer: "Done", seq: 3 });
     await flush();
     expect(view!.container.textContent).toContain("RETRY-OUTPUT");
     expect(useUi.getState().takeover).toBeNull();
@@ -398,7 +398,7 @@ describe("AiSidebar takeover controls", () => {
     );
     await flush();
 
-    clickButton(view.container, "继续");
+    clickButton(view.container, "Continue");
     await flush();
     expect(mocks.takeoverRun).not.toHaveBeenCalled();
     expect(mocks.takeoverResume).toHaveBeenCalledWith({
@@ -409,7 +409,7 @@ describe("AiSidebar takeover controls", () => {
     });
 
     emit(mocks.channels[0], { type: "delta", text: "RESTORED-OUTPUT", seq: 2 });
-    emit(mocks.channels[0], { type: "done", answer: "完成", seq: 3 });
+    emit(mocks.channels[0], { type: "done", answer: "Done", seq: 3 });
     await flush();
     expect(view.container.textContent).toContain("RESTORED-OUTPUT");
     expect(useUi.getState().takeover).toBeNull();

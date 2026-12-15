@@ -96,7 +96,7 @@ func (f *bridgeWSFixture) serveRelay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := f.accounts.ValidateSession(context.Background(), pending.Hello.Token); err != nil {
-		pending.Refuse(relaymux.Reply{Status: http.StatusUnauthorized, Code: string(ipc.CodeForbidden), Message: "会话无效或缺失，请重新登录"})
+		pending.Refuse(relaymux.Reply{Status: http.StatusUnauthorized, Code: string(ipc.CodeForbidden), Message: "The session is invalid or missing; sign in again"})
 		return
 	}
 	link, err := pending.Accept(relaymux.Reply{})
@@ -166,7 +166,7 @@ func (f *bridgeWSFixture) serveBridge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.failNextDial.CompareAndSwap(true, false) {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "设备已关闭终端访问"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "The device has disabled terminal access"))
 		return
 	}
 	conn, err := websocket.Accept(w, r, nil)
@@ -431,7 +431,7 @@ func TestDialDeviceRelayRefusalMapsLikeTheBridge(t *testing.T) {
 	_, bridgeErr := bridgeClient.service.Remote().DialDeviceBridge(context.Background(), "dev-1", "")
 	fixture.relayOn.Store(true)
 	fixture.mu.Lock()
-	fixture.relayRefusal = &relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: "设备已关闭终端访问"}
+	fixture.relayRefusal = &relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: "The device has disabled terminal access"}
 	fixture.mu.Unlock()
 	dials := fixture.bridgeDials.Load()
 	_, relayErr := instance.service.Remote().DialDeviceBridge(context.Background(), "dev-1", "")
@@ -455,13 +455,13 @@ func TestEndpointRefusalMatchesTheUpgradeMapping(t *testing.T) {
 		rpcErr *ipc.Error
 	}{
 		{status: http.StatusUnauthorized},
-		{status: http.StatusForbidden, body: `{"error":{"code":"forbidden","message":"设备已关闭远程访问"}}`, rpcErr: ipc.NewError(ipc.CodeForbidden, "设备已关闭远程访问")},
-		{status: http.StatusConflict, body: `{"error":{"code":"unsupported","message":"设备代理不支持续传通道"}}`, rpcErr: ipc.NewError(ipc.CodeUnsupported, "设备代理不支持续传通道")},
+		{status: http.StatusForbidden, body: `{"error":{"code":"forbidden","message":"设备已关闭远程访问"}}`, rpcErr: ipc.NewError(ipc.CodeForbidden, "The device has disabled remote access")},
+		{status: http.StatusConflict, body: `{"error":{"code":"unsupported","message":"设备代理不支持续传通道"}}`, rpcErr: ipc.NewError(ipc.CodeUnsupported, "The device agent does not support resumable channels")},
 		{status: http.StatusServiceUnavailable},
 	} {
 		response := &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}
-		upgrade := wsUpgradeError(response, "远端设备桥")
-		relay := endpointRefusal(tc.status, tc.rpcErr, "远端设备桥")
+		upgrade := wsUpgradeError(response, "Remote device bridge")
+		relay := endpointRefusal(tc.status, tc.rpcErr, "Remote device bridge")
 		if errors.Is(upgrade, errSessionExpired) != errors.Is(relay, errSessionExpired) || upgrade.Error() != relay.Error() {
 			t.Fatalf("status %d: upgrade %v, relay %v", tc.status, upgrade, relay)
 		}

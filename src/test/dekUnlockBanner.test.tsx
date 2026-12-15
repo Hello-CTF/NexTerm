@@ -129,7 +129,7 @@ describe("visibility", () => {
     seedAuth({});
     mounted = mountBanner();
     expect(banner()).not.toBeNull();
-    expect(banner()!.textContent).toContain("数据密钥未解锁，同步已暂停；输入账号密码即可恢复同步与加密内容");
+    expect(banner()!.textContent).toContain("The data key is locked and sync is paused. Enter your account password to resume sync and restore encrypted content.");
     expect(passwordInput()).not.toBeNull();
   });
 });
@@ -139,12 +139,12 @@ describe("unlock", () => {
     seedAuth({});
     mounted = mountBanner();
     setInputValue(passwordInput()!, "pw-1");
-    clickButton(mounted.container, "解锁");
+    clickButton(mounted.container, "Unlock");
     await flushUntil(() => useAuth.getState().dek !== null);
     expect(mocks.unwrap.mock.calls[0]?.[0]).toBe("pw-1");
     expect(useAuth.getState().dek).toEqual(DEK);
     expect(mocks.toast).toHaveBeenCalledTimes(1);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已解锁，正在恢复同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Unlocked; resuming sync");
     expect(banner()).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe("unlock", () => {
     seedAuth({});
     mounted = mountBanner();
     setInputValue(passwordInput()!, "bad-pw");
-    clickButton(mounted.container, "解锁");
+    clickButton(mounted.container, "Unlock");
     await flushUntil(() => banner()!.textContent!.includes("密码错误，无法解开数据密钥"));
     expect(mounted.container.querySelector("[role='alert']")).not.toBeNull();
     expect(passwordInput()!.value).toBe("");
@@ -167,7 +167,7 @@ describe("unlock", () => {
     });
     await flushUntil(() => useAuth.getState().dek !== null);
     expect(mocks.unwrap.mock.calls[1]?.[0]).toBe("pw-2");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已解锁，正在恢复同步");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Unlocked; resuming sync");
     expect(banner()).toBeNull();
   });
 });
@@ -177,7 +177,7 @@ describe("later", () => {
     seedAuth({});
     mounted = mountBanner();
     expect(banner()).not.toBeNull();
-    clickButton(mounted.container, "稍后");
+    clickButton(mounted.container, "Later");
     expect(banner()).toBeNull();
     await flush();
     expect(banner()).toBeNull();

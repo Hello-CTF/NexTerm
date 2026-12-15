@@ -342,7 +342,7 @@ func TestRemoteSessionFeedDialWithoutSessionIs401(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.dialRemoteWS(context.Background(), "/share/remote-sessions/shell-1/feed", "远程会话推流端点"); !errors.Is(err, errSessionExpired) {
+	if _, err := client.dialRemoteWS(context.Background(), "/share/remote-sessions/shell-1/feed", "Remote session streaming endpoint"); !errors.Is(err, errSessionExpired) {
 		t.Fatalf("dial without login = %v, want errSessionExpired", err)
 	}
 }

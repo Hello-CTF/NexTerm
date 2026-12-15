@@ -17,13 +17,13 @@ function event(patch: Partial<FleetAlertEvent>): FleetAlertEvent {
 
 describe("device alert wording", () => {
   it("names the rules", () => {
-    expect(["disk", "mem", "cpu", "offline"].map(ruleName)).toEqual(["磁盘", "内存", "CPU", "离线"]);
+    expect(["disk", "mem", "cpu", "offline"].map(ruleName)).toEqual(["Disk", "RAM", "CPU", "Offline"]);
   });
 
   it("describes a threshold alert with value, threshold and the fixed window", () => {
     expect(alertEventText(event({ value: 93, threshold: 90 }))).toBe("磁盘使用率 93%，超过 90% 已持续 10 分钟");
     expect(alertEventText(event({ rule: "cpu", value: 95, threshold: 90 }))).toContain("已持续 15 分钟");
-    expect(alertEventText(event({ kind: "resolved" }))).toBe("已恢复");
+    expect(alertEventText(event({ kind: "resolved" }))).toBe("Recovered");
   });
 
   it("describes offline alerts, recoveries and muted records", () => {
@@ -37,7 +37,7 @@ describe("device alert wording", () => {
 
   it("builds notification titles", () => {
     expect(alertEventTitle("web-01", event({}))).toBe("web-01 · 磁盘告警");
-    expect(alertEventTitle("web-01", event({ kind: "resolved" }))).toContain("已恢复");
+    expect(alertEventTitle("web-01", event({ kind: "resolved" }))).toContain("Recovered");
   });
 });
 

@@ -277,7 +277,7 @@ func TestManagerCancellationNoticeClearsOnNextAction(t *testing.T) {
 	manager, _, installation, _ := managedFixture(t)
 	ctx := privacyAdmin(t, "alice")
 	manager.mu.Lock()
-	manager.downloads["alice"] = DownloadState{Precision: FP32, Error: "下载已取消", Canceled: true}
+	manager.downloads["alice"] = DownloadState{Precision: FP32, Error: "Download canceled", Canceled: true}
 	manager.mu.Unlock()
 	status, err := manager.Configure(ctx, false, FP32, installation.Revision)
 	if err != nil {
@@ -366,7 +366,7 @@ func TestDescribeDownloadErrorUsesChineseSummaries(t *testing.T) {
 		{fmt.Errorf("%w: model.onnx", ErrIntegrity), "校验失败"},
 		{&HTTPStatusError{Code: 503}, "HTTP 503"},
 		{ErrStalled, "没有进度"},
-		{&netError{}, "无法连接"},
+		{&netError{}, "Unable to connect"},
 	} {
 		summary, detail := describeDownloadError(test.err)
 		if !strings.Contains(summary, test.summary) || detail == "" {

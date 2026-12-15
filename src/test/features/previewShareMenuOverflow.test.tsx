@@ -52,9 +52,9 @@ describe("PreviewShareMenu toolbar integration", () => {
   it("opens the panel when openRequest increases and ignores the initial value", async () => {
     mocks.fetch.mockImplementation(async () => respond({ links: [] }));
     await render({ openRequest: 3 });
-    expect(container!.textContent).not.toContain("创建链接");
+    expect(container!.textContent).not.toContain("Create link");
     await render({ openRequest: 4 });
-    expect(container!.textContent).toContain("创建链接");
+    expect(container!.textContent).toContain("Create link");
   });
 
   it("keeps the standalone button on desktop only and opens the panel as a dialog from the overflow menu", async () => {
@@ -102,7 +102,7 @@ describe("PreviewShareMenu toolbar integration", () => {
       vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
         if (this.classList.contains("nx-pane")) return toRect(rects.pane);
         if (this.classList.contains("nx-toolbar")) return toRect(rects.toolbar);
-        if (this.getAttribute("title") === "创建预览链接") return toRect(rects.trigger ?? [0, 0, 0, 0]);
+        if (this.getAttribute("title") === "Create preview link") return toRect(rects.trigger ?? [0, 0, 0, 0]);
         if (this.getAttribute("role") === "dialog") {
           const style = (this as HTMLElement).style;
           return toRect([origin.x + (Number.parseFloat(style.left) || 0), origin.y + (Number.parseFloat(style.top) || 0), 320, 200]);

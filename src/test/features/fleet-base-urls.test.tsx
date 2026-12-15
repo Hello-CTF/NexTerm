@@ -38,7 +38,7 @@ function routePut(response?: { base_urls: { url: string; insecure?: boolean }[] 
 
 let mounted: MountedView | undefined;
 
-async function expandSection(label: "展开编辑" | "展开" = "展开编辑"): Promise<void> {
+async function expandSection(label: "Expand to edit" | "Expand" = "Expand to edit"): Promise<void> {
   const button = [...document.querySelectorAll("button")].find(
     (b) => b.textContent?.trim() === label,
   );
@@ -82,7 +82,7 @@ describe("validateBaseURL follows server rules", () => {
     expect(validateBaseURL("ftp://a.example.com", false).error).toContain("http://");
     expect(validateBaseURL("https://user:pw@a.example.com", false).error).toContain("用户信息");
     expect(validateBaseURL("https://a.example.com?x=1", false).error).toContain("查询参数");
-    expect(validateBaseURL("https://a.example.com#frag", false).error).toContain("片段");
+    expect(validateBaseURL("https://a.example.com#frag", false).error).toContain("Snippets");
     expect(validateBaseURL("   ", false).error).toContain("不能为空");
     expect(validateBaseURL(`https://a.example.com/${"x".repeat(2100)}`, false).error).toContain("不能超过 2048 个字符");
     expect(validateBaseURL("not a url", false).error).toContain("格式无效");
@@ -110,9 +110,9 @@ describe("BaseUrlsSection superadmin editing", () => {
     const downButton = document.querySelector<HTMLButtonElement>('button[aria-label="下移 https://a.example.com"]');
     expect(downButton).not.toBeNull();
     click(downButton as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("有未保存的修改") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Unsaved changes") ?? false);
 
-    const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("保存修改"));
+    const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes"));
     click(saveButton as HTMLButtonElement);
     await flushUntil(() => saved !== null);
 
@@ -120,7 +120,7 @@ describe("BaseUrlsSection superadmin editing", () => {
     expect(put?.url).toBe("/fleet/base-urls");
     expect(put?.body).toEqual({ base_urls: [{ url: "https://b.example.com" }, { url: "https://a.example.com" }] });
     expect(saved).toEqual([{ url: "https://b.example.com" }, { url: "https://a.example.com" }]);
-    expect(document.body.textContent).not.toContain("有未保存的修改");
+    expect(document.body.textContent).not.toContain("Unsaved changes");
   });
 
   it("shows inline errors for invalid additions, blocks duplicates, and appends valid addresses", async () => {
@@ -133,7 +133,7 @@ describe("BaseUrlsSection superadmin editing", () => {
     expect(input).not.toBeNull();
 
     setInputValue(input as HTMLInputElement, "http://public.example.com");
-    const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "添加");
+    const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add");
     click(addButton as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("HTTPS") ?? false);
     expect(document.body.textContent).not.toContain("#3");
@@ -155,7 +155,7 @@ describe("BaseUrlsSection superadmin editing", () => {
     await expandSection();
     await flushUntil(() => document.body.textContent?.includes(`#${MAX_BASE_URLS}`) ?? false);
 
-    const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "添加");
+    const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add");
     expect((addButton as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -174,7 +174,7 @@ describe("BaseUrlsSection superadmin editing", () => {
 
     const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="删除 https://a.example.com"]');
     click(removeButton as HTMLButtonElement);
-    const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("保存修改"));
+    const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes"));
     await flushUntil(() => !(saveButton as HTMLButtonElement).disabled);
     click(saveButton as HTMLButtonElement);
     await flushUntil(() => saved !== null);
@@ -191,7 +191,7 @@ describe("BaseUrlsSection read-only regular users", () => {
     await flushUntil(() => document.body.textContent?.includes("1 个地址") ?? false);
     expect(document.body.textContent).not.toContain("#1");
 
-    await expandSection("展开");
+    await expandSection("Expand");
     await flushUntil(() => document.body.textContent?.includes("#1") ?? false);
     expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
     expect(document.querySelector('button[aria-label="上移 https://a.example.com"]')).toBeNull();
@@ -213,7 +213,7 @@ describe("BaseUrlsSection collapsed by default", () => {
     expect(document.querySelector("code")).toBeNull();
     expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
     const toggle = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "展开编辑",
+      (b) => b.textContent?.trim() === "Expand to edit",
     );
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
 
@@ -221,7 +221,7 @@ describe("BaseUrlsSection collapsed by default", () => {
     await flushUntil(() => document.body.textContent?.includes("#2") ?? false);
     expect(document.querySelector('input[aria-label="新接入地址"]')).not.toBeNull();
     const collapse = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "收起",
+      (b) => b.textContent?.trim() === "Collapse",
     );
     expect(collapse?.getAttribute("aria-expanded")).toBe("true");
   });
@@ -240,7 +240,7 @@ describe("BaseUrlsSection empty-list guidance", () => {
     mounted = mount(createElement(BaseUrlsSection, { entries: [], isAdmin: false, onSaved: () => undefined }));
     await flushUntil(() => document.body.textContent?.includes("请联系超级管理员") ?? false);
     expect(document.body.textContent).toContain("新设备无法接入");
-    await expandSection("展开");
+    await expandSection("Expand");
     await flushUntil(() => document.body.textContent?.includes("尚未配置接入地址") ?? false);
   });
 });
@@ -266,13 +266,13 @@ describe("BaseUrlsSection save race (R1-5)", () => {
 
     const downButton = document.querySelector<HTMLButtonElement>('button[aria-label="下移 https://a.example.com"]');
     click(downButton as HTMLButtonElement);
-    const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("保存修改"));
+    const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes"));
     await flushUntil(() => !(saveButton as HTMLButtonElement).disabled);
     click(saveButton as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("正在保存") ?? false);
 
     const input = document.querySelector<HTMLInputElement>('input[aria-label="新接入地址"]');
-    const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "添加");
+    const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add");
     const upButton = document.querySelector<HTMLButtonElement>('button[aria-label="上移 https://b.example.com"]');
     const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="删除 https://a.example.com"]');
     expect(input?.disabled).toBe(true);
@@ -291,6 +291,6 @@ describe("BaseUrlsSection save race (R1-5)", () => {
     expect(input?.disabled).toBe(false);
     const order = [...document.querySelectorAll("code")].map((c) => c.textContent);
     expect(order).toEqual(["https://b.example.com", "https://a.example.com"]);
-    expect(document.body.textContent).not.toContain("有未保存的修改");
+    expect(document.body.textContent).not.toContain("Unsaved changes");
   });
 });

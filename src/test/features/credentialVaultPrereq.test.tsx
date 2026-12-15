@@ -131,7 +131,7 @@ function modalHeaders(): string[] {
 
 function initModal(): HTMLElement | null {
   for (const modal of mounted?.container.querySelectorAll<HTMLElement>(".nx-modal") ?? []) {
-    if (modal.querySelector(".nx-modal-header")?.textContent?.includes("初始化凭据保护")) return modal;
+    if (modal.querySelector(".nx-modal-header")?.textContent?.includes("Initialize credential protection")) return modal;
   }
   return null;
 }
@@ -139,7 +139,7 @@ function initModal(): HTMLElement | null {
 function assetEditorModal(): HTMLElement | null {
   for (const modal of mounted?.container.querySelectorAll<HTMLElement>(".nx-modal") ?? []) {
     const header = modal.querySelector(".nx-modal-header")?.textContent ?? "";
-    if (header.includes("新建资产") || header.includes("编辑资产")) return modal;
+    if (header.includes("New asset") || header.includes("Edit asset")) return modal;
   }
   return null;
 }
@@ -152,7 +152,7 @@ function initPasswordInput(): HTMLInputElement {
 
 function completeInit(password = "first-run-password") {
   setInputValue(initPasswordInput(), password);
-  clickButton(initModal()!, "启用保护");
+  clickButton(initModal()!, "Enable protection");
 }
 
 beforeEach(() => {
@@ -191,9 +191,9 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     expect(mounted!.container.querySelector(".nx-modal")).toBeNull();
 
     click(mounted!.container.querySelector('button[title="新建凭据"]')!);
-    await flushUntil(() => modalHeaders().includes("初始化凭据保护"));
+    await flushUntil(() => modalHeaders().includes("Initialize credential protection"));
 
-    expect(modalHeaders()).not.toContain("新建凭据");
+    expect(modalHeaders()).not.toContain("New credential");
     expect(mocks.initMaster).not.toHaveBeenCalled();
   });
 
@@ -204,9 +204,9 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     await flushUntil(() => !!initModal());
 
     completeInit();
-    await flushUntil(() => modalHeaders().includes("新建凭据"));
+    await flushUntil(() => modalHeaders().includes("New credential"));
     expect(mocks.initMaster).toHaveBeenCalledWith("first-run-password");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已开启密码保护");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Password protection turned on");
     expect(initModal()).toBeNull();
   });
 
@@ -217,7 +217,7 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     await flushUntil(() => !!initModal());
 
     const submit = [...initModal()!.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "启用保护",
+      (b) => b.textContent?.trim() === "Enable protection",
     )!;
     setInputValue(initPasswordInput(), "short");
     expect(submit.disabled).toBe(true);
@@ -231,13 +231,13 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     await flushUntil(() => !!initModal());
 
     const submit = [...initModal()!.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "启用保护",
+      (b) => b.textContent?.trim() === "Enable protection",
     )!;
     expect(submit.disabled).toBe(false);
     click(submit);
-    await flushUntil(() => modalHeaders().includes("新建凭据"));
+    await flushUntil(() => modalHeaders().includes("New credential"));
     expect(mocks.initMaster).toHaveBeenCalledWith("");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已完成初始化，未设置密码");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Initialization complete, no password set");
   });
 
   it("canceling init neither opens the create form nor calls initialize", async () => {
@@ -246,7 +246,7 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     click(mounted!.container.querySelector('button[title="新建凭据"]')!);
     await flushUntil(() => !!initModal());
 
-    clickButton(initModal()!, "取消");
+    clickButton(initModal()!, "Cancel");
     await flush();
     expect(mounted!.container.querySelector(".nx-modal")).toBeNull();
     expect(mocks.initMaster).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
 
     click(mounted!.container.querySelector('button[title="新建凭据"]')!);
-    await flushUntil(() => modalHeaders().includes("新建凭据"));
+    await flushUntil(() => modalHeaders().includes("New credential"));
     expect(initModal()).toBeNull();
     expect(mocks.initMaster).not.toHaveBeenCalled();
   });
@@ -267,19 +267,19 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
     await flushUntil(() =>
       [...mounted!.container.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "新建凭据",
+        (b) => b.textContent?.trim() === "New credential",
       ),
     );
 
-    clickButton(mounted!.container, "新建凭据");
+    clickButton(mounted!.container, "New credential");
     await flushUntil(() => !!initModal());
-    expect(modalHeaders()).not.toContain("新建凭据");
+    expect(modalHeaders()).not.toContain("New credential");
 
-    clickButton(initModal()!, "取消");
+    clickButton(initModal()!, "Cancel");
     await flushUntil(() => mounted!.container.querySelector(".nx-modal") === null);
 
     const emptyNew = [...mounted!.container.querySelectorAll(".nx-empty button")].find(
-      (b) => b.textContent?.trim() === "新建凭据",
+      (b) => b.textContent?.trim() === "New credential",
     )!;
     click(emptyNew);
     await flushUntil(() => !!initModal());
@@ -294,7 +294,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     );
     await flushUntil(() => !!initModal());
 
-    expect(modalHeaders()).toContain("新建资产");
+    expect(modalHeaders()).toContain("New asset");
     expect(mocks.setCredential).not.toHaveBeenCalled();
   });
 
@@ -315,12 +315,12 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     setInputValue(hostInput, "10.0.0.8");
     const passwordInput = editor.querySelector<HTMLInputElement>('input[aria-label="凭据密码"]')!;
     setInputValue(passwordInput, "s3cret");
-    clickButton(editor, "保存");
+    clickButton(editor, "Save");
 
     await flushUntil(() => mocks.setCredential.mock.calls.length > 0);
     expect(mocks.setCredential).toHaveBeenCalledWith("web-01", "password", "s3cret");
     await flushUntil(() => mocks.assetCreate.mock.calls.length > 0);
-    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("保存中…"));
+    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
     for (const call of mocks.toast.mock.calls) {
       expect(String(call[1])).not.toContain("尚未初始化");
     }
@@ -332,7 +332,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     );
     await flushUntil(() => !!initModal());
 
-    clickButton(initModal()!, "取消");
+    clickButton(initModal()!, "Cancel");
     await flushUntil(() => initModal() === null);
     const editor = assetEditorModal();
     expect(editor).not.toBeNull();
@@ -351,9 +351,9 @@ describe("Vault-not-initialized gate (asset flows)", () => {
         onSaved: () => {},
       }),
     );
-    await flushUntil(() => modalHeaders().includes("编辑资产"));
+    await flushUntil(() => modalHeaders().includes("Edit asset"));
     await flush();
-    expect(modalHeaders()).toEqual(["编辑资产"]);
+    expect(modalHeaders()).toEqual(["Edit asset"]);
     expect(mocks.initMaster).not.toHaveBeenCalled();
   });
 
@@ -377,7 +377,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     await flushUntil(() => !!initModal());
     expect(mocks.setCredential).not.toHaveBeenCalled();
 
-    clickButton(initModal()!, "取消");
+    clickButton(initModal()!, "Cancel");
     await flushUntil(() => initModal() === null);
     expect(passwordInput.value).toBe("s3cret");
     expect(assetEditorModal()).not.toBeNull();
@@ -406,11 +406,11 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     await flushUntil(() => initModal() === null && !!assetEditorModal());
     await flushUntil(() => initModal() === null);
 
-    clickButton(assetEditorModal()!, "保存");
+    clickButton(assetEditorModal()!, "Save");
     await flushUntil(() => mocks.setCredential.mock.calls.length > 0);
     expect(mocks.setCredential).toHaveBeenCalledWith("web-1", "password", "s3cret");
     await flushUntil(() => mocks.assetUpdate.mock.calls.length > 0);
-    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("保存中…"));
+    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
     for (const call of mocks.toast.mock.calls) {
       expect(String(call[1])).not.toContain("尚未初始化");
     }
@@ -427,13 +427,13 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     );
     await flushUntil(() => !!assetEditorModal());
     const editor = assetEditorModal()!;
-    chooseSelectOption(editor, "认证方式", "私钥文件");
+    chooseSelectOption(editor, "Authentication method", "Private key file");
     await flush();
-    clickButton(editor, "存入凭据库");
+    clickButton(editor, "Save to credential vault");
     await flushUntil(() => !!initModal());
     expect(mocks.setCredential).not.toHaveBeenCalled();
 
-    clickButton(initModal()!, "取消");
+    clickButton(initModal()!, "Cancel");
     await flushUntil(() => initModal() === null);
     expect(assetEditorModal()).not.toBeNull();
   });
@@ -467,24 +467,24 @@ describe("Locked-vault unlock gate on asset save (M205 finding 5)", () => {
     mocks.promptText.mockResolvedValue("right-password");
 
     setInputValue(passwordInput(), "s3cret");
-    clickButton(assetEditorModal()!, "保存");
+    clickButton(assetEditorModal()!, "Save");
 
     await flushUntil(() => mocks.promptText.mock.calls.length > 0);
-    expect(mocks.promptText).toHaveBeenCalledWith("保存凭据前需要解锁凭据库", "", {
+    expect(mocks.promptText).toHaveBeenCalledWith("Unlock the credential vault before saving credentials", "", {
       secret: true,
     });
     await flushUntil(() => mocks.setCredential.mock.calls.length > 0);
     expect(mocks.setCredential).toHaveBeenCalledWith("web-1", "password", "s3cret");
-    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("保存中…"));
+    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
   });
 
   it("failed unlock reports the error and aborts the save, preserving form data", async () => {
     await mountLockedEditor(vi.fn());
     mocks.promptText.mockResolvedValue("wrong-password");
-    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "保护密码错误" });
+    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect protection password" });
 
     setInputValue(passwordInput(), "s3cret");
-    clickButton(assetEditorModal()!, "保存");
+    clickButton(assetEditorModal()!, "Save");
 
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码错误");
@@ -500,7 +500,7 @@ describe("Locked-vault unlock gate on asset save (M205 finding 5)", () => {
     mocks.promptText.mockResolvedValue(null);
 
     setInputValue(passwordInput(), "s3cret");
-    clickButton(assetEditorModal()!, "保存");
+    clickButton(assetEditorModal()!, "Save");
 
     await flushUntil(() => mocks.promptText.mock.calls.length > 0);
     await flush();
@@ -531,16 +531,16 @@ describe("Locked-vault unlock gate on new credential (M205 finding 5)", () => {
     mountLockedModal(onSaved);
     mocks.promptText.mockResolvedValue("right-password");
 
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flushUntil(() => mocks.promptText.mock.calls.length > 0);
-    expect(mocks.promptText).toHaveBeenCalledWith("保存凭据前需要解锁凭据库", "", {
+    expect(mocks.promptText).toHaveBeenCalledWith("Unlock the credential vault before saving credentials", "", {
       secret: true,
     });
     await flushUntil(() => mocks.setCredential.mock.calls.length > 0);
     expect(mocks.setCredential).toHaveBeenCalledWith("db-prod", "password", "s3cret", {
       source: undefined,
     });
-    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("保存中…"));
+    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
     expect(onSaved).toHaveBeenCalledWith("cred-1");
   });
 
@@ -559,22 +559,22 @@ describe("Locked-vault unlock gate on new credential (M205 finding 5)", () => {
     if (!valueInput) throw new Error("value input not found");
     setInputValue(valueInput, "s3cret");
 
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flushUntil(() => mocks.setCredential.mock.calls.length > 0);
     expect(mocks.promptText).not.toHaveBeenCalled();
     expect(mocks.unlock).toHaveBeenCalledWith("");
     expect(mocks.setCredential).toHaveBeenCalledWith("db-prod", "password", "s3cret", {
       source: undefined,
     });
-    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("保存中…"));
+    await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
   });
 
   it("failed unlock does not create the credential and preserves input", async () => {
     mountLockedModal(vi.fn());
     mocks.promptText.mockResolvedValue("wrong-password");
-    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "保护密码错误" });
+    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect protection password" });
 
-    clickButton(mounted!.container, "保存");
+    clickButton(mounted!.container, "Save");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码错误");
     expect(mocks.setCredential).not.toHaveBeenCalled();
@@ -582,6 +582,6 @@ describe("Locked-vault unlock gate on new credential (M205 finding 5)", () => {
     expect(mounted!.container.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe(
       "s3cret",
     );
-    expect(mounted!.container.textContent).toContain("新建凭据");
+    expect(mounted!.container.textContent).toContain("New credential");
   });
 });

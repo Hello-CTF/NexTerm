@@ -65,7 +65,7 @@ function recordProblem(): void {
     connectionKey: assetConnectionProblemKey("a1"),
     createdAt: Date.now(),
     source: "connect",
-    operation: "连接",
+    operation: "Connect",
     target: { title: "web-01", identity: "web-01", kind: "ssh", assetId: "a1" },
     summary: "此前连接失败",
     detail: "此前连接失败",
@@ -79,7 +79,7 @@ function workspaceProblems(): unknown[] {
 }
 
 function disconnectToast(): { text: string; action?: { label: string; onSelect: () => void } } {
-  const toast = useUi.getState().toasts.find((item) => item.action?.label === "重新连接");
+  const toast = useUi.getState().toasts.find((item) => item.action?.label === "Reconnect");
   if (!toast) throw new Error("disconnect toast not found");
   return toast;
 }
@@ -126,14 +126,14 @@ describe("disconnect toast reconnect", () => {
   it("records the target problem and keeps the failure visible when the reconnect fails", async () => {
     mocks.sessionList
       .mockResolvedValueOnce([session("reconnecting")])
-      .mockResolvedValue([session("failed", { error: "认证失败", errorCode: "auth", attempt: 1 })]);
+      .mockResolvedValue([session("failed", { error: "Authentication failed", errorCode: "auth", attempt: 1 })]);
 
     disconnectToast().action?.onSelect();
 
     await vi.waitFor(() => expect(useUi.getState().toasts.some((toast) => toast.text.includes("重新连接失败"))).toBe(true));
     const problems = workspaceProblems();
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatchObject({ summary: "认证失败", source: "connect" });
+    expect(problems[0]).toMatchObject({ summary: "Authentication failed", source: "connect" });
     // The failed list frame settles the problem, not the session list: the entry stays disconnected.
     expect(useUi.getState().sessions[0]?.status).toBe("disconnected");
   });
@@ -147,7 +147,7 @@ describe("disconnect toast reconnect", () => {
     applySessionStatusEvent({
       sessionId: "s1",
       status: "failed",
-      error: "认证失败",
+      error: "Authentication failed",
       errorCode: "auth",
       attempt: 1,
       nextRetryAt: null,
@@ -159,7 +159,7 @@ describe("disconnect toast reconnect", () => {
     );
     const problems = workspaceProblems();
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatchObject({ summary: "认证失败", source: "connect" });
+    expect(problems[0]).toMatchObject({ summary: "Authentication failed", source: "connect" });
     expect(useUi.getState().toasts.some((toast) => toast.text.includes("重新连接超时"))).toBe(false);
   });
 

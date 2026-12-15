@@ -69,7 +69,7 @@ describe("transcript share API", () => {
   it("surfaces the server's oversize message", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { code: "bad_param", message: "回放内容加密后超过 32 MiB 上限，无法分享" } }), { status: 413 })),
+      vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { code: "bad_param", message: "The encrypted replay exceeds the 32 MiB limit and cannot be shared" } }), { status: 413 })),
     );
     await expect(createTranscriptLink(summary, 60_000)).rejects.toThrow("32 MiB");
   });

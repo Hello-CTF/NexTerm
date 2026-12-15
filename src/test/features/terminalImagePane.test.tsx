@@ -219,7 +219,7 @@ async function pasteFromMenu(): Promise<void> {
   });
   await flush();
   const item = [...document.querySelectorAll<HTMLElement>(".nx-menu .nx-menu-item")].find(
-    (candidate) => candidate.textContent?.includes("粘贴图片"),
+    (candidate) => candidate.textContent?.includes("Paste image"),
   );
   if (!item) throw new Error("paste image menu item not found");
   await act(async () => {
@@ -646,7 +646,7 @@ describe("TerminalPane file paste orchestration", () => {
     await pasteImages([png("shot.png")]);
 
     await waitForRendered(() => expect(statusText()).toContain("/upload"));
-    expect(statusText()).toContain("粘贴上传目录");
+    expect(statusText()).toContain("Paste upload directory");
     expect(mocks.fsDelete).not.toHaveBeenCalled();
     expect(mocks.paste).not.toHaveBeenCalled();
   });
@@ -721,11 +721,11 @@ describe("TerminalPane file paste orchestration", () => {
     mountPane();
     await flush();
 
-    await pasteImages([new File(["x"], "a.txt")], ["文件夹「src」", "无法读取的项目"]);
+    await pasteImages([new File(["x"], "a.txt")], ["文件夹「src」", "Items that cannot be read"]);
 
     await waitForRendered(() => expect(mocks.paste).toHaveBeenCalledTimes(1));
     expect(statusText()).toContain("文件夹「src」");
-    expect(statusText()).toContain("无法读取的项目");
+    expect(statusText()).toContain("Items that cannot be read");
   });
 
   it("reports skipped entries when nothing else can be uploaded", async () => {
@@ -744,7 +744,7 @@ describe("TerminalPane file paste orchestration", () => {
       (args: { onProgress?: (done: number, total: number) => void }) =>
         new Promise<void>((_resolve, reject) => {
           args.onProgress?.(2 * 1024 * 1024, 4 * 1024 * 1024);
-          release = () => reject({ code: "cancelled", message: "文件传输已取消" });
+          release = () => reject({ code: "cancelled", message: "The file transfer was canceled" });
         }),
     );
     mountPane();
@@ -754,7 +754,7 @@ describe("TerminalPane file paste orchestration", () => {
 
     await waitForRendered(() => expect(mocks.uploadChunked).toHaveBeenCalledTimes(1));
     await waitForRendered(() => expect(statusText()).toContain("25%"));
-    const cancel = Array.from(mounted?.container.querySelectorAll("button") ?? []).find((b) => b.textContent === "取消");
+    const cancel = Array.from(mounted?.container.querySelectorAll("button") ?? []).find((b) => b.textContent === "Cancel");
     expect(cancel).toBeDefined();
     const transfer = mocks.uploadChunked.mock.calls[0]?.[0] as { taskId: string; attemptId: string };
     await act(async () => {

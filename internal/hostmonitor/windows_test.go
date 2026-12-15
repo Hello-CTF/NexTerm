@@ -228,7 +228,7 @@ func TestParseWindowsOutputFailures(t *testing.T) {
 	if reason := windowsFailure(err); !strings.Contains(reason, "Windows") || !strings.Contains(reason, "os: Access denied") {
 		t.Fatalf("reason = %q", reason)
 	}
-	if reason := windowsFailure(ErrNoMetrics); reason != "无法读取 Windows 主机指标" {
+	if reason := windowsFailure(ErrNoMetrics); reason != "Could not read Windows host metrics" {
 		t.Fatalf("bare reason = %q", reason)
 	}
 }

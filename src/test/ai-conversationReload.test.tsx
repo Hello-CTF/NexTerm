@@ -229,7 +229,7 @@ describe("AiSidebar history reload", () => {
     await flushUntil(() => text().includes("systemctl reload demo"));
 
     expect(text()).toContain("帮我改配置");
-    expect(text()).toContain("工具执行成功");
+    expect(text()).toContain("Tool succeeded");
     expect(text()).not.toContain("Full file contents");
     for (const toggle of view!.container.querySelectorAll<HTMLButtonElement>('button[title="展开输入和输出"]')) click(toggle);
     await flush();
@@ -292,7 +292,7 @@ describe("AiSidebar partial answers on reload", () => {
         jobId === "job-recent"
           ? [
               { type: "delta", text: "最近的部分回答", seq: 1 },
-              { type: "canceled", message: "已停止本轮", seq: 2 },
+              { type: "canceled", message: "Stopped this turn", seq: 2 },
             ]
           : [],
       ),
@@ -335,15 +335,15 @@ describe("AiSidebar partial answers on reload", () => {
 
   it("shows an old run's saved partial answer as interrupted and a replayed run's text once", async () => {
     const text = () => view!.container.textContent ?? "";
-    await flushUntil(() => text().includes("已停止本轮"));
+    await flushUntil(() => text().includes("Stopped this turn"));
     await flush();
 
     const occurrences = (needle: string) => text().split(needle).length - 1;
     expect(occurrences("旧的部分回答")).toBe(1);
     expect(occurrences("最近的部分回答")).toBe(1);
-    expect(occurrences("回答已中断")).toBe(1);
-    expect(text().indexOf("旧的部分回答")).toBeLessThan(text().indexOf("回答已中断"));
-    expect(text().indexOf("回答已中断")).toBeLessThan(text().indexOf("新问题"));
+    expect(occurrences("Answer interrupted")).toBe(1);
+    expect(text().indexOf("旧的部分回答")).toBeLessThan(text().indexOf("Answer interrupted"));
+    expect(text().indexOf("Answer interrupted")).toBeLessThan(text().indexOf("新问题"));
   });
 });
 

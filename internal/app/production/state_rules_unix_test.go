@@ -153,7 +153,7 @@ func TestStateRuleChangesReachAnOnlineHelper(t *testing.T) {
 	// Invalid rules, and host rules for an unknown host, are rejected
 	// visibly and the helper keeps its rules.
 	response := f.dispatch(t, ctx, "state_rule_save", stateRuleSaveRequest{Scope: store.StateRuleScopeGlobal, Region: "bottom", Pattern: `(a)\1`, State: "idle", Enabled: true})
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "匹配模式") {
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "Match pattern") {
 		t.Fatalf("invalid rule response = %+v", response)
 	}
 	response = f.dispatch(t, ctx, "state_rule_save", stateRuleSaveRequest{Scope: store.StateRuleScopeHost, AssetID: ids.New(), Region: "bottom", Pattern: "a", State: "idle", Enabled: true})

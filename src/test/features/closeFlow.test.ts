@@ -111,7 +111,7 @@ describe("closing a running terminal from a key chord", () => {
     await requestCloseTab("t1", { viaShortcut: true });
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mocks.ask.mock.calls[0][1]).toMatchObject({ kind: "warning", confirmLabel: "结束进程" });
+    expect(mocks.ask.mock.calls[0][1]).toMatchObject({ kind: "warning", confirmLabel: "End process" });
     expect(mocks.closeTab).not.toHaveBeenCalled();
 
     mocks.ask.mockResolvedValueOnce(true);
@@ -167,8 +167,8 @@ describe("closing a workspace", () => {
 
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
-    expect(message).toContain("容器 exec");
-    expect(options.rememberLabel).toBe("以后都按此选择");
+    expect(message).toContain("Container exec");
+    expect(options.rememberLabel).toBe("Always use this choice");
     // Either choice ends the exec terminal too, so the dialog warns and focuses 取消.
     expect(options).toMatchObject({ level: "warning", focusCancel: true });
     expect(mocks.ask).not.toHaveBeenCalled();

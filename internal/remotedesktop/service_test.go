@@ -30,7 +30,7 @@ func (r *fakeResolver) ResolveAsset(_ context.Context, id string) (Asset, error)
 	defer r.mu.Unlock()
 	asset, ok := r.assets[id]
 	if !ok {
-		return Asset{}, ipc.NewError(ipc.CodeNotFound, "资产不存在")
+		return Asset{}, ipc.NewError(ipc.CodeNotFound, "The asset does not exist")
 	}
 	return asset, nil
 }
@@ -1054,7 +1054,7 @@ func TestLiveConnectionEndsWhenLoginSessionExpires(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	mu.Lock()
-	failure = ipc.NewError(ipc.CodeForbidden, "登录会话已失效")
+	failure = ipc.NewError(ipc.CodeForbidden, "The sign-in session has expired")
 	mu.Unlock()
 	select {
 	case <-done:
@@ -1160,7 +1160,7 @@ func TestFirstFrameAndHandshakeTimeouts(t *testing.T) {
 }
 
 func TestViewerNeverSeesCauseText(t *testing.T) {
-	if got := userMessage(userErrWrap("VNC TLS 握手失败", errors.New("dial tcp 10.1.2.3:5900: secret detail"))); got != "VNC TLS 握手失败" {
+	if got := userMessage(userErrWrap("VNC TLS handshake failed", errors.New("dial tcp 10.1.2.3:5900: secret detail"))); got != "VNC TLS handshake failed" {
 		t.Fatalf("message = %q", got)
 	}
 	f := newFixture(t)

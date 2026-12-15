@@ -439,7 +439,7 @@ describe("held app shortcuts outside the terminal", () => {
     keyDown(window, "/", { code: "Slash", ctrlKey: true });
     await flush();
     const sheet = document.querySelector<HTMLElement>('[role="dialog"][aria-labelledby]');
-    expect(sheet?.textContent).toContain("快捷键速查");
+    expect(sheet?.textContent).toContain("Keyboard shortcuts");
     keyDown(sheet!.querySelector("input")!, "Escape");
     await flush();
     expect(document.querySelector('input[aria-label="筛选快捷键"]')).toBeNull();

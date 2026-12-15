@@ -161,8 +161,8 @@ describe("session selector hooks", () => {
 describe("render counts for session-bound views", () => {
   it("the status bar re-renders only when a session count changes", () => {
     const probe = profiled(createElement(StatusBar, {
-      vaultStatus: { attention: null, uninitialized: false, passwordless: false, text: "凭据库已解锁" },
-      sync: { text: "同步：本地模式", title: undefined, className: "", warnings: [], showWarnings: false, failed: false },
+      vaultStatus: { attention: null, uninitialized: false, passwordless: false, text: "Credential vault unlocked" },
+      sync: { text: "Sync: local mode", title: undefined, className: "", warnings: [], showWarnings: false, failed: false },
       onOpenVaultProtection: () => {},
       onOpenSyncSettings: () => {},
     }));
@@ -187,8 +187,8 @@ describe("render counts for session-bound views", () => {
 
   it("counts the sessions of the open workspaces and lists the rest apart", () => {
     const probe = profiled(createElement(StatusBar, {
-      vaultStatus: { attention: null, uninitialized: false, passwordless: false, text: "凭据库已解锁" },
-      sync: { text: "同步：本地模式", title: undefined, className: "", warnings: [], showWarnings: false, failed: false },
+      vaultStatus: { attention: null, uninitialized: false, passwordless: false, text: "Credential vault unlocked" },
+      sync: { text: "Sync: local mode", title: undefined, className: "", warnings: [], showWarnings: false, failed: false },
       onOpenVaultProtection: () => {},
       onOpenSyncSettings: () => {},
     }));
@@ -198,7 +198,7 @@ describe("render counts for session-bound views", () => {
     expect(text()).toContain(`${WORKSPACES} 个会话`);
     expect(text()).toContain(`${WORKSPACES} 已连接`);
     expect(text()).toContain(`另有 ${SESSIONS - WORKSPACES} 个后台`);
-    expect(text()).not.toContain("空闲");
+    expect(text()).not.toContain("Idle");
     // The tooltip names the sessions under each count so the numbers can be checked.
     const tooltip = () => mounted!.container.querySelector("[title^='使用中']")?.getAttribute("title") ?? "";
     expect(tooltip()).toContain("使用中：host-0、host-1");

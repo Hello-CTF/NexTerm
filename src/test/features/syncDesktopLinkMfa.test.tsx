@@ -80,7 +80,7 @@ function seedForm() {
 }
 
 function consoleReady(): boolean {
-  return document.body.textContent?.includes("立即同步") === true &&
+  return document.body.textContent?.includes("Sync now") === true &&
     document.body.textContent?.includes("已开启 1 / 8 项") === true &&
     document.body.textContent?.includes("服务端共 0 项数据") === true;
 }
@@ -92,7 +92,7 @@ async function waitForConsole(): Promise<void> {
 async function mountAndLogin(ready: () => boolean) {
   mounted = withClient(createElement(SyncCard));
   await flushUntil(() => (document.querySelector("#sync-url") as HTMLInputElement | null)?.value === LINK.url);
-  click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "登录") as HTMLButtonElement);
+  click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Sign in") as HTMLButtonElement);
   await flushUntil(ready);
   expect(mocks.linkSet).toHaveBeenCalledTimes(1);
 }
@@ -119,11 +119,11 @@ describe("Desktop login - direct success", () => {
     });
     await mountAndLogin(consoleReady);
 
-    expect(document.body.textContent).not.toContain("验证并登录");
-    expect(document.body.textContent).not.toContain("设置新密码");
+    expect(document.body.textContent).not.toContain("Verify and sign in");
+    expect(document.body.textContent).not.toContain("Set new password");
     expect(mocks.mfa).not.toHaveBeenCalled();
     expect(mocks.resetPassword).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("success", "登录信息已保存，自动同步已开启");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Sign-in details saved. Automatic sync is on.");
   });
 });
 
@@ -135,18 +135,18 @@ describe("Desktop login - mfa_required branch", () => {
       loggedIn = true;
       return Promise.resolve({ ...LINK, connect: "connected" });
     });
-    await mountAndLogin(() => document.body.textContent?.includes("两步验证") ?? false);
+    await mountAndLogin(() => document.body.textContent?.includes("Two-factor authentication") ?? false);
 
     // The main form is hidden, only the OTP input remains
     expect(document.querySelector("#sync-url")).toBeNull();
-    expect(document.body.textContent).toContain("恢复码");
+    expect(document.body.textContent).toContain("Recovery codes");
 
     setInputValue(document.querySelector("#sync-mfa-code") as HTMLInputElement, "123456");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("验证并登录")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Verify and sign in")) as HTMLButtonElement);
     await waitForConsole();
 
     expect(mocks.mfa).toHaveBeenCalledWith("123456");
-    expect(mocks.toast).toHaveBeenCalledWith("success", "登录信息已保存，自动同步已开启");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Sign-in details saved. Automatic sync is on.");
   });
 
   it("shows an invalid-code error inline with retry and returns to the login form with Back", async () => {
@@ -156,23 +156,23 @@ describe("Desktop login - mfa_required branch", () => {
       loggedIn = true;
       return Promise.resolve({ ...LINK, connect: "connected" });
     });
-    await mountAndLogin(() => document.body.textContent?.includes("两步验证") ?? false);
+    await mountAndLogin(() => document.body.textContent?.includes("Two-factor authentication") ?? false);
 
     setInputValue(document.querySelector("#sync-mfa-code") as HTMLInputElement, "000000");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("验证并登录")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Verify and sign in")) as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("incorrect verification code") ?? false);
-    expect(document.body.textContent).not.toContain("立即同步");
+    expect(document.body.textContent).not.toContain("Sync now");
 
     // After "Back" returns to the main form, logging in again works
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "返回") as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Back") as HTMLButtonElement);
     await flushUntil(() => document.querySelector("#sync-url") !== null);
     expect(document.body.textContent).not.toContain("incorrect verification code");
 
     mocks.linkSet.mockResolvedValue({ ...LINK, connect: "mfa_required", mfaTicket: "ticket-2" });
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "登录") as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("两步验证") ?? false);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Sign in") as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("Two-factor authentication") ?? false);
     setInputValue(document.querySelector("#sync-mfa-code") as HTMLInputElement, "123456");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("验证并登录")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Verify and sign in")) as HTMLButtonElement);
     await waitForConsole();
   });
 });
@@ -189,14 +189,14 @@ describe("Desktop login - reset_required branch", () => {
 
     setInputValue(document.querySelector("#sync-new-pass") as HTMLInputElement, "short");
     setInputValue(document.querySelector("#sync-new-pass2") as HTMLInputElement, "short");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("设置新密码")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("新密码至少 8 位") ?? false);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("The new password must be at least 8 characters") ?? false);
     expect(mocks.resetPassword).not.toHaveBeenCalled();
 
     setInputValue(document.querySelector("#sync-new-pass") as HTMLInputElement, "new-password-1");
     setInputValue(document.querySelector("#sync-new-pass2") as HTMLInputElement, "new-password-2");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("设置新密码")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("两次输入的密码不一致") ?? false);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("The two passwords do not match") ?? false);
     expect(mocks.resetPassword).not.toHaveBeenCalled();
   });
 
@@ -211,26 +211,26 @@ describe("Desktop login - reset_required branch", () => {
 
     setInputValue(document.querySelector("#sync-new-pass") as HTMLInputElement, "new-password-1");
     setInputValue(document.querySelector("#sync-new-pass2") as HTMLInputElement, "new-password-1");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("设置新密码")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("恢复密钥（仅显示一次）") ?? false);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("Recovery key (shown only once)") ?? false);
 
     expect(mocks.resetPassword).toHaveBeenCalledWith("new-password-1");
     // Masked by default: the key itself does not appear on the page
     expect(document.body.textContent).not.toContain(RECOVERY_KEY);
-    const finish = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，继续")) as HTMLButtonElement;
+    const finish = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, continue")) as HTMLButtonElement;
     expect(finish.disabled).toBe(true);
 
     // The show toggle reveals the key; entry is allowed only after copying
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "显示") as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Show") as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes(RECOVERY_KEY) ?? false);
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "复制") as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy") as HTMLButtonElement);
     await flushUntil(() => writeText.mock.calls.length === 1 && !finish.disabled);
     expect(writeText).toHaveBeenCalledWith(RECOVERY_KEY);
 
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，继续")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, continue")) as HTMLButtonElement);
     await waitForConsole();
     expect(document.body.textContent).not.toContain(RECOVERY_KEY);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "登录信息已保存，自动同步已开启");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Sign-in details saved. Automatic sync is on.");
   });
 
   it("reveals the key and shows a manual-copy hint when the clipboard is unavailable, while still allowing entry", async () => {
@@ -243,16 +243,16 @@ describe("Desktop login - reset_required branch", () => {
 
     setInputValue(document.querySelector("#sync-new-pass") as HTMLInputElement, "new-password-1");
     setInputValue(document.querySelector("#sync-new-pass2") as HTMLInputElement, "new-password-1");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("设置新密码")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("恢复密钥（仅显示一次）") ?? false);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("Recovery key (shown only once)") ?? false);
 
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "复制") as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy") as HTMLButtonElement);
     await flushUntil(() =>
-      document.body.textContent?.includes("复制失败，请手动复制恢复密钥") === true &&
-      !([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，继续")) as HTMLButtonElement).disabled,
+      document.body.textContent?.includes("Copy failed. Copy the recovery key manually.") === true &&
+      !([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, continue")) as HTMLButtonElement).disabled,
     );
     expect(document.body.textContent).toContain(RECOVERY_KEY);
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("已保存，继续")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Saved, continue")) as HTMLButtonElement);
     await waitForConsole();
   });
 
@@ -265,11 +265,11 @@ describe("Desktop login - reset_required branch", () => {
 
     setInputValue(document.querySelector("#sync-new-pass") as HTMLInputElement, "new-password-1");
     setInputValue(document.querySelector("#sync-new-pass2") as HTMLInputElement, "new-password-1");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("设置新密码")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("login session expired; reconnect") ?? false);
     expect(document.body.textContent).toContain("请先设置新密码");
 
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("设置新密码")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("恢复密钥（仅显示一次）") ?? false);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
+    await flushUntil(() => document.body.textContent?.includes("Recovery key (shown only once)") ?? false);
   });
 });

@@ -100,7 +100,7 @@ function mountRules(canSave = true): void {
 }
 
 async function expand(): Promise<void> {
-  clickButton(mounted!.container, "已保存规则");
+  clickButton(mounted!.container, "Saved rules");
   await flushUntil(() => mocks.list.mock.calls.length > 0);
 }
 
@@ -109,7 +109,7 @@ describe("saved forward rules", () => {
     mountRules();
     expect(mocks.list).not.toHaveBeenCalled();
     await expand();
-    clickButton(mounted!.container, "保存当前为规则");
+    clickButton(mounted!.container, "Save current as rule");
     await flushUntil(() => mocks.save.mock.calls.length === 1);
     expect(mocks.save).toHaveBeenCalledWith({
       assetId: "asset-1",
@@ -127,7 +127,7 @@ describe("saved forward rules", () => {
     await expand();
     await flushUntil(() => mounted!.container.textContent?.includes("database") ?? false);
     expect(mocks.start).not.toHaveBeenCalled();
-    clickButton(mounted!.container, "启动");
+    clickButton(mounted!.container, "Start");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
     expect(mocks.start).toHaveBeenCalledWith("rule-1", "session-1");
   });
@@ -137,10 +137,10 @@ describe("saved forward rules", () => {
     mountRules();
     await expand();
     await flushUntil(() => mounted!.container.textContent?.includes("database") ?? false);
-    clickButton(mounted!.container, "编辑");
+    clickButton(mounted!.container, "Edit");
     const name = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="规则名称"]')!;
     setInputValue(name, "renamed");
-    clickButton(mounted!.container, "保存编辑");
+    clickButton(mounted!.container, "Save edit");
     await flushUntil(() => mocks.save.mock.calls.length === 1);
     expect(mocks.save).toHaveBeenCalledWith({
       id: "rule-1",
@@ -158,11 +158,11 @@ describe("saved forward rules", () => {
     mountRules();
     await expand();
     await flushUntil(() => mounted!.container.textContent?.includes("database") ?? false);
-    clickButton(mounted!.container, "停止");
+    clickButton(mounted!.container, "Stop");
     await flushUntil(() => mocks.stop.mock.calls.length === 1);
     expect(mocks.stop).toHaveBeenCalledWith("rule-1");
     expect(mocks.delete).not.toHaveBeenCalled();
-    clickButton(mounted!.container, "删除");
+    clickButton(mounted!.container, "Delete");
     await flushUntil(() => mocks.delete.mock.calls.length === 1);
     expect(mocks.delete).toHaveBeenCalledWith("rule-1");
     expect(mocks.ask).toHaveBeenCalledTimes(2);

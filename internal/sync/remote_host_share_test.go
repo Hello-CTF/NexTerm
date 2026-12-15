@@ -52,7 +52,7 @@ func newHostShareWSFixture(t *testing.T) *hostShareWSFixture {
 func (f *hostShareWSFixture) serveTerminal(w http.ResponseWriter, r *http.Request) {
 	f.sawCSRF.Store(true)
 	if f.identity(r).UserID != f.recipientID {
-		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "没有该设备的有效分享"))
+		writeSyncError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "There is no valid share for this device"))
 		return
 	}
 	conn, err := websocket.Accept(w, r, nil)

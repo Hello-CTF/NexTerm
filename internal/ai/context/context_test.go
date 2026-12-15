@@ -62,7 +62,7 @@ func TestDisconnectedTriggerMatchesActualToolResult(t *testing.T) {
 	if message.Content == projected[0].Content {
 		t.Fatal("disconnect projection did not clone and change the model message")
 	}
-	if !strings.Contains(message.Content, "连接已断开：数据库服务已关闭，请重新连接") {
+	if !strings.Contains(message.Content, "The connection was closed: the database service has shut down. Reconnect.") {
 		t.Fatalf("source disconnect text changed: %s", message.Content)
 	}
 }

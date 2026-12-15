@@ -66,9 +66,9 @@ func TestIPCErrorUserMessagesAreActionable(t *testing.T) {
 		code ipc.Code
 		want string
 	}{
-		{err: ErrSessionNotFound, code: ipc.CodeNotFound, want: "会话不存在或已关闭"},
-		{err: fmt.Errorf("lookup: %w", ErrSessionNotFound), code: ipc.CodeNotFound, want: "会话不存在或已关闭"},
-		{err: ErrTabNotFound, code: ipc.CodeNotFound, want: "终端标签页不存在或已关闭"},
+		{err: ErrSessionNotFound, code: ipc.CodeNotFound, want: "The session does not exist or has been closed"},
+		{err: fmt.Errorf("lookup: %w", ErrSessionNotFound), code: ipc.CodeNotFound, want: "The session does not exist or has been closed"},
+		{err: ErrTabNotFound, code: ipc.CodeNotFound, want: "The terminal tab does not exist or has been closed"},
 		{err: ErrDisconnected, code: ipc.CodeDisconnected, want: "请重新连接"},
 		{err: ErrSessionClosed, code: ipc.CodeDisconnected, want: "会话已关闭"},
 		{err: ErrTabClosed, code: ipc.CodeDisconnected, want: "终端标签页已关闭"},
@@ -82,7 +82,7 @@ func TestIPCErrorUserMessagesAreActionable(t *testing.T) {
 		{err: fmt.Errorf("%w: %w", durable.ErrUnavailable, supervisor.ErrHelperUpgradeRequired), code: ipc.Code("helper_upgrade_required"), want: "升级后才能使用"},
 		{err: durable.ErrGenerationMismatch, code: ipc.Code("durable_helper_restarted"), want: "持久终端组件已重启"},
 		{err: supervisor.ErrClientUpgradeRequired, code: ipc.Code("client_upgrade_required"), want: "升级客户端"},
-		{err: ErrInvalidSize, code: ipc.CodeBadParam, want: "终端尺寸无效"},
+		{err: ErrInvalidSize, code: ipc.CodeBadParam, want: "The terminal size is invalid"},
 		{err: context.DeadlineExceeded, code: ipc.CodeTimeout, want: "操作超时"},
 		{err: fmt.Errorf("reconnect: %w", ErrAssetSessionConflict), code: ipc.CodeInternal, want: "该资产已有活动会话"},
 	}

@@ -228,15 +228,15 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     await flushReplay();
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("停止未确认");
+    expect(textOf(view!)).toContain("Stop not confirmed");
 
     mocks.run.mockResolvedValue({ id: "job-1", conversationId: "conv-1", status: "canceled", finishedAt: 2 });
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     await flushReplay();
 
     expect(mocks.run).toHaveBeenCalledWith("job-1");
-    expect(textOf(view!)).toContain("已停止");
-    expect(textOf(view!)).not.toContain("停止未确认");
+    expect(textOf(view!)).toContain("Stopped");
+    expect(textOf(view!)).not.toContain("Stop not confirmed");
     expect(useUi.getState().aiBusy).toBe(false);
   });
 
@@ -258,7 +258,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     }
 
     expect(textOf(view!)).toContain("补齐失败");
-    expect(textOf(view!)).toContain("重新补齐");
+    expect(textOf(view!)).toContain("Fill in again");
     expect(useUi.getState().aiBusy).toBe(true);
 
     // The terminal poll catches up the missing event even while live events arrive.
@@ -274,7 +274,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     emit({ type: "done", answer: "完整答案", seq: 5 });
     await flushReplay();
     expect(textOf(view!)).toContain("完整答案");
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
     expect(useUi.getState().aiBusy).toBe(false);
   });
 
@@ -301,14 +301,14 @@ describe("AiSidebar stuck busy-state fixes", () => {
       { type: "delta", text: "two", seq: 2 },
       { type: "delta", text: "three", seq: 3 },
     ]);
-    clickButton(view!.container, "重新补齐");
+    clickButton(view!.container, "Fill in again");
     await flushReplay();
     expect(textOf(view!)).not.toContain("补齐失败");
 
     // Events after the manual replay still apply on the live channel.
     emit({ type: "done", answer: "完整答案", seq: 4 });
     await flushReplay();
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
     expect(textOf(view!)).toContain("完整答案");
     expect(useUi.getState().aiBusy).toBe(false);
   });
@@ -397,10 +397,10 @@ describe("AiSidebar stuck busy-state fixes", () => {
     )!;
     click(shield);
     await flush();
-    expect(textOf(view!)).toContain("AI 权限");
+    expect(textOf(view!)).toContain("AI permissions");
 
     const readonlyOption = [...view!.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("只读"),
+      b.textContent?.includes("Read-only"),
     );
     expect(readonlyOption).toBeTruthy();
     click(readonlyOption!);
@@ -410,10 +410,10 @@ describe("AiSidebar stuck busy-state fixes", () => {
       { sessionId: "s1", tabId: "t1" },
       undefined,
     );
-    expect(textOf(view!)).toContain("AI 权限");
+    expect(textOf(view!)).toContain("AI permissions");
 
     await send(view!, "Question");
-    expect(textOf(view!)).not.toContain("AI 权限");
+    expect(textOf(view!)).not.toContain("AI permissions");
     expect(mocks.chat).toHaveBeenCalledTimes(1);
   });
 
@@ -433,13 +433,13 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flush();
     expect(shield.title).toContain("自动执行（这台主机单独设置）");
 
-    expect(textOf(view!)).toContain("这台主机的模式");
+    expect(textOf(view!)).toContain("This host's mode");
     const override = view!.container.querySelector<HTMLButtonElement>('button[role="switch"][aria-checked="true"]')!;
-    expect(override.textContent).toContain("这台主机单独设置");
+    expect(override.textContent).toContain("Separate setting for this host");
     expect(override.textContent).toContain("全局模式为「读写」");
 
     const readonlyOption = view!.container.querySelector<HTMLButtonElement>('[role="radiogroup"] [role="radio"]')!;
-    expect(readonlyOption.textContent).toBe("只读");
+    expect(readonlyOption.textContent).toBe("Read-only");
     click(readonlyOption);
     await flush();
     expect(mocks.setPermission).toHaveBeenCalledWith(
@@ -456,8 +456,8 @@ describe("AiSidebar stuck busy-state fixes", () => {
       { sessionId: "s1", tabId: "t1" },
       { followGlobal: true },
     );
-    expect(view!.container.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("读写");
-    expect(textOf(view!)).toContain("全局模式");
+    expect(view!.container.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Read-write");
+    expect(textOf(view!)).toContain("Global mode");
   });
 
   it("keeps a tab open with an unconfirmed state when the cancel request times out", async () => {
@@ -475,14 +475,14 @@ describe("AiSidebar stuck busy-state fixes", () => {
 
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("停止未确认");
-    expect(textOf(view!)).toContain("重试");
-    expect(textOf(view!)).toContain("查看任务");
+    expect(textOf(view!)).toContain("Stop not confirmed");
+    expect(textOf(view!)).toContain("Retry");
+    expect(textOf(view!)).toContain("View tasks");
 
-    clickButton(view!.container, "重试");
+    clickButton(view!.container, "Retry");
     await flush();
     expect(mocks.cancel).toHaveBeenCalledTimes(2);
-    emit({ type: "canceled", message: "已停止" });
+    emit({ type: "canceled", message: "Stopped" });
     await flush();
     expect(useUi.getState().aiBusy).toBe(false);
   });
@@ -503,7 +503,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("停止未确认");
+    expect(textOf(view!)).toContain("Stop not confirmed");
   });
 
   it("closes after a run query confirms the terminal state without waiting for an event", async () => {
@@ -585,7 +585,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(mocks.cancel).toHaveBeenCalledWith("job-old");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe("tab-bound");
 
-    emit({ type: "canceled", message: "已停止" });
+    emit({ type: "canceled", message: "Stopped" });
     await flush();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).not.toBe("tab-bound");
     expect(useUi.getState().aiBusy).toBe(false);
@@ -617,13 +617,13 @@ describe("AiSidebar stuck busy-state fixes", () => {
     click(view!.container.querySelector('button[title^="停止当前任务"]')!);
     await flush();
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
-    expect(textOf(view!)).toContain("正在停止");
-    expect(textOf(view!)).not.toContain("已停止");
+    expect(textOf(view!)).toContain("Stopping");
+    expect(textOf(view!)).not.toContain("Stopped");
     expect(useUi.getState().aiBusy).toBe(true);
 
-    emit({ type: "canceled", message: "已停止" });
+    emit({ type: "canceled", message: "Stopped" });
     await flush();
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
     expect(useUi.getState().aiBusy).toBe(false);
 
     await send(view!, "Next message");
@@ -655,9 +655,9 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flushUntil(() => mocks.runEvents.mock.calls.length > 0);
     expect(mocks.runEvents).toHaveBeenCalledWith("job-1", 0, 200);
 
-    events.resolve([{ type: "canceled", message: "已停止", seq: 1 }]);
+    events.resolve([{ type: "canceled", message: "Stopped", seq: 1 }]);
     await flushReplay();
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
     // A stopped run hands the instruction it never read back to the composer instead of sending it.
     expect(view!.container.querySelector("textarea")!.value).toBe("Pending steer");
     expect(textOf(view!)).not.toContain("未送达");
@@ -666,7 +666,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     emit({ type: "done", answer: "late answer must not replace canceled" });
     await flush();
     expect(textOf(view!)).not.toContain("late answer must not replace canceled");
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
 
     await send(view!, "Next message");
     expect(mocks.chat).toHaveBeenCalledTimes(2);
@@ -675,8 +675,8 @@ describe("AiSidebar stuck busy-state fixes", () => {
   it.each([
     {
       status: "canceled",
-      event: { type: "canceled", message: "已停止", seq: 1 },
-      expected: "已停止",
+      event: { type: "canceled", message: "Stopped", seq: 1 },
+      expected: "Stopped",
     },
     {
       status: "completed",
@@ -713,14 +713,14 @@ describe("AiSidebar stuck busy-state fixes", () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
-    expect(textOf(view!)).toContain("停止未确认");
+    expect(textOf(view!)).toContain("Stop not confirmed");
 
     await act(async () => { cancelRequest.resolve(); });
     await flushReplay();
     expect(mocks.runEvents).toHaveBeenCalledWith("job-1", 0, 200);
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(textOf(view!)).toContain(expected);
-    expect(textOf(view!)).not.toContain("停止未确认");
+    expect(textOf(view!)).not.toContain("Stop not confirmed");
     expect(useUi.getState().aiBusy).toBe(false);
     expect(mocks.cancel).toHaveBeenCalledTimes(1);
   });
@@ -752,7 +752,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(useUi.getState().workspaces.some((workspace) => workspace.id === workspaceA)).toBe(true);
     // Board A's chat is still mounted behind board B, so the live channel confirms the stop.
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await act(async () => {
       await closing;
     });
@@ -816,7 +816,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
 
     expect(mocks.cancel).toHaveBeenCalledTimes(1);
     expect(useUi.getState().aiBusy).toBe(false);
-    events.resolve([{ type: "canceled", message: "已停止", seq: 1 }]);
+    events.resolve([{ type: "canceled", message: "Stopped", seq: 1 }]);
     await flushReplay();
   });
 
@@ -847,7 +847,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(useUi.getState().aiBoards[boardKey].tabs.some((tab) => tab.id === tabId)).toBe(true);
     // The round trip did not detach the run: its own channel still delivers the terminal event that closes the tab.
     expect(mocks.channels).toHaveLength(1);
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flushUntil(
       () => !useUi.getState().aiBoards[boardKey].tabs.some((tab) => tab.id === tabId),
       300,
@@ -875,7 +875,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
 
     expect(textOf(view!)).toContain("补齐失败");
     expect(useUi.getState().aiBusy).toBe(true);
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
     expect(useUi.getState().aiBusy).toBe(false);
   });
@@ -941,7 +941,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     }
 
     expect(useUi.getState().aiBusy).toBe(true);
-    emit({ type: "canceled", message: "已停止" }, 0);
+    emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
     expect(useUi.getState().aiBusy).toBe(false);
   });
@@ -981,7 +981,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(mocks.runs).toHaveBeenCalledWith("conv-1");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("停止未确认");
+    expect(textOf(view!)).toContain("Stop not confirmed");
   });
 
   it("keeps cancellation unconfirmed when the query after cancel rejection is still running", async () => {
@@ -1004,7 +1004,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(mocks.runs).toHaveBeenCalledWith("conv-1");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id).toBe(before);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(textOf(view!)).toContain("停止未确认");
+    expect(textOf(view!)).toContain("Stop not confirmed");
   });
 
   it("on touch screens Enter starts a new line, the send button sends, and a send button steers a running task", async () => {

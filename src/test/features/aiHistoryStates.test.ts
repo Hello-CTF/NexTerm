@@ -97,7 +97,7 @@ describe("AiSidebar history conversation states", () => {
     mocks.conversationList.mockRejectedValueOnce(new Error("Conversation store unavailable"));
     await openHistory();
     await flushUntil(() => text().includes("未能加载终端历史：Conversation store unavailable"));
-    expect(text()).not.toContain("尚无终端历史");
+    expect(text()).not.toContain("No terminal history yet");
   });
 
   it("shows the empty-history message only after a successful retry with no conversations", async () => {
@@ -105,11 +105,11 @@ describe("AiSidebar history conversation states", () => {
     await openHistory();
     await flushUntil(() => text().includes("未能加载终端历史"));
     const retry = [...mounted!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "重试",
+      (b) => b.textContent?.trim() === "Retry",
     );
     expect(retry).toBeTruthy();
     click(retry!);
-    await flushUntil(() => text().includes("尚无终端历史"));
+    await flushUntil(() => text().includes("No terminal history yet"));
     expect(mocks.conversationList).toHaveBeenCalledTimes(2);
   });
 

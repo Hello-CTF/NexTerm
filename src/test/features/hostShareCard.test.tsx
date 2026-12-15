@@ -77,18 +77,18 @@ describe("ShareCard host share recipient entry", () => {
   it("offers open only on the current recipient's effective rows", async () => {
     mounted = mountWithClient(createElement(ShareCard));
     await flushUntil(() => document.body.textContent?.includes("来自 owner") ?? false);
-    const buttons = [...document.querySelectorAll("button")].filter((button) => button.textContent === "打开终端");
+    const buttons = [...document.querySelectorAll("button")].filter((button) => button.textContent === "Open terminal");
     expect(buttons).toHaveLength(1);
     const row = buttons[0].closest("div.border-b");
     expect(row?.textContent).toContain("来自 owner");
-    expect(row?.textContent).not.toContain("已撤销");
-    expect(row?.textContent).not.toContain("已过期");
+    expect(row?.textContent).not.toContain("Revoked");
+    expect(row?.textContent).not.toContain("Expired");
   });
 
   it("opens the dedicated viewer and closes it on demand", async () => {
     mounted = mountWithClient(createElement(ShareCard));
     await flushUntil(() => document.body.textContent?.includes("来自 owner") ?? false);
-    const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "打开终端")!;
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "Open terminal")!;
     await act(async () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -100,7 +100,7 @@ describe("ShareCard host share recipient entry", () => {
   it("unmounts the old account viewer on account switch", async () => {
     mounted = mountWithClient(createElement(ShareCard));
     await flushUntil(() => document.body.textContent?.includes("来自 owner") ?? false);
-    const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "打开终端")!;
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "Open terminal")!;
     await act(async () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -108,7 +108,7 @@ describe("ShareCard host share recipient entry", () => {
     act(() => seed(ALICE));
     await flushUntil(() => {
       const refresh = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-        (item) => item.textContent === "刷新",
+        (item) => item.textContent === "Refresh",
       );
       return mocks.closed.mock.calls.length === 1 && refresh?.disabled === false;
     });

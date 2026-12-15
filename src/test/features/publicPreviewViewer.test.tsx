@@ -259,7 +259,7 @@ describe("PublicPreviewApp", () => {
   it("shows the read-only badge and expiry once ready", async () => {
     const view = await mountViewer();
     await goLive();
-    expect(badgeText(view)).toBe("只读");
+    expect(badgeText(view)).toBe("Read-only");
     expect(view.container.textContent).toContain("有效期至");
   });
 
@@ -313,7 +313,7 @@ describe("PublicPreviewApp", () => {
   it("read_write shows who controls and sends keystrokes as binary frames", async () => {
     const view = await mountViewer();
     const socket = await goLive("read_write");
-    expect(badgeText(view)).toBe("分享者控制中");
+    expect(badgeText(view)).toBe("Sharer is in control");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
@@ -321,7 +321,7 @@ describe("PublicPreviewApp", () => {
     expect(new TextDecoder().decode(socket.sent[0] as Uint8Array)).toBe("ls\r");
     socket.emitText({ type: "control", state: "guest" });
     await flush();
-    expect(badgeText(view)).toBe("你正在控制");
+    expect(badgeText(view)).toBe("You are in control");
   });
 
   it("explains a refused input while the sharer types and keeps forwarding input", async () => {
@@ -329,8 +329,8 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive("read_write");
     socket.emitText({ type: "control", state: "owner", reply: true });
     await flush();
-    expect(badgeText(view)).toBe("分享者控制中");
-    expect(view.container.textContent).toContain("分享者正在输入，请稍后再试");
+    expect(badgeText(view)).toBe("Sharer is in control");
+    expect(view.container.textContent).toContain("The sharer is typing; try again in a moment");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
@@ -359,7 +359,7 @@ describe("PublicPreviewApp", () => {
     expect(socket.sent).toHaveLength(1);
     socket.emitText({ type: "control", state: "guest", holder: { id: "me", ordinal: 1, controlling: true } });
     await flush();
-    expect(badgeText(view)).toBe("你正在控制");
+    expect(badgeText(view)).toBe("You are in control");
     expect(view.container.querySelector("[data-preview-banner]")).toBeNull();
     lastTerminal().dataCallbacks.forEach((callback) => callback("b"));
     await flush();
@@ -371,11 +371,11 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive("read_write");
     socket.emitText({ type: "control", state: "revoked", until: Date.now() + 60_000 });
     await flush();
-    expect(badgeText(view)).toBe("分享者已收回控制");
-    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("分享者已收回控制，稍后可再次输入");
+    expect(badgeText(view)).toBe("The sharer took control back");
+    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("The sharer took control back; you can type again shortly");
     socket.emitText({ type: "control", state: "mystery" });
     await flush();
-    expect(badgeText(view)).toBe("分享者已收回控制");
+    expect(badgeText(view)).toBe("The sharer took control back");
     expect(fitToggle(view)).toBeNull();
   });
 
@@ -389,11 +389,11 @@ describe("PublicPreviewApp", () => {
       // The write reply carries the state only; the session never announces the end of the cooldown.
       socket.emitText({ type: "control", state: "revoked", reply: true });
       await flush();
-      expect(badgeText(view)).toBe("分享者已收回控制");
+      expect(badgeText(view)).toBe("The sharer took control back");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(30_001);
       });
-      expect(badgeText(view)).toBe("分享者控制中");
+      expect(badgeText(view)).toBe("Sharer is in control");
       expect(view.container.querySelector("[data-preview-banner]")).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -407,11 +407,11 @@ describe("PublicPreviewApp", () => {
     await flush();
     socket.emitText({ type: "control", state: "offline", reply: true });
     await flush();
-    expect(view.container.textContent).toContain("分享者的桌面暂时无法接收输入，请稍后再试");
+    expect(view.container.textContent).toContain("The sharer's desktop cannot take input right now. Try again later");
     expect(badgeText(view)).toBe("Bob 控制中");
     socket.emitText({ type: "control", state: "offline", reply: true, reason: "too_large" });
     await flush();
-    expect(view.container.textContent).toContain("输入过大，未发送给分享者");
+    expect(view.container.textContent).toContain("The input is too large and was not sent to the sharer");
     expect(badgeText(view)).toBe("Bob 控制中");
   });
 
@@ -436,14 +436,14 @@ describe("PublicPreviewApp", () => {
     expect(fitToggle(view)).toBeNull();
     socket.emitText({ type: "control", state: "guest" });
     await flush();
-    expect(fitToggle(view)?.textContent).toBe("按我的窗口大小");
+    expect(fitToggle(view)?.textContent).toBe("Fit to my window");
     click(fitToggle(view)!);
     await flush();
     expect(sentRequests(socket)).toContainEqual({ type: "fit_me", cols: 100, rows: 25 });
 
     socket.emitText({ type: "control", state: "guest", fit: true });
     await flush();
-    expect(fitToggle(view)?.textContent).toBe("恢复分享者大小");
+    expect(fitToggle(view)?.textContent).toBe("Restore sharer's size");
     click(fitToggle(view)!);
     await flush();
     expect(sentRequests(socket)).toContainEqual({ type: "fit_host" });
@@ -481,7 +481,7 @@ describe("PublicPreviewApp", () => {
 
     socket.emitClose(1006, "", false);
     await flush();
-    clickButton(view.container, "重新连接");
+    clickButton(view.container, "Reconnect");
     await flush();
     const next = lastSocket();
     next.emitText(readyFrame());
@@ -494,7 +494,7 @@ describe("PublicPreviewApp", () => {
     await goLive();
     lastSocket().emitText({ type: "error", code: "kicked", message: "kicked" });
     await flush();
-    expect(view.container.textContent).toContain("你已被移出预览");
+    expect(view.container.textContent).toContain("You were removed from the preview");
     expect(view.container.querySelector("main button")).toBeNull();
   });
 
@@ -504,7 +504,7 @@ describe("PublicPreviewApp", () => {
     socket.emitText({ type: "error", code: "read_only", message: "control is currently unavailable" });
     await flush();
     expect(view.container.textContent).toContain("control is currently unavailable");
-    expect(badgeText(view)).toBe("分享者控制中");
+    expect(badgeText(view)).toBe("Sharer is in control");
     const terminal = lastTerminal();
     socket.emitBinary(new TextEncoder().encode("still-live"));
     await flush();
@@ -523,7 +523,7 @@ describe("PublicPreviewApp", () => {
     const view = await mountViewer();
     lastSocket().emitText({ type: "error", code: "expired", message: "share link expired" });
     await flush();
-    expect(view.container.textContent).toContain("预览链接已过期");
+    expect(view.container.textContent).toContain("The preview link has expired");
     expect(view.container.querySelector("button")).toBeNull();
   });
 
@@ -531,17 +531,17 @@ describe("PublicPreviewApp", () => {
     const view = await mountViewer();
     lastSocket().emitText({ type: "error", code: "revoked", message: "share link revoked" });
     await flush();
-    expect(view.container.textContent).toContain("预览链接已撤销");
+    expect(view.container.textContent).toContain("The preview link was revoked");
   });
 
   it("maps an offline error frame to retryable copy", async () => {
     const view = await mountViewer();
     await goLive();
-    lastSocket().emitText({ type: "error", code: "offline", message: "设备当前不可达，请稍后重试" });
+    lastSocket().emitText({ type: "error", code: "offline", message: "The device is unreachable right now. Try again later" });
     await flush();
-    expect(view.container.textContent).toContain("设备暂时不可达");
-    expect(view.container.textContent).toContain("托管该终端的设备当前无法连接，请稍后重试。");
-    clickButton(view.container, "重新连接");
+    expect(view.container.textContent).toContain("Device temporarily unreachable");
+    expect(view.container.textContent).toContain("The device hosting this terminal can’t be reached right now. Please try again later.");
+    clickButton(view.container, "Reconnect");
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
@@ -551,15 +551,15 @@ describe("PublicPreviewApp", () => {
     await goLive();
     lastSocket().emitText({ type: "error", code: "ended", message: "share ended" });
     await flush();
-    expect(view.container.textContent).toContain("预览已结束");
+    expect(view.container.textContent).toContain("The preview has ended");
   });
 
   it("treats a close before ready as a failed connect with retry", async () => {
     const view = await mountViewer();
     lastSocket().emitClose(1006, "", false);
     await flush();
-    expect(view.container.textContent).toContain("无法连接预览终端");
-    clickButton(view.container, "重新连接");
+    expect(view.container.textContent).toContain("Cannot connect to the preview terminal");
+    clickButton(view.container, "Reconnect");
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
@@ -569,8 +569,8 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive();
     socket.emitClose(1006, "", false);
     await flush();
-    expect(view.container.textContent).toContain("连接已断开");
-    clickButton(view.container, "重新连接");
+    expect(view.container.textContent).toContain("Disconnected");
+    clickButton(view.container, "Reconnect");
     await flush();
     expect(FakeWebSocket.instances).toHaveLength(2);
   });

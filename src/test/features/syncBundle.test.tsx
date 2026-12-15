@@ -104,12 +104,12 @@ function text(): string {
 
 async function mountCard() {
   mounted = withClient(createElement(SyncBundleCard));
-  clickButton(mounted!.container, "导出资产包");
+  clickButton(mounted!.container, "Export asset bundle");
   await flushUntil(() => text().includes("web-01"));
 }
 
 function openImport() {
-  clickButton(mounted!.container, "导入资产包");
+  clickButton(mounted!.container, "Import asset bundle");
 }
 
 function exportableRow(name: string): HTMLElement {
@@ -138,8 +138,8 @@ describe("SyncBundleCard export", () => {
     });
     await mountCard();
     click(exportableRow("web-01").querySelector('input[type="checkbox"]')!);
-    clickButton(mounted!.container, "导出资产包（.nxbm）");
-    await flushUntil(() => text().includes("已导出"));
+    clickButton(mounted!.container, "Export asset bundle (.nxbm)");
+    await flushUntil(() => text().includes("Exported"));
     expect(mocks.exportAssets).toHaveBeenCalledWith(["a1"], false);
     expect(mocks.writeBundleFile).toHaveBeenCalledOnce();
     const [, savedText, password] = mocks.writeBundleFile.mock.calls[0] as [string, string, string];
@@ -159,18 +159,18 @@ describe("SyncBundleCard export", () => {
       warnings: [],
     });
     await mountCard();
-    expect(text()).toContain("导出凭据（密码、内联私钥和 API Key 会随资产包写入）");
+    expect(text()).toContain("Export credentials (passwords, inline private keys and API keys are written into the asset bundle)");
     expect(text()).toContain("路径引用仅保存路径，目标环境须能访问同一路径");
     const credsToggle = [...mounted!.container.querySelectorAll("label")].find((l) =>
       l.textContent?.includes("导出凭据"),
     )!;
     click(credsToggle.querySelector('input[type="checkbox"]')!);
-    await flushUntil(() => text().includes("资产包将包含敏感凭据信息"));
+    await flushUntil(() => text().includes("The asset bundle will contain sensitive credential information"));
     expect(text()).toContain("任何获得该文件的人都能读取密码、内联私钥和 API Key");
     expect(text()).not.toContain("私钥文件也会内联到资产包中");
     click(exportableRow("web-01").querySelector('input[type="checkbox"]')!);
-    clickButton(mounted!.container, "导出资产包（.nxbm）");
-    await flushUntil(() => text().includes("已导出"));
+    clickButton(mounted!.container, "Export asset bundle (.nxbm)");
+    await flushUntil(() => text().includes("Exported"));
     expect(mocks.exportAssets).toHaveBeenCalledWith(["a1"], true);
     expect(text()).toContain("凭据 1");
     expect(text()).not.toContain("sup3r-s3cret");
@@ -180,7 +180,7 @@ describe("SyncBundleCard export", () => {
     mocks.exportAssets.mockRejectedValue(new Error("vault is locked"));
     await mountCard();
     click(exportableRow("web-01").querySelector('input[type="checkbox"]')!);
-    clickButton(mounted!.container, "导出资产包（.nxbm）");
+    clickButton(mounted!.container, "Export asset bundle (.nxbm)");
     await flushUntil(() => text().includes("vault is locked"));
     expect(text()).not.toContain("已导出（.nxbm 容器）");
   });
@@ -191,7 +191,7 @@ describe("SyncBundleCard import", () => {
     pickDesktopBundle("broken.nxbm", "not-json{");
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("不是合法的 JSON"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
@@ -200,7 +200,7 @@ describe("SyncBundleCard import", () => {
     pickDesktopBundle("future.nxbm", JSON.stringify({ protocol: 99, groups: [], assets: [], creds: [] }));
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("不支持的资产包版本"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
@@ -209,7 +209,7 @@ describe("SyncBundleCard import", () => {
     pickDesktopBundle("bad-shape.nxbm", JSON.stringify({ protocol: 1, assets: "nope" }));
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("assets 必须是列表"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
@@ -232,7 +232,7 @@ describe("SyncBundleCard import", () => {
     });
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("确认导入"));
     expect(text()).toContain("other-device");
     expect(text()).toContain("资产 2");
@@ -242,7 +242,7 @@ describe("SyncBundleCard import", () => {
     expect(text()).not.toContain("sup3r-s3cret");
 
     clickButton(mounted!.container, "确认导入 2 条资产");
-    await flushUntil(() => text().includes("导入结果"));
+    await flushUntil(() => text().includes("Import results"));
     expect(mocks.importBundle).toHaveBeenCalledWith(BUNDLE, false);
     expect(text()).toContain("资产：新建 1 / 更新 1");
     expect(text()).toContain("凭据：新建 0 / 更新 1");
@@ -257,7 +257,7 @@ describe("SyncBundleCard import", () => {
     pickDesktopBundle("dangling.nxbm", JSON.stringify(dangling));
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("确认导入"));
 
     expect(text()).toContain("1 条资产引用的凭据不在包内");
@@ -283,14 +283,14 @@ describe("SyncBundleCard import", () => {
     });
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("确认导入"));
     const forceToggle = [...mounted!.container.querySelectorAll("label")].find((l) =>
-      l.textContent?.includes("强制覆盖较新的本机条目"),
+      l.textContent?.includes("Overwrite newer local entries"),
     )!;
     click(forceToggle.querySelector('input[type="checkbox"]')!);
     clickButton(mounted!.container, "确认导入 2 条资产");
-    await flushUntil(() => text().includes("导入结果"));
+    await flushUntil(() => text().includes("Import results"));
     expect(mocks.importBundle).toHaveBeenCalledWith(BUNDLE, true);
   });
 
@@ -322,17 +322,17 @@ describe("SyncBundleCard import", () => {
     });
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("确认导入 1 条资产"));
     clickButton(mounted!.container, "确认导入 1 条资产");
-    await flushUntil(() => text().includes("导入结果"));
+    await flushUntil(() => text().includes("Import results"));
     const successToast = mocks.toast.mock.calls.find(
       (c) => c[0] === "success" && String(c[1]).includes("导入完成"),
     );
     expect(successToast).toBeTruthy();
     expect(String(successToast?.[1])).toContain("更新 1");
     const reportBox = [...mounted!.container.querySelectorAll(".nx-alert")].find((el) =>
-      el.textContent?.includes("导入结果"),
+      el.textContent?.includes("Import results"),
     );
     expect(reportBox?.className).not.toContain("nx-alert-danger");
   });
@@ -345,7 +345,7 @@ describe("SyncBundleCard import", () => {
     pickDesktopBundle("bundle.nxbm", JSON.stringify(withTombstone));
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("已删除记录"));
     expect(text()).toContain("本机对应资产将一并标记为已删除");
   });
@@ -364,19 +364,19 @@ describe("SyncBundleCard section references", () => {
     expect(mounted!.container.querySelector("#bundle-password")).toBeNull();
     expect(
       [...mounted!.container.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "选择资产包文件…",
+        (b) => b.textContent?.trim() === "Choose asset bundle file…",
       ),
     ).toBe(false);
 
-    clickButton(mounted!.container, "导出资产包");
+    clickButton(mounted!.container, "Export asset bundle");
     await flushUntil(() => text().includes("web-01"));
     expect(mounted!.container.querySelector("#bundle-password")).not.toBeNull();
 
-    clickButton(mounted!.container, "导入资产包");
+    clickButton(mounted!.container, "Import asset bundle");
     await flush();
     expect(
       [...mounted!.container.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "选择资产包文件…",
+        (b) => b.textContent?.trim() === "Choose asset bundle file…",
       ),
     ).toBe(true);
   });

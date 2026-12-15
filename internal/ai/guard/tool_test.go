@@ -90,7 +90,7 @@ func TestSendReminderNeedsConfirmation(t *testing.T) {
 	if decision := Decide(Config{Mode: ReadWrite}, ruling, remembered); decision.Action != ActionAllow {
 		t.Fatalf("remembered decision = %+v, want allow", decision)
 	}
-	config := Config{Mode: Silent, DangerRules: []string{"密码"}}
+	config := Config{Mode: Silent, DangerRules: []string{"Password"}}
 	if got := ClassifyTool("send_reminder", json.RawMessage(`{"message":"密码是 hunter2","delay_minutes":5}`), config); got.Risk != Danger {
 		t.Fatalf("danger rule over reminder content: %+v", got)
 	}

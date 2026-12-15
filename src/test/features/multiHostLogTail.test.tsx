@@ -100,21 +100,21 @@ function openPopover(label: string): void {
 }
 
 function target(id: string): HTMLInputElement {
-  openPopover("选择主机与来源");
+  openPopover("Choose hosts and sources");
   const input = panel().container.querySelector<HTMLInputElement>(`input[value="${id}"]`);
   if (!input) throw new Error(`target ${id} not found`);
   return input;
 }
 
 function source(host: string): HTMLInputElement {
-  openPopover("选择主机与来源");
+  openPopover("Choose hosts and sources");
   const input = panel().container.querySelector<HTMLInputElement>(`input[aria-label="来源 ${host}"]`);
   if (!input) throw new Error(`source ${host} not found`);
   return input;
 }
 
 function clickMore(text: string): void {
-  openPopover("更多选项");
+  openPopover("More options");
   clickButton(panel().container, text);
 }
 
@@ -134,7 +134,7 @@ async function startTwoSources(): Promise<void> {
   click(target("s2"));
   setInputValue(source("host-one"), "/var/log/one.log");
   setInputValue(source("host-two"), "/var/log/two.log");
-  clickButton(panel().container, "开始跟随");
+  clickButton(panel().container, "Start following");
   await flushUntil(() => mocks.start.mock.calls.length === 1);
 }
 
@@ -173,7 +173,7 @@ describe("MultiHostLogTail", () => {
     await flush();
     click(target("w1"));
     expect(source("Win").value).toBe("System");
-    clickButton(panel().container, "开始跟随");
+    clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
     expect(mocks.start.mock.calls[0][0].sources).toEqual([{ sourceId: "w1", sessionId: "w1", kind: "winevent", value: "System" }]);
   });
@@ -207,7 +207,7 @@ describe("MultiHostLogTail", () => {
 
     expect(logText().indexOf("[host-one]first")).toBeLessThan(logText().indexOf("[host-two]second"));
     expect(panel().container.textContent).toContain("permission denied");
-    expect(panel().container.textContent).toContain("失败");
+    expect(panel().container.textContent).toContain("Failed");
   });
 
   it("pauses only the view, resumes with retained lines, and saves host prefixes", async () => {
@@ -215,14 +215,14 @@ describe("MultiHostLogTail", () => {
     await startTwoSources();
     emit({ sequence: 1, type: "line", sourceId: "s1", text: "before" });
     await flushUntil(() => logText().includes("before"));
-    clickButton(panel().container, "暂停显示");
+    clickButton(panel().container, "Pause display");
     emit({ sequence: 2, type: "line", sourceId: "s2", text: "buffered" });
     await flushUntil(() => panel().container.textContent?.includes("保留 2 / 5000") === true);
     expect(logText()).not.toContain("buffered");
 
-    clickButton(panel().container, "继续显示");
+    clickButton(panel().container, "Keep showing");
     await flushUntil(() => logText().includes("buffered"));
-    clickMore("保存日志");
+    clickMore("Save log");
     await flush();
     await flushUntil(() => mocks.saveBlob.mock.calls.length === 1);
     await flushUntil(() => panel().container.textContent?.includes("已保存 2 行合并日志") === true);
@@ -236,7 +236,7 @@ describe("MultiHostLogTail", () => {
     emit({ sequence: 1, type: "line", sourceId: "s1", text: "before" });
     await flushUntil(() => logText().includes("before"));
     vi.useFakeTimers();
-    clickMore("保存日志");
+    clickMore("Save log");
     await flushUntil(() => panel().container.textContent?.includes("已保存 1 行合并日志") === true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_600);
@@ -250,7 +250,7 @@ describe("MultiHostLogTail", () => {
     mounted = mountPanel();
     click(target("s1"));
     setInputValue(source("host-one"), "/var/log/one.log");
-    clickButton(panel().container, "开始跟随");
+    clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
 
     mounted.unmount();
@@ -272,23 +272,23 @@ describe("MultiHostLogTail", () => {
     emit({ sequence: 2, type: "status", sourceId: "s1", status: "failed", error: "start failed" });
     emit({ sequence: 3, type: "done" });
 
-    await flushUntil(() => logText().includes("final-line") && panel().container.textContent?.includes("开始跟随") === true);
+    await flushUntil(() => logText().includes("final-line") && panel().container.textContent?.includes("Start following") === true);
     expect(panel().container.textContent).toContain("start failed");
-    expect(panel().container.textContent).not.toContain("停止全部");
+    expect(panel().container.textContent).not.toContain("Stop all");
   });
 
   it("keeps the channel until final events arrive after an explicit stop", async () => {
     mounted = mountPanel();
     await startTwoSources();
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flush();
     await flushUntil(() => mocks.cancel.mock.calls.length === 1);
     expect(mocks.dispose).not.toHaveBeenCalled();
-    await flushUntil(() => panel().container.textContent?.includes("停止全部") === true);
+    await flushUntil(() => panel().container.textContent?.includes("Stop all") === true);
 
     emit({ sequence: 1, type: "line", sourceId: "s2", text: "after-stop" });
     emit({ sequence: 2, type: "done" });
-    await flushUntil(() => mocks.dispose.mock.calls.length === 1 && panel().container.textContent?.includes("开始跟随") === true);
+    await flushUntil(() => mocks.dispose.mock.calls.length === 1 && panel().container.textContent?.includes("Start following") === true);
     expect(logText()).toContain("after-stop");
   });
 
@@ -296,7 +296,7 @@ describe("MultiHostLogTail", () => {
     vi.useFakeTimers();
     mounted = mountPanel();
     await startTwoSources();
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flush();
     await flushUntil(() => mocks.cancel.mock.calls.length === 1);
 
@@ -309,11 +309,11 @@ describe("MultiHostLogTail", () => {
     });
     await flushUntil(() => panel().container.textContent?.includes("日志流已停止，但结束状态未确认") === true);
     expect(mocks.dispose).toHaveBeenCalledTimes(1);
-    expect(panel().container.textContent).toContain("开始跟随");
+    expect(panel().container.textContent).toContain("Start following");
 
     mocks.createId.mockReturnValue("run-next");
     mocks.start.mockResolvedValue({ runId: "run-next" });
-    clickButton(panel().container, "开始跟随");
+    clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 2);
     expect(mocks.start.mock.calls[1][0].runId).toBe("run-next");
   });
@@ -325,9 +325,9 @@ describe("MultiHostLogTail", () => {
     mounted = mountPanel();
     click(target("s1"));
     setInputValue(source("host-one"), "/var/log/one.log");
-    clickButton(panel().container, "开始跟随");
+    clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flush();
 
     await act(async () => {
@@ -338,7 +338,7 @@ describe("MultiHostLogTail", () => {
 
     mocks.createId.mockReturnValue("run-next");
     mocks.start.mockResolvedValue({ runId: "run-next" });
-    clickButton(panel().container, "开始跟随");
+    clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 2);
     expect(mocks.start.mock.calls[1][0].runId).toBe("run-next");
   });
@@ -349,7 +349,7 @@ describe("MultiHostLogTail", () => {
     mocks.cancel.mockReturnValue(pendingCancel.promise);
     mounted = mountPanel();
     await startTwoSources();
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flush();
 
     await act(async () => {
@@ -357,7 +357,7 @@ describe("MultiHostLogTail", () => {
     });
     await flushUntil(() => panel().container.textContent?.includes("取消未确认，远端可能仍在运行") === true);
     expect(mocks.dispose).not.toHaveBeenCalled();
-    expect(panel().container.textContent).toContain("停止全部");
+    expect(panel().container.textContent).toContain("Stop all");
 
     await act(async () => {
       pendingCancel.reject(new Error("network lost"));
@@ -366,10 +366,10 @@ describe("MultiHostLogTail", () => {
     await flush();
     expect(mocks.dispose).not.toHaveBeenCalled();
     expect(panel().container.textContent).toContain("取消未确认，远端可能仍在运行");
-    expect(panel().container.textContent).toContain("停止全部");
+    expect(panel().container.textContent).toContain("Stop all");
 
     mocks.cancel.mockResolvedValue({ runId: "run-test", canceled: true });
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flush();
     await flushUntil(() => mocks.cancel.mock.calls.length === 2);
     await act(async () => {
@@ -377,7 +377,7 @@ describe("MultiHostLogTail", () => {
     });
     await flushUntil(() => panel().container.textContent?.includes("日志流已停止，但结束状态未确认") === true);
     expect(mocks.dispose).toHaveBeenCalledTimes(1);
-    expect(panel().container.textContent).toContain("开始跟随");
+    expect(panel().container.textContent).toContain("Start following");
   });
 
   it("does not let an old cancel promise change a new run state", async () => {
@@ -388,16 +388,16 @@ describe("MultiHostLogTail", () => {
       .mockImplementationOnce(() => secondCancel.promise);
     mounted = mountPanel();
     await startTwoSources();
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flushUntil(() => mocks.cancel.mock.calls.length === 1);
     emit({ sequence: 1, type: "done" });
-    await flushUntil(() => panel().container.textContent?.includes("开始跟随") === true);
+    await flushUntil(() => panel().container.textContent?.includes("Start following") === true);
 
     mocks.createId.mockReturnValue("run-next");
     mocks.start.mockResolvedValue({ runId: "run-next" });
-    clickButton(panel().container, "开始跟随");
+    clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 2);
-    clickButton(panel().container, "停止全部");
+    clickButton(panel().container, "Stop all");
     await flushUntil(() => mocks.cancel.mock.calls.length === 2 && panel().container.textContent?.includes("正在取消") === true);
 
     await act(async () => {
@@ -413,7 +413,7 @@ describe("MultiHostLogTail", () => {
       await Promise.resolve();
     });
     emit({ runId: "run-next", sequence: 1, type: "done" });
-    await flushUntil(() => panel().container.textContent?.includes("开始跟随") === true);
+    await flushUntil(() => panel().container.textContent?.includes("Start following") === true);
   });
 });
 

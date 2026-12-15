@@ -45,7 +45,7 @@ let mounted: MountedView | undefined;
 
 function openTerminalAdvanced(): void {
   const toggle = [...(document.getElementById("settings-terminal")?.querySelectorAll("button") ?? [])].find(
-    (button) => button.textContent?.trim() === "高级设置",
+    (button) => button.textContent?.trim() === "Advanced settings",
   );
   if (!toggle) throw new Error("terminal advanced toggle not found");
   if (toggle.getAttribute("aria-expanded") === "false") click(toggle);
@@ -74,7 +74,7 @@ describe("web tray settings platform gate", () => {
     await flush();
     await flush();
 
-    expect(mounted.container.textContent).not.toContain("关闭窗口时最小化到托盘");
+    expect(mounted.container.textContent).not.toContain("Minimize to tray when closing the window");
     expect(mocks.trayGet).not.toHaveBeenCalled();
     expect(mocks.traySet).not.toHaveBeenCalled();
   });
@@ -87,7 +87,7 @@ describe("default terminal mode settings", () => {
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
     const group = mounted.container.querySelector('[aria-label="默认终端模式"]');
-    const regular = [...(group?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "临时终端");
+    const regular = [...(group?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Temporary terminal");
     if (!regular) throw new Error("Regular terminal option not found");
     click(regular);
     await waitForRendered(() => expect(regular.getAttribute("aria-pressed")).toBe("true"));
@@ -103,7 +103,7 @@ describe("default terminal mode settings", () => {
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
     const group = mounted.container.querySelector('[aria-label="默认终端模式"]');
-    const regular = [...(group?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "临时终端");
+    const regular = [...(group?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Temporary terminal");
     if (!regular) throw new Error("Regular terminal option not found");
     click(regular);
     await waitForRendered(() => expect(toast).toHaveBeenCalledWith("error", "保存默认终端模式失败：保存失败"));
@@ -122,8 +122,8 @@ describe("terminal GPU acceleration settings", () => {
     openTerminalAdvanced();
     const group = mounted.container.querySelector('[aria-label="终端 GPU 加速"]');
     const buttons = [...(group?.querySelectorAll("button") ?? [])];
-    expect(buttons.find((button) => button.textContent === "自动")?.getAttribute("aria-pressed")).toBe("true");
-    const off = buttons.find((button) => button.textContent === "关闭");
+    expect(buttons.find((button) => button.textContent === "Auto")?.getAttribute("aria-pressed")).toBe("true");
+    const off = buttons.find((button) => button.textContent === "Close");
     if (!off) throw new Error("GPU off option not found");
     click(off);
     await waitForRendered(() => expect(off.getAttribute("aria-pressed")).toBe("true"));
@@ -142,8 +142,8 @@ describe("terminal link activation settings", () => {
     await flush();
     const group = mounted.container.querySelector('[aria-label="链接打开方式"]');
     const buttons = [...(group?.querySelectorAll("button") ?? [])];
-    expect(buttons.find((button) => button.textContent === "Ctrl/Cmd+单击")?.getAttribute("aria-pressed")).toBe("true");
-    const plain = buttons.find((button) => button.textContent === "单击");
+    expect(buttons.find((button) => button.textContent === "Ctrl/Cmd+click")?.getAttribute("aria-pressed")).toBe("true");
+    const plain = buttons.find((button) => button.textContent === "Click");
     if (!plain) throw new Error("plain click option not found");
     click(plain);
     await waitForRendered(() => expect(plain.getAttribute("aria-pressed")).toBe("true"));
@@ -166,16 +166,16 @@ describe("multi-line paste confirmation setting", () => {
     const label = mounted.container.querySelector<HTMLLabelElement>('label[data-setting="terminal-confirm-multiline-paste"]');
     const select = label ? mounted.container.querySelector<HTMLButtonElement>(`#${CSS.escape(label.htmlFor)}`) : null;
     if (!select) throw new Error("multi-line paste select not found");
-    await waitForRendered(() => expect(select.textContent).toContain("从不确认"));
+    await waitForRendered(() => expect(select.textContent).toContain("Never confirm"));
     click(select);
     expect([...mounted.container.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
-      "程序未开启括号粘贴时确认",
-      "每次都确认",
-      "从不确认",
+      "Confirm when the program has not enabled bracketed paste",
+      "Confirm every time",
+      "Never confirm",
     ]);
 
     click(mounted.container.querySelector('[role="option"]')!);
-    await waitForRendered(() => expect(select.textContent).toContain("程序未开启括号粘贴时确认"));
+    await waitForRendered(() => expect(select.textContent).toContain("Confirm when the program has not enabled bracketed paste"));
     expect(put).toHaveBeenCalledWith({ "terminal.confirmMultilinePaste": "unbracketed" });
     expect(getTerminalPrefs().confirmMultilinePaste).toBe("unbracketed");
   });

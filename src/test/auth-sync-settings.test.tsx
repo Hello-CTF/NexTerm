@@ -205,10 +205,10 @@ function button(label: string): HTMLButtonElement | undefined {
 }
 
 // Toggle checkboxes live in the "manage sync items" dialog (portaled to body): index 0 is known_host, 1 is the AI profile
-const OPT_IN_LABELS = ["同步已知主机", "同步 AI 模型档案"];
+const OPT_IN_LABELS = ["同步已知主机", "Sync AI model profiles"];
 function ensureOptInDialog(): void {
   if (document.querySelector('[role="dialog"]')) return;
-  const manage = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "管理同步项");
+  const manage = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Manage sync items");
   if (manage) act(() => (manage as HTMLButtonElement).click());
 }
 function clickOptIn(index: number): void {
@@ -225,15 +225,15 @@ function optInCheckbox(index: number): HTMLInputElement {
 
 // Opt-in toggles render only after kindOptInGet arrives asynchronously; open the "manage sync items" dialog once available
 async function flushUntilOptInRendered(): Promise<void> {
-  await flushUntil(() => button("管理同步项") !== undefined);
+  await flushUntil(() => button("Manage sync items") !== undefined);
   if (document.querySelectorAll('[role="dialog"] input[type="checkbox"]').length < 2) {
-    clickButton(mounted!.container, "管理同步项");
+    clickButton(mounted!.container, "Manage sync items");
   }
   await flushUntil(() => document.querySelectorAll('[role="dialog"] input[type="checkbox"]').length >= 2);
 }
 
 function openDetails(): void {
-  clickButton(mounted!.container, "对比详情");
+  clickButton(mounted!.container, "Comparison details");
 }
 
 function fixtureText(name: string): string {
@@ -305,7 +305,7 @@ describe("M165 opt-ins disabled by default", () => {
     await flushUntilOptInRendered();
     openDetails();
     // Remote known_host / AI profiles are filtered by opt-in: they enter neither the apply set nor the compare rows
-    await flushUntil(() => text().includes("本机与服务端均暂无可同步的内容。"));
+    await flushUntil(() => text().includes("Neither this device nor the server has anything to sync."));
     expect(mocks.kindOptInGet).toHaveBeenCalled();
     expect(mocks.collectKnownHosts).not.toHaveBeenCalled();
     expect(mocks.collectAIProfiles).not.toHaveBeenCalled();
@@ -327,8 +327,8 @@ describe("M165 known_host sync", () => {
     openDetails();
     await flushUntil(() => text().includes("10.0.0.9:22"));
     expect(mocks.kindOptInSet).toHaveBeenCalledWith({ knownHost: true });
-    expect(text()).toContain("已知主机");
-    expect(text()).toContain("仅本机");
+    expect(text()).toContain("Known hosts");
+    expect(text()).toContain("This machine only");
     expect(text()).toContain("待推送 1 项");
 
     await runAutoSync();
@@ -345,7 +345,7 @@ describe("M165 known_host sync", () => {
     mocks.syncPull.mockResolvedValue({ protocol: 2, objects: [wire], head: "head-2", max_seq: 2, next_seq: 2, cursor_done: true });
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
     await runAutoSync();
-    await flushUntil(() => text().includes("全部一致"));
+    await flushUntil(() => text().includes("All identical"));
     expect(text()).toContain("待推送 0 项");
     expect(text()).toContain("待应用 0 项，");
     expect(mocks.syncPush).toHaveBeenCalledTimes(1);
@@ -364,7 +364,7 @@ describe("M165 known_host sync", () => {
     await flushUntilOptInRendered();
     openDetails();
     // Off by default: the known_host tombstone enters neither the push set nor the compare rows
-    await flushUntil(() => text().includes("本机与服务端均暂无可同步的内容。"));
+    await flushUntil(() => text().includes("Neither this device nor the server has anything to sync."));
     expect(text()).toContain("待推送 0 项");
     expect(text()).not.toContain("kh-del");
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -417,8 +417,8 @@ describe("M165 AI profile sync", () => {
     mounted = mountSyncCard();
     openDetails();
     await flushUntil(() => text().includes("生产 <档案> & more"));
-    expect(text()).toContain("AI 模型档案");
-    expect(text()).toContain("仅服务端");
+    expect(text()).toContain("AI model profiles");
+    expect(text()).toContain("Server only");
     expect(text()).toContain("待应用 1 项，");
     await runAutoSync();
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
@@ -442,10 +442,10 @@ describe("M166 AI permission and preference sync", () => {
     mounted = mountSyncCard();
     await flushUntilOptInRendered();
     openDetails();
-    await flushUntil(() => text().includes("全局 AI 权限") && text().includes("keybinding.newTerminal"));
+    await flushUntil(() => text().includes("Global AI permissions") && text().includes("keybinding.newTerminal"));
     expect(text()).toContain("待推送 2 项");
-    expect(text()).toContain("AI 权限、授权与拦截规则");
-    expect(text()).toContain("同步外观与快捷键");
+    expect(text()).toContain("AI permissions, authorizations, and block rules");
+    expect(text()).toContain("Sync appearance and shortcuts");
 
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
@@ -469,7 +469,7 @@ describe("M166 AI permission and preference sync", () => {
     openDetails();
     await flushUntil(() => text().includes("dev-1 write_file /var/log/**"));
     expect(text()).toContain("待推送 3 项");
-    expect(text()).toContain("AI 权限、授权与拦截规则");
+    expect(text()).toContain("AI permissions, authorizations, and block rules");
 
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
@@ -494,7 +494,7 @@ describe("M166 AI permission and preference sync", () => {
     mounted = mountSyncCard();
     await flushUntilOptInRendered();
     openDetails();
-    await flushUntil(() => text().includes("本机与服务端均暂无可同步的内容。"));
+    await flushUntil(() => text().includes("Neither this device nor the server has anything to sync."));
     expect(mocks.collectAIPermission).not.toHaveBeenCalled();
     expect(mocks.collectAIGrants).not.toHaveBeenCalled();
     expect(mocks.collectPreferences).not.toHaveBeenCalled();
@@ -584,7 +584,7 @@ describe("M165 R2 opt-in toggle races", () => {
     await flushUntilOptInRendered();
     clickOptIn(0);
     openDetails();
-    await flushUntil(() => text().includes("本机与服务端均暂无可同步的内容。"));
+    await flushUntil(() => text().includes("Neither this device nor the server has anything to sync."));
     // The slow load finishes only now: the write-back must be discarded by the generation check, and the disabled kind must not appear in compare rows
     slowLoad.resolve();
     await flushUntil(() => text().includes("待推送 0 项"));

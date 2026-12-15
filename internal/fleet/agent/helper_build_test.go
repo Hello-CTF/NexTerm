@@ -98,7 +98,7 @@ func TestDescribeHelperBuildEnvStaleInSharedDirTellsTheUser(t *testing.T) {
 		Stale:  true, StaleReason: "env",
 	}
 	notice := supervisor.HelperBuild{EnvKept: true}.Notice()
-	if text := strings.Join(describeHelperBuildIn(build, "", true, false), "\n"); !strings.Contains(text, "提示: "+notice) {
+	if text := strings.Join(describeHelperBuildIn(build, "", true, false), "\n"); !strings.Contains(text, "Note: "+notice) {
 		t.Fatalf("shared dir status lacks the notice:\n%s", text)
 	}
 	if text := strings.Join(describeHelperBuildIn(build, "", false, false), "\n"); strings.Contains(text, "提示") {

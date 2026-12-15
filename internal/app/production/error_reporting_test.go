@@ -86,7 +86,7 @@ func TestSessionReconnectUnknownSessionReturnsNotFound(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeNotFound {
 		t.Fatalf("reconnect = %+v, want not_found", response)
 	}
-	if !strings.Contains(response.Error.Message, "会话不存在或已关闭") {
+	if !strings.Contains(response.Error.Message, "The session does not exist or has been closed") {
 		t.Fatalf("message = %q, want actionable Chinese guidance", response.Error.Message)
 	}
 }

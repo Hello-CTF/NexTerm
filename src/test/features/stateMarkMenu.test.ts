@@ -19,7 +19,7 @@ describe("state marking menu items", () => {
   it("opens the marking dialog for a helper tab with the shown state", () => {
     applyAwareness([attention("running", "helper")]);
     const items = stateMarkItems(tab, "backend-1");
-    expect(items.map((item) => (item.kind === "item" ? item.label : ""))).toEqual(["状态有误…", "标记为需要处理…"]);
+    expect(items.map((item) => (item.kind === "item" ? item.label : ""))).toEqual(["Status is incorrect…", "Mark as needs attention…"]);
     const listener = vi.fn();
     const off = onStateMarkRequest(listener);
     const thisIsIt = items[1];
@@ -32,7 +32,7 @@ describe("state marking menu items", () => {
     applyAwareness([attention("needs_me", "observed")]);
     const items = stateMarkItems(tab, "backend-1");
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ kind: "item", label: "状态有误…", disabled: true, hint: "状态规则只作用于持久终端" });
+    expect(items[0]).toMatchObject({ kind: "item", label: "Status is incorrect…", disabled: true, hint: "Status rules only apply to persistent terminals" });
   });
 
   it("offers nothing for unknown states", () => {
@@ -47,11 +47,11 @@ describe("mute menu item", () => {
   it("toggles the session's mute", async () => {
     const tabId = "e".repeat(32);
     const first = muteItem(tabId);
-    expect(first).toMatchObject({ kind: "item", label: "静音此会话" });
+    expect(first).toMatchObject({ kind: "item", label: "Mute this session" });
     if (first.kind === "item") first.onSelect?.();
     await vi.waitFor(() => expect(isSessionMuted(tabId)).toBe(true));
     const second = muteItem(tabId);
-    expect(second).toMatchObject({ kind: "item", label: "取消静音" });
+    expect(second).toMatchObject({ kind: "item", label: "Unmute" });
     if (second.kind === "item") second.onSelect?.();
     await vi.waitFor(() => expect(isSessionMuted(tabId)).toBe(false));
     await setSessionMuted(tabId, false);

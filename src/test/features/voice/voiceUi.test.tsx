@@ -64,7 +64,7 @@ describe("VoiceButton", () => {
   it("starts on a tap and keeps recording after a quick release", () => {
     const controller = fakeController();
     show(controller, state({}), "Ctrl+Shift+Space");
-    const mic = button("语音输入");
+    const mic = button("Voice input");
     expect(mic.getAttribute("aria-keyshortcuts")).toBe("Ctrl+Shift+Space");
     expect(mic.title).toContain("Ctrl+Shift+Space");
     pointer(mic, "pointerdown");
@@ -77,9 +77,9 @@ describe("VoiceButton", () => {
   it("stops on release after a long press (push to talk)", () => {
     const controller = fakeController();
     show(controller, state({}));
-    pointer(button("语音输入"), "pointerdown");
+    pointer(button("Voice input"), "pointerdown");
     now += PUSH_TO_TALK_MS;
-    pointer(button("语音输入"), "pointerup");
+    pointer(button("Voice input"), "pointerup");
     expect(controller.start).toHaveBeenCalledTimes(1);
     expect(controller.stop).toHaveBeenCalledTimes(1);
   });
@@ -87,7 +87,7 @@ describe("VoiceButton", () => {
   it("cancels when a key is pressed while the button is held, and not after release", () => {
     const controller = fakeController();
     show(controller, state({}));
-    pointer(button("语音输入"), "pointerdown");
+    pointer(button("Voice input"), "pointerdown");
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
     });
@@ -103,12 +103,12 @@ describe("VoiceButton", () => {
     expect(controller.cancel).toHaveBeenCalledTimes(1);
     expect(escape.defaultPrevented).toBe(true);
     expect(reached).not.toHaveBeenCalled();
-    pointer(button("语音输入"), "pointerup");
+    pointer(button("Voice input"), "pointerup");
     expect(controller.stop).not.toHaveBeenCalled();
 
-    pointer(button("语音输入"), "pointerdown");
+    pointer(button("Voice input"), "pointerdown");
     now += 100;
-    pointer(button("语音输入"), "pointerup");
+    pointer(button("Voice input"), "pointerup");
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA" }));
     });
@@ -118,7 +118,7 @@ describe("VoiceButton", () => {
   it("stops on a tap while recording and shows the level", () => {
     const controller = fakeController();
     show(controller, state({ phase: "recording", level: 0.5 }));
-    const mic = button("停止语音输入");
+    const mic = button("Stop voice input");
     expect(mic.getAttribute("aria-pressed")).toBe("true");
     expect(mic.className).toContain("is-recording");
     expect(mic.style.getPropertyValue("--nx-voice-level")).toBe("0.5");
@@ -132,17 +132,17 @@ describe("VoiceButton", () => {
     const controller = fakeController();
     show(controller, state({}));
     act(() => {
-      button("语音输入").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      button("Voice input").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     });
     expect(controller.start).toHaveBeenCalledTimes(1);
     show(controller, state({ phase: "recording" }));
     act(() => {
-      button("停止语音输入").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      button("Stop voice input").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     });
     expect(controller.stop).toHaveBeenCalledTimes(1);
     // A pointer click (detail 1) was already handled by the pointer events.
     act(() => {
-      button("停止语音输入").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      button("Stop voice input").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     });
     expect(controller.stop).toHaveBeenCalledTimes(1);
   });
@@ -150,7 +150,7 @@ describe("VoiceButton", () => {
   it("is disabled while the transcript is being produced", () => {
     const controller = fakeController();
     show(controller, state({ phase: "transcribing" }));
-    const mic = button("正在识别语音");
+    const mic = button("Recognizing speech");
     expect(mic.disabled).toBe(true);
     pointer(mic, "pointerdown");
     expect(controller.start).not.toHaveBeenCalled();
@@ -178,20 +178,20 @@ describe("VoicePanel", () => {
   it("shows progress for each phase with finish and cancel", () => {
     const controller = fakeController();
     expect(show(controller, state({ phase: "starting" })).textContent).toContain("正在打开麦克风");
-    expect(show(controller, state({ phase: "recording", engine: "remote", streaming: false })).textContent).toContain("录音中，结束后识别");
+    expect(show(controller, state({ phase: "recording", engine: "remote", streaming: false })).textContent).toContain("Recording; recognizes when it ends");
     expect(show(controller, state({ phase: "recording", engine: "remote", streaming: true })).textContent).toContain("正在聆听");
     const container = show(controller, state({ phase: "recording", partial: "hello wor", limited: true }));
     expect(container.querySelector(".nx-voice-meter")).not.toBeNull();
     expect(container.textContent).toContain("hello wor");
     expect(container.textContent).toContain("已达到单次录音时长上限");
-    act(() => button("完成").click());
-    act(() => button("取消").click());
+    act(() => button("Done").click());
+    act(() => button("Cancel").click());
     expect(controller.stop).toHaveBeenCalledTimes(1);
     expect(controller.cancel).toHaveBeenCalledTimes(1);
     expect(show(controller, state({ phase: "transcribing" })).textContent).toContain("正在识别");
     const cleaning = show(controller, state({ phase: "cleaning", raw: "um the raw text" }));
     expect(cleaning.textContent).toContain("um the raw text");
-    expect([...cleaning.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["取消"]);
+    expect([...cleaning.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Cancel"]);
   });
 
   it("counts down to the length limit and says when silence ended the recording", () => {
@@ -209,18 +209,18 @@ describe("VoicePanel", () => {
     const off = onSettingsSection((id) => sections.push(id));
     const container = show(controller, state({ phase: "error", error: { kind: "not-configured" } }));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("尚未配置语音识别服务");
-    act(() => button("语音设置").click());
+    act(() => button("Voice settings").click());
     off();
     expect(sections).toEqual(["settings-voice"]);
     expect(useUi.getState().workspaces.some((w) => w.panes.some((p) => p.tabs.some((tab) => tab.kind === "settings")))).toBe(true);
-    act(() => button("关闭").click());
+    act(() => button("Close").click());
     expect(controller.reset).toHaveBeenCalledTimes(1);
   });
 
   it("offers no settings link for a refused microphone", () => {
     const container = show(fakeController(), state({ phase: "error", error: { kind: "denied" } }));
     expect(container.textContent).toContain("麦克风权限被拒绝");
-    expect(container.textContent).not.toContain("语音设置");
+    expect(container.textContent).not.toContain("Voice settings");
   });
 });
 
@@ -231,12 +231,12 @@ describe("voice messages", () => {
       expect(voiceErrorMessage({ kind }, false)).not.toBe("");
     }
     expect(voiceErrorMessage({ kind: "insecure" }, false)).toContain("HTTPS");
-    expect(voiceErrorMessage({ kind: "unsupported" }, true)).toContain("听写");
-    expect(voiceErrorMessage({ kind: "unsupported" }, false)).not.toContain("听写");
-    expect(voiceErrorMessage({ kind: "not-configured" }, true)).toContain("听写");
+    expect(voiceErrorMessage({ kind: "unsupported" }, true)).toContain("Dictation");
+    expect(voiceErrorMessage({ kind: "unsupported" }, false)).not.toContain("Dictation");
+    expect(voiceErrorMessage({ kind: "not-configured" }, true)).toContain("Dictation");
     expect(voiceErrorMessage({ kind: "not-configured", detail: "后端说明" }, true)).toBe("后端说明");
     expect(voiceErrorMessage({ kind: "provider", detail: "HTTP 401" }, false)).toContain("HTTP 401");
-    expect(voiceErrorMessage({ kind: "provider" }, false)).toBe("语音识别失败。");
+    expect(voiceErrorMessage({ kind: "provider" }, false)).toBe("Speech recognition failed.");
     expect(voiceErrorMessage({ kind: "no-speech" }, false)).not.toBe(voiceErrorMessage({ kind: "empty" }, false));
   });
 
@@ -252,16 +252,16 @@ describe("voice messages", () => {
     expect(terminalBlockMessage("detached")).toContain("无法输入");
     expect(terminalBlockMessage("takeover")).toContain("AI 正在接管");
     expect(terminalBlockMessage("copy-mode")).toContain("复制模式");
-    expect(terminalBlockMessage("broadcast")).toContain("广播");
+    expect(terminalBlockMessage("broadcast")).toContain("Broadcast");
   });
 
   it("says why a tidied answer was not used", () => {
-    expect(cleanupNoteMessage("rules")).toContain("规则");
+    expect(cleanupNoteMessage("rules")).toContain("Rules");
     expect(cleanupNoteMessage("added_content")).toContain("添加了原话没有的内容");
     expect(cleanupNoteMessage("dropped_content")).toContain("丢失了较多内容");
     for (const reason of ["empty", "markup", "too_long", "not_a_command", "rejected"]) {
-      expect(cleanupNoteMessage(reason)).toBe("AI 整理结果不可用，已保留原文。");
+      expect(cleanupNoteMessage(reason)).toBe("The AI cleanup result is unusable; the original text was kept.");
     }
-    expect(cleanupNoteMessage("AI 整理超时")).toContain("AI 整理超时");
+    expect(cleanupNoteMessage("AI cleanup timed out")).toContain("AI cleanup timed out");
   });
 });

@@ -27,6 +27,6 @@ describe("skillSummary", () => {
 
   it("keeps the description of a built-in without a summary and of custom skills", () => {
     expect(skillSummary(entry({ name: "unknown-builtin" }))).toBe("Read-only first-pass triage.");
-    expect(skillSummary(entry({ source: "custom" as SkillEntry["source"], description: "自定义" }))).toBe("自定义");
+    expect(skillSummary(entry({ source: "custom" as SkillEntry["source"], description: "Custom" }))).toBe("Custom");
   });
 });

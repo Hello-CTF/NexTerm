@@ -214,7 +214,7 @@ func TestTerminalCreateRequiresSessionScope(t *testing.T) {
 	}
 	registry = NewRegistry(Dependencies{})
 	result = registry.Execute(context.Background(), "j", Scope{SessionID: "s"}, Call{ID: "c", Name: "terminal_create", Args: json.RawMessage(`{}`)}, nil)
-	if result.OK || !strings.Contains(result.Text, "终端服务未配置") {
+	if result.OK || !strings.Contains(result.Text, "The terminal service is not configured") {
 		t.Fatalf("result=%+v", result)
 	}
 }

@@ -99,7 +99,7 @@ async function settle(times = 1): Promise<void> {
 
 // createLink clicks 「创建链接」 inside one async act, so the create call's continuation renders within it.
 async function createLink(container: HTMLElement): Promise<void> {
-  const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === "创建链接");
+  const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === "Create link");
   expect(button).toBeDefined();
   await act(async () => {
     button!.click();
@@ -109,7 +109,7 @@ async function createLink(container: HTMLElement): Promise<void> {
 
 function allowControlCheckbox(container: HTMLElement): HTMLInputElement {
   const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((candidate) =>
-    candidate.closest("label")?.textContent?.includes("允许控制"),
+    candidate.closest("label")?.textContent?.includes("Allow control"),
   );
   expect(checkbox).toBeDefined();
   return checkbox!;
@@ -117,7 +117,7 @@ function allowControlCheckbox(container: HTMLElement): HTMLInputElement {
 
 function mountMenu(): HTMLDivElement {
   mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
-  clickButton(mounted.container, "预览链接");
+  clickButton(mounted.container, "Preview link");
   return mounted.container;
 }
 
@@ -148,13 +148,13 @@ describe("PreviewShareMenu desktop dispatch", () => {
     mocks.mobile = true;
     const container = mountMenu();
     await settle();
-    expect(container.textContent).toContain("在手机上，预览链接仅在应用位于前台时可用");
+    expect(container.textContent).toContain("On mobile, the preview link works only while the app is in the foreground");
   });
 
   it("does not show the foreground hint on desktop computers", async () => {
     const container = mountMenu();
     await settle();
-    expect(container.textContent).not.toContain("在手机上，预览链接仅在应用位于前台时可用");
+    expect(container.textContent).not.toContain("On mobile, the preview link works only while the app is in the foreground");
   });
 
   it("filters the list by the active relay shell ID for the current tab and revokes through remoteSharingApi", async () => {
@@ -169,12 +169,12 @@ describe("PreviewShareMenu desktop dispatch", () => {
       ],
     });
     const container = mountMenu();
-    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
-    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接");
+    await flushUntil(() => container.textContent?.includes("Active previews") === true);
+    const revokes = [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Revoke link");
     expect(revokes).toHaveLength(1);
     expect(mocks.active).toHaveBeenCalledWith("tab-1");
 
-    clickButton(container, "撤销链接");
+    clickButton(container, "Revoke link");
     await flushUntil(() => mocks.revokePreviewLink.mock.calls.length === 1);
     expect(mocks.revokePreviewLink).toHaveBeenCalledWith("l-1");
     await flushUntil(() => mocks.previewLinks.mock.calls.length >= 2);
@@ -187,17 +187,17 @@ describe("PreviewShareMenu desktop dispatch", () => {
       links: [linkOn("tab-1", "l-1", { device_id: "dev-1" }), linkOn("shell-1", "l-2")],
     });
     const container = mountMenu();
-    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flushUntil(() => container.textContent?.includes("Active previews") === true);
     await flush();
-    expect(container.textContent).toContain("该终端由设备托管：关闭桌面后链接仍可使用");
-    expect(container.textContent).not.toContain("在手机上，预览链接仅在应用位于前台时可用");
-    expect(container.textContent).not.toContain("无人在场时访客可直接输入");
-    expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接")).toHaveLength(1);
+    expect(container.textContent).toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
+    expect(container.textContent).not.toContain("On mobile, the preview link works only while the app is in the foreground");
+    expect(container.textContent).not.toContain("When no one is at the terminal, guests can type directly");
+    expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Revoke link")).toHaveLength(1);
     // A link found after a restart has no token here, so no URL is offered for it.
     expect(container.querySelector('input[aria-label="预览链接"]')).toBeNull();
 
     act(() => allowControlCheckbox(container).click());
-    expect(container.textContent).toContain("无人在场时访客可直接输入");
+    expect(container.textContent).toContain("When no one is at the terminal, guests can type directly");
   });
 
   it("makes no device claim for a device terminal before it has a device link", async () => {
@@ -207,17 +207,17 @@ describe("PreviewShareMenu desktop dispatch", () => {
     const container = mountMenu();
     await settle();
     // Neither claim holds before the create decides between device and relay.
-    expect(container.textContent).not.toContain("该终端由设备托管：关闭桌面后链接仍可使用");
-    expect(container.textContent).not.toContain("在手机上，预览链接仅在应用位于前台时可用");
+    expect(container.textContent).not.toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
+    expect(container.textContent).not.toContain("On mobile, the preview link works only while the app is in the foreground");
   });
 
   it("shows the device hint for a listed device link before the backend reports device mode", async () => {
     mocks.active.mockResolvedValue({ sessionId: "tab-1", mode: "relay" });
     mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1" })] });
     const container = mountMenu();
-    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flushUntil(() => container.textContent?.includes("Active previews") === true);
     await flush();
-    expect(container.textContent).toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+    expect(container.textContent).toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
   });
 
   it("switches to the device hints after a device-mode create", async () => {
@@ -232,13 +232,13 @@ describe("PreviewShareMenu desktop dispatch", () => {
     mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1", permission: "read_write" })] });
     mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
     const container = mounted.container;
-    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Preview link")!;
     await act(async () => {
       open.click();
       await flushUntil(() => mocks.active.mock.calls.length >= 1);
       await flush();
     });
-    expect(container.textContent).not.toContain("该终端由设备托管：关闭桌面后链接仍可使用");
+    expect(container.textContent).not.toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
     act(() => allowControlCheckbox(container).click());
     await createLink(container);
     await flushUntil(
@@ -246,8 +246,8 @@ describe("PreviewShareMenu desktop dispatch", () => {
     );
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
     await settle(1);
-    expect(container.textContent).toContain("该终端由设备托管：关闭桌面后链接仍可使用");
-    await flushUntil(() => container.textContent?.includes("无人在场时访客可直接输入") === true);
+    expect(container.textContent).toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
+    await flushUntil(() => container.textContent?.includes("When no one is at the terminal, guests can type directly") === true);
   });
 
   it("keeps the tab's live device links listed next to a fallback relay's", async () => {
@@ -255,9 +255,9 @@ describe("PreviewShareMenu desktop dispatch", () => {
       links: [linkOn("shell-1", "l-1"), linkOn("tab-1", "l-2", { device_id: "dev-1" }), linkOn("tab-2", "l-3", { device_id: "dev-1" })],
     });
     const container = mountMenu();
-    await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
+    await flushUntil(() => container.textContent?.includes("Active previews") === true);
     await flush();
-    expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "撤销链接")).toHaveLength(2);
+    expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Revoke link")).toHaveLength(2);
   });
 
   it("lists no links when the current tab has no active relay", async () => {
@@ -265,14 +265,14 @@ describe("PreviewShareMenu desktop dispatch", () => {
     mocks.previewLinks.mockResolvedValue({ links: [linkOn("shell-9", "l-9")] });
     mounted = mountWithClient(createElement(PreviewShareMenu, { tabId: "tab-1", sessionName: "web-01" }));
     const container = mounted.container;
-    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "预览链接")!;
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Preview link")!;
     await act(async () => {
       open.click();
       await flushUntil(() => mocks.active.mock.calls.length >= 1);
       await flush();
     });
     expect(mocks.previewLinks).not.toHaveBeenCalled();
-    expect(container.textContent?.includes("进行中的预览")).toBe(false);
+    expect(container.textContent?.includes("Active previews")).toBe(false);
   });
 });
 

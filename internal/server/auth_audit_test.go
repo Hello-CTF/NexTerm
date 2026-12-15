@@ -443,7 +443,7 @@ func TestAuthAuditPasswordFailureSkipsNonCredentialErrors(t *testing.T) {
 	if got := countKind(fixture.rows(t), "login_failure"); got != 0 {
 		t.Fatalf("non-credential error wrote %d failure rows", got)
 	}
-	fixture.server.auditPasswordLoginFailure(request, "gina", ipc.NewError(ipc.CodeForbidden, "用户名或密码错误"))
+	fixture.server.auditPasswordLoginFailure(request, "gina", ipc.NewError(ipc.CodeForbidden, "Incorrect username or password"))
 	row := fixture.only(t, "login_failure")
 	if _, ok := row.payload["username_length"]; ok {
 		t.Fatalf("payload must not carry the attempted name length: %v", row.payload)

@@ -115,7 +115,7 @@ function clickResume(taskId: string): void {
       ),
     }));
   });
-  click(button(mounted!.container, "续传这个传输任务"));
+  click(button(mounted!.container, "Resume this transfer"));
 }
 
 function mountPanel(): void {
@@ -238,12 +238,12 @@ describe("transfer task scheduling and progress", () => {
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     const task = useTransferStore.getState().tasks[0];
 
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
     await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith(task.id, task.attemptId));
     expect(useTransferStore.getState().tasks[0].cancelling).toBe(true);
     expect(mocks.upload).toHaveBeenCalledTimes(1);
 
-    first.reject({ code: "cancelled", message: "文件传输已取消" });
+    first.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
     second.resolve(100);
@@ -258,8 +258,8 @@ describe("transfer task scheduling and progress", () => {
     enqueueUploads("s1", [{ localPath: "/local/false-cancel", remotePath: "/remote/false-cancel" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
-    click(button(mounted!.container, "取消这个传输任务"));
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("未生效"));
+    click(button(mounted!.container, "Cancel this transfer task"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("Not in effect"));
     expect(useTransferStore.getState().tasks[0].status).toBe("running");
     expect(useTransferStore.getState().tasks[0].cancelling).toBe(false);
     pending.reject(new Error("real failure"));
@@ -276,7 +276,7 @@ describe("transfer task scheduling and progress", () => {
     enqueueUploads("s1", [{ localPath: "/local/stuck-cancel", remotePath: "/remote/stuck-cancel" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     vi.useFakeTimers();
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -289,7 +289,7 @@ describe("transfer task scheduling and progress", () => {
     expect(useTransferStore.getState().tasks[0].error).toContain("尚未停止");
     expect(mounted!.container.textContent).toContain("尚未停止");
     vi.useRealTimers();
-    pending.reject({ code: "cancelled", message: "文件传输已取消" });
+    pending.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
   });
 
@@ -301,9 +301,9 @@ describe("transfer task scheduling and progress", () => {
     mountPanel();
     enqueueUploads("s1", [{ localPath: "/local/reordered", remotePath: "/remote/reordered" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
 
-    transfer.reject({ code: "cancelled", message: "文件传输已取消" });
+    transfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await flush();
     expect(useTransferStore.getState().tasks[0].status).toBe("running");
     cancel.resolve(true);
@@ -321,8 +321,8 @@ describe("transfer task scheduling and progress", () => {
     enqueueUploads("s1", [{ localPath: "/local/next", remotePath: "/remote/next" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     vi.useFakeTimers();
-    click(button(mounted!.container, "取消这个传输任务"));
-    firstTransfer.reject({ code: "cancelled", message: "文件传输已取消" });
+    click(button(mounted!.container, "Cancel this transfer task"));
+    firstTransfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -357,7 +357,7 @@ describe("transfer task scheduling and progress", () => {
       enqueueUploads("s1", [{ localPath: "/local/after-timeout", remotePath: "/remote/after-timeout" }]);
       await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
       vi.useFakeTimers();
-      click(button(mounted!.container, "取消这个传输任务"));
+      click(button(mounted!.container, "Cancel this transfer task"));
       act(() => {
         vi.advanceTimersByTime(10_000);
       });
@@ -379,7 +379,7 @@ describe("transfer task scheduling and progress", () => {
       expect(mocks.upload).toHaveBeenCalledTimes(1);
 
       vi.useRealTimers();
-      firstTransfer.reject({ code: "cancelled", message: "文件传输已取消" });
+      firstTransfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
       await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
       expect(useTransferStore.getState().tasks[0].error).toContain("取消结果未确认");
       await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
@@ -397,8 +397,8 @@ describe("transfer task scheduling and progress", () => {
     mountPanel();
     enqueueUploads("s1", [{ localPath: "/local/reset-cancel", remotePath: "/remote/reset-cancel" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
-    click(button(mounted!.container, "取消这个传输任务"));
-    firstTransfer.reject({ code: "cancelled", message: "文件传输已取消" });
+    click(button(mounted!.container, "Cancel this transfer task"));
+    firstTransfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await flush();
     expect(useTransferStore.getState().tasks[0].status).toBe("running");
 
@@ -423,7 +423,7 @@ describe("transfer task scheduling and progress", () => {
     mountPanel();
     enqueueUploads("s1", [{ localPath: "/local/real-error", remotePath: "/remote/real-error" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
 
     transfer.reject(new Error("real failure"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
@@ -444,7 +444,7 @@ describe("transfer task scheduling and progress", () => {
     enqueueUploads("s1", [{ localPath: "/staged/stale-cancel", remotePath: "/remote/stale-cancel" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     const task = useTransferStore.getState().tasks[0];
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
     emitProgress(task.id, 30, 100, true);
     firstTransfer.reject(new Error("first failure"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
@@ -452,7 +452,7 @@ describe("transfer task scheduling and progress", () => {
     clickResume(task.id);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
     vi.useFakeTimers();
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
     secondCancel.resolve(true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -468,7 +468,7 @@ describe("transfer task scheduling and progress", () => {
     });
     expect(useTransferStore.getState().tasks[0].error).toContain("尚未停止");
     vi.useRealTimers();
-    secondTransfer.reject({ code: "cancelled", message: "文件传输已取消" });
+    secondTransfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
   });
 
@@ -499,7 +499,7 @@ describe("transfer resume eligibility", () => {
     emitProgress(task.id, 40, 100, true);
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    await waitFor(() => expect(button(mounted!.container, "续传这个传输任务")).toBeTruthy());
+    await waitFor(() => expect(button(mounted!.container, "Resume this transfer")).toBeTruthy());
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/file");
 
     clickResume(task.id);
@@ -521,11 +521,11 @@ describe("transfer resume eligibility", () => {
     emitProgress(task.id, 30, 100, true);
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(false);
-    expect(hasButton(mounted!.container, "从头重新传输这个传输任务")).toBe(true);
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/atomic");
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/atomic", "/remote/atomic", false, task.id, expect.any(String)),
     );
@@ -540,11 +540,11 @@ describe("transfer resume eligibility", () => {
     const task = useTransferStore.getState().tasks[0];
     expect(task.transferred).toBe(0);
     expect(task.total).toBe(0);
-    expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(false);
-    expect(hasButton(mounted!.container, "从头重新传输这个传输任务")).toBe(true);
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/empty");
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/empty", "/remote/empty", false, task.id, expect.any(String)),
     );
@@ -561,10 +561,10 @@ describe("transfer resume eligibility", () => {
     emitProgress(task.id, 100, 100, true);
     first.reject(new Error("rename failed"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(hasButton(mounted!.container, "从头重新传输这个传输任务")).toBe(true);
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/complete");
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/complete", "/remote/complete", false, task.id, expect.any(String)),
     );
@@ -578,14 +578,14 @@ describe("transfer resume eligibility", () => {
     enqueueUploads("s1", [{ localPath: "/staged/cancel-complete", remotePath: "/remote/cancel-complete" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     const task = useTransferStore.getState().tasks[0];
-    click(button(mounted!.container, "取消这个传输任务"));
+    click(button(mounted!.container, "Cancel this transfer task"));
     emitProgress(task.id, 100, 100, true);
     first.reject({ code: "cancelled", message: "cancelled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
-    expect(hasButton(mounted!.container, "从头重新传输这个传输任务")).toBe(true);
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/cancel-complete");
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/cancel-complete", "/remote/cancel-complete", false, task.id, expect.any(String)),
     );
@@ -618,7 +618,7 @@ describe("transfer resume eligibility", () => {
     emitProgress(releasedId, 20, 100, true);
     rejected.reject(new Error("source released"));
     await waitFor(() => expect(useTransferStore.getState().tasks[1].status).toBe("failed"));
-    expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')?.textContent).not.toContain("续传");
+    expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')?.textContent).not.toContain("Resume");
     expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/released");
   });
 
@@ -643,11 +643,11 @@ describe("transfer resume eligibility", () => {
       detail: { resource: "partial", reason: "resume_mismatch" },
     });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].resumeIssue).toBe("partial_mismatch"));
-    expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(false);
-    expect(hasButton(mounted!.container, "从头重新传输这个传输任务")).toBe(true);
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/mismatch");
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(
         3,
@@ -680,14 +680,14 @@ describe("transfer resume eligibility", () => {
     const resumeAttempt = useTransferStore.getState().tasks[0].attemptId;
     second.reject({
       code: "not_found",
-      message: "暂存文件不存在或已过期",
+      message: "The staged file does not exist or has expired",
       detail: { resource: "local_staging", reason: "staged_not_found" },
     });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].resumeIssue).toBe("local_staging_missing"));
     expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/expired");
-    expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(false);
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() => expect(mocks.pickLocalFile).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(
@@ -722,12 +722,12 @@ describe("transfer resume eligibility", () => {
       await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(2));
       if (eventOrder === "before") emitProgress(task.id, 0, 0, true);
       second.reject({ code: "not_found", message: "remote missing", detail: { resource: "path" } });
-      await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("未找到对应内容，可能已被删除"));
+      await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("The content was not found. It may have been deleted."));
       if (eventOrder === "after") emitProgress(task.id, 0, 0, true);
       expect(useTransferStore.getState().tasks[0].transferred).toBe(40);
       expect(useTransferStore.getState().tasks[0].total).toBe(100);
       expect(mocks.discardStaged).not.toHaveBeenCalledWith(localPath);
-      expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(true);
+      expect(hasButton(mounted!.container, "Resume this transfer")).toBe(true);
 
       clickResume(task.id);
       await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(3));
@@ -750,11 +750,11 @@ describe("transfer resume eligibility", () => {
     clickResume(task.id);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
     second.reject({ code: "not_found", message: "remote missing", detail: { resource: "path" } });
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("未找到对应内容，可能已被删除"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("The content was not found. It may have been deleted."));
     expect(useTransferStore.getState().tasks[0].resumeIssue).toBeUndefined();
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/remote-error");
-    expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(true);
-    expect(hasButton(mounted!.container, "从头重新传输这个传输任务")).toBe(false);
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(true);
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(false);
 
     clickResume(task.id);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(3));
@@ -778,14 +778,14 @@ describe("transfer resume eligibility", () => {
     const resumeAttempt = useTransferStore.getState().tasks[0].attemptId;
     second.reject({
       code: "not_found",
-      message: "暂存文件不存在或已过期",
+      message: "The staged file does not exist or has expired",
       detail: { resource: "local_staging", reason: "staged_not_found" },
     });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].resumeIssue).toBe("local_staging_missing"));
     expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/expired-download");
-    expect(hasButton(mounted!.container, "续传这个传输任务")).toBe(false);
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
 
-    click(button(mounted!.container, "从头重新传输这个传输任务"));
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() => expect(mocks.pickSavePath).toHaveBeenCalledWith("file"));
     await waitFor(() =>
       expect(mocks.download).toHaveBeenNthCalledWith(
@@ -831,7 +831,7 @@ describe("transfer resume eligibility", () => {
     expect(mocks.write.mock.calls[0][0].attemptId).toBe(task.attemptId);
     emitProgress(task.id, 3, 7, true);
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')?.textContent).not.toContain("续传");
+    expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')?.textContent).not.toContain("Resume");
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 });

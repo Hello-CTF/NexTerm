@@ -86,7 +86,7 @@ describe("CommandBlockManager OSC 133 blocks", () => {
   it("falls back to a placeholder when neither keystrokes nor echo exist", () => {
     const { manager, latest } = managerWith([""]);
     manager.feedOSC133("C", null);
-    expect(latest()[0].command).toBe("（命令）");
+    expect(latest()[0].command).toBe("(command)");
   });
 
   it("closes a dangling block on A without an exit code", () => {

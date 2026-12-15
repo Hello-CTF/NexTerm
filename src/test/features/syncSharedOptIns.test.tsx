@@ -33,7 +33,7 @@ function mountSection(value = MIXED, onChange = vi.fn()) {
 }
 
 function openDialog() {
-  const manage = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "管理同步项")!;
+  const manage = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Manage sync items")!;
   click(manage);
 }
 
@@ -68,7 +68,7 @@ describe("Shared SyncOptInSection toggles", () => {
     // Safety notes must survive the move into the dialog
     expect(dialog()!.textContent).toContain("含 API 密钥的档案仅在凭据库解锁时同步");
     expect(dialog()!.textContent).toContain("离开本机前和写入前都会再次脱敏疑似密钥");
-    expect([...dialog()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["基础", "AI", "自动化"]);
+    expect([...dialog()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Basic", "AI", "Automation"]);
   });
 
   it("builds the summary from the on/off state", () => {
@@ -96,7 +96,7 @@ describe("Shared SyncOptInSection toggles", () => {
     openDialog();
     await flush();
     const box = boxFor("aiPermission");
-    expect(box.closest("label")?.textContent).toContain("AI 权限、授权与拦截规则");
+    expect(box.closest("label")?.textContent).toContain("AI permissions, authorizations, and block rules");
     expect(box.checked).toBe(false);
     expect(box.indeterminate).toBe(false);
     click(box);
@@ -123,7 +123,7 @@ describe("Shared SyncOptInSection toggles", () => {
     await flush();
     click(boxFor("memory"));
     await flush();
-    const done = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "完成")!;
+    const done = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Done")!;
     click(done);
     await flush();
     expect(dialog()).toBeNull();
@@ -145,9 +145,9 @@ function Harness() {
 
 describe("Both consoles share unified copy constants", () => {
   it("exposes unified title, status, and guide constants", () => {
-    expect(SYNC_CONSOLE_TITLE).toBe("账号同步");
-    expect(SYNC_AUTO_BADGE).toBe("自动同步");
-    expect(SYNC_INTERVAL_LABEL).toBe("每 60 秒");
-    expect(SYNC_MERGE_GUIDE).toBe("数据将在本机与服务端之间自动同步。");
+    expect(SYNC_CONSOLE_TITLE).toBe("Account sync");
+    expect(SYNC_AUTO_BADGE).toBe("Auto sync");
+    expect(SYNC_INTERVAL_LABEL).toBe("Every 60 seconds");
+    expect(SYNC_MERGE_GUIDE).toBe("Data syncs automatically between this device and the server.");
   });
 });

@@ -136,7 +136,7 @@ func TestDoneAndProviderFailureHaveSingleTerminal(t *testing.T) {
 		events := waitClosed(t, stream)
 		done, failed := counts(events)
 		last := events[len(events)-1]
-		if done != 1 || failed != 0 || last.Answer != "finished" || last.Status != EndCompleted || last.Reason != "任务完成" {
+		if done != 1 || failed != 0 || last.Answer != "finished" || last.Status != EndCompleted || last.Reason != "Task completed" {
 			t.Fatalf("events=%+v", events)
 		}
 	})

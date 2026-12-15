@@ -45,7 +45,7 @@ describe("script prompts", () => {
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="text"]');
     expect(inputs[0].value).toBe("8080");
     setInputValue(inputs[0], "9090");
-    clickButton(container.querySelectorAll("form")[0], "提交");
+    clickButton(container.querySelectorAll("form")[0], "Submit");
     await flush();
     expect(onRespond).toHaveBeenCalledTimes(1);
     expect(onRespond.mock.calls[0][0].id).toBe("p1");
@@ -69,7 +69,7 @@ describe("script prompts", () => {
     expect(container.textContent).toContain("保密输入");
     setInputValue(field, "hunter2");
     expect(container.textContent).not.toContain("hunter2");
-    clickButton(container.querySelectorAll("form")[0], "提交");
+    clickButton(container.querySelectorAll("form")[0], "Submit");
     await flush();
     expect(onRespond.mock.calls[0].slice(1)).toEqual(["hunter2", false]);
     expect(field.value).toBe("");
@@ -77,7 +77,7 @@ describe("script prompts", () => {
 
   it("answers a confirm prompt yes or no", async () => {
     const onRespond = mountPrompts([prompt({ kind: "confirm", variable: undefined, default: undefined, text: "Restart?" })]);
-    clickButton(view!.container, "否");
+    clickButton(view!.container, "No");
     await flush();
     expect(onRespond.mock.calls[0].slice(1)).toEqual(["no", false]);
   });

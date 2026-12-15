@@ -31,7 +31,7 @@ func TestCommandRuleDecisionReasonIsGrantRule(t *testing.T) {
 	}
 	restart := ClassifyCommand("systemctl restart nginx", nil)
 	got := grants.Evaluate(ctx, Config{Mode: ReadWrite}, restart, nil, "device-a", "exec_commands", "run-1")
-	if got.Action != ActionAllow || got.Reason != "授权规则" {
+	if got.Action != ActionAllow || got.Reason != "Authorization rules" {
 		t.Fatalf("command rule decision = %+v", got)
 	}
 	if _, err := grants.AddRule(ctx, "device-a", "write_file", "/var/log/**", RuleScope{}, time.Time{}); err != nil {
@@ -39,7 +39,7 @@ func TestCommandRuleDecisionReasonIsGrantRule(t *testing.T) {
 	}
 	write := Confirm(KindWriteFS, "write")
 	got = grants.EvaluateResource(ctx, Config{Mode: ReadWrite}, write, nil, "device-a", "write_file", "run-1", Resource{Action: "write_file", Path: "/var/log/x"})
-	if got.Action != ActionAllow || got.Reason != "路径规则授权" {
+	if got.Action != ActionAllow || got.Reason != "Path rule authorization" {
 		t.Fatalf("path rule decision = %+v", got)
 	}
 }

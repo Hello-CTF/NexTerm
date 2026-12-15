@@ -216,7 +216,7 @@ describe("AiSidebar pending references", () => {
     await flush();
     click(view!.container.querySelector("[data-ref-source]")!);
     expect(setActiveTab).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", "来源终端已关闭");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "The source terminal is closed");
   });
 
   it("jumps back to the source tab of its workspace and keeps the chip", async () => {

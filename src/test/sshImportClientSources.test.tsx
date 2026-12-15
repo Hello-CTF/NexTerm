@@ -125,18 +125,18 @@ describe("SSH import from other clients", () => {
     mounted = mountDialog();
     await flush();
     clickButton(mounted.container, "Xshell");
-    expect(button(mounted.container, "预览").disabled).toBe(true);
-    clickButton(mounted.container, "选择文件夹…");
-    await waitForRendered(() => expect(button(mounted!.container, "预览").disabled).toBe(false));
+    expect(button(mounted.container, "Preview").disabled).toBe(true);
+    clickButton(mounted.container, "Choose folder…");
+    await waitForRendered(() => expect(button(mounted!.container, "Preview").disabled).toBe(false));
     expect(mocks.openFolder).toHaveBeenCalledTimes(1);
     expect(mocks.openFile).not.toHaveBeenCalled();
-    clickButton(mounted.container, "预览");
+    clickButton(mounted.container, "Preview");
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("db01.example.com"));
     expect(mocks.preview).toHaveBeenCalledWith({ source: "xshell", path: "/home/alice/Xshell/Sessions" });
     expect(mounted.container.textContent).toContain("生产/数据库");
-    expect(mounted.container.textContent).toContain("密码未导入");
+    expect(mounted.container.textContent).toContain("Passwords not imported");
 
-    clickButton(mounted.container, "导入选中项");
+    clickButton(mounted.container, "Import selected");
     await waitFor(() => expect(mocks.apply).toHaveBeenCalledTimes(1));
     expect(mocks.apply.mock.calls[0][0]).toMatchObject({
       source: "xshell",
@@ -151,15 +151,15 @@ describe("SSH import from other clients", () => {
     mounted = mountDialog();
     await flush();
     clickButton(mounted.container, "PuTTY");
-    clickButton(mounted.container, "选择文件…");
-    await waitForRendered(() => expect(button(mounted!.container, "预览").disabled).toBe(false));
-    expect(mocks.openFile).toHaveBeenCalledWith([{ name: "PuTTY 会话导出文件（.reg）", extensions: ["reg"] }]);
+    clickButton(mounted.container, "Choose file…");
+    await waitForRendered(() => expect(button(mounted!.container, "Preview").disabled).toBe(false));
+    expect(mocks.openFile).toHaveBeenCalledWith([{ name: "PuTTY session export (.reg)", extensions: ["reg"] }]);
     const input = mounted.container.querySelector<HTMLInputElement>("input.font-mono");
     expect(input?.value).toBe("/home/alice/putty.reg");
 
     clickButton(mounted.container, "MobaXterm");
     expect(mounted.container.querySelector<HTMLInputElement>("input.font-mono")?.value).toBe("");
-    expect(button(mounted.container, "预览").disabled).toBe(true);
+    expect(button(mounted.container, "Preview").disabled).toBe(true);
   });
 
   it("previews the PuTTY registry without a file on Windows", async () => {
@@ -167,8 +167,8 @@ describe("SSH import from other clients", () => {
     mounted = mountDialog();
     await flush();
     clickButton(mounted.container, "PuTTY");
-    expect(button(mounted.container, "预览").disabled).toBe(false);
-    clickButton(mounted.container, "预览");
+    expect(button(mounted.container, "Preview").disabled).toBe(false);
+    clickButton(mounted.container, "Preview");
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     expect(mocks.preview).toHaveBeenCalledWith({ source: "putty", path: undefined });
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("db01.example.com"));
@@ -179,9 +179,9 @@ describe("SSH import from other clients", () => {
     mounted = mountDialog();
     await flush();
     clickButton(mounted.container, "Xshell");
-    expect(mounted.container.querySelector<HTMLInputElement>("input.font-mono")?.placeholder).toBe("留空自动查找默认位置");
-    expect(button(mounted.container, "预览").disabled).toBe(false);
-    clickButton(mounted.container, "预览");
+    expect(mounted.container.querySelector<HTMLInputElement>("input.font-mono")?.placeholder).toBe("Leave empty to look in the default location automatically");
+    expect(button(mounted.container, "Preview").disabled).toBe(false);
+    clickButton(mounted.container, "Preview");
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     expect(mocks.preview).toHaveBeenCalledWith({ source: "xshell", path: undefined });
   });
@@ -190,13 +190,13 @@ describe("SSH import from other clients", () => {
     mocks.openFile.mockResolvedValue("/home/alice/exported_config");
     mounted = mountDialog();
     await flush();
-    clickButton(mounted.container, "选择文件…");
+    clickButton(mounted.container, "Choose file…");
     await waitForRendered(() =>
       expect(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')?.value).toBe(
         "/home/alice/exported_config",
       ),
     );
-    clickButton(mounted.container, "预览");
+    clickButton(mounted.container, "Preview");
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     expect(mocks.preview).toHaveBeenCalledWith({ source: "ssh-config", path: "/home/alice/exported_config" });
   });
@@ -209,7 +209,7 @@ describe("SSH import from other clients", () => {
     if (!input) throw new Error("path input missing");
     setInputValue(input, "  /srv/crt/Sessions  ");
     await flush();
-    click(button(mounted.container, "预览"));
+    click(button(mounted.container, "Preview"));
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     expect(mocks.preview).toHaveBeenCalledWith({ source: "securecrt", path: "/srv/crt/Sessions" });
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("db01.example.com"));

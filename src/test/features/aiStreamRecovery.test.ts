@@ -215,15 +215,15 @@ describe("stream recovery: sequence cursor and reorder", () => {
       confirmationNonce: "n1",
       seq: 2,
     });
-    const result = s.pushEvent(1, { type: "canceled", message: "已停止", seq: 3 });
+    const result = s.pushEvent(1, { type: "canceled", message: "Stopped", seq: 3 });
     expect(result.terminal).toBe("canceled");
     const state = s.getState();
     expect(state.attempts[0].outcome).toBe("canceled");
     const tool = state.items.find((i) => i.role === "tool");
-    expect(tool).toMatchObject({ summary: "已停止" });
+    expect(tool).toMatchObject({ summary: "Stopped" });
     const card = state.items.find((i) => i.role === "confirm");
-    expect(card).toMatchObject({ resolution: "本次回答已停止，无需再处理" });
-    expect(state.items.at(-1)).toMatchObject({ role: "outcome", outcome: "canceled", text: "已停止" });
+    expect(card).toMatchObject({ resolution: "This answer was stopped. No further action is needed." });
+    expect(state.items.at(-1)).toMatchObject({ role: "outcome", outcome: "canceled", text: "Stopped" });
   });
 
   it("error and done outcomes settle still-running tools and record retryability", () => {
@@ -232,7 +232,7 @@ describe("stream recovery: sequence cursor and reorder", () => {
     errored.s.pushEvent(1, { type: "toolCall", id: "c1", name: "exec", display: "ls", seq: 1 });
     errored.s.pushEvent(1, { type: "error", message: "boom", retryable: true, seq: 2 });
     const errorState = errored.s.getState();
-    expect(errorState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "回答出错而中断" });
+    expect(errorState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "The answer was interrupted by an error" });
     expect(errorState.items.at(-1)).toMatchObject({ outcome: "error", retryable: true });
 
     const nonRetryable = stream();
@@ -245,7 +245,7 @@ describe("stream recovery: sequence cursor and reorder", () => {
     done.s.pushEvent(1, { type: "toolCall", id: "c1", name: "exec", display: "ls", seq: 1 });
     done.s.pushEvent(1, { type: "done", answer: "Answer", seq: 2 });
     const doneState = done.s.getState();
-    expect(doneState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "未返回结果" });
+    expect(doneState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "No result returned" });
     expect(doneState.attempts[0].outcome).toBe("done");
   });
 
@@ -267,7 +267,7 @@ describe("stream recovery: sequence cursor and reorder", () => {
     expect(replayed.terminal).toBe("done");
     const outcomes = s.getState().items.filter((i) => i.role === "outcome");
     expect(outcomes).toHaveLength(1);
-    expect(outcomes[0]).toMatchObject({ outcome: "done", text: "回答已完成" });
+    expect(outcomes[0]).toMatchObject({ outcome: "done", text: "Answer complete" });
   });
 
   it("rejected fillers drain buffered error and canceled terminals without duplicate outcomes", () => {
@@ -280,19 +280,19 @@ describe("stream recovery: sequence cursor and reorder", () => {
     expect(errorFiller.terminal).toBe("error");
     const errorState = errored.s.getState();
     expect(errorState.attempts[0].outcome).toBe("error");
-    expect(errorState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "回答出错而中断" });
+    expect(errorState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "The answer was interrupted by an error" });
     expect(errorState.items.filter((i) => i.role === "outcome")).toHaveLength(1);
 
     const canceled = stream();
     canceled.s.beginRun(1);
     canceled.s.pushEvent(1, { type: "toolCall", id: "c1", name: "exec", display: "ls", seq: 1 });
-    canceled.s.pushEvent(1, { type: "canceled", message: "已停止", seq: 3 });
+    canceled.s.pushEvent(1, { type: "canceled", message: "Stopped", seq: 3 });
     const cancelFiller = canceled.s.pushEvent(1, { type: "steered", text: "More", seq: 2 });
     expect(cancelFiller.accepted).toBe(false);
     expect(cancelFiller.terminal).toBe("canceled");
     const cancelState = canceled.s.getState();
     expect(cancelState.attempts[0].outcome).toBe("canceled");
-    expect(cancelState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "已停止" });
+    expect(cancelState.items.find((i) => i.role === "tool")).toMatchObject({ summary: "Stopped" });
     expect(cancelState.items.filter((i) => i.role === "outcome")).toHaveLength(1);
   });
 
@@ -302,7 +302,7 @@ describe("stream recovery: sequence cursor and reorder", () => {
     s.pushEvent(1, { type: "toolCall", id: "c1", name: "exec", display: "ls", seq: 1 });
     s.cancelRun(1, true);
     const tool = s.getState().items.find((i) => i.role === "tool");
-    expect(tool).toMatchObject({ summary: "已停止" });
+    expect(tool).toMatchObject({ summary: "Stopped" });
   });
 });
 
@@ -407,10 +407,10 @@ describe("AiSidebar stream recovery", () => {
   it("settles with a canceled outcome when the server reports user cancel", async () => {
     await send("Hello");
     emit({ type: "delta", text: "半截", seq: 1 });
-    emit({ type: "canceled", message: "已停止", seq: 2 });
+    emit({ type: "canceled", message: "Stopped", seq: 2 });
     await flush();
 
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
     expect(textOf(view!)).not.toContain("本轮出错");
     expect(useUi.getState().aiBusy).toBe(false);
   });
@@ -434,7 +434,7 @@ describe("AiSidebar stream recovery", () => {
     await flush();
 
     expect(textOf(view!)).toContain("本次回答失败：模型超时");
-    clickButton(view!.container, "重试");
+    clickButton(view!.container, "Retry");
     await flush();
 
     expect(mocks.chat).toHaveBeenCalledTimes(2);
@@ -453,21 +453,21 @@ describe("AiSidebar stream recovery", () => {
     expect(text).not.toContain("本次回答失败");
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
     const buttons = [...view!.container.querySelectorAll("button")].map((button) => button.textContent?.trim());
-    expect(buttons).not.toContain("重试");
+    expect(buttons).not.toContain("Retry");
 
     const textarea = view!.container.querySelector("textarea")!;
     setInputValue(textarea, "草稿");
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
 
     expect(mocks.chat).toHaveBeenCalledTimes(2);
     const secondCall = mocks.chat.mock.calls[1][0] as { message: string; conversationId: string; planMode?: boolean };
-    expect(secondCall.message).toBe("继续");
+    expect(secondCall.message).toBe("Continue");
     expect(secondCall.conversationId).toBe("conv-1");
     expect(secondCall.planMode).toBeFalsy();
     expect(view!.container.querySelector("textarea")!.value).toBe("草稿");
     const after = [...view!.container.querySelectorAll("button")].map((button) => button.textContent?.trim());
-    expect(after).not.toContain("继续");
+    expect(after).not.toContain("Continue");
   });
 
   it("settles when a rejected filler drains the buffered terminal during replay", async () => {
@@ -482,8 +482,8 @@ describe("AiSidebar stream recovery", () => {
     expect(mocks.runEvents).toHaveBeenCalledWith("job-1", 1, 200);
     expect(useUi.getState().aiBusy).toBe(false);
     const text = textOf(view!);
-    expect(text).toContain("回答已完成");
-    expect(text.split("回答已完成").length - 1).toBe(1);
+    expect(text).toContain("Answer complete");
+    expect(text.split("Answer complete").length - 1).toBe(1);
   });
 
   it("settles when a rejected filler arrives live after a buffered terminal", async () => {
@@ -499,8 +499,8 @@ describe("AiSidebar stream recovery", () => {
     emit({ type: "steered", text: "More", seq: 2 });
     await flush();
     expect(useUi.getState().aiBusy).toBe(false);
-    expect(textOf(view!)).toContain("回答已完成");
-    expect(textOf(view!).split("回答已完成").length - 1).toBe(1);
+    expect(textOf(view!)).toContain("Answer complete");
+    expect(textOf(view!).split("Answer complete").length - 1).toBe(1);
   });
 
   it("keeps an honest syncing state on replay failure and succeeds on retry", async () => {
@@ -553,7 +553,7 @@ describe("AiSidebar stream recovery", () => {
     expect(mocks.runEvents).toHaveBeenCalledTimes(1 + AI_RESYNC_MAX_ATTEMPTS);
 
     mocks.runEvents.mockResolvedValue([{ type: "delta", text: "二", seq: 2 }]);
-    clickButton(view!.container, "重新补齐");
+    clickButton(view!.container, "Fill in again");
     await flushReplay();
     expect(textOf(view!)).toContain("已补齐");
     act(runFrames);
@@ -575,7 +575,7 @@ describe("AiSidebar stream recovery", () => {
 
     expect(useUi.getState().aiBusy).toBe(false);
     const settledText = textOf(view!);
-    expect(settledText).toContain("回答已完成");
+    expect(settledText).toContain("Answer complete");
     expect(settledText).not.toContain("正在补齐");
 
     const callsBefore = mocks.runEvents.mock.calls.length;
@@ -684,7 +684,7 @@ describe("AiSidebar stream recovery", () => {
     ]);
     mocks.runEvents.mockResolvedValue([
       { type: "delta", text: "半截回答", seq: 1 },
-      { type: "canceled", message: "已停止", seq: 2 },
+      { type: "canceled", message: "Stopped", seq: 2 },
     ]);
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
@@ -693,7 +693,7 @@ describe("AiSidebar stream recovery", () => {
     await flushReplay();
 
     expect(textOf(view!)).toContain("半截回答");
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
     expect(textOf(view!)).not.toContain("本轮出错");
     expect(useUi.getState().aiBusy).toBe(false);
   });

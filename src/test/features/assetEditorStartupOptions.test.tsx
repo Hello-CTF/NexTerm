@@ -98,7 +98,7 @@ function fillHost(host: string) {
 
 function saveButton(): HTMLButtonElement {
   const button = [...mounted!.container.querySelectorAll("button")].find(
-    (candidate) => candidate.textContent?.trim() === "保存",
+    (candidate) => candidate.textContent?.trim() === "Save",
   );
   if (!button) throw new Error("save button not found");
   return button as HTMLButtonElement;
@@ -148,13 +148,13 @@ describe("AssetEditor SSH startup options", () => {
     mountEditor();
     await flush();
     expandAdvanced();
-    setInputValue(findInput("连接成功后在该终端自动执行"), "echo hello && cd /var/log");
-    chooseSelectOption(mounted!.container, "终端编码", "gbk");
+    setInputValue(findInput("Run automatically in this terminal after connecting"), "echo hello && cd /var/log");
+    chooseSelectOption(mounted!.container, "Terminal encoding", "gbk");
     setInputValue(envTextarea(), "LANG=en_US.UTF-8\nNEXTERM_TEST=1");
     fillName("startup-01");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({
       startupCommand: "echo hello && cd /var/log",
       encoding: "gbk",
@@ -169,7 +169,7 @@ describe("AssetEditor SSH startup options", () => {
     fillName("plain-01");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({});
   });
 
@@ -200,7 +200,7 @@ describe("AssetEditor SSH startup options", () => {
 
     expandAdvanced();
     await flush();
-    expect(findInput("连接成功后在该终端自动执行").value).toBe("echo hi");
+    expect(findInput("Run automatically in this terminal after connecting").value).toBe("echo hi");
     expect(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="终端编码"][aria-haspopup="listbox"]')?.textContent).toContain("gbk");
     expect(envTextarea().value).toBe("A=1");
   });
@@ -220,10 +220,10 @@ describe("AssetEditor SSH startup options", () => {
     expandAdvanced();
     await flush();
 
-    setInputValue(findInput("连接成功后在该终端自动执行"), "");
+    setInputValue(findInput("Run automatically in this terminal after connecting"), "");
     setInputValue(envTextarea(), "");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({});
   });
 
@@ -232,11 +232,11 @@ describe("AssetEditor SSH startup options", () => {
     await flush();
     expandAdvanced();
     setInputValue(findInput("/tmp"), "/ ");
-    setInputValue(findInput("与上传目录相同"), "/tmp/");
+    setInputValue(findInput("Same as the upload directory"), "/tmp/");
     fillName("chroot-01");
     fillHost("10.0.0.8");
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({ pasteUploadDir: "/", pasteTerminalDir: "/tmp" });
   });
 
@@ -249,10 +249,10 @@ describe("AssetEditor SSH startup options", () => {
     await flush();
     expandAdvanced();
     expect(findInput("/tmp").value).toBe("/upload");
-    expect(findInput("与上传目录相同").value).toBe("/home/jail/upload");
-    setInputValue(findInput("与上传目录相同"), "/upload/");
+    expect(findInput("Same as the upload directory").value).toBe("/home/jail/upload");
+    setInputValue(findInput("Same as the upload directory"), "/upload/");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({ pasteUploadDir: "/upload" });
   });
 
@@ -267,7 +267,7 @@ describe("AssetEditor SSH startup options", () => {
     click(box());
     expect(box().checked).toBe(true);
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({ pasteNoRandomDir: true });
   });
 
@@ -279,7 +279,7 @@ describe("AssetEditor SSH startup options", () => {
     expect(box.checked).toBe(true);
     click(box);
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({ pasteUploadDir: "/", pasteTerminalDir: "/tmp" });
   });
 
@@ -289,13 +289,13 @@ describe("AssetEditor SSH startup options", () => {
     expandAdvanced();
     const box = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="覆盖文件前保留 .nexterm-bak 备份"]')!;
     expect(box().checked).toBe(false);
-    expect(mounted!.container.textContent).toContain("覆盖文件前在主机上保留 .nexterm-bak 备份");
+    expect(mounted!.container.textContent).toContain("Keep a .nexterm-bak backup on the host before overwriting a file");
     fillName("bak-01");
     fillHost("10.0.0.9");
     click(box());
     expect(box().checked).toBe(true);
     click(saveButton());
-    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.create.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(createdPayload().options).toEqual({ backupBeforeOverwrite: true });
   });
 
@@ -307,7 +307,7 @@ describe("AssetEditor SSH startup options", () => {
     expect(box.checked).toBe(true);
     click(box);
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({});
   });
 
@@ -317,7 +317,7 @@ describe("AssetEditor SSH startup options", () => {
     expandAdvanced();
     setInputValue(findInput("/tmp"), "");
     click(saveButton());
-    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("正在保存…"));
+    await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({});
   });
 
@@ -330,7 +330,7 @@ describe("AssetEditor SSH startup options", () => {
     await flush();
     expandAdvanced();
     setInputValue(findInput("/tmp"), upload);
-    setInputValue(findInput("与上传目录相同"), terminal);
+    setInputValue(findInput("Same as the upload directory"), terminal);
     fillName("bad-dir");
     fillHost("10.0.0.8");
     click(saveButton());

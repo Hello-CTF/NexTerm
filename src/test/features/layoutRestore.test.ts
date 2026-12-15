@@ -55,7 +55,7 @@ function remoteLayout(assetId: string) {
         tabs: [{
           id: "remote-terminal",
           kind: "terminal",
-          title: "终端",
+          title: "Terminal",
           sessionId: "old-session",
           assetId,
           tabId: "old-tab",
@@ -175,7 +175,7 @@ describe("new-device layout restore", () => {
     expect(restored?.panes[0].tabs[0]?.restorePending).toBe(true);
     expect(restored?.panes[0].tabs[0]?.sessionId).toBeUndefined();
     expect(restored?.panes[0].tabs[0]?.tabId).toBeUndefined();
-    expect(mocks.choice.mock.calls[0][0]).toContain("原资产已不存在，旧连接将跳过");
+    expect(mocks.choice.mock.calls[0][0]).toContain("The original asset no longer exists; the old connection will be skipped");
   });
 
   it("keeps container identity but does not attach an old exec tab after reconnect", async () => {
@@ -200,7 +200,7 @@ describe("new-device layout restore", () => {
     const { layout, useUi } = await boot("known-asset");
     await flushUntil(() => mocks.choice.mock.calls.length === 1);
     useUi.getState().openAppChoice({
-      title: "恢复账号工作区", message: "旧账号布局", options: [], level: "info",
+      title: "Restore account workspaces", message: "旧账号布局", options: [], level: "info",
       resolve: vi.fn(),
     });
     const closeOld = useUi.getState().appChoice!.resolve;

@@ -55,7 +55,7 @@ describe("timelineToCsv", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     expect(csv.endsWith("\r\n")).toBe(true);
     const rows = parseCsv(csv);
-    expect(rows[0]).toEqual(["时间", "来源", "主机", "类型", "命令/操作", "退出码", "耗时 ms", "会话", "详情 JSON"]);
+    expect(rows[0]).toEqual(["Time", "Source", "Host", "Type", "Command/Action", "Exit code", "Duration (ms)", "Sessions", "Details JSON"]);
     expect(rows[1][0]).toBe("2026-01-02T03:04:05.000Z");
     expect(rows[1][2]).toBe("web-01");
     expect(rows[1][4]).toBe("ls");

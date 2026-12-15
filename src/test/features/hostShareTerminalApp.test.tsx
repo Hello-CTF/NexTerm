@@ -59,7 +59,7 @@ describe("HostShareTerminalApp", () => {
   it("disables xterm and input for read-only shares", () => {
     mountApp();
     ready("read");
-    expect(mounted!.container.textContent).toContain("只读");
+    expect(mounted!.container.textContent).toContain("Read-only");
     expect(mocks.terminalProps!.readOnly).toBe(true);
     act(() => mocks.terminalProps!.onInput("ls\r"));
     expect(connection.sendInput).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe("HostShareTerminalApp", () => {
   it("enables xterm and sends input only for read_write", () => {
     mountApp();
     ready("read_write");
-    expect(mounted!.container.textContent).toContain("可读写");
+    expect(mounted!.container.textContent).toContain("Read and write");
     expect(mocks.terminalProps!.readOnly).toBe(false);
     act(() => mocks.terminalProps!.onInput("ls\r"));
     expect(connection.sendInput).toHaveBeenCalledWith("ls\r");
@@ -79,8 +79,8 @@ describe("HostShareTerminalApp", () => {
     ready("read_write");
     act(() => mocks.terminalProps!.onInput("before-shrink"));
     ready("read");
-    expect(mounted!.container.textContent).toContain("只读");
-    expect(mounted!.container.textContent).not.toContain("可读写");
+    expect(mounted!.container.textContent).toContain("Read-only");
+    expect(mounted!.container.textContent).not.toContain("Read and write");
     expect(mocks.terminalProps!.readOnly).toBe(true);
     act(() => mocks.terminalProps!.onInput("after-shrink"));
     expect(connection.sendInput).toHaveBeenCalledTimes(1);
@@ -90,25 +90,25 @@ describe("HostShareTerminalApp", () => {
     mountApp();
     ready("read_write");
     act(() => {
-      mocks.handlers!.onError({ code: "forbidden", message: "主机分享已撤销" });
+      mocks.handlers!.onError({ code: "forbidden", message: "The host share has been revoked" });
       mocks.handlers!.onClose({ code: 1008, reason: "share terminated", wasClean: true });
     });
     await flush();
-    expect(mounted!.container.textContent).toContain("主机分享已撤销");
+    expect(mounted!.container.textContent).toContain("The host share has been revoked");
   });
 
   it("offers retry when the device is offline", () => {
     mountApp();
     act(() => mocks.handlers!.onError({ code: "disconnected", message: "device agent offline" }));
     expect(mounted!.container.textContent).toContain("device agent offline");
-    expect([...mounted!.container.querySelectorAll("button")].some((button) => button.textContent === "重新连接")).toBe(true);
+    expect([...mounted!.container.querySelectorAll("button")].some((button) => button.textContent === "Reconnect")).toBe(true);
   });
 
   it("shows normal termination and closes the connection on unmount", () => {
     mountApp();
     ready("read");
     act(() => mocks.handlers!.onClose({ code: 1000, reason: "share ended", wasClean: true }));
-    expect(mounted!.container.textContent).toContain("分享的终端已结束");
+    expect(mounted!.container.textContent).toContain("The shared terminal has ended");
     mounted!.unmount();
     mounted = undefined;
     expect(connection.close).toHaveBeenCalledTimes(1);
@@ -118,7 +118,7 @@ describe("HostShareTerminalApp", () => {
     mountApp();
     ready("read");
     act(() => mocks.handlers!.onClose({ code: 1006, reason: "", wasClean: false }));
-    const button = [...mounted!.container.querySelectorAll("button")].find((item) => item.textContent === "重新连接")!;
+    const button = [...mounted!.container.querySelectorAll("button")].find((item) => item.textContent === "Reconnect")!;
     await act(async () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

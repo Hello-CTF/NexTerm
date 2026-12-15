@@ -94,7 +94,7 @@ describe("slash command menu", () => {
     mocks.skillsList.mockResolvedValue([
       { name: "nginx-check", description: "检查 nginx 配置", disabled: false },
       { name: "disk-report", description: "整理磁盘占用", disabled: false },
-      { name: "old-skill", description: "已停用", disabled: true },
+      { name: "old-skill", description: "Disabled", disabled: true },
     ]);
     useUi.setState({ rightOpen: true, aiBusy: false, takeover: null, pushToast: mocks.toast, workspaces: [], aiBoards: {}, sessions: [] });
     view = mount(createElement(AccountAiSidebar, { sessionId: "s1", tabId: "t1" }));
@@ -152,7 +152,7 @@ describe("slash command menu", () => {
     press("Enter");
     await flush();
     expect(composer().value).toBe("");
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已开启计划模式");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Plan mode turned on");
   });
 
   it("switches this conversation's model through /model without changing the default", async () => {
@@ -176,7 +176,7 @@ describe("slash command menu", () => {
     press("Enter");
     await flush();
     expect(mocks.compact).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", "当前无对话内容，无需压缩");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "There is no conversation content to compress");
   });
 
   it("does not open for a slash inside the message", async () => {

@@ -112,7 +112,7 @@ import type { FileEntryDto } from "../../ipc/types";
 const GROUP = {
   id: "g1",
   parentId: null,
-  name: "生产",
+  name: "Production",
   sort: 0,
   createdAt: 1,
   updatedAt: 1,
@@ -259,7 +259,7 @@ describe("AssetTree keyboard navigation", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("web-1"));
 
     expect(mounted!.container.querySelector('[role="tree"][aria-label="资产"]')).not.toBeNull();
-    const group = itemByText(mounted!.container, "生产");
+    const group = itemByText(mounted!.container, "Production");
     expect(group.getAttribute("aria-expanded")).toBe("true");
     expect(group.getAttribute("aria-level")).toBe("1");
     const asset = itemByText(mounted!.container, "web-1");
@@ -273,7 +273,7 @@ describe("AssetTree keyboard navigation", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("db-1"));
 
-    const group = itemByText(mounted!.container, "生产");
+    const group = itemByText(mounted!.container, "Production");
     act(() => group.focus());
     keyDown(group, "ArrowLeft");
     expect(group.getAttribute("aria-expanded")).toBe("false");
@@ -311,11 +311,11 @@ describe("AssetTree keyboard navigation", () => {
     const asset = itemByText(mounted!.container, "web-1");
     act(() => asset.focus());
     keyDown(asset, "ArrowDown");
-    expect(document.activeElement).toBe(itemByText(mounted!.container, "生产"));
+    expect(document.activeElement).toBe(itemByText(mounted!.container, "Production"));
     keyDown(document.activeElement as HTMLElement, "ArrowDown");
     expect(document.activeElement).toBe(itemByText(mounted!.container, "db-1"));
     keyDown(document.activeElement as HTMLElement, "ArrowUp");
-    expect(document.activeElement).toBe(itemByText(mounted!.container, "生产"));
+    expect(document.activeElement).toBe(itemByText(mounted!.container, "Production"));
   });
 
   it("labels row actions and reveals them on focus-within", async () => {
@@ -579,7 +579,7 @@ describe("FileTree keyboard navigation", () => {
     expect(dir.getAttribute("aria-selected")).toBe("true");
     expect(
       [...mounted!.container.querySelectorAll('[role="menuitem"]')].some((b) =>
-        b.textContent?.includes("打包下载当前目录"),
+        b.textContent?.includes("Download current directory as archive"),
       ),
     ).toBe(true);
 

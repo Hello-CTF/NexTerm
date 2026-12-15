@@ -35,13 +35,13 @@ import { flush, mount, waitForRendered } from "./reactTestUtils";
 import type { SessionInfo } from "../../ipc/commands";
 
 function session(kind: string, id: string): SessionInfo {
-  return { id, assetId: `${kind}-asset`, name: kind === "local" ? "本机" : id, kind, status: "connected", tabs: [], createdAt: 0 };
+  return { id, assetId: `${kind}-asset`, name: kind === "local" ? "This computer" : id, kind, status: "connected", tabs: [], createdAt: 0 };
 }
 
 const localWorkspace: Workspace = {
   id: "ws-local",
   kind: "session",
-  title: "本机",
+  title: "This computer",
   sessionId: "local-1",
   assetId: "local-asset",
   assetKind: "local",
@@ -79,7 +79,7 @@ describe("local terminals in the local helper", () => {
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
-      const regular = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "临时终端");
+      const regular = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Temporary terminal");
       await waitForRendered(() => expect(regular?.disabled).toBe(false));
       await act(async () => regular!.click());
       await flush();
@@ -152,8 +152,8 @@ describe("local terminals in the local helper", () => {
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
-      expect(view.container.textContent).toContain("可更新");
-      expect(view.container.textContent).toContain("运行中");
+      expect(view.container.textContent).toContain("Update available");
+      expect(view.container.textContent).toContain("Running");
       expect([...view.container.querySelectorAll("button")].some((button) => button.textContent?.includes("结束 1 个会话"))).toBe(true);
     } finally {
       view.unmount();
@@ -166,7 +166,7 @@ describe("local terminals in the local helper", () => {
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
-      expect(view.container.textContent).toContain("数量未知的会话");
+      expect(view.container.textContent).toContain("Sessions of unknown number");
     } finally {
       view.unmount();
     }

@@ -121,7 +121,7 @@ describe("TranscriptShareMenu", () => {
   });
 
   it("shows the create error", async () => {
-    mocks.create.mockRejectedValue(new Error("回放内容加密后超过 32 MiB 上限，无法分享"));
+    mocks.create.mockRejectedValue(new Error("The encrypted replay exceeds the 32 MiB limit and cannot be shared"));
     mounted = mount(createElement(TranscriptShareMenu, { summary: summary() }));
     await openMenu();
     await act(async () => {
@@ -133,9 +133,9 @@ describe("TranscriptShareMenu", () => {
   });
 
   it.each([
-    ["not synced", { syncOptIn: false }, "开启该记录的同步后才能分享"],
-    ["still recording", { endedAt: null, active: true }, "记录结束后才能分享"],
-    ["metadata only", { contentOmitted: true }, "该记录只同步了元数据，没有可分享的内容"],
+    ["not synced", { syncOptIn: false }, "Turn on sync for this record before sharing it"],
+    ["still recording", { endedAt: null, active: true }, "The record can be shared once it has ended"],
+    ["metadata only", { contentOmitted: true }, "This record only synced its metadata and has no content to share"],
   ])("is disabled when %s", async (_name, overrides, reason) => {
     mounted = mount(createElement(TranscriptShareMenu, { summary: summary(overrides as Partial<TranscriptSummary>) }));
     await flush();
@@ -147,7 +147,7 @@ describe("TranscriptShareMenu", () => {
     mocks.web = false;
     mocks.linkGet.mockResolvedValue({ url: "", username: "", hasPassword: false });
     mounted = mount(createElement(TranscriptShareMenu, { summary: summary() }));
-    await flushUntil(() => trigger().title === "连接服务器账号后才能分享回放链接");
+    await flushUntil(() => trigger().title === "Connect a server account to share replay links");
     expect(trigger().disabled).toBe(true);
   });
 

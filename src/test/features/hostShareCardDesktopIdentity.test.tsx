@@ -88,8 +88,8 @@ afterEach(() => {
 
 async function openViewer() {
   mounted = mount(createElement(QueryClientProvider, { client }, createElement(ShareCard)));
-  await flushUntil(() => [...document.querySelectorAll("button")].some((button) => button.textContent === "打开终端"));
-  const open = [...document.querySelectorAll("button")].find((button) => button.textContent === "打开终端")!;
+  await flushUntil(() => [...document.querySelectorAll("button")].some((button) => button.textContent === "Open terminal"));
+  const open = [...document.querySelectorAll("button")].find((button) => button.textContent === "Open terminal")!;
   await act(async () => {
     open.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
@@ -167,6 +167,6 @@ describe("ShareCard desktop stable session identity", () => {
     await invalidation;
     await flushUntil(() => mocks.closed.mock.calls.length === 1);
     expect(mocks.closed).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).toContain("登录服务端账号后可用");
+    expect(document.body.textContent).toContain("Available after signing in to a server account");
   });
 });

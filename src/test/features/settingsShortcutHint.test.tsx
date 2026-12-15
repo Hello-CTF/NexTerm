@@ -98,15 +98,15 @@ describe("settings shortcut list platform hint", () => {
   it("advertises Ctrl+Shift+F for terminal search on non-mac platforms, leaving Ctrl+F to the shell", async () => {
     await show();
     const rows = shortcutRows();
-    expect(rows).toContainEqual(["Ctrl+Shift+F", "终端内搜索"]);
-    expect(rows).not.toContainEqual(["Ctrl+F", "终端内搜索"]);
+    expect(rows).toContainEqual(["Ctrl+Shift+F", "Search in terminal"]);
+    expect(rows).not.toContainEqual(["Ctrl+F", "Search in terminal"]);
   });
 
   it("advertises ⌘F for terminal search on macOS", async () => {
     harness.mac = true;
     await show();
     const rows = shortcutRows();
-    expect(rows).toContainEqual(["⌘+F", "终端内搜索"]);
-    expect(rows).not.toContainEqual(["Ctrl+F", "终端内搜索"]);
+    expect(rows).toContainEqual(["⌘+F", "Search in terminal"]);
+    expect(rows).not.toContainEqual(["Ctrl+F", "Search in terminal"]);
   });
 });

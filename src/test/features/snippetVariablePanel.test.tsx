@@ -55,7 +55,7 @@ const parameterizedSnippet = {
 
 let mounted: MountedView | undefined;
 
-function actionButton(action: "插入" | "执行" | "编辑"): HTMLButtonElement {
+function actionButton(action: "Insert" | "Run" | "Edit"): HTMLButtonElement {
   const button = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${action}片段「parameterized」"]`);
   if (!button) throw new Error("snippet action button not found");
   return button;
@@ -123,7 +123,7 @@ describe("snippet variable prompt integration", () => {
   it("collects defaults and multiline values, resolves the active asset, and writes the rendered command", async () => {
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("parameterized") ?? false);
-    click(actionButton("执行"));
+    click(actionButton("Run"));
     await flushUntil(() => document.body.textContent?.includes("填写片段变量") ?? false);
 
     const dialog = promptDialog();
@@ -134,13 +134,13 @@ describe("snippet variable prompt integration", () => {
     expect(dialog.querySelectorAll("input, textarea")).toHaveLength(2);
     expect(mocks.write).not.toHaveBeenCalled();
 
-    clickButton(dialog, "继续");
+    clickButton(dialog, "Continue");
     await flush();
     expect(dialog.textContent).toContain("必填变量「script」不能为空");
     expect(mocks.write).not.toHaveBeenCalled();
 
     setInputValue(script, "printf one\nprintf two");
-    clickButton(dialog, "继续");
+    clickButton(dialog, "Continue");
     await flushUntil(() => mocks.write.mock.calls.length === 1);
     expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("包含回车或换行"), expect.anything());
     expect(writtenText()).toBe("run nginx on api-a 10.0.0.1 production, web: printf one\nprintf two\r");
@@ -151,7 +151,7 @@ describe("snippet variable prompt integration", () => {
     mocks.snippetList.mockResolvedValue([{ ...parameterizedSnippet, body: "echo {{asset.environment}}" }]);
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("parameterized") ?? false);
-    click(actionButton("执行"));
+    click(actionButton("Run"));
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
 
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("未识别的变量"));
@@ -163,12 +163,12 @@ describe("snippet variable prompt integration", () => {
     mocks.snippetList.mockResolvedValue([{ ...parameterizedSnippet, body: "echo {{service}}" }]);
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("parameterized") ?? false);
-    click(actionButton("插入"));
+    click(actionButton("Insert"));
     await flushUntil(() => document.body.textContent?.includes("填写片段变量") ?? false);
     const input = promptDialog().querySelector<HTMLInputElement>('input[aria-label="变量 service"]');
     if (!input) throw new Error("service input not found");
     setInputValue(input, "worker");
-    clickButton(promptDialog(), "继续");
+    clickButton(promptDialog(), "Continue");
     await flushUntil(() => mocks.write.mock.calls.length === 1);
 
     expect(writtenText()).toBe("echo worker");
@@ -178,10 +178,10 @@ describe("snippet variable prompt integration", () => {
   it("saves the original template rather than a rendered body when editing", async () => {
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("parameterized") ?? false);
-    click(actionButton("编辑"));
+    click(actionButton("Edit"));
     const editor = mounted.container.querySelectorAll<HTMLElement>(".nx-modal")[1];
     if (!editor) throw new Error("snippet editor not found");
-    clickButton(editor, "保存");
+    clickButton(editor, "Save");
     await flushUntil(
       () => mocks.snippetUpdate.mock.calls.length === 1 && mounted?.container.querySelectorAll(".nx-modal").length === 1,
     );

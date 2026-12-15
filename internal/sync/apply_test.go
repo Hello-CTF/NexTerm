@@ -280,9 +280,9 @@ func TestApplyObjectsCredentialVaultLocked(t *testing.T) {
 	credentialID := ids.New()
 
 	result := mustApplyObjects(t, instance,
-		applyGroupObject(t, groupID, "分组", 100),
+		applyGroupObject(t, groupID, "Group", 100),
 		ApplyObject{ID: credentialID, Kind: KindCredential, Payload: applyPayload(t, credentialObject{
-			ID: credentialID, Name: "凭据", Kind: "password", Secret: "s3cret", UpdatedAt: 100,
+			ID: credentialID, Name: "Credential", Kind: "password", Secret: "s3cret", UpdatedAt: 100,
 		})},
 	)
 	requireApplyResult(t, result.Objects[0], ApplyResultApplied)
@@ -504,11 +504,11 @@ func TestApplyObjectsIDValidationByKind(t *testing.T) {
 		t.Fatalf("apply objects: %v", err)
 	}
 	requireApplyResult(t, result.Objects[0], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[0].Warning, "ID 格式不正确") {
+	if !strings.Contains(result.Objects[0].Warning, "ID has an invalid format") {
 		t.Fatalf("ULID kinds must keep EnsureID: warning=%q", result.Objects[0].Warning)
 	}
 	requireApplyResult(t, result.Objects[1], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[1].Warning, "同步对象 ID 不合法") {
+	if !strings.Contains(result.Objects[1].Warning, "The sync object ID is invalid") {
 		t.Fatalf("preference objects must keep sanity validation: warning=%q", result.Objects[1].Warning)
 	}
 }

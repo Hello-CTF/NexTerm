@@ -27,7 +27,7 @@ func TestAgentProbeDeniesCreate(t *testing.T) {
 	calls := 0
 	service := probeService(t, fixture, func(ctx context.Context, deviceID string) error {
 		calls++
-		return ipc.NewError(ipc.CodeDisconnected, "设备代理离线")
+		return ipc.NewError(ipc.CodeDisconnected, "The device agent is offline")
 	})
 	if _, err := service.CreateHostShare(context.Background(), fixture.identity(owner), deviceID, fixture.createUser(t, "probe-rcpt").Username, false, 0); ipc.NormalizeError(err).Code != ipc.CodeDisconnected {
 		t.Fatalf("CreateHostShare err = %v, want probe denial", err)
@@ -44,7 +44,7 @@ func TestAgentProbeDeniesTerminalOpenWithAudit(t *testing.T) {
 	fixture.setAgentOnline(t, deviceID, true)
 
 	service := probeService(t, fixture, func(ctx context.Context, deviceID string) error {
-		return ipc.NewError(ipc.CodeDisconnected, "设备代理离线")
+		return ipc.NewError(ipc.CodeDisconnected, "The device agent is offline")
 	})
 	recipient := fixture.createUser(t, "probe-terminal")
 	if _, err := fixture.service.CreateHostShare(context.Background(), fixture.identity(owner), deviceID, recipient.Username, false, 0); err != nil {

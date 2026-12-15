@@ -178,7 +178,7 @@ describe("New terminal after disconnect: one-click reconnect", () => {
     expect(isSessionReconnectPending("s1")).toBe(false);
     expect(useUi.getState().workspaceRuntime.ws1?.problems?.[0]).toMatchObject({
       connectionKey: assetConnectionProblemKey("a1"),
-      summary: "重新连接未能启动",
+      summary: "Reconnecting could not start",
     });
 
     mocks.sessionReconnect.mockResolvedValue(true);
@@ -204,7 +204,7 @@ describe("New terminal after disconnect: one-click reconnect", () => {
 
     expect(mocks.sessionReconnect).toHaveBeenCalledTimes(1);
     const toasts = useUi.getState().toasts;
-    expect(toasts.some((t) => t.text === "正在重新连接，连接成功后自动新建终端")).toBe(true);
+    expect(toasts.some((t) => t.text === "Reconnecting. A terminal will be created automatically once connected.")).toBe(true);
   });
 
   it("does not open duplicate terminals when the session becomes connected while reconnect is pending", async () => {

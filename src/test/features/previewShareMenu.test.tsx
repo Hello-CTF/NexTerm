@@ -41,7 +41,7 @@ async function mountMenu(): Promise<MountedView> {
   const view = mount(createElement(PreviewShareMenu, { tabId: TAB_ID, sessionName: "prod" }));
   mounted = view;
   await flush();
-  clickButton(view.container, "预览链接");
+  clickButton(view.container, "Preview link");
   await flush();
   return view;
 }
@@ -66,9 +66,9 @@ describe("PreviewShareMenu", () => {
       { links: [] },
     );
     const view = await mountMenu();
-    expect(view.container.textContent).toContain("默认只读");
+    expect(view.container.textContent).toContain("Read-only by default");
     expect(view.container.textContent).toContain("不能输入");
-    clickButton(view.container, "创建链接");
+    clickButton(view.container, "Create link");
     await flush();
     expect(bodies[0]).toMatchObject({ session_id: TAB_ID });
     expect(urlField(view)?.value).toBe(`${window.location.origin}/share/preview/one-shot-token`);
@@ -89,10 +89,10 @@ describe("PreviewShareMenu", () => {
     );
     const view = await mountMenu();
     await flush();
-    expect(view.container.textContent).toContain("进行中的预览");
+    expect(view.container.textContent).toContain("Active previews");
     expect(view.container.textContent).not.toContain("one-shot-token");
     const revokeCallsBefore = mocks.fetch.mock.calls.filter((call) => String(call[0]).includes("/revoke")).length;
-    clickButton(view.container, "撤销链接");
+    clickButton(view.container, "Revoke link");
     await flush();
     const revokeCalls = mocks.fetch.mock.calls.filter((call) => String(call[0]).includes("/revoke"));
     expect(revokeCalls.length).toBe(revokeCallsBefore + 1);
@@ -107,11 +107,11 @@ describe("PreviewShareMenu", () => {
     act(() => {
       select?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     });
-    expect(view.container.textContent).toContain("创建链接");
+    expect(view.container.textContent).toContain("Create link");
     act(() => {
       document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     });
-    expect(view.container.textContent).not.toContain("创建链接");
+    expect(view.container.textContent).not.toContain("Create link");
     view.unmount();
   });
 
@@ -120,7 +120,7 @@ describe("PreviewShareMenu", () => {
       .mockImplementationOnce(async () => respond({ links: [] }))
       .mockImplementationOnce(async () => respond({ ok: false, error: { code: "forbidden", message: "terminal does not belong to this user" } }, 403));
     const view = await mountMenu();
-    clickButton(view.container, "创建链接");
+    clickButton(view.container, "Create link");
     await flush();
     expect(view.container.textContent).toContain("terminal does not belong to this user");
     expect(urlField(view)).toBeNull();
@@ -133,9 +133,9 @@ describe("PreviewShareMenu", () => {
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     const dialog = view.container.querySelector('[role="dialog"]');
-    expect(dialog?.getAttribute("aria-label")).toBe("创建预览链接");
+    expect(dialog?.getAttribute("aria-label")).toBe("Create preview link");
     expect(trigger.getAttribute("aria-controls")).toBe(dialog?.id);
-    clickButton(view.container, "预览链接");
+    clickButton(view.container, "Preview link");
     await flush();
     expect(view.container.querySelector('[role="dialog"]')).toBeNull();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -147,7 +147,7 @@ describe("PreviewShareMenu", () => {
     const longName = "a-very-long-session-name-that-would-not-fit-in-the-panel";
     const view = mount(createElement(PreviewShareMenu, { tabId: TAB_ID, sessionName: longName }));
     await flush();
-    clickButton(view.container, "预览链接");
+    clickButton(view.container, "Preview link");
     await flush();
     const name = view.container.querySelector(`[role="dialog"] [title="${longName}"]`);
     expect(name?.textContent).toBe(longName);
@@ -183,13 +183,13 @@ describe("PreviewShareMenu", () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const view = await mountMenu();
-    clickButton(view.container, "创建链接");
+    clickButton(view.container, "Create link");
     await flush();
-    const copyButton = clickButton(view.container, "复制链接");
+    const copyButton = clickButton(view.container, "Copy link");
     await flush();
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/share/preview/copy-token`);
     const live = copyButton.closest("div")?.parentElement?.querySelector('[aria-live="polite"]');
-    expect(live?.textContent).toBe("链接已复制");
+    expect(live?.textContent).toBe("Link copied");
     view.unmount();
     Reflect.deleteProperty(navigator, "clipboard");
   });

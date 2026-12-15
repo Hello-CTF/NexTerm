@@ -93,7 +93,7 @@ function seedHost(session: SessionInfo, assetKind?: "ssh" | "local") {
 function seedAllHosts() {
   useUi.setState({
     workspaces: [
-      { id: "tools", kind: "tools", title: "工具", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true },
+      { id: "tools", kind: "tools", title: "Tools", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true },
       hostWorkspace("ws-one", s1, "ssh"),
       hostWorkspace("ws-two", s2, "ssh"),
     ],
@@ -160,7 +160,7 @@ describe("BackgroundSessions table", () => {
     const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(rows(v)).toHaveLength(1));
     try {
       const headers = [...view.container.querySelectorAll("thead th")].map((th) => th.textContent?.trim());
-      expect(headers).toEqual(["名称", "状态", "大小", "时间", "操作"]);
+      expect(headers).toEqual(["Name", "Status", "Size", "Time", "Actions"]);
       expect(row(view, "t1").cells).toHaveLength(5);
       expect(view.container.querySelector('[data-testid="background-host-name"]')).toBeNull();
       expect(view.container.querySelector('[data-testid="background-host"]')?.textContent).toBe("主机一");
@@ -184,7 +184,7 @@ describe("BackgroundSessions table", () => {
 
       await act(async () => mute().click());
       expect(mute().getAttribute("aria-pressed")).toBe("true");
-      expect(mute().textContent?.trim()).toBe("取消静音");
+      expect(mute().textContent?.trim()).toBe("Unmute");
       expect(attention()).toBeNull();
       expect(cell(row(view, tabId), "background-status-label").textContent).toBe("需要处理（已静音）");
       expect(view.container.querySelector('[data-testid="background-needs-me-note"]')).toBeNull();
@@ -245,15 +245,15 @@ describe("BackgroundSessions table", () => {
   it("labels each helper state and only accents needs_me", async () => {
     seedHost({ ...s1, kind: "local", assetId: null }, "local");
     const states: [SessionAttentionState, string][] = [
-      ["running", "运行中"],
-      ["needs_me", "需要处理"],
-      ["just_finished", "刚完成"],
-      ["idle", "空闲"],
-      ["exited", "已退出"],
+      ["running", "Running"],
+      ["needs_me", "Needs attention"],
+      ["just_finished", "Just finished"],
+      ["idle", "Idle"],
+      ["exited", "Exited"],
     ];
     mocks.listLive.mockResolvedValue([
       ...states.map(([state]) => liveTab({ tabId: state, title: state, durable: true, state })),
-      liveTab({ tabId: "regular", title: "临时" }),
+      liveTab({ tabId: "regular", title: "Temporary" }),
       liveTab({ tabId: "future", title: "新状态", durable: true, state: "thinking" as SessionAttentionState }),
     ]);
     const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(rows(v)).toHaveLength(7));
@@ -266,10 +266,10 @@ describe("BackgroundSessions table", () => {
       }
       const regular = cell(row(view, "regular"), "background-status");
       expect(regular.textContent).toBe("—");
-      expect(regular.title).toContain("临时终端不会报告状态");
+      expect(regular.title).toContain("Temporary terminals do not report status");
       const future = cell(row(view, "future"), "background-status");
       expect(future.textContent).toBe("—");
-      expect(future.title).toBe("未知状态");
+      expect(future.title).toBe("Unknown status");
       // Amber marks only the needs_me badge, as on a tab; normal states carry none.
       expect([...view.container.querySelectorAll('[class*="amber"]')].map((node) => node.getAttribute("data-attention"))).toEqual(["needs_me"]);
       const badges = (state: string) => row(view, state).querySelector("[data-attention]")?.getAttribute("data-attention") ?? null;
@@ -298,7 +298,7 @@ describe("BackgroundSessions table", () => {
       expect(tooltip).toContain("最近输出：2026-10-27 11:57:00");
       expect(tooltip).toContain("转入后台：2026-10-27 11:40:00");
       expect(tooltip).toContain("创建：2026-10-27 10:30:00");
-      expect(cell(row(view, "quiet"), "background-output").textContent).toBe("暂无输出");
+      expect(cell(row(view, "quiet"), "background-output").textContent).toBe("No output yet");
       expect(cell(row(view, "quiet"), "background-detached").textContent).toBe("2 分钟前转入后台");
     } finally {
       view.unmount();
@@ -354,15 +354,15 @@ describe("BackgroundSessions table", () => {
     const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(rows(v)).toHaveLength(3));
     try {
       const current = row(view, "current");
-      expect(cell(current, "background-status-label").textContent).toBe("需要处理");
+      expect(cell(current, "background-status-label").textContent).toBe("Needs attention");
       expect(cell(current, "background-size").textContent).toBe("120×40");
       expect(cell(current, "background-output").textContent).toBe("5 分钟前有输出");
       expect(cell(current, "background-detached").textContent).toBe("30 分钟前转入后台");
       expect(cell(current, "background-time").title).toContain("创建（主机时间）：2026-10-27 11:00:00");
 
       const silent = row(view, "silent");
-      expect(cell(silent, "background-output").textContent).toBe("暂无输出");
-      expect(cell(silent, "background-detached").textContent).toBe("仍有设备已连接");
+      expect(cell(silent, "background-output").textContent).toBe("No output yet");
+      expect(cell(silent, "background-detached").textContent).toBe("Devices are still connected");
 
       const old = row(view, "old");
       expect(cell(old, "background-status").textContent).toBe("—");
@@ -380,7 +380,7 @@ describe("BackgroundSessions table", () => {
   it("reads local durable terminals' status and times from the local helper", async () => {
     mocks.helperStatus.mockResolvedValue({ state: "ready" });
     setLocalHelperStatusForTest({ state: "ready" });
-    const local = { ...s1, kind: "local", assetId: "local-asset", name: "本机" };
+    const local = { ...s1, kind: "local", assetId: "local-asset", name: "This computer" };
     seedHost(local, "local");
     mocks.listSessions.mockResolvedValue([local]);
     mocks.listDurable.mockResolvedValue([
@@ -392,7 +392,7 @@ describe("BackgroundSessions table", () => {
       expect(mocks.listDurable).toHaveBeenCalledWith("s1");
       const shell = row(view, "local-shell");
       expect(cell(shell, "background-name").textContent).toBe("本机构建");
-      expect(cell(shell, "background-status").textContent).toBe("运行中");
+      expect(cell(shell, "background-status").textContent).toBe("Running");
       expect(cell(shell, "background-output").textContent).toBe("10 秒前有输出");
       expect(cell(shell, "background-detached").textContent).toBe("8 分钟前转入后台");
     } finally {
@@ -488,7 +488,7 @@ describe("BackgroundSessions table", () => {
       descriptor({ id: "held", title: "持有", state: "just_finished", createdAt: NOW - 120 * MINUTE,
         activity: { lastOutputAt: NOW - MINUTE, detachedAt: null, attached: true } }),
     ]);
-    const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(cell(v.container, "background-status").textContent).toBe("刚完成"));
+    const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(cell(v.container, "background-status").textContent).toBe("Just finished"));
     try {
       expect(rows(view)).toHaveLength(1);
       expect(cell(view.container, "background-detached").textContent).toBe("4 分钟前转入后台");
@@ -509,7 +509,7 @@ describe("BackgroundSessions table", () => {
       descriptor({ id: "reopened", title: "重开", state: "idle", createdAt: NOW - 300 * MINUTE,
         activity: { lastOutputAt: null, detachedAt: null, attached: true, asOf: NOW } }),
     ]);
-    const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(cell(v.container, "background-status").textContent).toBe("空闲"));
+    const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(cell(v.container, "background-status").textContent).toBe("Idle"));
     try {
       expect(cell(view.container, "background-detached").textContent).toBe("6 分钟前或更早转入后台");
       expect(cell(view.container, "background-time").title).toContain("转入后台：不晚于 2026-10-27 11:54:00（自本应用重新打开此终端起）");
@@ -525,17 +525,17 @@ describe("BackgroundSessions table", () => {
     const view = await mountLoaded({ workspaceId: "ws-host" }, (v) => expect(rows(v)).toHaveLength(2));
     try {
       for (const current of rows(view)) {
-        expect(button(current, "接管").title).toBe("回到该终端，并补上离开期间的输出");
-        expect(button(current, "结束进程").title).toBe("结束该终端里运行的程序，无法恢复");
+        expect(button(current, "Take over").title).toBe("Return to this terminal and catch up on the output while you were away");
+        expect(button(current, "End process").title).toBe("End the program running in this terminal; this cannot be undone");
       }
       await act(async () => {
-        button(row(view, "kill"), "结束进程").click();
+        button(row(view, "kill"), "End process").click();
         await flush();
       });
-      expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("无法恢复"), { title: "结束进程", kind: "warning" });
+      expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("无法恢复"), { title: "End process", kind: "warning" });
       expect(mocks.closeTab).toHaveBeenCalledWith("kill", "kill", "s1");
       await act(async () => {
-        button(row(view, "take"), "接管").click();
+        button(row(view, "take"), "Take over").click();
         await flush();
       });
       const opened = useUi.getState().workspaces.flatMap((workspace) => workspace.panes.flatMap((pane) => pane.tabs));
@@ -558,7 +558,7 @@ describe("BackgroundSessions table", () => {
       expect(cells.map((td) => td.className.split(" ").find((name) => name.startsWith("nx-")))).toEqual([
         "nx-bg-name", "nx-bg-status", "nx-bg-size", "nx-bg-time", "nx-right",
       ]);
-      expect(cells[2].dataset.label).toBe("大小");
+      expect(cells[2].dataset.label).toBe("Size");
     } finally {
       view.unmount();
     }
@@ -580,9 +580,9 @@ describe("BackgroundSessions table", () => {
       const pendingRow = pending.container.querySelector<HTMLTableRowElement>("tr[data-background-pending]");
       expect(pendingRow?.cells).toHaveLength(5);
       expect(cell(pendingRow as HTMLElement, "background-name").textContent).toBe("未核实的任务");
-      expect(cell(pendingRow as HTMLElement, "background-status").textContent).toBe("待核实");
-      expect(pendingRow?.textContent).toContain("连接主机后才能确认是否仍在运行");
-      expect(button(pendingRow as HTMLElement, "连接并查找")).toBeTruthy();
+      expect(cell(pendingRow as HTMLElement, "background-status").textContent).toBe("To verify");
+      expect(pendingRow?.textContent).toContain("Connect to the host to confirm whether it is still running");
+      expect(button(pendingRow as HTMLElement, "Connect and find")).toBeTruthy();
     } finally {
       pending.unmount();
     }

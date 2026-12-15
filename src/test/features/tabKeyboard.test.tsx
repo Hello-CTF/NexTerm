@@ -115,8 +115,8 @@ beforeEach(() => {
             id: "p1",
             activeTabId: "t1",
             tabs: [
-              { id: "t1", kind: "settings", title: "设置", closable: true },
-              { id: "t2", kind: "audit", title: "审计", closable: true },
+              { id: "t1", kind: "settings", title: "Settings", closable: true },
+              { id: "t2", kind: "audit", title: "Audit", closable: true },
             ],
           },
         ],
@@ -132,7 +132,7 @@ beforeEach(() => {
           {
             id: "p2",
             activeTabId: "t3",
-            tabs: [{ id: "t3", kind: "settings", title: "设置", closable: true }],
+            tabs: [{ id: "t3", kind: "settings", title: "Settings", closable: true }],
           },
         ],
         activePaneId: "p2",
@@ -170,7 +170,7 @@ describe("workspace switcher", () => {
 
     const menu = document.querySelector<HTMLElement>('[role="menu"]');
     expect(menu).not.toBeNull();
-    expect(menu?.getAttribute("aria-label")).toBe("工作区");
+    expect(menu?.getAttribute("aria-label")).toBe("Workspace");
     const labels = menuItems().map((i) => i.textContent ?? "");
     expect(labels.some((t) => t.includes("ws-1"))).toBe(true);
     expect(labels.some((t) => t.includes("ws-2"))).toBe(true);
@@ -217,14 +217,14 @@ describe("pane tab strip keyboard support", () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
-    const settings = tabByText(list, "设置");
+    const list = tablist(mounted.container, "Tabs");
+    const settings = tabByText(list, "Settings");
     expect(settings.getAttribute("aria-selected")).toBe("true");
     act(() => settings.focus());
 
     keyDown(settings, "ArrowRight");
     expect(useUi.getState().workspaces[0]?.panes[0]?.activeTabId).toBe("t2");
-    expect(document.activeElement).toBe(tabByText(list, "审计"));
+    expect(document.activeElement).toBe(tabByText(list, "Audit"));
 
     const close = list.querySelector<HTMLButtonElement>('button[aria-label="关闭标签页 审计"]');
     expect(close).not.toBeNull();
@@ -239,15 +239,15 @@ describe("pane tab strip keyboard support", () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
-    const settings = tabByText(list, "设置");
+    const list = tablist(mounted.container, "Tabs");
+    const settings = tabByText(list, "Settings");
     act(() => settings.focus());
 
     keyDown(settings, "F10", { shiftKey: true });
     const menu = document.querySelector<HTMLElement>('[role="menu"]');
     expect(menu).not.toBeNull();
-    expect(menu?.getAttribute("aria-label")).toBe("设置");
-    expect(menu?.textContent).toContain("关闭标签页");
+    expect(menu?.getAttribute("aria-label")).toBe("Settings");
+    expect(menu?.textContent).toContain("Close tab");
 
     keyDown(document.activeElement as HTMLElement, "Escape");
     await waitForRendered(() => expect(document.querySelector('[role="menu"]')).toBeNull());
@@ -258,7 +258,7 @@ describe("pane tab strip keyboard support", () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
+    const list = tablist(mounted.container, "Tabs");
     const close = list.querySelector<HTMLButtonElement>('button[aria-label="关闭标签页 设置"]');
     if (!close) throw new Error("close button not found");
     act(() => close.focus());
@@ -290,26 +290,26 @@ describe("pane tab context menu bulk close", () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
-    expect(openMenu(tabByText(list, "设置"))).not.toBeNull();
-    expect(menuButton("关闭标签页").disabled).toBe(false);
-    expect(menuButton("关闭左侧全部标签页").disabled).toBe(true);
-    expect(menuButton("关闭右侧全部标签页").disabled).toBe(false);
+    const list = tablist(mounted.container, "Tabs");
+    expect(openMenu(tabByText(list, "Settings"))).not.toBeNull();
+    expect(menuButton("Close tab").disabled).toBe(false);
+    expect(menuButton("Close all tabs to the left").disabled).toBe(true);
+    expect(menuButton("Close all tabs to the right").disabled).toBe(false);
     keyDown(document.activeElement as HTMLElement, "Escape");
     await waitForRendered(() => expect(document.querySelector('[role="menu"]')).toBeNull());
 
-    expect(openMenu(tabByText(list, "审计"))).not.toBeNull();
-    expect(menuButton("关闭左侧全部标签页").disabled).toBe(false);
-    expect(menuButton("关闭右侧全部标签页").disabled).toBe(true);
+    expect(openMenu(tabByText(list, "Audit"))).not.toBeNull();
+    expect(menuButton("Close all tabs to the left").disabled).toBe(false);
+    expect(menuButton("Close all tabs to the right").disabled).toBe(true);
   });
 
   it("closes only the tabs to the left", async () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
-    openMenu(tabByText(list, "审计"));
-    click(menuButton("关闭左侧全部标签页"));
+    const list = tablist(mounted.container, "Tabs");
+    openMenu(tabByText(list, "Audit"));
+    click(menuButton("Close all tabs to the left"));
     await waitForRendered(() =>
       expect(useUi.getState().workspaces[0]?.panes[0]?.tabs.map((t) => t.id)).toEqual(["t2"]),
     );
@@ -319,9 +319,9 @@ describe("pane tab context menu bulk close", () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
-    openMenu(tabByText(list, "设置"));
-    click(menuButton("关闭右侧全部标签页"));
+    const list = tablist(mounted.container, "Tabs");
+    openMenu(tabByText(list, "Settings"));
+    click(menuButton("Close all tabs to the right"));
     await waitForRendered(() =>
       expect(useUi.getState().workspaces[0]?.panes[0]?.tabs.map((t) => t.id)).toEqual(["t1"]),
     );
@@ -337,9 +337,9 @@ describe("rail and toast accessibility", () => {
     expect(buttons.length).toBeGreaterThan(0);
     expect(buttons.every((b) => b.getAttribute("aria-label"))).toBe(true);
     // The test workspace is a host workspace: its sidebar shows the file tree, so no panel button is active.
-    const assets = buttons.find((b) => b.getAttribute("aria-label") === "资产");
+    const assets = buttons.find((b) => b.getAttribute("aria-label") === "Assets");
     expect(assets?.getAttribute("aria-current")).toBeNull();
-    const credentials = buttons.find((b) => b.getAttribute("aria-label") === "凭据");
+    const credentials = buttons.find((b) => b.getAttribute("aria-label") === "Credentials");
     expect(credentials?.getAttribute("aria-current")).toBeNull();
     expect(buttons.find((b) => b.getAttribute("aria-label") === "文件树")).toBeUndefined();
   });
@@ -349,11 +349,11 @@ describe("rail and toast accessibility", () => {
     await flush();
 
     act(() => {
-      useUi.getState().pushToast("success", "已保存");
+      useUi.getState().pushToast("success", "Saved");
     });
     const toast = mounted.container.querySelector<HTMLElement>(".nx-toast");
     expect(toast).not.toBeNull();
-    expect(toast?.textContent).toContain("已保存");
+    expect(toast?.textContent).toContain("Saved");
     expect(toast?.className).toContain("nx-alert-success");
     expect(toast?.className).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
@@ -372,7 +372,7 @@ describe("pane tab strip persistence marks", () => {
                 tabs: [
                   ...pane.tabs,
                   { id: "t4", kind: "terminal", title: "持久的终端", sessionId: "s1", durable: true, closable: true },
-                  { id: "t5", kind: "terminal", title: "普通的终端", sessionId: "s1", regularReason: "打开时持久终端组件未就绪", closable: true },
+                  { id: "t5", kind: "terminal", title: "普通的终端", sessionId: "s1", regularReason: "The persistent terminal component was not ready when opened", closable: true },
                   { id: "t6", kind: "terminal", title: "临时的终端", sessionId: "s1", durable: false, closable: true },
                   { id: "t7", kind: "terminal", title: "未知的终端", sessionId: "s1", closable: true },
                 ],
@@ -383,9 +383,9 @@ describe("pane tab strip persistence marks", () => {
     mounted = mountApp();
     await flush();
 
-    const list = tablist(mounted.container, "标签页");
+    const list = tablist(mounted.container, "Tabs");
     expect(tabByText(list, "持久的终端").querySelector('[role="img"]')).toBeNull();
-    expect(tabByText(list, "持久的终端").getAttribute("title")).toContain("持久终端");
+    expect(tabByText(list, "持久的终端").getAttribute("title")).toContain("Persistent terminal");
     expect(tabByText(list, "未知的终端").querySelector('[role="img"]')).toBeNull();
     expect(tabByText(list, "临时的终端").querySelector('[role="img"][aria-label^="临时终端"]')).not.toBeNull();
     expect(tabByText(list, "普通的终端").querySelector('[role="img"]')).toBeNull();

@@ -117,7 +117,7 @@ describe("project focus with no visible workspace", () => {
     focusEmptyProject(terminalWorkspace("ws-prod", "prod", "term-prod"));
     expect(await executeSnippet(snippet)).toBe(false);
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("请先打开一个终端"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Open a terminal first"));
   });
 
   it("targets the workspace again once its project is focused", () => {
@@ -143,7 +143,7 @@ describe("multi-step snippet whose captured terminal is gone", () => {
     expect(await executeSnippet(multi as never, { tabId: "term-a", onWaiting })).toBe(false);
     expect(mocks.write).not.toHaveBeenCalled();
     expect(onWaiting).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("原终端已关闭"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("The original terminal was closed"));
   });
 });
 
@@ -181,7 +181,7 @@ describe("snippet target captured when the run starts", () => {
     const dialog = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')].find((d) =>
       d.textContent?.includes("填写片段变量"))!;
     setInputValue(dialog.querySelector<HTMLInputElement>('input[aria-label="变量 x"]')!, "1");
-    clickButton(dialog, "继续");
+    clickButton(dialog, "Continue");
   }
 
   it("runs in the terminal its variables were resolved for after focus moves", async () => {
@@ -201,6 +201,6 @@ describe("snippet target captured when the run starts", () => {
     submit();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("原终端已关闭"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("The original terminal was closed"));
   });
 });

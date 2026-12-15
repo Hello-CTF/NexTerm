@@ -261,14 +261,14 @@ describe("AiSidebar conversation stream UX", () => {
     expect(mocks.chat).toHaveBeenCalledOnce();
 
     emit({ type: "delta", text: "流式" });
-    emit({ type: "delta", text: "回答" });
+    emit({ type: "delta", text: "Answer" });
     expect(textOf(view!)).not.toContain("流式回答");
     act(runFrames);
     expect(textOf(view!)).toContain("流式回答");
 
     emit({ type: "done", answer: "流式回答" });
     await flush();
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
     expect(view!.container.querySelector('button[title="发送（Enter）"]')).not.toBeNull();
 
     const bubblesBefore = textOf(view!);
@@ -289,8 +289,8 @@ describe("AiSidebar conversation stream UX", () => {
       rendered: "$ rm -rf /tmp/x",
       confirmationNonce: "nonce-1",
     });
-    expect(textOf(view!)).toContain("需要你确认");
-    clickButton(view!.container, "允许一次");
+    expect(textOf(view!)).toContain("Needs your confirmation");
+    clickButton(view!.container, "Allow once");
     await flush();
     expect(mocks.confirm).toHaveBeenCalledWith({
       jobId: "job-1",
@@ -298,13 +298,13 @@ describe("AiSidebar conversation stream UX", () => {
       nonce: "nonce-1",
       decision: "allow",
     });
-    expect(textOf(view!)).not.toContain("需要你确认");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
     expect(textOf(view!)).toContain("执行命令 · 已允许一次");
 
     emit({ type: "done", answer: "Command completed" });
     await flush();
     expect(textOf(view!)).toContain("执行命令 · 已允许一次");
-    expect(textOf(view!)).not.toContain("需要你确认");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
   });
 
   it("answers questions by option and by free text, cleaning up the card", async () => {
@@ -312,19 +312,19 @@ describe("AiSidebar conversation stream UX", () => {
     emit({
       type: "questionRequired",
       id: "q-1",
-      question: { question: "继续吗？", options: ["继续", "停止"] },
+      question: { question: "继续吗？", options: ["Continue", "Stop"] },
       confirmationNonce: "nonce-q",
     });
-    expect(textOf(view!)).toContain("AI 需要你回答");
-    clickButton(view!.container, "继续");
+    expect(textOf(view!)).toContain("The AI needs your answer");
+    clickButton(view!.container, "Continue");
     await flush();
     expect(mocks.answer).toHaveBeenCalledWith({
       jobId: "job-1",
       callId: "q-1",
       nonce: "nonce-q",
-      text: "继续",
+      text: "Continue",
     });
-    expect(textOf(view!)).not.toContain("AI 需要你回答");
+    expect(textOf(view!)).not.toContain("The AI needs your answer");
     expect(textOf(view!)).toContain("提问 · 已回答：继续");
 
     emit({
@@ -335,14 +335,14 @@ describe("AiSidebar conversation stream UX", () => {
     });
     const draft = view!.container.querySelector("form.nx-alert textarea");
     if (!draft) throw new Error("question textarea not found");
-    setInputValue(draft as HTMLTextAreaElement, "生产环境");
-    clickButton(view!.container, "回答");
+    setInputValue(draft as HTMLTextAreaElement, "Production environment");
+    clickButton(view!.container, "Answer");
     await flush();
     expect(mocks.answer).toHaveBeenCalledWith({
       jobId: "job-1",
       callId: "q-2",
       nonce: "nonce-q2",
-      text: "生产环境",
+      text: "Production environment",
     });
     expect(textOf(view!)).toContain("提问 · 已回答：生产环境");
   });
@@ -388,20 +388,20 @@ describe("AiSidebar conversation stream UX", () => {
     click(view!.container.querySelector('button[title^="停止当前任务"]')!);
     await flush();
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
-    expect(textOf(view!)).toContain("正在停止");
-    expect(textOf(view!)).not.toContain("已停止");
+    expect(textOf(view!)).toContain("Stopping");
+    expect(textOf(view!)).not.toContain("Stopped");
     expect(textOf(view!)).toContain("已流出的部分");
     expect(useUi.getState().aiBusy).toBe(true);
 
-    emit({ type: "canceled", message: "已停止" });
+    emit({ type: "canceled", message: "Stopped" });
     await flush();
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
     expect(useUi.getState().aiBusy).toBe(false);
 
     emit({ type: "done", answer: "迟到的完整答案" });
     await flush();
     expect(textOf(view!)).not.toContain("迟到的完整答案");
-    expect(textOf(view!)).toContain("已停止");
+    expect(textOf(view!)).toContain("Stopped");
     await send("Next message");
     expect(mocks.chat).toHaveBeenCalledTimes(2);
   });
@@ -476,7 +476,7 @@ describe("AiSidebar conversation stream UX", () => {
     expect(textOf(view!)).not.toContain("旧问题");
     expect(textOf(view!)).toContain("开始新的对话");
     mocks.chat.mockResolvedValueOnce({ jobId: "job-2", conversationId: "conv-2" });
-    await send("继续");
+    await send("Continue");
     expect(mocks.chat).toHaveBeenCalledTimes(2);
     expect(mocks.chat).toHaveBeenLastCalledWith(
       expect.objectContaining({ conversationId: undefined }),
@@ -486,7 +486,7 @@ describe("AiSidebar conversation stream UX", () => {
   it("refuses to delete the current conversation while its run is active", async () => {
     await send("Running question");
     await flush();
-    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
+    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "Current session", updatedAt: 0 }]);
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
 
@@ -495,11 +495,11 @@ describe("AiSidebar conversation stream UX", () => {
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.conversationDelete).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("请先停止"));
-    expect(textOf(view!)).toContain("当前会话");
+    expect(textOf(view!)).toContain("Current session");
 
     emit({ type: "done", answer: "Running answer" });
     await flush();
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
     expect(view!.container.querySelector('button[title="发送（Enter）"]')).not.toBeNull();
   });
 
@@ -507,7 +507,7 @@ describe("AiSidebar conversation stream UX", () => {
     await send("第一轮");
     emit({ type: "done", answer: "第一轮回答" });
     await flush();
-    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
+    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "Current session", updatedAt: 0 }]);
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
 
@@ -521,18 +521,18 @@ describe("AiSidebar conversation stream UX", () => {
     await flush();
     expect(mocks.conversationDelete).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("请先停止"));
-    expect(textOf(view!)).toContain("当前会话");
+    expect(textOf(view!)).toContain("Current session");
 
     emit({ type: "done", answer: "第二轮回答" });
     await flush();
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
   });
 
   it("keeps the run settleable when it starts while the delete RPC is in flight", async () => {
     await send("第一轮");
     emit({ type: "done", answer: "第一轮回答" });
     await flush();
-    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
+    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "Current session", updatedAt: 0 }]);
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
 
@@ -547,7 +547,7 @@ describe("AiSidebar conversation stream UX", () => {
 
     resolveDelete?.();
     await flush();
-    expect(textOf(view!)).not.toContain("当前会话");
+    expect(textOf(view!)).not.toContain("Current session");
     expect(textOf(view!)).toContain("第一轮回答");
     expect(textOf(view!)).not.toContain("开始新的对话");
     emit({ type: "delta", text: "第二轮输出" });
@@ -556,7 +556,7 @@ describe("AiSidebar conversation stream UX", () => {
 
     emit({ type: "done", answer: "第二轮回答" });
     await flush();
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
     expect(view!.container.querySelector('button[title="发送（Enter）"]')).not.toBeNull();
     await send("Third round");
     expect(mocks.chat).toHaveBeenLastCalledWith(
@@ -568,7 +568,7 @@ describe("AiSidebar conversation stream UX", () => {
     await send("第一轮");
     emit({ type: "done", answer: "第一轮回答" });
     await flush();
-    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "当前会话", updatedAt: 0 }]);
+    mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "Current session", updatedAt: 0 }]);
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
 
@@ -586,7 +586,7 @@ describe("AiSidebar conversation stream UX", () => {
 
     resolveDelete?.();
     await flush();
-    expect(textOf(view!)).not.toContain("当前会话");
+    expect(textOf(view!)).not.toContain("Current session");
     expect(textOf(view!)).toContain("第一轮回答");
 
     resolveChat?.({ jobId: "job-2", conversationId: "conv-1" });
@@ -596,7 +596,7 @@ describe("AiSidebar conversation stream UX", () => {
     expect(textOf(view!)).toContain("第二轮输出");
     emit({ type: "done", answer: "第二轮回答" });
     await flush();
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
     expect(view!.container.querySelector('button[title="发送（Enter）"]')).not.toBeNull();
     await send("Third round");
     expect(mocks.chat).toHaveBeenLastCalledWith(
@@ -612,13 +612,13 @@ describe("AiSidebar conversation stream UX", () => {
     expect(mocks.takeoverRun).toHaveBeenCalledOnce();
     expect(useUi.getState().takeover?.jobId).toBe("job-t");
     emit({ type: "screen", text: "nginx installation log" });
-    emit({ type: "delta", text: "正在安装" });
+    emit({ type: "delta", text: "Installing" });
     act(runFrames);
-    expect(textOf(view!)).toContain("正在安装");
+    expect(textOf(view!)).toContain("Installing");
     emit({ type: "done", answer: "装好了" });
     await flush();
     expect(textOf(view!)).toContain("接管结束：装好了");
-    expect(textOf(view!)).toContain("接管已完成");
+    expect(textOf(view!)).toContain("Takeover complete");
     expect(useUi.getState().takeover).toBeNull();
   });
 
@@ -665,12 +665,12 @@ describe("AiSidebar conversation stream UX", () => {
     emit({ type: "delta", text: "Second part" });
     act(runFrames);
     expect(sc.scrollCalls.length).toBe(callsBefore);
-    expect(textOf(view!)).toContain("↓ 新输出");
+    expect(textOf(view!)).toContain("↓ New output");
     expect(sc.metrics.scrollTop).toBe(100);
 
-    clickButton(view!.container, "↓ 新输出");
+    clickButton(view!.container, "↓ New output");
     expect(sc.scrollCalls.at(-1)).toBe(1600);
-    expect(textOf(view!)).not.toContain("↓ 新输出");
+    expect(textOf(view!)).not.toContain("↓ New output");
     sc.setMetrics({ scrollHeight: 2000 });
     emit({ type: "done", answer: "First partSecond part" });
     await flush();
@@ -689,7 +689,7 @@ describe("AiSidebar conversation stream UX", () => {
     sc.setMetrics({ scrollTop: 100 });
     act(() => sc.dispatchScroll());
     expect(jump()).not.toBeNull();
-    expect(textOf(view!)).not.toContain("↓ 新输出");
+    expect(textOf(view!)).not.toContain("↓ New output");
 
     click(jump()!);
     expect(sc.scrollCalls.at(-1)).toBe(1000);
@@ -719,7 +719,7 @@ describe("AiSidebar conversation stream UX", () => {
     act(runFrames);
     expect(sc.scrollCalls.length).toBe(callsBefore);
     expect(sc.metrics.scrollTop).toBe(100);
-    expect(textOf(view!)).toContain("↓ 新输出");
+    expect(textOf(view!)).toContain("↓ New output");
   });
 
   it("reconnect replay does not duplicate streamed text end to end", async () => {
@@ -734,7 +734,7 @@ describe("AiSidebar conversation stream UX", () => {
     emit({ type: "done", answer: "abcdefghij XYZ" });
     await flush();
     expect(textOf(view!).match(/abcdefghij XYZ/g)).toHaveLength(1);
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
   });
 
   it("keeps genuinely new identical reasoning after reconnect, end to end", async () => {
@@ -768,11 +768,11 @@ describe("AiSidebar conversation stream UX", () => {
     );
     reconnect();
     await flushReplay();
-    expect(textOf(view!)).toContain("需要你确认");
+    expect(textOf(view!)).toContain("Needs your confirmation");
     expect(view!.container.querySelectorAll(".nx-alert")).toHaveLength(1);
     expect(mocks.hitlEvents).toHaveBeenCalledWith("job-1", 0);
 
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flush();
     expect(mocks.confirm).toHaveBeenCalledWith({
       jobId: "job-1",
@@ -780,7 +780,7 @@ describe("AiSidebar conversation stream UX", () => {
       nonce: "nonce-9",
       decision: "allow",
     });
-    expect(textOf(view!)).not.toContain("需要你确认");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
     expect(textOf(view!)).toContain("执行命令 · 已允许一次");
 
     emit({
@@ -792,7 +792,7 @@ describe("AiSidebar conversation stream UX", () => {
       requestId: "req-1",
       attempt: 1,
     });
-    expect(textOf(view!)).not.toContain("需要你确认");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
     expect(view!.container.querySelectorAll(".nx-alert")).toHaveLength(0);
   });
 
@@ -808,21 +808,21 @@ describe("AiSidebar conversation stream UX", () => {
           kind: "question",
           parameters: {},
           nonce: "nonce-q",
-          question: { id: "req-q", text: "继续吗？", options: ["继续", "停止"] },
+          question: { id: "req-q", text: "继续吗？", options: ["Continue", "Stop"] },
         }),
       ]),
     );
     reconnect();
     await flushReplay();
-    expect(textOf(view!)).toContain("AI 需要你回答");
+    expect(textOf(view!)).toContain("The AI needs your answer");
     expect(textOf(view!)).toContain("继续吗？");
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     expect(mocks.answer).toHaveBeenCalledWith({
       jobId: "job-1",
       callId: "q-1",
       nonce: "nonce-q",
-      text: "继续",
+      text: "Continue",
     });
     expect(textOf(view!)).toContain("提问 · 已回答：继续");
   });
@@ -838,7 +838,7 @@ describe("AiSidebar conversation stream UX", () => {
       requestId: "req-1",
       attempt: 1,
     });
-    expect(textOf(view!)).toContain("需要你确认");
+    expect(textOf(view!)).toContain("Needs your confirmation");
     mocks.hitlEvents.mockResolvedValueOnce([
       {
         runId: "job-1",
@@ -853,7 +853,7 @@ describe("AiSidebar conversation stream UX", () => {
     mocks.hitlSnapshot.mockResolvedValueOnce(hitlSnapshotOf("running", [], { attempt: 2, seq: 2 }));
     reconnect();
     await flushReplay();
-    expect(textOf(view!)).not.toContain("需要你确认");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
     expect(textOf(view!)).toContain("执行命令 · 已在服务端处理");
   });
 
@@ -894,8 +894,8 @@ describe("AiSidebar conversation stream UX", () => {
     );
     reconnect();
     await flushReplay();
-    expect(textOf(view!)).not.toContain("需要你确认");
-    expect(textOf(view!)).toContain("本次回答已结束，无需再处理");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
+    expect(textOf(view!)).toContain("This answer has finished. No further action is needed.");
   });
 
   it("closes a confirmation already handled elsewhere with a calm notice instead of an error", async () => {
@@ -909,14 +909,14 @@ describe("AiSidebar conversation stream UX", () => {
       requestId: "req-1",
       attempt: 1,
     });
-    expect(textOf(view!)).toContain("需要你确认");
-    mocks.confirm.mockRejectedValueOnce(new Error("确认已过期、重复或不属于当前工具调用"));
+    expect(textOf(view!)).toContain("Needs your confirmation");
+    mocks.confirm.mockRejectedValueOnce(new Error("The confirmation has expired, is a duplicate, or does not belong to the current tool call"));
     mocks.hitlSnapshot.mockResolvedValueOnce(hitlSnapshotOf("running", [], { attempt: 2, seq: 2 }));
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flushReplay();
     expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在别处处理"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
-    expect(textOf(view!)).not.toContain("需要你确认");
+    expect(textOf(view!)).not.toContain("Needs your confirmation");
     expect(textOf(view!)).toContain("执行命令 · 已在其他地方处理");
     expect(view!.container.querySelector('button[title="发送（Enter）"]')).toBeNull();
   });
@@ -936,10 +936,10 @@ describe("AiSidebar conversation stream UX", () => {
     mocks.hitlSnapshot.mockResolvedValueOnce(
       hitlSnapshotOf("interrupted", [hitlInterruptOf()], { attempt: 1, seq: 1 }),
     );
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flushReplay();
-    expect(textOf(view!)).toContain("需要你确认");
-    clickButton(view!.container, "拒绝");
+    expect(textOf(view!)).toContain("Needs your confirmation");
+    clickButton(view!.container, "Deny");
     await flush();
     expect(mocks.confirm).toHaveBeenLastCalledWith({
       jobId: "job-1",
@@ -967,7 +967,7 @@ describe("AiSidebar conversation stream UX", () => {
         }),
     );
     const allow = [...view!.container.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "允许一次",
+      (b) => b.textContent?.trim() === "Allow once",
     );
     if (!allow) throw new Error("allow button not found");
     click(allow);
@@ -1041,12 +1041,12 @@ describe("AiSidebar conversation stream UX", () => {
       {
         id: "job-dead", conversationId: "c-9", status: "interrupted", attempt: 1, seq: 2,
         planMode: false, source: "chat", answer: "", turns: 1, tokensIn: 0, tokensOut: 0,
-        error: "AI 任务因应用重启而中断", createdAt: 1000, updatedAt: 1000, finishedAt: 1500,
+        error: "AI task was interrupted by an app restart", createdAt: 1000, updatedAt: 1000, finishedAt: 1500,
       },
     ]);
     mocks.runEvents.mockResolvedValue([
       { type: "delta", seq: 1, text: "半截回答" },
-      { type: "error", seq: 2, message: "AI 任务因应用重启而中断", retryable: true },
+      { type: "error", seq: 2, message: "AI task was interrupted by an app restart", retryable: true },
     ]);
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
@@ -1055,7 +1055,7 @@ describe("AiSidebar conversation stream UX", () => {
     await flushReplay();
 
     expect(textOf(view!)).toContain("半截回答");
-    expect(textOf(view!)).toContain("AI 任务因应用重启而中断");
+    expect(textOf(view!)).toContain("AI task was interrupted by an app restart");
     expect(useUi.getState().aiBusy).toBe(false);
 
     await send("New question");
@@ -1073,13 +1073,13 @@ describe("AiSidebar conversation stream UX", () => {
     mocks.runs.mockResolvedValue([interruptedRun("job-new", 3000), interruptedRun("job-old", 1000)]);
     mocks.runEvents.mockImplementation(async (jobId: string) =>
       jobId === "job-old"
-        ? [{ type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["继续"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 }]
+        ? [{ type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["Continue"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 }]
         : [{ type: "delta", seq: 1, text: "Newer interruption" }],
     );
     mocks.hitlSnapshot.mockImplementation(async (jobId: string) =>
       jobId === "job-old"
         ? hitlSnapshotOf("interrupted", [
-            hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["继续"] } }),
+            hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["Continue"] } }),
           ], { runId: "job-old", checkpointId: "job-old" })
         : hitlSnapshotOf("interrupted", [], { runId: "job-new", checkpointId: "job-new" }),
     );
@@ -1091,10 +1091,10 @@ describe("AiSidebar conversation stream UX", () => {
 
     expect(useUi.getState().aiBusy).toBe(true);
     expect(textOf(view!)).toContain("继续吗？");
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     expect(mocks.answer).toHaveBeenCalledWith(
-      { jobId: "job-old", callId: "ask-1", nonce: "nonce-old", text: "继续" },
+      { jobId: "job-old", callId: "ask-1", nonce: "nonce-old", text: "Continue" },
       expect.anything(),
     );
   });
@@ -1110,12 +1110,12 @@ describe("AiSidebar conversation stream UX", () => {
       },
     ]);
     const questionJournal = [
-      { type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["继续"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 },
+      { type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["Continue"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 },
     ];
     mocks.runEvents.mockResolvedValue(questionJournal);
     mocks.hitlSnapshot.mockResolvedValue(
       hitlSnapshotOf("interrupted", [
-        hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["继续"] } }),
+        hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["Continue"] } }),
       ], { runId: "job-old", checkpointId: "job-old" }),
     );
     click(view!.container.querySelector('button[title="终端历史"]')!);
@@ -1143,7 +1143,7 @@ describe("AiSidebar conversation stream UX", () => {
 
     expect(useUi.getState().aiBusy).toBe(false);
     expect(mocks.dispose).toHaveBeenCalledWith(restoredChannel);
-    expect(textOf(view!)).toContain("回答已完成");
+    expect(textOf(view!)).toContain("Answer complete");
   });
 
   it("clears busy and disposes the restored channel when the bound run expired and the answer fails", async () => {
@@ -1157,17 +1157,17 @@ describe("AiSidebar conversation stream UX", () => {
       },
     ]);
     const questionJournal = [
-      { type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["继续"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 },
+      { type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["Continue"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 },
     ];
     mocks.runEvents
       .mockResolvedValueOnce(questionJournal)
       .mockResolvedValue([
         ...questionJournal,
-        { type: "error", seq: 2, message: "AI 确认请求已过期，请重新发送", retryable: false },
+        { type: "error", seq: 2, message: "The AI confirmation request has expired; send it again", retryable: false },
       ]);
     const pendingSnapshot = () =>
       hitlSnapshotOf("interrupted", [
-        hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["继续"] }, expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+        hitlInterruptOf({ id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1", tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old", question: { id: "req-old", text: "继续吗？", options: ["Continue"] }, expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
       ], { runId: "job-old", checkpointId: "job-old" });
     mocks.hitlSnapshot
       .mockResolvedValueOnce(pendingSnapshot())
@@ -1178,7 +1178,7 @@ describe("AiSidebar conversation stream UX", () => {
           terminal: { runId: "job-old", checkpointId: "job-old", kind: "terminal", reason: "expired", attempt: 1, seq: 2 },
         }),
       );
-    mocks.answer.mockRejectedValue(new Error("AI 任务不存在或已结束"));
+    mocks.answer.mockRejectedValue(new Error("AI task does not exist or has ended"));
     click(view!.container.querySelector('button[title="终端历史"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
@@ -1189,7 +1189,7 @@ describe("AiSidebar conversation stream UX", () => {
     const restoredChannel = mocks.channels.at(-1);
     expect(mocks.reopens.has(restoredChannel)).toBe(true);
 
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     await flushReplay();
 
@@ -1216,20 +1216,20 @@ describe("AiSidebar conversation stream UX", () => {
       },
     ]);
     const questionJournal = [
-      { type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["继续"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 },
+      { type: "questionRequired", seq: 1, id: "ask-1", question: { question: "继续吗？", options: ["Continue"] }, confirmationNonce: "nonce-old", requestId: "req-old", attempt: 1 },
     ];
     mocks.runEvents
       .mockResolvedValueOnce(questionJournal)
       .mockResolvedValue([
         ...questionJournal,
-        { type: "error", seq: 2, message: "AI 确认请求已过期，请重新发送", retryable: false },
+        { type: "error", seq: 2, message: "The AI confirmation request has expired; send it again", retryable: false },
       ]);
     mocks.hitlSnapshot.mockResolvedValue(
       hitlSnapshotOf("interrupted", [
         hitlInterruptOf({
           id: "req-old", runId: "job-old", checkpointId: "job-old", callId: "ask-1",
           tool: "ask_user", kind: "question", parameters: {}, nonce: "nonce-old",
-          question: { id: "req-old", text: "继续吗？", options: ["继续"] },
+          question: { id: "req-old", text: "继续吗？", options: ["Continue"] },
           expiresAt: new Date(Date.now() + expiryLeadMs).toISOString(),
         }),
       ], { runId: "job-old", checkpointId: "job-old" }),
@@ -1267,20 +1267,20 @@ describe("AiSidebar conversation stream UX", () => {
     await flush();
     const text = textOf(view!);
     expect(text).toContain("spawn_subagent");
-    expect(text).toContain("子任务 · 已完成");
+    expect(text).toContain("Subtask · Completed");
     expect(text).toContain("正在排查磁盘");
     expect(text).toContain("exec_commands");
     expect(text).toContain("df -h 完成");
     expect(text).toContain("磁盘无异常");
 
     const toggle = [...view!.container.querySelectorAll("button")].find((candidate) =>
-      candidate.textContent?.includes("子任务 · 已完成"),
+      candidate.textContent?.includes("Subtask · Completed"),
     );
     if (!toggle) throw new Error("subagent timeline toggle not found");
     click(toggle);
     await flush();
     const collapsed = textOf(view!);
-    expect(collapsed).toContain("子任务 · 已完成");
+    expect(collapsed).toContain("Subtask · Completed");
     expect(collapsed).not.toContain("正在排查磁盘");
   });
 });

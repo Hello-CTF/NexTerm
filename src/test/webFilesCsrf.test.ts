@@ -302,7 +302,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain("HTTP 507");
-    expect((failure as Error).message).toContain("暂存空间已达上限，请等待已有传输完成或稍后重试");
+    expect((failure as Error).message).toContain("Staging space is full. Wait for current transfers to finish or try again later");
     expect(handled.reserve).toBe(0);
   });
 

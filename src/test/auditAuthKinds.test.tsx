@@ -42,13 +42,13 @@ afterEach(async () => {
 describe("account audit records", () => {
   it("shows account kinds with their labels and filters by the account source", async () => {
     mounted = mount(createElement(AuditView));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("登录失败"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("Sign-in failed"));
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("超级管理员重置用户");
+    expect(text).toContain("Super administrator reset user");
     expect(text).not.toContain("login_failure");
-    expect([...mounted.container.querySelectorAll(".nx-badge")].map((b) => b.textContent)).toContain("账号");
+    expect([...mounted.container.querySelectorAll(".nx-badge")].map((b) => b.textContent)).toContain("Account");
 
-    clickButton(mounted.container, "账号");
+    clickButton(mounted.container, "Account");
     await flushUntil(() => mocks.auditQuery.mock.calls.some(([args]) => (args as { source?: string }).source === "auth"));
     expect(mocks.auditQuery).toHaveBeenLastCalledWith(expect.objectContaining({ source: "auth", offset: 0 }));
   });

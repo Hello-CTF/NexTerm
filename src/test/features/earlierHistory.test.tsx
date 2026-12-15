@@ -199,7 +199,7 @@ describe("EarlierHistory", () => {
     Array.from(mounted?.container.querySelectorAll("button") ?? []).find(
       (candidate) => candidate.textContent?.trim() === label,
     ) as HTMLButtonElement | undefined;
-  const loadButton = () => button("加载更早") ?? button("重试");
+  const loadButton = () => button("Load earlier") ?? button("Retry");
 
   function show(props: { tabId?: string; base?: number; onClosed?: () => void } = {}) {
     mounted = mount(
@@ -227,7 +227,7 @@ describe("EarlierHistory", () => {
     show({ base: 100 });
     expect(entry()).toBeNull();
     act(() => setTerminalHistoryView("pane-1", { atTop: true }));
-    expect(entry()?.textContent).toContain("加载更早历史");
+    expect(entry()?.textContent).toContain("Load earlier history");
 
     await openPanel();
     expect(read).toHaveBeenLastCalledWith("kernel-1", 300, 192 * 1024);
@@ -252,7 +252,7 @@ describe("EarlierHistory", () => {
     await openPanel();
     expect(read).toHaveBeenLastCalledWith("kernel-1", "latest", 192 * 1024);
     expect(mounted?.container.querySelector("[data-testid='earlier-history-overlap']")?.textContent).toContain(
-      "可能与当前终端内容有重叠",
+      "May overlap with the current terminal content",
     );
   });
 
@@ -274,7 +274,7 @@ describe("EarlierHistory", () => {
     show();
     await openPanel();
     expect(status()).toContain("达到回放行数上限");
-    expect(status()).not.toContain("已到会话开头");
+    expect(status()).not.toContain("Reached the start of the session");
   });
 
   it("shows a failed read and retries from the same offset", async () => {
@@ -282,13 +282,13 @@ describe("EarlierHistory", () => {
     act(() => setTerminalHistoryView("pane-1", { from: 5, atTop: true }));
     show();
     await openPanel();
-    expect(status()).toContain("加载失败");
+    expect(status()).toContain("Failed to load");
     expect(status()).toContain("helper offline");
     act(() => loadButton()?.click());
     await flush();
     expect(read).toHaveBeenLastCalledWith("kernel-1", 5, 192 * 1024);
     expect(terminals.instances[0].content).toBe("hello");
-    expect(status()).toContain("已到会话开头");
+    expect(status()).toContain("Reached the start of the session");
   });
 
   it("keeps keys and the context menu inside the panel and copies the replay selection", async () => {

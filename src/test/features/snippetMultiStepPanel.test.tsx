@@ -101,7 +101,7 @@ describe("multi-step snippets in the snippets panel", () => {
     const rows = [...ui().querySelectorAll("[data-snippet-row]")];
     expect(rows[0].textContent).toContain("2 步");
     expect(rows[0].textContent).toContain("pull and restart");
-    expect(rows[1].textContent).not.toContain("步");
+    expect(rows[1].textContent).not.toContain("​");
     expect(ui().textContent).not.toContain("执行流程");
     expect(byLabel("在多台主机执行片段「disk usage」")).toBeTruthy();
     expect(byLabel("在多台主机执行片段「deploy app」")).toBeTruthy();
@@ -111,7 +111,7 @@ describe("multi-step snippets in the snippets panel", () => {
     await openPanel();
     const insert = byLabel<HTMLButtonElement>("插入片段「deploy app」");
     expect(insert.disabled).toBe(true);
-    expect(insert.title).toContain("多步片段只能执行");
+    expect(insert.title).toContain("Multi-step snippets can only be run");
     expect(byLabel<HTMLButtonElement>("插入片段「disk usage」").disabled).toBe(false);
 
     click(byLabel("执行片段「deploy app」"));
@@ -127,7 +127,7 @@ describe("multi-step snippets in the snippets panel", () => {
     click(byLabel("编辑片段「deploy app」"));
     await flush();
     setInputValue(document.body.querySelector<HTMLInputElement>("#snippet-name")!, "deploy app v2");
-    clickButton(document.body, "保存");
+    clickButton(document.body, "Save");
     await flush();
     expect(mocks.snippetUpdate).toHaveBeenCalled();
     const [id, name, body, patch] = mocks.snippetUpdate.mock.calls[0];
@@ -140,22 +140,22 @@ describe("multi-step snippets in the snippets panel", () => {
 
   it("saves a new multi-step snippet with description and per-step flags", async () => {
     await openPanel();
-    clickButton(ui(), "新建片段");
+    clickButton(ui(), "New snippet");
     await flush();
     setInputValue(document.body.querySelector<HTMLInputElement>("#snippet-name")!, "release");
     setInputValue(document.body.querySelector<HTMLTextAreaElement>("#snippet-body")!, "make build");
-    clickButton(document.body, "改为多步");
+    clickButton(document.body, "Switch to multi-step");
     await flush();
     setInputValue(document.body.querySelector<HTMLInputElement>("#snippet-description")!, "ship it");
     // The existing single command becomes step 1.
     expect(byLabel<HTMLTextAreaElement>("步骤 1 命令").value).toBe("make build");
-    clickButton(document.body, "添加步骤");
+    clickButton(document.body, "Add step");
     await flush();
     setInputValue(byLabel<HTMLInputElement>("步骤 2 名称"), "deploy");
     setInputValue(byLabel<HTMLTextAreaElement>("步骤 2 命令"), "make deploy");
     click(byLabel("步骤 2 执行前确认"));
     click(byLabel("步骤 2 启用脚本交互指令"));
-    clickButton(document.body, "保存");
+    clickButton(document.body, "Save");
     await flush();
     expect(mocks.snippetCreate).toHaveBeenCalled();
     const [name, body, , , content] = mocks.snippetCreate.mock.calls[0];
@@ -172,10 +172,10 @@ describe("multi-step snippets in the snippets panel", () => {
 
   it("hides the description input in single-step mode and shows it for multi-step", async () => {
     await openPanel();
-    clickButton(ui(), "新建片段");
+    clickButton(ui(), "New snippet");
     await flush();
     expect(document.body.querySelector("#snippet-description")).toBeNull();
-    clickButton(document.body, "改为多步");
+    clickButton(document.body, "Switch to multi-step");
     await flush();
     expect(document.body.querySelector("#snippet-description")).not.toBeNull();
   });
@@ -188,7 +188,7 @@ describe("multi-step snippets in the snippets panel", () => {
     expect(document.body.querySelector("#snippet-description")).toBeNull();
     expect(document.body.querySelector('[data-testid="snippet-description-readonly"]')?.textContent).toBe("free disk");
     setInputValue(document.body.querySelector<HTMLInputElement>("#snippet-name")!, "disk");
-    clickButton(document.body, "保存");
+    clickButton(document.body, "Save");
     await flush();
     expect(mocks.snippetUpdate.mock.calls[0][3]?.description).toBe("free disk");
   });
@@ -198,7 +198,7 @@ describe("multi-step snippets in the snippets panel", () => {
     click(byLabel("编辑片段「deploy app」"));
     await flush();
     setInputValue(byLabel<HTMLTextAreaElement>("步骤 2 命令"), "  ");
-    const save = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存")!;
+    const save = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
     expect(save.disabled).toBe(true);
     expect(mocks.snippetUpdate).not.toHaveBeenCalled();
   });
@@ -208,7 +208,7 @@ describe("multi-step snippets in the snippets panel", () => {
     click(byLabel("编辑片段「disk usage」"));
     await flush();
     setInputValue(document.body.querySelector<HTMLInputElement>("#snippet-name")!, "disk");
-    clickButton(document.body, "保存");
+    clickButton(document.body, "Save");
     await flush();
     expect(mocks.snippetUpdate).toHaveBeenCalled();
     const patch = mocks.snippetUpdate.mock.calls[0][3] ?? {};
@@ -225,9 +225,9 @@ describe("multi-step snippets in the snippets panel", () => {
     setInputValue(byLabel<HTMLInputElement>("步骤 2 等待超时（秒）"), "30");
     // The regex engine loads before a regex wait can be saved.
     await waitForRendered(() =>
-      expect([...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存")?.disabled).toBe(false),
+      expect([...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")?.disabled).toBe(false),
     );
-    clickButton(document.body, "保存");
+    clickButton(document.body, "Save");
     await flush();
     const patch = mocks.snippetUpdate.mock.calls[0][3];
     expect(patch.steps[0]).toEqual(MULTI.steps[0]);
@@ -246,7 +246,7 @@ describe("multi-step snippets in the snippets panel", () => {
     expect(byLabel<HTMLInputElement>("步骤 2 等待超时（秒）").value).toBe("5");
     expect(byLabel<HTMLInputElement>("步骤 2 等待条件使用正则表达式").checked).toBe(false);
     setInputValue(byLabel<HTMLInputElement>("步骤 2 等待输出"), "");
-    clickButton(document.body, "保存");
+    clickButton(document.body, "Save");
     await flush();
     const step = mocks.snippetUpdate.mock.calls[0][3].steps[1];
     expect(step).toEqual(MULTI.steps[1]);
@@ -257,7 +257,7 @@ describe("multi-step snippets in the snippets panel", () => {
     await openPanel();
     click(byLabel("编辑片段「deploy app」"));
     await flush();
-    const save = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存")!;
+    const save = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
     setInputValue(byLabel<HTMLInputElement>("步骤 1 等待输出"), "(");
     await flush();
     expect(save().disabled).toBe(false);

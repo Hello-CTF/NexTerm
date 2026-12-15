@@ -120,7 +120,7 @@ async function mountAndLoad(): Promise<void> {
   mounted = mount(createElement(ServicesPanel, { targets, sessions }));
   click(target("s1"));
   click(target("s2"));
-  clickButton(panel().container, "加载服务");
+  clickButton(panel().container, "Load services");
   await flushUntil(() => panel().container.textContent?.includes("nginx.service") ?? false);
 }
 
@@ -150,7 +150,7 @@ describe("ServicesPanel", () => {
     mocks.list.mockReturnValue(new Promise<ServiceOperationBatch>((resolve) => { finish = resolve; }));
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     click(target("s1"));
-    clickButton(panel().container, "加载服务");
+    clickButton(panel().container, "Load services");
     await flushUntil(() => mocks.list.mock.calls.length === 1);
 
     mounted.unmount();
@@ -158,7 +158,7 @@ describe("ServicesPanel", () => {
     expect(mocks.cancel).not.toHaveBeenCalled();
 
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
-    expect(panel().container.textContent).toContain("取消");
+    expect(panel().container.textContent).toContain("Cancel");
     await act(async () => {
       finish(batch([{ result: result("s1"), platform: "systemd", systemd: "supported", units: [nginx] }]));
       await flushMacrotask();
@@ -172,7 +172,7 @@ describe("ServicesPanel", () => {
     mocks.list.mockReturnValue(new Promise(() => undefined));
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     click(target("s1"));
-    clickButton(panel().container, "加载服务");
+    clickButton(panel().container, "Load services");
     await flushUntil(() => mocks.list.mock.calls.length === 1);
     mounted.unmount();
     mounted = undefined;
@@ -180,7 +180,7 @@ describe("ServicesPanel", () => {
 
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     await act(async () => {
-      clickButton(panel().container, "取消");
+      clickButton(panel().container, "Cancel");
       await flushMacrotask();
     });
     expect(mocks.cancel).toHaveBeenCalledTimes(1);
@@ -192,12 +192,12 @@ describe("ServicesPanel", () => {
     mocks.action.mockResolvedValue(batch([{ result: result("s1"), platform: "systemd", systemd: "supported", units: [] }]));
     const row = panel().container.querySelector('tr[data-unit="nginx.service"]');
     if (!row) throw new Error("nginx row not found");
-    clickButton(row, "重启");
+    clickButton(row, "Restart");
     await flushUntil(() => mocks.action.mock.calls.length === 1);
     expect(mocks.action).toHaveBeenCalledWith(expect.objectContaining({
       sessionIds: ["s1"], unit: "nginx.service", action: "restart", sudo: true,
     }));
-    await flushUntil(() => panel().container.textContent?.includes("服务操作逐目标结果") ?? false);
+    await flushUntil(() => panel().container.textContent?.includes("Per-target service action results") ?? false);
   });
 
   it("requires production confirmation for a cross-target restart and retries the same batch", async () => {
@@ -214,7 +214,7 @@ describe("ServicesPanel", () => {
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     click(target("s1"));
     click(target("s2"));
-    clickButton(panel().container, "应用到已选目标");
+    clickButton(panel().container, "Apply to selected targets");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
     expect(mocks.action).toHaveBeenCalledTimes(1);
     expect(mocks.action.mock.calls[0][0]).toMatchObject({ batchId: "batch-1", sessionIds: ["s1", "s2"], action: "restart" });
@@ -230,7 +230,7 @@ describe("ServicesPanel", () => {
       batchId: "batch-1", productionConfirmation: { confirmed: true, targetSetHash, commandHash, environmentNames: ["production"] },
     });
     await flushUntil(() =>
-      panel().container.textContent?.includes("服务操作逐目标结果") === true &&
+      panel().container.textContent?.includes("Per-target service action results") === true &&
       panel().container.querySelector<HTMLInputElement>('input[aria-label="批量服务 unit"]')?.disabled === false,
     );
   });
@@ -249,7 +249,7 @@ describe("ServicesPanel", () => {
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     click(target("s1"));
     click(target("s2"));
-    clickButton(panel().container, "应用到已选目标");
+    clickButton(panel().container, "Apply to selected targets");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
 
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]')!;
@@ -278,8 +278,8 @@ describe("ServicesPanel", () => {
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     click(target("s1"));
     click(target("s2"));
-    clickButton(panel().container, "加载服务");
-    await flushUntil(() => panel().container.textContent?.includes("不支持：主机无 systemd") ?? false);
+    clickButton(panel().container, "Load services");
+    await flushUntil(() => panel().container.textContent?.includes("Not supported: the host has no systemd") ?? false);
     const row = panel().container.querySelector('tr[data-unit="nginx.service"]');
     if (!row) throw new Error("nginx row not found");
     clickButton(row, "journal");
@@ -308,22 +308,22 @@ describe("ServicesPanel", () => {
     ]));
     mounted = mount(createElement(ServicesPanel, { targets, sessions }));
     click(target("s1"));
-    clickButton(panel().container, "加载服务");
+    clickButton(panel().container, "Load services");
     await flushUntil(() => panel().container.querySelector('tr[data-unit="Spooler"]') !== null);
     const text = panel().container.textContent ?? "";
     expect(text).toContain("1 个 Windows 服务");
-    expect(text).toContain("运行中");
-    expect(text).toContain("自动（延迟）");
-    expect(text).not.toContain("不支持：主机无 systemd");
+    expect(text).toContain("Running");
+    expect(text).toContain("Automatic (delayed)");
+    expect(text).not.toContain("Not supported: the host has no systemd");
     const row = panel().container.querySelector('tr[data-unit="Spooler"]');
     if (!row) throw new Error("Spooler row not found");
     const labels = Array.from(row.querySelectorAll("button")).map((button) => button.textContent);
-    expect(labels).toEqual(expect.arrayContaining(["重启", "设为手动启动"]));
+    expect(labels).toEqual(expect.arrayContaining(["Restart", "Set to manual start"]));
     expect(labels).not.toContain("journal");
-    expect(labels).not.toContain("重载");
-    clickButton(row, "重启");
+    expect(labels).not.toContain("Reload");
+    clickButton(row, "Restart");
     await flushUntil(() => mocks.action.mock.calls.length === 1);
     expect(mocks.action.mock.calls[0][0]).toMatchObject({ sessionIds: ["s1"], unit: "Spooler", action: "restart" });
-    await flushUntil(() => panel().container.textContent?.includes("服务操作逐目标结果") ?? false);
+    await flushUntil(() => panel().container.textContent?.includes("Per-target service action results") ?? false);
   });
 });

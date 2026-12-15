@@ -210,7 +210,7 @@ describe("DockerMergedLogs", () => {
     await flush();
     emit(0, T(1, "before"));
     await waitForRendered(() => expect(text()).toContain("before"));
-    const toggle = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "暂停")!;
+    const toggle = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Pause")!;
     click(toggle);
     emit(0, T(2, "during"));
     await act(async () => {
@@ -218,7 +218,7 @@ describe("DockerMergedLogs", () => {
     });
     expect(text()).toContain("before");
     expect(text()).not.toContain("during");
-    click([...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes("继续"))!);
+    click([...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes("Continue"))!);
     await waitForRendered(() => expect(text()).toContain("during"));
   });
 
@@ -255,7 +255,7 @@ describe("DockerMergedLogs", () => {
     emit(1, T(1, "still-here"));
     await waitForRendered(() => expect(text()).toContain("still-here"));
     expect(text()).toContain("web");
-    expect(text()).toContain("失败");
+    expect(text()).toContain("Failed");
     expect(mocks.closeTab).not.toHaveBeenCalledWith("tab-c1", expect.anything(), expect.anything());
   });
 
@@ -277,10 +277,10 @@ describe("DockerMergedLogs", () => {
     expect(text()).not.toContain("日志跟随已停止");
 
     act(() => useUi.setState({ sessions: [sessionState("connecting")] as never }));
-    expect(text()).toContain("主机连接中断，日志跟随已停止");
+    expect(text()).toContain("The host connection was interrupted and log following has stopped");
     act(() => useUi.setState({ sessions: [sessionState("connected")] as never }));
-    expect(text()).toContain("连接已恢复，日志跟随已停止");
-    const refollow = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes("重新跟随"));
+    expect(text()).toContain("Connection restored; log following has stopped");
+    const refollow = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes("Follow again"));
     expect(refollow).toBeDefined();
 
     click(refollow!);
@@ -291,7 +291,7 @@ describe("DockerMergedLogs", () => {
     expect(mocks.logsAttach).toHaveBeenCalledTimes(4);
     await waitForRendered(() => expect(text()).not.toContain("old-line"));
     expect(text()).not.toContain("日志跟随已停止");
-    expect([...document.body.querySelectorAll("button")].some((b) => b.textContent?.includes("重新跟随"))).toBe(false);
+    expect([...document.body.querySelectorAll("button")].some((b) => b.textContent?.includes("Follow again"))).toBe(false);
   });
 
   it("closes on Escape", async () => {
@@ -320,7 +320,7 @@ describe("DockerPanel merged logs entry", () => {
     }
   }
 
-  const mergeButton = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes("合并日志"));
+  const mergeButton = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes("Merged logs"));
 
   it("enables the button for two selected containers and opens the view", async () => {
     await mountPanel(2);

@@ -482,7 +482,7 @@ describe("TerminalPane attach/control title wiring (real onAttachInfo)", () => {
     act(() => setTerminalHistoryView("t1", { from: 4096 }));
     expect(entry()).toBeNull();
     act(() => setTerminalHistoryView("t1", { atTop: true }));
-    expect(entry()?.textContent).toContain("加载更早历史");
+    expect(entry()?.textContent).toContain("Load earlier history");
     act(() => setTerminalHistoryView("t1", { atTop: false }));
     expect(entry()).toBeNull();
     // The history limit dropped everything before the view's start.
@@ -605,11 +605,11 @@ describe("TerminalPane attach/control title wiring (real onAttachInfo)", () => {
     expect(strip.container.textContent).toBe(backendTitle);
     strip.unmount();
     // The xterm OSC 0/2 path: a long emoji title is capped without splitting a cluster.
-    const xtermTitle = `${"中".repeat(77)}🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}`;
+    const xtermTitle = `${"Medium".repeat(77)}🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}`;
     act(() => {
       (harness.xtermProps?.onTitle as ((title: string) => void) | undefined)?.(xtermTitle);
     });
-    expect(getTerminalTabTitle("t1")).toBe("中".repeat(77));
+    expect(getTerminalTabTitle("t1")).toBe("Medium".repeat(77));
     act(() => {
       (harness.xtermProps?.onTitle as ((title: string) => void) | undefined)?.("🚀 deploy");
     });

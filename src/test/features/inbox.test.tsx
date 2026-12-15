@@ -385,9 +385,9 @@ describe("inbox button", () => {
     view = mountWithClient(createElement(InboxButton));
     const bell = view.container.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement;
     click(bell);
-    expect([...view.container.querySelectorAll("button")].some((b) => b.textContent === "全部标记已读")).toBe(false);
+    expect([...view.container.querySelectorAll("button")].some((b) => b.textContent === "Mark all as read")).toBe(false);
     act(() => applyAwareness([attention({ tabId: "T2", since: "2026-10-27T10:05:00Z" })]));
-    const all = [...view.container.querySelectorAll("button")].find((b) => b.textContent === "全部标记已读") as HTMLButtonElement;
+    const all = [...view.container.querySelectorAll("button")].find((b) => b.textContent === "Mark all as read") as HTMLButtonElement;
     expect(all).toBeTruthy();
     click(all);
     await flush();
@@ -428,7 +428,7 @@ describe("inbox button", () => {
     expect(view.container.querySelector('[role="dialog"]')).toBeNull();
 
     act(() => applyAwareness([attention({ tabId: "T2", seen: true }), attention({ tabId: "T1", state: "idle", reason: "input" })]));
-    expect(bell.getAttribute("aria-label")).toContain("暂无");
+    expect(bell.getAttribute("aria-label")).toContain("None yet");
 
     // An older helper cannot share the mark: the entry clears on this device only.
     act(() => applyAwareness([attention({ tabId: "T2", since: "2026-10-27T11:00:00Z" })]));
@@ -436,7 +436,7 @@ describe("inbox button", () => {
     click(view.container.querySelector('button[aria-haspopup="dialog"]') as Element);
     click(view.container.querySelector('[data-inbox-tab="T2"] button[aria-label^="标记"]') as Element);
     await flush();
-    expect(bell.getAttribute("aria-label")).toContain("暂无");
+    expect(bell.getAttribute("aria-label")).toContain("None yet");
   });
 
   it("explains disabled rows inline, starts focus on the first row, and closes when focus leaves", () => {
@@ -448,7 +448,7 @@ describe("inbox button", () => {
     const first = view.container.querySelector("[data-inbox-tab] button");
     expect(document.activeElement).toBe(first);
     const gone = view.container.querySelector('[data-inbox-tab="GONE"]')!;
-    expect(gone.querySelector("[data-inbox-reason]")?.textContent).toContain("当前客户端未打开该终端");
+    expect(gone.querySelector("[data-inbox-reason]")?.textContent).toContain("This client has not opened that terminal");
     expect(view.container.querySelector('[data-inbox-tab="T2"] [data-inbox-reason]')).toBeNull();
 
     // Focus moving to a terminal elsewhere closes the panel without taking the focus back.

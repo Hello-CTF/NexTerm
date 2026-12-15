@@ -126,7 +126,7 @@ func shellRegistry(t *testing.T, home string, withRG bool) (*Registry, *shellTra
 func resultPaths(output Output) []string {
 	var paths []string
 	for _, line := range strings.Split(output.Text, "\n") {
-		if line == "" || line == "无匹配" || strings.HasPrefix(line, "[") {
+		if line == "" || line == "No match" || strings.HasPrefix(line, "[") {
 			continue
 		}
 		paths = append(paths, line)
@@ -450,7 +450,7 @@ func TestSearchArgumentDefaultsAndValidation(t *testing.T) {
 		} else {
 			_, failure = normalizeGrepArgs(*test.grep)
 		}
-		if failure == nil || !strings.Contains(failure.ModelText, test.want) || !strings.HasPrefix(failure.Text, "工具参数无效: ") {
+		if failure == nil || !strings.Contains(failure.ModelText, test.want) || !strings.HasPrefix(failure.Text, "The tool arguments are invalid: ") {
 			t.Errorf("%s: failure = %+v, want %q", test.name, failure, test.want)
 		}
 	}

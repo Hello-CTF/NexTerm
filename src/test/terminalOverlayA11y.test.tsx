@@ -222,8 +222,8 @@ describe("terminal overlay accessibility", () => {
       gridRevision: 0,
     });
 
-    expect(alert()?.textContent).toContain("终端进程已结束");
-    const close = alertButton("关闭标签页");
+    expect(alert()?.textContent).toContain("The terminal process has ended");
+    const close = alertButton("Close tab");
     expect(close).toBeDefined();
     expect(document.activeElement).toBe(close);
   });
@@ -235,14 +235,14 @@ describe("terminal overlay accessibility", () => {
     });
     const control = { tabId: "kernel-1", sizeOwner: "me", subscribers: 1, viewers: 1, exited: true, durable: true, cols: 80, rows: 24, gridRevision: 0 };
     deliverControl({ ...control, version: 1 });
-    expect(alert()?.textContent).toContain("终端连接已中断");
-    expect(alertButton("重新接管")).toBeDefined();
-    expect(alertButton("在后台会话中查看")).toBeDefined();
-    expect(alertButton("关闭标签页")).toBeDefined();
+    expect(alert()?.textContent).toContain("The terminal connection was interrupted");
+    expect(alertButton("Take over again")).toBeDefined();
+    expect(alertButton("View in background sessions")).toBeDefined();
+    expect(alertButton("Close tab")).toBeDefined();
 
     deliverControl({ ...control, version: 2, exitCode: 0 });
-    expect(alert()?.textContent).toContain("终端进程已结束");
-    expect(alertButton("重新接管")).toBeUndefined();
+    expect(alert()?.textContent).toContain("The terminal process has ended");
+    expect(alertButton("Take over again")).toBeUndefined();
   });
 
   const currentLiveTab = (exited: boolean) => ({
@@ -275,10 +275,10 @@ describe("terminal overlay accessibility", () => {
       rows: 24,
       gridRevision: 0,
     });
-    expect(alertButton("关闭标签页")).toBeDefined();
+    expect(alertButton("Close tab")).toBeDefined();
     harness.listLive.mockResolvedValue([currentLiveTab(true)]);
 
-    clickButton(mounted.container, "关闭标签页");
+    clickButton(mounted.container, "Close tab");
 
     await waitForRendered(() => expect(harness.closeTab).toHaveBeenCalledWith("kernel-1", undefined, "s1"));
     expect(harness.closeTab).not.toHaveBeenCalledWith("kernel-1", "kill", "s1");
@@ -302,11 +302,11 @@ describe("terminal overlay accessibility", () => {
       rows: 24,
       gridRevision: 0,
     });
-    expect(alertButton("关闭标签页")).toBeDefined();
+    expect(alertButton("Close tab")).toBeDefined();
     harness.listLive.mockResolvedValue([currentLiveTab(false)]);
     act(() => useUi.getState().updateTab("t1", { retainable: true }));
 
-    clickButton(mounted.container, "关闭标签页");
+    clickButton(mounted.container, "Close tab");
 
     await waitForRendered(() => expect(harness.closeTab).toHaveBeenCalledWith("kernel-1", "detach", "s1"));
     expect(harness.closeTab).not.toHaveBeenCalledWith("kernel-1", "kill", "s1");
@@ -350,8 +350,8 @@ describe("terminal overlay accessibility", () => {
       await flush();
     });
 
-    expect(alert()?.textContent).toContain("终端进程已结束");
-    const close = alertButton("关闭标签页");
+    expect(alert()?.textContent).toContain("The terminal process has ended");
+    const close = alertButton("Close tab");
     expect(close).toBeDefined();
     expect(document.activeElement).toBe(close);
   });
@@ -377,7 +377,7 @@ describe("terminal overlay accessibility", () => {
       gridRevision: 0,
     });
 
-    expect(alert()?.textContent).toContain("终端进程已结束");
+    expect(alert()?.textContent).toContain("The terminal process has ended");
     expect(document.activeElement).toBe(input);
   });
 
@@ -398,7 +398,7 @@ describe("terminal overlay accessibility", () => {
       await flush();
     });
 
-    expect(alert()?.textContent).toContain("终端进程已结束");
+    expect(alert()?.textContent).toContain("The terminal process has ended");
     expect(document.activeElement).toBe(input);
   });
 
@@ -426,8 +426,8 @@ describe("terminal overlay accessibility", () => {
       gridRevision: 0,
     });
 
-    expect(alert()?.textContent).toContain("终端进程已结束");
-    expect(document.activeElement).not.toBe(alertButton("关闭标签页"));
+    expect(alert()?.textContent).toContain("The terminal process has ended");
+    expect(document.activeElement).not.toBe(alertButton("Close tab"));
 
     act(() => {
       mounted!.root.render(
@@ -440,7 +440,7 @@ describe("terminal overlay accessibility", () => {
       );
     });
 
-    expect(document.activeElement).toBe(alertButton("关闭标签页"));
+    expect(document.activeElement).toBe(alertButton("Close tab"));
   });
 
   it("does not re-steal focus on repeated control renders", async () => {
@@ -459,7 +459,7 @@ describe("terminal overlay accessibility", () => {
       rows: 24,
       gridRevision: 0,
     });
-    expect(document.activeElement).toBe(alertButton("关闭标签页"));
+    expect(document.activeElement).toBe(alertButton("Close tab"));
 
     const input = document.createElement("input");
     document.body.append(input);
@@ -477,7 +477,7 @@ describe("terminal overlay accessibility", () => {
       gridRevision: 0,
     });
 
-    expect(alert()?.textContent).toContain("终端进程已结束");
+    expect(alert()?.textContent).toContain("The terminal process has ended");
     expect(document.activeElement).toBe(input);
   });
 
@@ -506,12 +506,12 @@ describe("terminal overlay accessibility", () => {
           }),
         );
       });
-      expect(status("正在切换终端…")).not.toBeNull();
+      expect(status("Switching terminal…")).not.toBeNull();
 
       act(() => {
         vi.advanceTimersByTime(650);
       });
-      expect(status("正在切换终端…")).toBeNull();
+      expect(status("Switching terminal…")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -542,6 +542,6 @@ describe("terminal overlay accessibility", () => {
       );
     });
 
-    expect(status("正在切换终端…")).toBeNull();
+    expect(status("Switching terminal…")).toBeNull();
   });
 });

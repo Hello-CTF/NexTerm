@@ -57,8 +57,8 @@ describe("TakeoverBanner paused localStorage restoration", () => {
   it("restores the paused flag and offers continue without clearing persistence", async () => {
     view = mount(createElement(TakeoverBanner));
 
-    await flushUntil(() => (view!.container.textContent ?? "").includes("AI 接管已暂停"));
-    expect([...view.container.querySelectorAll("button")].some((button) => button.textContent === "继续")).toBe(true);
+    await flushUntil(() => (view!.container.textContent ?? "").includes("AI take-over paused"));
+    expect([...view.container.querySelectorAll("button")].some((button) => button.textContent === "Continue")).toBe(true);
     expect(JSON.parse(localStorage.getItem("nexterm.takeover.v1")!).paused).toBe(true);
     expect(mocks.status).toHaveBeenCalledWith("tab-a", "token-a");
     expect(useUi.getState().takeover).not.toBeNull();

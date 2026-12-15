@@ -156,7 +156,7 @@ describe("docker log stream follow", () => {
     mounted = mountPanel();
     const log = await openLogView(mounted);
     expect(log.getAttribute("role")).toBe("log");
-    expect(log.getAttribute("aria-label")).toBe("容器日志");
+    expect(log.getAttribute("aria-label")).toBe("Container logs");
   });
 
   it("decodes Chinese across byte chunks and caches the unterminated tail", async () => {
@@ -167,7 +167,7 @@ describe("docker log stream follow", () => {
     act(() => {
       mocks.bytesCb?.(encoded.slice(0, 2));
     });
-    expect(m.container.textContent).not.toContain("中文");
+    expect(m.container.textContent).not.toContain("Chinese");
     expect(m.container.textContent).not.toContain("�");
 
     act(() => {
@@ -176,8 +176,8 @@ describe("docker log stream follow", () => {
     await waitFor(() => expect(m.container.textContent).toContain("中文第一行"));
     expect(m.container.textContent).not.toContain("�");
 
-    emitLog("缓存");
-    expect(m.container.textContent).not.toContain("缓存");
+    emitLog("cache");
+    expect(m.container.textContent).not.toContain("cache");
     emitLog("尾行\n");
     expect(m.container.textContent).toContain("缓存尾行");
   });
@@ -199,7 +199,7 @@ describe("docker log stream follow", () => {
     sc.dispatchScroll();
     emitLog("first line\n");
     expect(sc.metrics.scrollTop).toBe(1000);
-    expect(mounted.container.textContent).not.toContain("↓ 新输出");
+    expect(mounted.container.textContent).not.toContain("↓ New output");
   });
 
   it("stops forcing scroll after the user scrolls up and offers a jump back", async () => {
@@ -217,11 +217,11 @@ describe("docker log stream follow", () => {
     sc.setMetrics({ scrollHeight: 1600 });
     emitLog("second line\n");
     expect(sc.metrics.scrollTop).toBe(100);
-    expect(mounted.container.textContent).toContain("↓ 新输出");
+    expect(mounted.container.textContent).toContain("↓ New output");
 
-    clickButton(mounted.container, "↓ 新输出");
+    clickButton(mounted.container, "↓ New output");
     expect(sc.metrics.scrollTop).toBe(1600);
-    expect(mounted.container.textContent).not.toContain("↓ 新输出");
+    expect(mounted.container.textContent).not.toContain("↓ New output");
 
     sc.setMetrics({ scrollHeight: 2000 });
     emitLog("third line\n");
@@ -239,7 +239,7 @@ describe("docker log stream follow", () => {
     sc.setMetrics({ scrollHeight: 1200 });
     emitLog("second line\n");
     expect(sc.metrics.scrollTop).toBe(1200);
-    expect(mounted.container.textContent).not.toContain("↓ 新输出");
+    expect(mounted.container.textContent).not.toContain("↓ New output");
   });
 
   it("reopens logs on the same host after reconnect and exposes the discontinuity", async () => {
@@ -358,6 +358,6 @@ describe("docker log stream follow", () => {
     await act(async () => { completeAttach("stale-tab"); });
     await waitFor(() => expect(mocks.closeTab).toHaveBeenCalledWith("stale-tab", "kill", "s1"));
     expect(mounted.container.querySelector('[role="log"]')).toBeNull();
-    expect(useUi.getState().pushToast).toHaveBeenCalledWith("info", "打开日志时主机连接发生变化，请重新打开日志");
+    expect(useUi.getState().pushToast).toHaveBeenCalledWith("info", "The host connection changed while the logs were open. Reopen the logs");
   });
 });

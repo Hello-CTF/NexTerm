@@ -186,7 +186,7 @@ func TestDisconnectFailureIsSurfacedAndHandleReleased(t *testing.T) {
 
 	err := service.Disconnect(context.Background(), "bad")
 	var ipcErr *ipc.Error
-	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeInternal || !strings.Contains(ipcErr.Message, "关闭数据库连接") {
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeInternal || !strings.Contains(ipcErr.Message, "Close the database connection") {
 		t.Fatalf("disconnect error=%#v", err)
 	}
 	if _, err := service.redisOf("bad"); err == nil {
@@ -330,7 +330,7 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 			name: "redis TYPE failure",
 			tool: "db_query",
 			trigger: func() error {
-				_, err := serviceWithFakeRedis(&fakeRedis{typeErr: errors.New("没有资产")}).RedisInspect(ctx, "redis", "key-用户")
+				_, err := serviceWithFakeRedis(&fakeRedis{typeErr: errors.New("No assets")}).RedisInspect(ctx, "redis", "key-用户")
 				return err
 			},
 			source: "内部错误: Redis TYPE 失败: 没有资产",
@@ -349,7 +349,7 @@ func TestServiceErrorsHaveEnglishModelProjection(t *testing.T) {
 			trigger: func() error {
 				service := NewService(nil)
 				service.conns["mysql-opaque"] = &mysqlConnection{db: newFakeSQLDB(t, &fakeSQLState{query: func(context.Context, string) (driver.Rows, error) {
-					return nil, errors.New("没有资产")
+					return nil, errors.New("No assets")
 				}})}
 				_, err := service.Describe(ctx, "mysql-opaque", "schema-用户", "table-用户")
 				return err
@@ -542,7 +542,7 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 			trigger: func() error {
 				service := NewService(nil)
 				service.openMySQL = func(context.Context, MySQLConfig) (*mysqlConnection, error) {
-					return nil, badParam(fmt.Errorf("MySQL 配置无效: %w", errors.New(driverDetail)))
+					return nil, badParam(fmt.Errorf("MySQL configuration is invalid: %w", errors.New(driverDetail)))
 				}
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "mysql", Host: "db-用户"}})
 				return err
@@ -557,7 +557,7 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 			trigger: func() error {
 				service := NewService(nil)
 				service.openPostgres = func(context.Context, PostgresConfig) (*postgresConnection, error) {
-					return nil, badParam(fmt.Errorf("PostgreSQL 配置无效: %w", errors.New(driverDetail)))
+					return nil, badParam(fmt.Errorf("PostgreSQL configuration is invalid: %w", errors.New(driverDetail)))
 				}
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "postgres", Host: "db-用户"}})
 				return err
@@ -621,7 +621,7 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "redis", Host: "db-用户"}})
 				return err
 			},
-			source: "连接已断开：数据库服务已关闭，请重新连接",
+			source: "The connection was closed: the database service has shut down. Reconnect.",
 			want:   "disconnected: database service is closed; reconnect",
 			code:   ipc.CodeDisconnected,
 		},
@@ -714,7 +714,7 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := NewStoreAssetResolver(openStore(), nil).ResolveDBAsset(ctx, "missing-用户")
 				return err
 			},
-			source: "资产不存在",
+			source: "The asset does not exist",
 			want:   "asset not found",
 			code:   ipc.CodeNotFound,
 		},

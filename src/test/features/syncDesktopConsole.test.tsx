@@ -68,7 +68,7 @@ const OPT_IN = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant:
 
 // The sync toggles live in a secondary dialog; open it from the summary row.
 function openOptInDialog(): void {
-  const manage = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "管理同步项");
+  const manage = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Manage sync items");
   if (!manage) throw new Error("manage sync items button not found");
   click(manage as HTMLButtonElement);
 }
@@ -82,7 +82,7 @@ function withClient(node: React.ReactElement): MountedView {
 
 async function waitForConsole(extraText?: string): Promise<void> {
   await flushUntil(() =>
-    document.body.textContent?.includes("立即同步") === true &&
+    document.body.textContent?.includes("Sync now") === true &&
     document.body.textContent?.includes("已开启 1 / 8 项") === true &&
     document.body.textContent?.includes("服务端共 0 项数据") === true &&
     (!extraText || document.body.textContent.includes(extraText)),
@@ -138,8 +138,8 @@ describe("Desktop account sync console", () => {
     });
     mounted = withClient(createElement(SyncCard));
     await flushUntil(() => (document.body.textContent ?? "").includes("差异 1 条"));
-    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("对比详情")) as HTMLButtonElement);
-    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("用本机副本修复")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Comparison details")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Repair with this device's copy")) as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     expect(mocks.ask.mock.calls[0][0]).toContain("我的主机");
     await flushUntil(() => mocks.repair.mock.calls.length === 1);
@@ -147,7 +147,7 @@ describe("Desktop account sync console", () => {
       id: "asset-1", action: "restore-local", userId: "u-1", compareToken: "compare-1",
       remoteSeq: 7, remoteBlobHash: "blob-hash", localKind: "asset", localPayloadHash: "payload-hash",
     });
-    expect(mocks.toast).toHaveBeenCalledWith("success", "服务端数据已用本机副本修复");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Server data repaired with this device's copy");
   });
 
   it("does not modify the cloud when the user cancels clearing a cloud-only object", async () => {
@@ -160,8 +160,8 @@ describe("Desktop account sync console", () => {
     });
     mounted = withClient(createElement(SyncCard));
     await flushUntil(() => (document.body.textContent ?? "").includes("差异 1 条"));
-    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("对比详情")) as HTMLButtonElement);
-    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("清除服务端副本")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Comparison details")) as HTMLButtonElement);
+    click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Clear server copy")) as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     expect(mocks.repair).not.toHaveBeenCalled();
   });
@@ -174,9 +174,9 @@ describe("Desktop account sync console", () => {
       await flush();
     });
 
-    expect(document.body.textContent).toContain("服务端账号");
-    expect(document.body.textContent).not.toContain("账号同步");
-    expect(document.body.textContent).not.toContain("立即同步");
+    expect(document.body.textContent).toContain("Server account");
+    expect(document.body.textContent).not.toContain("Account sync");
+    expect(document.body.textContent).not.toContain("Sync now");
     expect(mocks.kindOptInGet).not.toHaveBeenCalled();
   });
 
@@ -186,21 +186,21 @@ describe("Desktop account sync console", () => {
     await waitForConsole();
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("自动同步");
-    expect(text).toContain("每 60 秒");
+    expect(text).toContain("Auto sync");
+    expect(text).toContain("Every 60 seconds");
     expect(text).toContain("已开启 1 / 8 项，未开启：AI 模型档案、AI 权限（部分）、外观快捷键、状态规则、AI 技能、AI 记忆、定时任务");
     openOptInDialog();
 
-    const consoleCard = [...document.querySelectorAll("section.nx-card")].find((c) => c.textContent?.includes("立即同步"));
-    expect(consoleCard?.querySelector(".nx-card-title")?.textContent).toBe("账号同步");
-    expect(consoleCard?.textContent).toContain("数据将在本机与服务端之间自动同步。");
+    const consoleCard = [...document.querySelectorAll("section.nx-card")].find((c) => c.textContent?.includes("Sync now"));
+    expect(consoleCard?.querySelector(".nx-card-title")?.textContent).toBe("Account sync");
+    expect(consoleCard?.textContent).toContain("Data syncs automatically between this device and the server.");
     expect(consoleCard?.textContent).toContain("服务端共 0 项数据");
 
     const knownHost = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
       (c) => c.closest("label")?.textContent?.includes("同步已知主机"),
     );
     const aiProfile = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
-      (c) => c.closest("label")?.textContent?.includes("同步 AI 模型档案"),
+      (c) => c.closest("label")?.textContent?.includes("Sync AI model profiles"),
     );
     expect(knownHost?.checked).toBe(true);
     expect(aiProfile?.checked).toBe(false);
@@ -230,16 +230,16 @@ describe("Desktop account sync console", () => {
     await waitForConsole();
     await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
 
-    const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("立即同步")) as HTMLButtonElement;
+    const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Sync now")) as HTMLButtonElement;
     click(syncButton);
-    await flushUntil(() => mocks.wake.mock.calls.length === 1 && (document.body.textContent ?? "").includes("正在同步…"));
+    await flushUntil(() => mocks.wake.mock.calls.length === 1 && (document.body.textContent ?? "").includes("Syncing…"));
     expect(syncButton.disabled).toBe(true);
     expect(mocks.toast).not.toHaveBeenCalled();
 
     seedLoggedIn({ seq: 8, head: "head-2", lastSuccessAt: "2026-01-02T04:05:00.000Z" });
     fireRoundComplete();
     await flushUntil(() => !syncButton.disabled);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已同步，所有设备的更改已合并。");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Synced. Changes from all devices have been merged.");
     expect(document.body.textContent).not.toContain("触发");
   });
 
@@ -254,7 +254,7 @@ describe("Desktop account sync console", () => {
     await flushUntil(() => mocks.wake.mock.calls.length === 1);
     fireRoundComplete();
     await flushUntil(() => !syncButton().disabled);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已是最新，没有需要同步的更改。");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Up to date; there are no changes to sync.");
 
     click(syncButton());
     await flushUntil(() => mocks.wake.mock.calls.length === 2);
@@ -300,7 +300,7 @@ describe("Desktop account sync console", () => {
     await waitForConsole(initialText);
     await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
 
-    const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("立即同步")) as HTMLButtonElement;
+    const syncButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Sync now")) as HTMLButtonElement;
     click(syncButton);
     await flushUntil(() => mocks.wake.mock.calls.length === 1);
     const statusCalls = mocks.status.mock.calls.length;

@@ -90,7 +90,7 @@ func TestPanicDiagnosticsCapNonErrorValues(t *testing.T) {
 		t.Fatalf("panic diagnostic not capped: %d runes", got)
 	}
 	empty := panicOutput("read_file", nil)
-	if !strings.Contains(empty.Text, "未知崩溃") {
+	if !strings.Contains(empty.Text, "Unknown crash") {
 		t.Fatalf("nil panic value produced empty diagnostic: %q", empty.Text)
 	}
 }

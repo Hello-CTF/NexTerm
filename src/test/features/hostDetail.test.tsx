@@ -68,7 +68,7 @@ function asset(extra: Partial<Asset> & { id: string; name: string }): Asset {
 }
 
 const WEB = asset({ id: "a-web", name: "web-01" });
-const LOCAL = asset({ id: "a-local", name: "本机", kind: "local", host: null, port: null, username: null, builtin: true });
+const LOCAL = asset({ id: "a-local", name: "This computer", kind: "local", host: null, port: null, username: null, builtin: true });
 const TUNNELLED_DB = asset({ id: "db-1", name: "orders", kind: "postgres", host: "127.0.0.1", port: 5432, options: { viaAssetId: "a-web" } });
 const SAME_HOST_DB = asset({ id: "db-2", name: "cache", kind: "redis", host: "10.0.0.8", port: 6379 });
 const LOCAL_DB = asset({ id: "db-3", name: "dev-mysql", kind: "mysql", host: "localhost", port: 3306 });
@@ -216,8 +216,8 @@ describe("host detail helpers", () => {
     expect(hostAddress(WEB)).toBe("root@10.0.0.8:22");
     expect(hostAddress({ host: "fe80::1", port: 22, username: null })).toBe("[fe80::1]:22");
     expect(hostAddress({ host: null, port: null, username: "root" })).toBe("");
-    expect(hostDetailLabel("ssh")).toBe("主机详情");
-    expect(hostDetailLabel("postgres")).toBe("数据库详情");
+    expect(hostDetailLabel("ssh")).toBe("Host details");
+    expect(hostDetailLabel("postgres")).toBe("Database details");
     expect(hostDetailLabel("kubernetes")).toBeNull();
   });
 });
@@ -225,7 +225,7 @@ describe("host detail helpers", () => {
 describe("host detail page for an asset", () => {
   it("shows the connected host's sessions, containers, databases and schemas on one page", async () => {
     const terminal: AppTab = { id: "t1", kind: "terminal", title: "bash", sessionId: "s-web", tabId: "k1", closable: true };
-    const files: AppTab = { id: "f1", kind: "files", title: "文件", sessionId: "s-web", closable: true };
+    const files: AppTab = { id: "f1", kind: "files", title: "Files", sessionId: "s-web", closable: true };
     useUi.setState({
       workspaces: [
         hostWorkspace([terminal, files]),
@@ -253,7 +253,7 @@ describe("host detail page for an asset", () => {
 
     expect(mounted!.container.querySelector('[data-testid="host-detail-name"]')?.textContent).toBe("web-01");
     expect(text()).toContain("root@10.0.0.8:22");
-    expect(section("host-session-status").textContent).toBe("已连接");
+    expect(section("host-session-status").textContent).toBe("Connected");
     expect(mocks.dockerPs).toHaveBeenCalledWith("s-web");
     expect(mocks.dbSchemas).toHaveBeenCalledWith("c-1");
     const databases = section("host-databases").textContent ?? "";
@@ -281,7 +281,7 @@ describe("host detail page for an asset", () => {
     expect(mocks.connectAsset).not.toHaveBeenCalled();
     expect(mocks.healthProbe).not.toHaveBeenCalled();
 
-    clickButton(mounted!.container, "打开工作区");
+    clickButton(mounted!.container, "Open workspace");
     expect(mocks.connectAsset).toHaveBeenCalledWith(expect.objectContaining({ id: "a-web" }));
   });
 
@@ -292,7 +292,7 @@ describe("host detail page for an asset", () => {
     });
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
-    clickButton(section("host-metrics"), "检查");
+    clickButton(section("host-metrics"), "Check");
     await flushUntil(() => text().includes("41.3%"));
     expect(mocks.healthProbe).toHaveBeenCalledWith(expect.objectContaining({ targets: [{ assetId: "a-web" }] }));
     expect(section("host-metrics").textContent).toContain("0.50 / 0.25 / 0.10");
@@ -301,16 +301,16 @@ describe("host detail page for an asset", () => {
   it("shows reachability and the reason when there is no session to read metrics from", async () => {
     mocks.healthProbe.mockResolvedValue({
       batchId: "b",
-      results: [{ assetId: "a-web", reachable: true, latencyMs: 4, status: "success", error: "未连接 SSH，无法采集系统指标", load1: null, memoryUsedPercent: null, diskUsedPercent: null, uptimeSeconds: null }],
+      results: [{ assetId: "a-web", reachable: true, latencyMs: 4, status: "success", error: "SSH is not connected; unable to collect system metrics", load1: null, memoryUsedPercent: null, diskUsedPercent: null, uptimeSeconds: null }],
     });
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
     expect(section("host-metrics").textContent).toContain("未连接时只检查可达性；打开工作区后可读取负载、内存、磁盘和运行时长");
-    clickButton(section("host-metrics"), "检查");
-    await flushUntil(() => section("host-metrics").textContent!.includes("未连接 SSH，无法采集系统指标"));
+    clickButton(section("host-metrics"), "Check");
+    await flushUntil(() => section("host-metrics").textContent!.includes("SSH is not connected; unable to collect system metrics"));
     const metrics = section("host-metrics").textContent!;
-    expect(metrics).toContain("可达");
-    expect(metrics).not.toContain("运行时长");
+    expect(metrics).toContain("Reachable");
+    expect(metrics).not.toContain("Uptime");
     expect(metrics).not.toContain("—");
   });
 
@@ -326,7 +326,7 @@ describe("host detail page for an asset", () => {
     });
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
-    clickButton(section("host-metrics"), "检查");
+    clickButton(section("host-metrics"), "Check");
     await flushUntil(() => text().includes("12.5%"));
     expect(mocks.healthProbe).toHaveBeenCalledWith(
       expect.objectContaining({ targets: [{ assetId: "a-web", sessionId: "s-web" }] }),
@@ -347,9 +347,9 @@ describe("host detail page for an asset", () => {
     await flushUntil(() => text().includes("orders") && text().includes("cache"));
     const rows = [...section("host-databases").querySelectorAll("li")];
     const row = (name: string) => rows.find((li) => li.textContent?.includes(name))?.textContent ?? "";
-    expect(row("orders")).toContain("经由此主机");
-    expect(row("cache")).toContain("同地址");
-    expect(row("cache")).not.toContain("经由此主机");
+    expect(row("orders")).toContain("Via this host");
+    expect(row("cache")).toContain("Same address");
+    expect(row("cache")).not.toContain("Via this host");
   });
 
   it("does not list same-address databases for a host behind a jump host", async () => {
@@ -363,7 +363,7 @@ describe("host detail page for an asset", () => {
     openHostDetail("a-web");
     const title = () =>
       useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs)).find((t) => t.kind === "host" && t.assetId === "a-web")?.title;
-    expect(title()).toBe("主机详情");
+    expect(title()).toBe("Host details");
     mountView("a-web");
     await flushUntil(() => title() === "主机详情 · web-01");
     // Reopening the same host keeps the resolved title.
@@ -383,12 +383,12 @@ describe("host detail page for an asset", () => {
     mocks.assetList.mockResolvedValue([{ ...TUNNELLED_DB, options: { viaAssetId: "gone" } }]);
     mountView("db-1");
     await flushUntil(() => text().includes("orders"));
-    expect(text()).toContain("经由的主机已删除");
+    expect(text()).toContain("The host used as the route has been deleted");
   });
 
   it("explains a missing asset", async () => {
     mountView("gone");
-    await flushUntil(() => text().includes("资产不存在或已删除"));
+    await flushUntil(() => text().includes("The asset does not exist or has been deleted"));
     expect(mounted!.container.querySelector('[data-testid="host-sessions"]')).toBeNull();
   });
 
@@ -406,14 +406,14 @@ describe("host detail page for a device", () => {
   it("asks to sign in when no account is logged in and sends no request", async () => {
     seedUser(null);
     mountView("device/d-1");
-    await flushUntil(() => text().includes("登录服务端账号后可查看设备"));
+    await flushUntil(() => text().includes("Sign in to a server account to view devices"));
     expect(fetched).toEqual([]);
   });
 
   it("reports a device the account cannot see", async () => {
     routeFleet([ONLINE_DEVICE]);
     mountView("device/d-9");
-    await flushUntil(() => text().includes("无法查看该设备"));
+    await flushUntil(() => text().includes("Cannot view this device"));
     expect(text()).not.toContain("nas-01");
   });
 
@@ -421,10 +421,10 @@ describe("host detail page for a device", () => {
     routeFleet([ONLINE_DEVICE, OFFLINE_DEVICE]);
     mountView("device/d-2");
     await flushUntil(() => text().includes("设备离线，暂无近期指标"));
-    expect(section("host-device-status").textContent).toBe("离线");
-    const open = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "打开工作区");
+    expect(section("host-device-status").textContent).toBe("Offline");
+    const open = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "Open workspace");
     expect(open?.disabled).toBe(true);
-    expect(open?.title).toBe("设备离线，无法打开工作区");
+    expect(open?.title).toBe("The device is offline, so the workspace cannot be opened");
     expect(section("host-containers").textContent).toContain("打开并连接工作区后可查看容器");
     expect(fetched).toContain("/fleet/devices/d-2/metrics");
   });
@@ -433,10 +433,10 @@ describe("host detail page for a device", () => {
     routeFleet([ONLINE_DEVICE]);
     mountView("device/d-1");
     await flushUntil(() => text().includes("nas-01"));
-    expect(section("host-device-status").textContent).toBe("在线");
+    expect(section("host-device-status").textContent).toBe("Online");
     // Browser mode always relays, so the device page has no connection diagnostics.
     expect(mounted!.container.querySelector("[data-testid='host-path-diagnostics']")).toBeNull();
-    clickButton(mounted!.container, "打开工作区");
+    clickButton(mounted!.container, "Open workspace");
     expect(mocks.connectDevice).toHaveBeenCalledWith(expect.objectContaining({ id: "d-1" }));
   });
 

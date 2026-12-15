@@ -77,7 +77,7 @@ describe("BrowserPane", () => {
     const { container } = render("http://wails.localhost/");
     await flush();
     expect(container.querySelector("iframe")).toBeNull();
-    expect(button("在系统浏览器打开")).toBeTruthy();
+    expect(button("Open in system browser")).toBeTruthy();
   });
 
   it("opens the system browser once when the site forbids embedding", async () => {
@@ -139,7 +139,7 @@ describe("BrowserPane", () => {
   it("copies the address and reports the result", async () => {
     render("https://example.com/");
     await flush();
-    act(() => button("复制").click());
+    act(() => button("Copy").click());
     await flush();
     expect(mocks.copyText).toHaveBeenCalledWith("https://example.com/");
     expect(mocks.pushToast).toHaveBeenCalledWith("success", expect.any(String));
@@ -153,7 +153,7 @@ describe("BrowserPane", () => {
       await flush();
       fireLoad(container.querySelector("iframe")!);
       expect(text()).toContain("若页面空白，该网站可能不允许嵌入");
-      const buttons = Array.from(container.querySelectorAll("button")).filter((b) => b.textContent === "在系统浏览器打开");
+      const buttons = Array.from(container.querySelectorAll("button")).filter((b) => b.textContent === "Open in system browser");
       expect(buttons.length).toBeGreaterThanOrEqual(2);
       act(() => buttons[buttons.length - 1].click());
       expect(openSpy).toHaveBeenCalledWith("https://example.com/", "_blank", "noopener,noreferrer");

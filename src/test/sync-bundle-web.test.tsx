@@ -100,12 +100,12 @@ function text(): string {
 
 async function mountCard() {
   mounted = withClient(createElement(SyncBundleCard));
-  clickButton(mounted!.container, "导出资产包");
+  clickButton(mounted!.container, "Export asset bundle");
   await flushUntil(() => text().includes("web-01"));
 }
 
 function openImport() {
-  clickButton(mounted!.container, "导入资产包");
+  clickButton(mounted!.container, "Import asset bundle");
 }
 
 describe("SyncBundleCard browser asset bundles", () => {
@@ -116,8 +116,8 @@ describe("SyncBundleCard browser asset bundles", () => {
 
     const row = [...mounted!.container.querySelectorAll("label")].find((l) => l.textContent?.includes("web-01"))!;
     click(row.querySelector('input[type="checkbox"]')!);
-    clickButton(mounted!.container, "导出资产包（.nxbm）");
-    await flushUntil(() => text().includes("已导出"));
+    clickButton(mounted!.container, "Export asset bundle (.nxbm)");
+    await flushUntil(() => text().includes("Exported"));
 
     expect(mocks.saveBundleBytes).toHaveBeenCalledOnce();
     const [name, bytes] = mocks.saveBundleBytes.mock.calls[0] as [string, Uint8Array];
@@ -131,7 +131,7 @@ describe("SyncBundleCard browser asset bundles", () => {
     mocks.pickBundleBuffer.mockResolvedValue({ name: "backup.nxbm", buffer: encryptedNxbm() });
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("该资产包已加密"));
     expect(text()).toContain("请在桌面版 NexTerm 中导入");
     expect(mocks.importBundle).not.toHaveBeenCalled();
@@ -155,7 +155,7 @@ describe("SyncBundleCard browser asset bundles", () => {
     });
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("确认导入 1 条资产"));
     expect(text()).toContain("old-device");
   });
@@ -167,8 +167,8 @@ describe("SyncBundleCard browser asset bundles", () => {
     });
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
-    await flushUntil(() => text().includes("只支持 .nxbm 资产包文件"));
+    clickButton(mounted!.container, "Choose asset bundle file…");
+    await flushUntil(() => text().includes("Only .nxbm asset bundle files are supported"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 });

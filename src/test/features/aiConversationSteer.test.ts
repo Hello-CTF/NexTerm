@@ -223,7 +223,7 @@ describe("AiSidebar mid-run steering", () => {
 
   it("sends an instruction the kernel rejected as a new turn once the run completes", async () => {
     await send(view!, "Run a command");
-    mocks.steer.mockRejectedValueOnce(new Error("AI 任务不存在或已结束"));
+    mocks.steer.mockRejectedValueOnce(new Error("AI task does not exist or has ended"));
     await steer(view!, "Actually, check the logs first");
     expect(mocks.steer).toHaveBeenCalledWith("job-1", "Actually, check the logs first");
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());

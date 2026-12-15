@@ -96,9 +96,9 @@ describe("CommandBlockPanel actions", () => {
   it("shows no extra buttons when the handlers are not passed", () => {
     mounted = mount(<CommandBlockPanel {...base} blocks={[mk(1, "ls", true)]} />);
     const t = titles(mounted.container);
-    expect(t).not.toContain("重新运行");
-    expect(t).not.toContain("保存为片段");
-    expect(t).not.toContain("让 AI 解释这段输出");
+    expect(t).not.toContain("Rerun");
+    expect(t).not.toContain("Save as snippet");
+    expect(t).not.toContain("Ask AI to explain this output");
   });
 
   it("calls the handlers of a finished block", () => {
@@ -127,7 +127,7 @@ describe("CommandBlockPanel actions", () => {
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button.disabled).toBe(true);
-      expect(button.title).toBe("终端里还有命令在运行，结束后才能重新运行");
+      expect(button.title).toBe("A command is still running in the terminal. You can rerun it after it finishes.");
       button.click();
     }
     expect(onRerun).not.toHaveBeenCalled();

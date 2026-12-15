@@ -492,7 +492,7 @@ describe("conversation terminal reconciliation", () => {
     expect(texts(streamed.items, "assistant")).toEqual(["Previously streamed text"]);
     expect(roles(streamed.items)).toEqual(["assistant", "outcome"]);
     const empty = doneWith(null, "");
-    expect(texts(empty.items, "assistant")).toEqual(["（无回答）"]);
+    expect(texts(empty.items, "assistant")).toEqual(["(no answer)"]);
   });
 
   it("replaces the final segment even when reasoning trails it, without touching earlier items", () => {
@@ -572,14 +572,14 @@ describe("conversation terminal reconciliation", () => {
   it("keeps takeover pause, resume and terminal events on one continuous sequence", () => {
     const { s } = stream();
     s.beginRun(7, "takeover");
-    expect(s.pushEvent(7, { type: "paused", reason: "用户暂停", seq: 1 }).accepted).toBe(true);
-    expect(s.getState().status).toEqual({ phase: "paused", detail: "用户暂停" });
+    expect(s.pushEvent(7, { type: "paused", reason: "Paused by user", seq: 1 }).accepted).toBe(true);
+    expect(s.getState().status).toEqual({ phase: "paused", detail: "Paused by user" });
     expect(s.getState().attempts[0].outcome).toBeNull();
 
     expect(s.pushEvent(7, { type: "resumed", seq: 2 }).accepted).toBe(true);
     expect(s.getState().status).toBeNull();
-    expect(s.pushEvent(7, { type: "delta", text: "继续", seq: 3 }).accepted).toBe(true);
-    expect(s.pushEvent(7, { type: "done", answer: "完成", seq: 4 }).accepted).toBe(true);
+    expect(s.pushEvent(7, { type: "delta", text: "Continue", seq: 3 }).accepted).toBe(true);
+    expect(s.pushEvent(7, { type: "done", answer: "Done", seq: 4 }).accepted).toBe(true);
     expect(s.lastSeq(7)).toBe(4);
     expect(s.pushEvent(7, { type: "paused", reason: "迟到暂停", seq: 3 }).accepted).toBe(false);
     expect(s.getState().attempts[0].outcome).toBe("done");
@@ -591,9 +591,9 @@ describe("conversation terminal reconciliation", () => {
     s.resumeFromNextEvent(7);
     expect(s.pushEvent(7, { type: "delta", text: "恢复", seq: 41 }).accepted).toBe(true);
     expect(s.lastSeq(7)).toBe(41);
-    expect(s.pushEvent(7, { type: "delta", text: "继续", seq: 42 }).accepted).toBe(true);
-    expect(s.pushEvent(7, { type: "done", answer: "完成", seq: 43 }).accepted).toBe(true);
-    expect(s.pushEvent(7, { type: "delta", text: "重复", seq: 42 }).accepted).toBe(false);
+    expect(s.pushEvent(7, { type: "delta", text: "Continue", seq: 42 }).accepted).toBe(true);
+    expect(s.pushEvent(7, { type: "done", answer: "Done", seq: 43 }).accepted).toBe(true);
+    expect(s.pushEvent(7, { type: "delta", text: "Repeat", seq: 42 }).accepted).toBe(false);
     expect(s.lastSeq(7)).toBe(43);
   });
 
@@ -617,22 +617,22 @@ describe("conversation terminal reconciliation", () => {
     const { s } = stream();
     s.beginRun(7, "takeover");
     s.pushEvent(7, { type: "delta", text: "Working", seq: 1 });
-    const end = { type: "done", answer: "用户收回控制权", reason: "用户收回控制权", status: "stopped", seq: 2 };
+    const end = { type: "done", answer: "The user took back control", reason: "The user took back control", status: "stopped", seq: 2 };
     expect(s.pushEvent(7, end).accepted).toBe(true);
     expect(s.pushEvent(7, end).accepted).toBe(false);
     expect(s.pushEvent(7, { ...end, seq: 3 }).accepted).toBe(false);
     const items = s.getState().items;
     expect(texts(items, "assistant")).toEqual(["Working", "接管结束：用户收回控制权"]);
     expect(items.filter((i) => i.role === "outcome")).toEqual([
-      expect.objectContaining({ outcome: "done", text: "接管已结束" }),
+      expect.objectContaining({ outcome: "done", text: "Takeover ended" }),
     ]);
   });
 
   it("calls only an AI-reported success a completed takeover", () => {
     const { s } = stream();
     s.beginRun(7, "takeover");
-    s.pushEvent(7, { type: "done", answer: "nginx 已启动", reason: "任务完成", status: "completed", seq: 1 });
-    expect(s.getState().items.at(-1)).toMatchObject({ role: "outcome", text: "接管已完成" });
+    s.pushEvent(7, { type: "done", answer: "nginx 已启动", reason: "Task completed", status: "completed", seq: 1 });
+    expect(s.getState().items.at(-1)).toMatchObject({ role: "outcome", text: "Takeover complete" });
   });
 });
 
@@ -659,7 +659,7 @@ describe("HITL interaction lifecycle", () => {
     expect(question).toMatchObject({ callId: "b" });
     expect(question?.resolution).toBeUndefined();
     const before = s.getState();
-    s.resolveInteraction(1, confirm!.id, "na", "已拒绝");
+    s.resolveInteraction(1, confirm!.id, "na", "Denied");
     s.resolveInteraction(1, question!.id, "wrong", "Answered: x");
     s.resolveInteraction(2, question!.id, "nb", "Answered: x");
     expect(s.getState()).toBe(before);
@@ -677,7 +677,7 @@ describe("HITL interaction lifecycle", () => {
     s.pushEvent(1, ev);
     s.pushEvent(1, { type: "done", answer: "Good" });
     expect(pendingInteraction(s.getState(), 1, "confirm")).toBeNull();
-    expect(s.getState().items.find((i) => i.role === "confirm")?.resolution).toContain("已结束");
+    expect(s.getState().items.find((i) => i.role === "confirm")?.resolution).toContain("Ended");
     expect(s.pushEvent(1, ev).accepted).toBe(false);
     expect(pendingInteraction(s.getState(), 1, "confirm")).toBeNull();
 
@@ -705,7 +705,7 @@ describe("HITL interaction lifecycle", () => {
     expect(otherNonce).toBe(state);
     const otherItem = resolveInteraction(state, 1, "g1:confirm:nope", "na", "x");
     expect(otherItem).toBe(state);
-    expect(pendingInteraction(resolveInteraction(state, 1, card.id, "na", "已拒绝"), 1, "confirm")).toBeNull();
+    expect(pendingInteraction(resolveInteraction(state, 1, card.id, "na", "Denied"), 1, "confirm")).toBeNull();
   });
 });
 

@@ -606,7 +606,7 @@ describe("desktop command envelopes", () => {
 
     await expect(systemApi.platform()).rejects.toEqual({
       code: "internal",
-      message: "网络请求失败，请检查网络连接后重试",
+      message: "The network request failed. Check your network connection and try again.",
     });
   });
 
@@ -1140,7 +1140,7 @@ describe("web command behavior compatibility", () => {
 
     await expect(dbApi.query("c1", "UPDATE orders SET paid = true")).rejects.toEqual({
       code: "disconnected",
-      message: "网络请求失败，请检查网络连接后重试",
+      message: "The network request failed. Check your network connection and try again.",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -1173,7 +1173,7 @@ describe("web command behavior compatibility", () => {
 
     await expect(dbApi.query("c1", "SELECT 1")).rejects.toEqual({
       code: "internal",
-      message: "网络请求失败，请检查网络连接后重试",
+      message: "The network request failed. Check your network connection and try again.",
     });
   });
 
@@ -1197,7 +1197,7 @@ describe("web command behavior compatibility", () => {
     await expect(systemApi.platform()).rejects.toEqual(error);
     await expect(systemApi.platform()).rejects.toMatchObject({
       code: "internal",
-      message: "服务未返回有效结果，请稍后重试；若持续出现，请检查服务版本或网络代理",
+      message: "The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy.",
     });
   });
 });

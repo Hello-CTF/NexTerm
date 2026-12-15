@@ -89,7 +89,7 @@ afterEach(() => {
 describe("key bar long-press repeat", () => {
   it("repeats a held arrow key and the closing click adds no extra key", () => {
     renderBar();
-    const up = byAria("上方向键");
+    const up = byAria("Up arrow");
     const down = pointer(up, "pointerdown");
     expect(down.defaultPrevented).toBe(true);
     advance(KEY_REPEAT_DELAY_MS - 1);
@@ -111,7 +111,7 @@ describe("key bar long-press repeat", () => {
 
   it.each(["pointercancel", "pointerout"])("stops repeating on %s", (type) => {
     renderBar();
-    const up = byAria("上方向键");
+    const up = byAria("Up arrow");
     pointer(up, "pointerdown");
     advance(KEY_REPEAT_DELAY_MS + KEY_REPEAT_INTERVAL_MS);
     expect(sent).toHaveLength(2);
@@ -122,7 +122,7 @@ describe("key bar long-press repeat", () => {
 
   it("cancels the hold when the finger pans the bar beyond the slop", () => {
     renderBar();
-    const up = byAria("上方向键");
+    const up = byAria("Up arrow");
     pointer(up, "pointerdown", { x: 100, y: 10 });
     pointer(up, "pointermove", { x: 100 + KEY_REPEAT_SLOP_PX - 2, y: 10 });
     pointer(up, "pointermove", { x: 100 + KEY_REPEAT_SLOP_PX + 5, y: 10 });
@@ -143,8 +143,8 @@ describe("key bar long-press repeat", () => {
 
   it("applies a one-shot Alt to every repeat of the hold and releases it afterwards", () => {
     renderBar();
-    click(byAria("Alt 修饰键"));
-    const up = byAria("上方向键");
+    click(byAria("Alt modifier"));
+    const up = byAria("Up arrow");
     pointer(up, "pointerdown");
     advance(KEY_REPEAT_DELAY_MS + KEY_REPEAT_INTERVAL_MS);
     pointer(up, "pointerup");
@@ -154,7 +154,7 @@ describe("key bar long-press repeat", () => {
 
   it("stops repeating when the bar unmounts", () => {
     renderBar();
-    pointer(byAria("上方向键"), "pointerdown");
+    pointer(byAria("Up arrow"), "pointerdown");
     advance(KEY_REPEAT_DELAY_MS);
     mounted?.unmount();
     mounted = null;
@@ -166,10 +166,10 @@ describe("key bar long-press repeat", () => {
 describe("key bar modifier lock", () => {
   it("locks Ctrl on a double tap until it is tapped again", () => {
     renderBar();
-    click(byAria("Ctrl 修饰键"));
+    click(byAria("Ctrl modifier"));
     advance(STICKY_MODIFIER_DOUBLE_TAP_MS - 50);
-    click(byAria("Ctrl 修饰键"));
-    const locked = byAria("Ctrl 修饰键（已锁定）");
+    click(byAria("Ctrl modifier"));
+    const locked = byAria("Ctrl modifier (locked)");
     expect(locked.getAttribute("aria-pressed")).toBe("true");
     expect(locked.classList.contains("is-locked")).toBe(true);
 
@@ -181,11 +181,11 @@ describe("key bar modifier lock", () => {
     });
     expect([...sent, typed]).toEqual(["\x03", "\x04", "\x1a"]);
     // Other bar actions keep the lock.
-    click(byAria("聚焦终端并打开系统键盘"));
-    expect(byAria("Ctrl 修饰键（已锁定）").getAttribute("aria-pressed")).toBe("true");
+    click(byAria("Focus the terminal and open the system keyboard"));
+    expect(byAria("Ctrl modifier (locked)").getAttribute("aria-pressed")).toBe("true");
 
-    click(byAria("Ctrl 修饰键（已锁定）"));
-    const released = byAria("Ctrl 修饰键");
+    click(byAria("Ctrl modifier (locked)"));
+    const released = byAria("Ctrl modifier");
     expect(released.getAttribute("aria-pressed")).toBe("false");
     expect(released.classList.contains("is-locked")).toBe(false);
     click(keyByLabel("C"));
@@ -194,12 +194,12 @@ describe("key bar modifier lock", () => {
 
   it("keeps a single tap one-shot and does not lock across a used latch", () => {
     renderBar();
-    click(byAria("Alt 修饰键"));
+    click(byAria("Alt modifier"));
     click(keyByLabel("C"));
-    click(byAria("Alt 修饰键"));
+    click(byAria("Alt modifier"));
     // The previous tap's latch was used by C, so this pair is a fresh single tap.
-    expect(byAria("Alt 修饰键").getAttribute("aria-pressed")).toBe("true");
-    expect(byAria("Alt 修饰键").classList.contains("is-locked")).toBe(false);
+    expect(byAria("Alt modifier").getAttribute("aria-pressed")).toBe("true");
+    expect(byAria("Alt modifier").classList.contains("is-locked")).toBe(false);
     click(keyByLabel("C"));
     click(keyByLabel("C"));
     expect(sent).toEqual(["\x1bc", "\x1bc", "c"]);
@@ -207,8 +207,8 @@ describe("key bar modifier lock", () => {
 
   it("drops a lock when the bar unmounts", () => {
     renderBar();
-    click(byAria("Alt 修饰键"));
-    click(byAria("Alt 修饰键"));
+    click(byAria("Alt modifier"));
+    click(byAria("Alt modifier"));
     expect(getStickyModifiers()).toEqual({ ctrl: false, alt: true });
     mounted?.unmount();
     mounted = null;
@@ -224,10 +224,10 @@ describe("key bar dialogs and the soft keyboard", () => {
   it("refocuses the terminal when a dialog opened over the soft keyboard closes", async () => {
     renderBar();
     document.documentElement.dataset.nxKeyboard = "open";
-    const commands = byAria("快捷命令");
+    const commands = byAria("Quick commands");
     click(commands);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    closeDialog("快捷命令");
+    closeDialog("Quick commands");
     await act(async () => {
       await Promise.resolve();
     });
@@ -235,8 +235,8 @@ describe("key bar dialogs and the soft keyboard", () => {
     expect(focused).toBe(1);
     expect(document.activeElement).not.toBe(commands);
 
-    click(byAria("配置终端按键"));
-    click([...document.querySelectorAll<HTMLButtonElement>(".nx-modal-footer button")].find((b) => b.textContent === "完成")!);
+    click(byAria("Configure terminal keys"));
+    click([...document.querySelectorAll<HTMLButtonElement>(".nx-modal-footer button")].find((b) => b.textContent === "Done")!);
     await act(async () => {
       await Promise.resolve();
     });
@@ -245,9 +245,9 @@ describe("key bar dialogs and the soft keyboard", () => {
 
   it("returns focus to the bar button when the soft keyboard was closed", async () => {
     renderBar();
-    const commands = byAria("快捷命令");
+    const commands = byAria("Quick commands");
     click(commands);
-    closeDialog("快捷命令");
+    closeDialog("Quick commands");
     await act(async () => {
       await Promise.resolve();
     });

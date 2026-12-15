@@ -200,22 +200,22 @@ describe("AppearanceCard schemes and accent", () => {
   it("selects a scheme per slot from the swatch grid", () => {
     mounted = mount(createElement(AppearanceCard));
     const c = mounted.container;
-    expect(swatch(c, "深色终端配色", "NexTerm Dark").getAttribute("aria-pressed")).toBe("true");
-    expect(group(c, "深色终端配色").querySelector('button[aria-label="Solarized Light"]')).toBeNull();
+    expect(swatch(c, "Dark terminal scheme", "NexTerm Dark").getAttribute("aria-pressed")).toBe("true");
+    expect(group(c, "Dark terminal scheme").querySelector('button[aria-label="Solarized Light"]')).toBeNull();
 
-    click(swatch(c, "深色终端配色", "Catppuccin Mocha"));
+    click(swatch(c, "Dark terminal scheme", "Catppuccin Mocha"));
     expect(getAppearancePrefs().terminalSchemeDark).toBe("catppuccin-mocha");
-    expect(swatch(c, "深色终端配色", "Catppuccin Mocha").getAttribute("aria-pressed")).toBe("true");
-    expect(swatch(c, "深色终端配色", "NexTerm Dark").getAttribute("aria-pressed")).toBe("false");
+    expect(swatch(c, "Dark terminal scheme", "Catppuccin Mocha").getAttribute("aria-pressed")).toBe("true");
+    expect(swatch(c, "Dark terminal scheme", "NexTerm Dark").getAttribute("aria-pressed")).toBe("false");
 
-    click(swatch(c, "浅色终端配色", "Gruvbox Light"));
+    click(swatch(c, "Light terminal scheme", "Gruvbox Light"));
     expect(getAppearancePrefs().terminalSchemeLight).toBe("gruvbox-light");
     expect(getAppearancePrefs().terminalSchemeDark).toBe("catppuccin-mocha");
   });
 
   it("selects an accent preset", () => {
     mounted = mount(createElement(AppearanceCard));
-    const button = [...group(mounted.container, "强调色").querySelectorAll("button")].find((b) => b.textContent?.includes("紫色"));
+    const button = [...group(mounted.container, "Accent color").querySelectorAll("button")].find((b) => b.textContent?.includes("Violet"));
     if (!button) throw new Error("accent button not found");
     click(button);
     expect(getAppearancePrefs().accent).toBe("violet");
@@ -240,7 +240,7 @@ describe("AppearanceCard schemes and accent", () => {
     const [imported] = getAppearancePrefs().terminalCustomSchemes;
     expect(imported).toMatchObject({ name: "Dracula", background: "#282a36" });
     expect(getAppearancePrefs().terminalSchemeDark).toBe(imported.id);
-    const importedSwatches = group(c, "深色终端配色").querySelectorAll('button[aria-label="Dracula"]');
+    const importedSwatches = group(c, "Dark terminal scheme").querySelectorAll('button[aria-label="Dracula"]');
     expect([...importedSwatches].some((b) => b.getAttribute("aria-pressed") === "true")).toBe(true);
 
     const name = c.querySelector('input[aria-label="配色名称"]') as HTMLInputElement;

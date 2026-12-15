@@ -340,7 +340,7 @@ func searchResults(t *testing.T, registry *Registry, path, pattern string) []str
 	}
 	var paths []string
 	for _, line := range strings.Split(result.Text, "\n") {
-		if line != "无匹配" && !strings.HasPrefix(line, "[") {
+		if line != "No match" && !strings.HasPrefix(line, "[") {
 			paths = append(paths, line)
 		}
 	}

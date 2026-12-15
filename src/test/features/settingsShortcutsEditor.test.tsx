@@ -79,7 +79,7 @@ describe("shortcuts editor", () => {
     expect(clear).not.toBeNull();
     click(clear as HTMLButtonElement);
     expect(getKeybinding("closeTab")).toBeNull();
-    expect(kbdText("closeTab")).toBe("未绑定");
+    expect(kbdText("closeTab")).toBe("Unbound");
     expect(row("closeTab").querySelector('button[aria-label^="清除快捷键"]')).toBeNull();
     expect(getKeybinding("newTerminal")).toBe("Ctrl+Alt+n");
     const reset = row("closeTab").querySelector<HTMLButtonElement>('button[aria-label="恢复默认快捷键：关闭当前标签页"]');
@@ -139,7 +139,7 @@ describe("shortcuts editor", () => {
     click(editButton("closeTab"));
     keyDown(captureInput() as HTMLInputElement, "Backspace");
     expect(getKeybinding("closeTab")).toBeNull();
-    expect(kbdText("closeTab")).toBe("未绑定");
+    expect(kbdText("closeTab")).toBe("Unbound");
   });
 
   it("flags conflicts with the other action and explains resolution", () => {
@@ -147,7 +147,7 @@ describe("shortcuts editor", () => {
     keyDown(captureInput() as HTMLInputElement, "K", { code: "KeyK", ctrlKey: true, shiftKey: true });
     expect(getKeybinding("commandPalette")).toBe("Mod+Shift+k");
     const badge = row("commandPalette").querySelector(".nx-badge-amber");
-    expect(badge?.textContent).toContain("冲突");
+    expect(badge?.textContent).toContain("Conflict");
     expect(row("quickConnect").querySelector(".nx-badge-amber")).not.toBeNull();
     expect(mounted?.container.textContent).toContain("排在前面的操作生效");
   });
@@ -172,7 +172,7 @@ describe("shortcuts editor", () => {
     click(editButton("toggleSidebar"));
     keyDown(captureInput() as HTMLInputElement, "b", { code: "KeyB", altKey: true });
     const resetAll = [...(mounted?.container.querySelectorAll("button") ?? [])].find(
-      (b) => b.textContent?.trim() === "全部恢复默认",
+      (b) => b.textContent?.trim() === "Reset all to default",
     );
     expect(resetAll).not.toBeUndefined();
     await act(async () => {

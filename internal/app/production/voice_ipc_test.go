@@ -519,7 +519,7 @@ func TestVoiceCleanupFallsBackToRules(t *testing.T) {
 	h := newVoiceHarness(t, true, nil)
 	ctx := context.Background()
 	h.runtime.generate = func(context.Context, string) (voice.Generator, error) {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "AI 模型不可用")
+		return nil, ipc.NewError(ipc.CodeUnsupported, "AI model is unavailable")
 	}
 	var result voiceCleanupDTO
 	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "嗯，三点开会，不对，三点半开会", Target: "chat"}, &result); err != nil {

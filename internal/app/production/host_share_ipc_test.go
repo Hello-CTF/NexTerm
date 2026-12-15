@@ -258,7 +258,7 @@ func TestHostShareIPCRevocationAndNormalClose(t *testing.T) {
 		if err := json.Unmarshal(nextHostShareFrame(t, stream), &failure); err != nil {
 			t.Fatal(err)
 		}
-		if failure.Code != "forbidden" || failure.Message != "主机分享已撤销" {
+		if failure.Code != "forbidden" || failure.Message != "The host share has been revoked" {
 			t.Fatalf("error frame = %+v", failure)
 		}
 		conn.reads <- hostShareTestRead{err: websocket.CloseError{Code: websocket.StatusPolicyViolation, Reason: "share terminated"}}

@@ -50,7 +50,7 @@ describe("layout account switching bridges into account-scoped R-09 state", () =
         generation: 4,
         nextSeq: 2,
         entries: [
-          { key: "terminal:tab:t1", kind: "terminal", tabKind: "terminal", id: "t1", title: "终端", seq: 1 },
+          { key: "terminal:tab:t1", kind: "terminal", tabKind: "terminal", id: "t1", title: "Terminal", seq: 1 },
         ],
       }),
     );

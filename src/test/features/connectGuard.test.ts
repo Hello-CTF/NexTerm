@@ -220,7 +220,7 @@ describe("connectAsset in-flight guard", () => {
     const terminals = workspace?.panes.flatMap((pane) => pane.tabs).filter((tab) => tab.kind === "terminal") ?? [];
     expect(state.activeWorkspaceId).toBe(workspace?.id);
     expect(terminals).toHaveLength(1);
-    expect(terminals[0]).toMatchObject({ title: "终端 1", sessionId: "quick-session", regularReason: "持久终端组件准备中" });
+    expect(terminals[0]).toMatchObject({ title: "终端 1", sessionId: "quick-session", regularReason: "Preparing persistent terminal component" });
   });
 
   it("still opens a terminal right away when a quick connection is saved as an asset", async () => {
@@ -784,7 +784,7 @@ describe("closing a workspace whose host dropped", () => {
     const toasts = mocks.toast.mock.calls.map((call) => String(call[1])).join("\n");
     expect(toasts).toContain("已关闭「dev-m4」");
     expect(toasts).toContain("主机已断开或无法访问");
-    expect(toasts).toContain("后台会话");
+    expect(toasts).toContain("Background sessions");
     expect(toasts).not.toContain("不支持");
     expect(toasts).not.toContain("进程已结束");
 

@@ -131,8 +131,8 @@ describe("CronPanel masked key presentation", () => {
   it("marks a masked key as saved in the profile selector instead of unavailable", async () => {
     mounted = mount(createElement(CronPanel, { conversationId: "c-1", onClose: mocks.onClose }));
     await flush();
-    clickButton(mounted.container, "新建定时任务");
-    const labels = optionLabels(mounted.container, "模型档案");
+    clickButton(mounted.container, "New scheduled task");
+    const labels = optionLabels(mounted.container, "Model profile");
     const maskedOption = labels.find((l) => l.includes("Masked profile · example-model"));
     expect(maskedOption).toContain("Masked profile · example-model（密钥已保存）");
     expect(maskedOption).not.toContain("密钥不可用");
@@ -152,7 +152,7 @@ describe("CronPanel masked key presentation", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("档案密钥已保存");
+    expect(text).toContain("Profile key saved");
     expect(text).toContain("档案「Masked profile」");
     expect(text).not.toContain("档案密钥不可用");
     expect(text).not.toContain(MASKED_KEY);
@@ -168,7 +168,7 @@ describe("CronPanel masked key presentation", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("档案「Keyless profile」");
-    expect(text).not.toContain("档案密钥已保存");
+    expect(text).not.toContain("Profile key saved");
     expect(text).not.toContain("档案密钥不可用");
   });
 
@@ -180,9 +180,9 @@ describe("CronPanel masked key presentation", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("档案已删除");
+    expect(text).toContain("Profile deleted");
     expect(text).toContain("档案 p-ghost");
-    expect(text).not.toContain("档案密钥已保存");
+    expect(text).not.toContain("Profile key saved");
     expect(text).not.toContain("档案密钥不可用");
   });
 
@@ -196,8 +196,8 @@ describe("CronPanel masked key presentation", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("档案 p-masked");
-    expect(text).not.toContain("档案已删除");
-    expect(text).not.toContain("档案密钥已保存");
+    expect(text).not.toContain("Profile deleted");
+    expect(text).not.toContain("Profile key saved");
     expect(text).not.toContain("档案密钥不可用");
   });
 });

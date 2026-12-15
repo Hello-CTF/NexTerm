@@ -779,7 +779,7 @@ func TestPreviewRelayExitedTabRejected(t *testing.T) {
 func TestPreviewShareCommandArgsRejected(t *testing.T) {
 	production := newUpdateTestProduction(t, true, nil)
 	response := dispatchHostKeyTest(t, production, "preview_share_create", `{"args":{"tabId":"","ttlMs":0}}`)
-	if response.OK || response.Error == nil || response.Error.Code != "bad_param" || response.Error.Message != "tabId/ttlMs 不能为空" {
+	if response.OK || response.Error == nil || response.Error.Code != "bad_param" || response.Error.Message != "tabId/ttlMs cannot be empty" {
 		t.Fatalf("empty create args = %+v, want bad_param tabId/ttlMs", response.Error)
 	}
 	response = dispatchHostKeyTest(t, production, "preview_share_create", `{"tabId":"tab-1","ttlMs":3600000}`)
@@ -787,7 +787,7 @@ func TestPreviewShareCommandArgsRejected(t *testing.T) {
 		t.Fatalf("flat args = %+v, want bad_param (nested envelope required)", response.Error)
 	}
 	response = dispatchHostKeyTest(t, production, "preview_share_active", `{"args":{"tabId":""}}`)
-	if response.OK || response.Error == nil || response.Error.Code != "bad_param" || response.Error.Message != "tabId 不能为空" {
+	if response.OK || response.Error == nil || response.Error.Code != "bad_param" || response.Error.Message != "tabId cannot be empty" {
 		t.Fatalf("empty active args = %+v, want bad_param tabId", response.Error)
 	}
 }

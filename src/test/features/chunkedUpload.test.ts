@@ -204,6 +204,6 @@ describe("localPathChunkSource", () => {
       contentBase64: btoa("ab"),
       truncated: true,
     });
-    await expect(source.read(4, 2)).rejects.toThrow("大小");
+    await expect(source.read(4, 2)).rejects.toThrow("Size");
   });
 });

@@ -133,11 +133,11 @@ describe("snippet insert and execute actions", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("check container status"));
 
     const expectedTitles: Record<string, string> = {
-      插入: "插入到当前终端",
-      执行: "在当前终端执行",
+      插入: "Insert into the current terminal",
+      执行: "Run in the current terminal",
     };
     for (const name of ["check container status", "disk usage"]) {
-      for (const action of ["插入", "执行"]) {
+      for (const action of ["Insert", "Run"]) {
         const button = buttonByLabel(mounted.container, `${action}片段「${name}」`);
         expect(button).toBeInstanceOf(HTMLButtonElement);
         expect(button.title).toBe(expectedTitles[action]);
@@ -239,7 +239,7 @@ describe("snippet insert and execute actions", () => {
 
     const button = buttonByLabel(mounted.container, "插入片段「check container status」");
     expect(button.disabled).toBe(true);
-    expect(button.title).toContain("请先打开一个终端");
+    expect(button.title).toContain("Open a terminal first");
     click(button);
     await flush();
 
@@ -254,7 +254,7 @@ describe("snippet insert and execute actions", () => {
 
     const button = buttonByLabel(mounted.container, "执行片段「check container status」");
     expect(button.disabled).toBe(true);
-    expect(button.title).toContain("当前终端已断开或已结束");
+    expect(button.title).toContain("The current terminal is disconnected or has ended");
     click(button);
     await flush();
 
@@ -273,7 +273,7 @@ describe("snippet insert and execute actions", () => {
 
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("执行失败"),
+      expect.stringContaining("Run failed"),
     );
     expect(onClosed).not.toHaveBeenCalled();
   });

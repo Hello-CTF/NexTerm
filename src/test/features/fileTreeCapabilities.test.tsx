@@ -178,13 +178,13 @@ describe("FileTree hidden entries", () => {
     const hiddenItem = async (): Promise<HTMLElement> => {
       click(mounted!.container.querySelector('button[aria-label="更多文件操作"]')!);
       await waitForRendered(() => expect(mounted!.container.querySelector('[role="menu"]')).not.toBeNull());
-      return [...mounted!.container.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("显示隐藏文件"))!;
+      return [...mounted!.container.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("Show hidden files"))!;
     };
     const toggle = await hiddenItem();
-    expect(toggle.textContent).toContain("关");
+    expect(toggle.textContent).toContain("Off");
     click(toggle);
     await waitForRendered(() => expect(row(".secret")).toBeTruthy());
-    expect((await hiddenItem()).textContent).toContain("开");
+    expect((await hiddenItem()).textContent).toContain("On");
     keyDown(document.activeElement as HTMLElement, "Escape");
 
     mounted!.unmount();
@@ -197,34 +197,34 @@ describe("FileTree capability-gated actions", () => {
   it("offers chmod, pack download and extract when the backend declares them", async () => {
     await mountWith(POSIX_CAPS);
     await openMenu("a.zip");
-    expect(menuLabels().some((l) => l.includes("权限…"))).toBe(true);
-    expect(menuLabels().some((l) => l.includes("解压"))).toBe(true);
+    expect(menuLabels().some((l) => l.includes("Permissions…"))).toBe(true);
+    expect(menuLabels().some((l) => l.includes("Extract"))).toBe(true);
     keyDown(document.activeElement as HTMLElement, "Escape");
     await openMenu("sub");
-    expect(menuLabels().some((l) => l.includes("打包下载当前目录"))).toBe(true);
+    expect(menuLabels().some((l) => l.includes("Download current directory as archive"))).toBe(true);
   });
 
   it("replaces chmod with a read-only toggle and hides pack and extract on a Windows-attribute backend", async () => {
     await mountWith({ chmod: "readonly", pack: false, extract: false, caseInsensitive: true });
     await openMenu("a.zip");
     const labels = menuLabels();
-    expect(labels.some((l) => l.includes("权限…"))).toBe(false);
-    expect(labels.some((l) => l.includes("解压"))).toBe(false);
+    expect(labels.some((l) => l.includes("Permissions…"))).toBe(false);
+    expect(labels.some((l) => l.includes("Extract"))).toBe(false);
     const item = [...mounted!.container.querySelectorAll('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("设为只读"),
+      b.textContent?.includes("Make read-only"),
     );
     expect(item).toBeTruthy();
     click(item!);
     await waitForRendered(() => expect(mocks.chmod).toHaveBeenCalledWith(SID, "~/a.zip", 0o444));
 
     await openMenu("sub");
-    expect(menuLabels().some((l) => l.includes("打包下载当前目录"))).toBe(false);
+    expect(menuLabels().some((l) => l.includes("Download current directory as archive"))).toBe(false);
   });
 
   it("offers no read-only toggle on a link, whose attribute change would reach the target", async () => {
     await mountWith({ chmod: "readonly", pack: false, extract: false, caseInsensitive: true });
     await openMenu("linkdir");
-    expect(menuLabels().some((l) => l.includes("设为只读") || l.includes("取消只读"))).toBe(false);
+    expect(menuLabels().some((l) => l.includes("Make read-only") || l.includes("Clear read-only"))).toBe(false);
   });
 
   it("forgets the declared capabilities when the session list is reset", async () => {
@@ -243,8 +243,8 @@ describe("FileTree capability-gated actions", () => {
     await mountWith({ chmod: "none", pack: false, extract: true, caseInsensitive: false });
     await openMenu("a.zip");
     const labels = menuLabels();
-    expect(labels.some((l) => l.includes("权限…") || l.includes("设为只读") || l.includes("取消只读"))).toBe(false);
-    expect(labels.some((l) => l.includes("解压"))).toBe(true);
+    expect(labels.some((l) => l.includes("Permissions…") || l.includes("Make read-only") || l.includes("Clear read-only"))).toBe(false);
+    expect(labels.some((l) => l.includes("Extract"))).toBe(true);
   });
 
   it("uses the declared case folding for upload conflicts of an SSH session", async () => {

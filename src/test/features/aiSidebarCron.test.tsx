@@ -168,7 +168,7 @@ describe("AiSidebar cron entry point", () => {
 
   it("always offers the background tasks button and explains what appears there before anything exists", async () => {
     await flush();
-    expect(cronButton(view!).getAttribute("aria-label")).toBe("后台任务");
+    expect(cronButton(view!).getAttribute("aria-label")).toBe("Background tasks");
     expect(cronButton(view!).querySelector(".nx-badge")).toBeNull();
     expect(mocks.cronList).not.toHaveBeenCalled();
 
@@ -182,7 +182,7 @@ describe("AiSidebar cron entry point", () => {
     await flushUntil(() => textOf(view!).includes("此对话暂无定时任务"));
     expect(mocks.cronList).toHaveBeenCalledWith("conv-1");
     await flush();
-    expect(cronButton(view!).getAttribute("aria-label")).toBe("后台任务");
+    expect(cronButton(view!).getAttribute("aria-label")).toBe("Background tasks");
     expect(cronButton(view!).querySelector(".nx-badge")).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe("AiSidebar cron entry point", () => {
     click(cronButton(view!));
     await flushUntil(() => textOf(view!).includes("每日巡检"));
     expect(mocks.cronList).toHaveBeenCalledWith("conv-1");
-    expect(textOf(view!)).toContain("定时任务");
+    expect(textOf(view!)).toContain("Scheduled tasks");
     expect(textOf(view!)).toContain("所属主机：prod-host");
     expect(cronButton(view!).getAttribute("aria-expanded")).toBe("true");
 

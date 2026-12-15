@@ -103,7 +103,7 @@ describe("Cwd", () => {
       click(view.container.querySelector("button")!);
       await flushUntil(() => toast.mock.calls.length > 0);
       expect(h.setText).toHaveBeenCalledWith("/srv/www/app");
-      expect(toast).toHaveBeenCalledWith("success", "已复制工作目录");
+      expect(toast).toHaveBeenCalledWith("success", "Working directory copied");
     } finally {
       act(() => useUi.setState({ pushToast: original }));
     }

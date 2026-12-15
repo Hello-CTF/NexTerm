@@ -206,10 +206,10 @@ describe("AiSidebar tab reordering", () => {
   it("moves tabs left and right from the context menu, disables boundary items, and preserves activeTabId", async () => {
     await flush();
     openTabMenu(view!, 0);
-    expect(menuItem(view!, "左移标签页").disabled).toBe(true);
-    expect(menuItem(view!, "右移标签页").disabled).toBe(false);
+    expect(menuItem(view!, "Move tab left").disabled).toBe(true);
+    expect(menuItem(view!, "Move tab right").disabled).toBe(false);
 
-    click(menuItem(view!, "右移标签页"));
+    click(menuItem(view!, "Move tab right"));
     await flush();
     expect(storeTabIds()).toEqual(["tab-b", "tab-a", "tab-c"]);
     expect(activeStoreTabId()).toBe("tab-b");
@@ -220,10 +220,10 @@ describe("AiSidebar tab reordering", () => {
     ]);
 
     openTabMenu(view!, 2);
-    expect(menuItem(view!, "右移标签页").disabled).toBe(true);
-    expect(menuItem(view!, "左移标签页").disabled).toBe(false);
+    expect(menuItem(view!, "Move tab right").disabled).toBe(true);
+    expect(menuItem(view!, "Move tab left").disabled).toBe(false);
 
-    click(menuItem(view!, "左移标签页"));
+    click(menuItem(view!, "Move tab left"));
     await flush();
     expect(storeTabIds()).toEqual(["tab-b", "tab-c", "tab-a"]);
     expect(activeStoreTabId()).toBe("tab-b");

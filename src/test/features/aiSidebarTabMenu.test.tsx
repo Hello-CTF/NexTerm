@@ -158,9 +158,9 @@ describe("AiSidebar tab context menu", () => {
   it("opens the context menu on right-click and updates the title from the regenerated value", async () => {
     await flush();
     openTabMenu(view!);
-    expect(menuItem(view!, "重新生成标题").disabled).toBe(false);
+    expect(menuItem(view!, "Regenerate title").disabled).toBe(false);
 
-    click(menuItem(view!, "重新生成标题"));
+    click(menuItem(view!, "Regenerate title"));
     await flush();
     expect(mocks.conversationRetitle).toHaveBeenCalledWith("conv-1");
     await flushUntil(() => textOf(view!).includes("主机名: 新主题"));
@@ -172,7 +172,7 @@ describe("AiSidebar tab context menu", () => {
     await flush();
     mocks.conversationRetitle.mockRejectedValue(new Error("Model unavailable"));
     openTabMenu(view!);
-    click(menuItem(view!, "重新生成标题"));
+    click(menuItem(view!, "Regenerate title"));
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
 
     expect(mocks.toast).toHaveBeenCalledWith(
@@ -188,7 +188,7 @@ describe("AiSidebar tab context menu", () => {
     expect(useUi.getState().aiBusy).toBe(true);
 
     openTabMenu(view!);
-    expect(menuItem(view!, "重新生成标题").disabled).toBe(true);
+    expect(menuItem(view!, "Regenerate title").disabled).toBe(true);
     expect(mocks.conversationRetitle).not.toHaveBeenCalled();
   });
 
@@ -200,7 +200,7 @@ describe("AiSidebar tab context menu", () => {
     await flush();
 
     openTabMenu(view!, 1);
-    expect(menuItem(view!, "重新生成标题").disabled).toBe(true);
+    expect(menuItem(view!, "Regenerate title").disabled).toBe(true);
   });
 
   it("includes close and bulk-close items, disabling the side without tabs", async () => {
@@ -211,11 +211,11 @@ describe("AiSidebar tab context menu", () => {
     await flush();
 
     openTabMenu(view!, 0);
-    expect(menuItem(view!, "关闭").disabled).toBe(false);
-    expect(menuItem(view!, "关闭左侧全部标签页").disabled).toBe(true);
-    expect(menuItem(view!, "关闭右侧全部标签页").disabled).toBe(false);
+    expect(menuItem(view!, "Close").disabled).toBe(false);
+    expect(menuItem(view!, "Close all tabs to the left").disabled).toBe(true);
+    expect(menuItem(view!, "Close all tabs to the right").disabled).toBe(false);
 
-    click(menuItem(view!, "关闭"));
+    click(menuItem(view!, "Close"));
     await flushUntil(() => useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.length === 1);
   });
 
@@ -233,7 +233,7 @@ describe("AiSidebar tab context menu", () => {
     expect(ids).toHaveLength(3);
 
     openTabMenu(view!, 1);
-    click(menuItem(view!, "关闭左侧全部标签页"));
+    click(menuItem(view!, "Close all tabs to the left"));
     await flushUntil(() => useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.length === 2);
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.map((t) => t.id)).toEqual([
       ids[1],
@@ -254,7 +254,7 @@ describe("AiSidebar tab context menu", () => {
     const ids = useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.map((t) => t.id);
 
     openTabMenu(view!, 1);
-    click(menuItem(view!, "关闭右侧全部标签页"));
+    click(menuItem(view!, "Close all tabs to the right"));
     await flush();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.map((t) => t.id)).toEqual([
       ids[0],
@@ -272,7 +272,7 @@ describe("AiSidebar tab context menu", () => {
     await flush();
 
     openTabMenu(view!, 1);
-    click(menuItem(view!, "关闭左侧全部标签页"));
+    click(menuItem(view!, "Close all tabs to the left"));
     await flushUntil(() => mocks.cancel.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("将停止本次回答"),
@@ -281,7 +281,7 @@ describe("AiSidebar tab context menu", () => {
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs).toHaveLength(2);
     expect(useUi.getState().aiBusy).toBe(true);
 
-    act(() => mocks.channels[0].onEvent({ type: "canceled", message: "已停止" }));
+    act(() => mocks.channels[0].onEvent({ type: "canceled", message: "Stopped" }));
     await flushUntil(() => useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.length === 1);
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(useUi.getState().aiBusy).toBe(false);
@@ -297,7 +297,7 @@ describe("AiSidebar tab context menu", () => {
     mocks.ask.mockResolvedValue(false);
 
     openTabMenu(view!, 1);
-    click(menuItem(view!, "关闭左侧全部标签页"));
+    click(menuItem(view!, "Close all tabs to the left"));
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     await flush();
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs).toHaveLength(2);
@@ -325,7 +325,7 @@ describe("AiSidebar tab context menu", () => {
     mocks.cancel.mockRejectedValueOnce(new Error("offline"));
 
     openTabMenu(view!, 2);
-    click(menuItem(view!, "关闭左侧全部标签页"));
+    click(menuItem(view!, "Close all tabs to the left"));
     await flushUntil(() => mocks.toast.mock.calls.some(([, text]) => String(text).includes("未能确认任务已停止")));
 
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs).toHaveLength(3);

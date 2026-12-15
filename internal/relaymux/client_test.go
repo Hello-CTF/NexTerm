@@ -112,7 +112,7 @@ func TestClientReturnsStreamRefusal(t *testing.T) {
 					return
 				}
 				_ = link.ServeStreams(context.Background(), func(_ context.Context, incoming *IncomingStream) {
-					incoming.Refuse(Reply{Status: http.StatusServiceUnavailable, Code: "disconnected", Message: "设备不在线"})
+					incoming.Refuse(Reply{Status: http.StatusServiceUnavailable, Code: "disconnected", Message: "The device is offline"})
 				})
 			}()
 		}
@@ -125,7 +125,7 @@ func TestClientReturnsStreamRefusal(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	_, _, err := client.OpenDeviceStream(context.Background(), StreamHeader{Purpose: "terminal", DeviceID: "d"})
 	reply, ok := Refused(err)
-	if !ok || reply.Status != http.StatusServiceUnavailable || reply.Code != "disconnected" || reply.Message != "设备不在线" {
+	if !ok || reply.Status != http.StatusServiceUnavailable || reply.Code != "disconnected" || reply.Message != "The device is offline" {
 		t.Fatalf("open = %v", err)
 	}
 	if n := dials.Load(); n != 1 {

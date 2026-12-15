@@ -444,14 +444,14 @@ describe("keyboard equivalents in the tab menu", () => {
     await flush();
     const node = terminalNode("t2");
 
-    click(menuItem("t2", "移到右侧新窗格")!);
+    click(menuItem("t2", "Move to new pane on the right")!);
     render();
     await flush();
     const right = current().activePaneId;
     expect(rectOf(right)).toEqual({ x: 0.5, y: 0, width: 0.5, height: 1 });
     expect(tabsOf(right)).toEqual(["t2"]);
 
-    click(menuItem("t3", "移到下方新窗格")!);
+    click(menuItem("t3", "Move to new pane below")!);
     render();
     await flush();
     const below = current().activePaneId;
@@ -461,7 +461,7 @@ describe("keyboard equivalents in the tab menu", () => {
     expectStillMounted(["t1", "t2", "t3"]);
 
     // A pane's only tab cannot leave it for a new pane, and the menu says so.
-    const lone = menuItem("t2", "移到右侧新窗格")!;
+    const lone = menuItem("t2", "Move to new pane on the right")!;
     expect(lone.disabled || lone.getAttribute("aria-disabled") === "true").toBe(true);
   });
 
@@ -469,8 +469,8 @@ describe("keyboard equivalents in the tab menu", () => {
     setPanes([{ id: "p1", tabs: [terminal("t1"), terminal("t2")], activeTabId: "t1" }]);
     render(true);
     await flush();
-    expect(menuItem("t1", "移到右侧新窗格")).toBeNull();
-    expect(menuItem("t1", "关闭标签页")).not.toBeNull();
+    expect(menuItem("t1", "Move to new pane on the right")).toBeNull();
+    expect(menuItem("t1", "Close tab")).not.toBeNull();
   });
 
   it("closes a closable tab with the middle button and ignores other buttons", async () => {

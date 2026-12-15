@@ -27,7 +27,7 @@ function input(): HTMLInputElement {
 }
 
 function saveButton(): HTMLButtonElement {
-  const button = [...view!.container.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent?.trim() === "保存");
+  const button = [...view!.container.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent?.trim() === "Save");
   if (!button) throw new Error("save button not found");
   return button;
 }

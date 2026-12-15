@@ -17,7 +17,7 @@ func TestRegistryToolsDispatchable(t *testing.T) {
 			t.Fatalf("duplicate %s", schema.Name)
 		}
 		seen[schema.Name] = true
-		if err := registry.Validate(Call{Name: schema.Name}); err != nil && strings.Contains(err.Error(), "未知工具") {
+		if err := registry.Validate(Call{Name: schema.Name}); err != nil && strings.Contains(err.Error(), "Unknown tool") {
 			t.Errorf("%s not dispatchable", schema.Name)
 		}
 	}
@@ -95,7 +95,7 @@ func TestNotifyDeliversThroughDependency(t *testing.T) {
 func TestNotifyValidationAndMissingService(t *testing.T) {
 	t.Parallel()
 	registry := NewRegistry(Dependencies{})
-	if result := registry.Execute(context.Background(), "job", Scope{}, Call{ID: "c1", Name: NotifyTool, Args: json.RawMessage(`{"message":"x"}`)}, nil); result.OK || !strings.Contains(result.Text, "通知服务未配置") {
+	if result := registry.Execute(context.Background(), "job", Scope{}, Call{ID: "c1", Name: NotifyTool, Args: json.RawMessage(`{"message":"x"}`)}, nil); result.OK || !strings.Contains(result.Text, "The notification service is not configured") {
 		t.Fatalf("nil dependency: %+v", result)
 	}
 	registry = NewRegistry(Dependencies{Notify: func(context.Context, string) error { return nil }})

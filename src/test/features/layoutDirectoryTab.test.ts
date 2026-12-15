@@ -31,7 +31,7 @@ describe("legacy file browser tabs in a saved layout", () => {
     const saved = layoutWith([
       { id: "f1", kind: "files", title: "nginx", sessionId: "s1", closable: true },
       { id: "f2", kind: "files", title: "a.txt", sessionId: "s1", path: "/tmp/a.txt", closable: true },
-      { id: "f3", kind: "files", title: "文件", sessionId: "s1", closable: true },
+      { id: "f3", kind: "files", title: "Files", sessionId: "s1", closable: true },
     ]);
     // An older build also saved a directory on browser tabs.
     const raw = JSON.parse(JSON.stringify(saved));
@@ -43,7 +43,7 @@ describe("legacy file browser tabs in a saved layout", () => {
   });
 
   it("leave a workspace with only a browser tab loadable", () => {
-    const saved = layoutWith([{ id: "f1", kind: "files", title: "文件", sessionId: "s1", closable: true }]);
+    const saved = layoutWith([{ id: "f1", kind: "files", title: "Files", sessionId: "s1", closable: true }]);
     expect(() => sanitizeLayout(JSON.parse(JSON.stringify(saved)))).not.toThrow();
   });
 });

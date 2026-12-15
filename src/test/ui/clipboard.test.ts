@@ -88,7 +88,7 @@ describe("copyText", () => {
     });
     mocks.text.mockResolvedValue("");
     mocks.execCommand.mockReturnValue(false);
-    await expect(copyText("hello")).rejects.toThrow("剪贴板写入失败");
+    await expect(copyText("hello")).rejects.toThrow("Failed to write to the clipboard");
     expect(writeText).toHaveBeenCalledWith("hello");
     expect(navigatorRead).toHaveBeenCalledTimes(1);
     expect(mocks.setText).toHaveBeenCalledWith("hello");
@@ -121,7 +121,7 @@ describe("copyText", () => {
     stubClipboard(undefined);
     mocks.text.mockResolvedValue("");
     mocks.execCommand.mockReturnValue(false);
-    await expect(copyText("hello")).rejects.toThrow("剪贴板写入失败");
+    await expect(copyText("hello")).rejects.toThrow("Failed to write to the clipboard");
     expect(mocks.setText).toHaveBeenCalledWith("hello");
     expect(mocks.text).toHaveBeenCalledTimes(1);
     expect(mocks.execCommand).toHaveBeenCalledWith("copy");
@@ -184,7 +184,7 @@ describe("copyText", () => {
       configurable: true,
       writable: true,
     });
-    await expect(copyText("hello")).rejects.toThrow("剪贴板不可用");
+    await expect(copyText("hello")).rejects.toThrow("Clipboard unavailable");
   });
 });
 
@@ -228,7 +228,7 @@ describe("readText", () => {
 
   it("throws on web when the clipboard API is missing", async () => {
     stubClipboardReader(undefined);
-    await expect(readText()).rejects.toThrow("剪贴板不可用");
+    await expect(readText()).rejects.toThrow("Clipboard unavailable");
     expect(mocks.text).not.toHaveBeenCalled();
   });
 

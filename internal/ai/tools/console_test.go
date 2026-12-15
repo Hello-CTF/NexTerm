@@ -91,7 +91,7 @@ func (f *fakeAssets) Get(_ context.Context, id string) (AssetDetail, error) {
 	defer f.mu.Unlock()
 	asset, ok := f.assets[id]
 	if !ok {
-		return AssetDetail{}, errors.New("资产不存在")
+		return AssetDetail{}, errors.New("The asset does not exist")
 	}
 	return asset.detail, nil
 }
@@ -113,7 +113,7 @@ func (f *fakeAssets) Update(_ context.Context, id string, expected int64, fields
 	defer f.mu.Unlock()
 	asset, ok := f.assets[id]
 	if !ok {
-		return AssetDetail{}, errors.New("资产不存在")
+		return AssetDetail{}, errors.New("The asset does not exist")
 	}
 	if asset.detail.Version != expected {
 		return AssetDetail{}, ErrAssetConflict
@@ -618,10 +618,10 @@ func TestTerminalCreateDurableModes(t *testing.T) {
 		"ready require": {`{"session_id":"s1","durable":"require"}`, DurableReadiness{State: DurableStateReady}, 0,
 			expectation{ok: true, durable: true, creates: 1, timeoutMS: 15000, timeoutSet: true}},
 		"disabled prefer falls back with reason": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStateDisabled}, 0,
-			expectation{ok: true, fallback: "临时终端", regular: 1, timeoutMS: 15000, timeoutSet: true}},
-		"unavailable prefer keeps the reason": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStateUnavailable, Reason: "此环境没有持久终端组件"}, 0,
-			expectation{ok: true, fallback: "此环境没有持久终端组件", regular: 1, timeoutMS: 15000, timeoutSet: true}},
-		"unavailable require fails": {`{"session_id":"s1","durable":"require"}`, DurableReadiness{State: DurableStateUnavailable, Reason: "会话未连接"}, 0,
+			expectation{ok: true, fallback: "Temporary terminal", regular: 1, timeoutMS: 15000, timeoutSet: true}},
+		"unavailable prefer keeps the reason": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStateUnavailable, Reason: "This environment has no persistent terminal component"}, 0,
+			expectation{ok: true, fallback: "This environment has no persistent terminal component", regular: 1, timeoutMS: 15000, timeoutSet: true}},
+		"unavailable require fails": {`{"session_id":"s1","durable":"require"}`, DurableReadiness{State: DurableStateUnavailable, Reason: "The session is not connected"}, 0,
 			expectation{ok: false, timeoutMS: 15000, timeoutSet: true}},
 		"timeout prefer falls back": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStatePreparing}, 15 * time.Second,
 			expectation{ok: true, fallback: "超时", regular: 1, timeoutMS: 15000, timeoutSet: true}},

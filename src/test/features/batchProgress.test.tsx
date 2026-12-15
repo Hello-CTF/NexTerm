@@ -162,7 +162,7 @@ describe("BatchProgressPanel", () => {
         .mockResolvedValueOnce(snapshot()),
     });
     mounted = mount(progressElement(api));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
     expect(api.progress).toHaveBeenCalledTimes(2);
     await flush();
     expect(api.progress).toHaveBeenCalledTimes(2);
@@ -199,8 +199,8 @@ describe("BatchProgressPanel", () => {
       progress: vi.fn().mockResolvedValue(snapshot({ phase: "running", succeeded: 0, failed: 0, canceled: 0 })),
     });
     mounted = mount(progressElement(api));
-    await flushUntil(() => mounted?.container.textContent?.includes("取消执行") ?? false);
-    clickButton(mounted.container, "取消执行");
+    await flushUntil(() => mounted?.container.textContent?.includes("Cancel run") ?? false);
+    clickButton(mounted.container, "Cancel run");
     await flush();
     expect(api.cancel).toHaveBeenCalledWith("batch-1");
   });
@@ -209,8 +209,8 @@ describe("BatchProgressPanel", () => {
     const api = fakeApi();
     const onRerunStart = vi.fn();
     mounted = mount(progressElement(api, { onRerunStart }));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
     expect(api.rerun).toHaveBeenCalledTimes(1);
 
@@ -231,8 +231,8 @@ describe("BatchProgressPanel", () => {
   it("reruns with the batch's shell and keeps POSIX reruns unchanged", async () => {
     const api = fakeApi();
     mounted = mount(progressElement(api, { original: { command: "Get-Date", shell: "powershell", timeoutMs: 30000, maxConcurrent: 4 } }));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
     const request = (api.rerun as ReturnType<typeof vi.fn>).mock.calls[0][0] as BatchRerunRequest;
     expect(request).toMatchObject({ command: "Get-Date", shell: "powershell" });
@@ -240,8 +240,8 @@ describe("BatchProgressPanel", () => {
 
     const posixApi = fakeApi();
     mounted = mount(progressElement(posixApi, { original: { command: "uptime", shell: "posix" } }));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
     const posixRequest = (posixApi.rerun as ReturnType<typeof vi.fn>).mock.calls[0][0] as BatchRerunRequest;
     expect(posixRequest).not.toHaveProperty("shell");
@@ -252,8 +252,8 @@ describe("BatchProgressPanel", () => {
     const api = fakeApi({ rerun: vi.fn(() => rerunCall.promise) });
     const onRerunStart = vi.fn();
     mounted = mount(progressElement(api, { onRerunStart }));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
 
     // The new batch identity is announced while the rerun is still pending.
@@ -286,7 +286,7 @@ describe("BatchProgressPanel", () => {
         if (batchId === "batch-2") {
           batch2Polls += 1;
           if (batch2Polls === 1) {
-            return Promise.reject({ code: "not_found", message: "批量执行不存在或已结束" });
+            return Promise.reject({ code: "not_found", message: "The batch run does not exist or has ended" });
           }
           return Promise.resolve(snapshot({ phase: "running", succeeded: 0, failed: 0, canceled: 0 }));
         }
@@ -295,13 +295,13 @@ describe("BatchProgressPanel", () => {
       rerun: vi.fn(() => rerunCall.promise),
     });
     mounted = mount(progressElement(api));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
 
     // The first batch-2 poll sees the startup not_found; polling must
     // continue and render the running snapshot once the tracker publishes.
     await flushUntil(() => batch2Polls >= 2);
-    await flushUntil(() => mounted?.container.textContent?.includes("取消执行") ?? false);
+    await flushUntil(() => mounted?.container.textContent?.includes("Cancel run") ?? false);
 
     await act(async () => {
       rerunCall.resolve({
@@ -319,8 +319,8 @@ describe("BatchProgressPanel", () => {
     const rerunCall = deferred<Awaited<ReturnType<BatchProgressApi["rerun"]>>>();
     const api = fakeApi({ rerun: vi.fn(() => rerunCall.promise) });
     mounted = mount(progressElement(api));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
     await flushUntil(() =>
       (api.progress as ReturnType<typeof vi.fn>).mock.calls.some((call) => call[0] === "batch-2"),
@@ -355,8 +355,8 @@ describe("BatchProgressPanel", () => {
     const apiA = fakeApi({ rerun: vi.fn(() => rerunCall.promise) });
     const apiB = fakeApi();
     mounted = mount(progressElement(apiA));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
     await flushUntil(() =>
       (apiA.progress as ReturnType<typeof vi.fn>).mock.calls.some((call) => call[0] === "batch-2"),
@@ -389,7 +389,7 @@ describe("BatchProgressPanel", () => {
       progress: vi.fn(() => {
         calls += 1;
         if (calls === 1) {
-          return Promise.reject({ code: "not_found", message: "批量执行不存在或已结束" });
+          return Promise.reject({ code: "not_found", message: "The batch run does not exist or has ended" });
         }
         return Promise.resolve(snapshot({ phase: "running", succeeded: 0, failed: 0, canceled: 0 }));
       }),
@@ -397,7 +397,7 @@ describe("BatchProgressPanel", () => {
     mounted = mount(progressElement(api, { startupGraceMs: 60_000 }));
     // The first poll sees the pre-tracker not_found; the startup grace keeps
     // polling and renders the running snapshot once the tracker publishes.
-    await flushUntil(() => mounted?.container.textContent?.includes("取消执行") ?? false);
+    await flushUntil(() => mounted?.container.textContent?.includes("Cancel run") ?? false);
     expect(calls).toBeGreaterThanOrEqual(2);
   });
 
@@ -405,7 +405,7 @@ describe("BatchProgressPanel", () => {
     vi.useFakeTimers();
     try {
       const api = fakeApi({
-        progress: vi.fn().mockRejectedValue({ code: "not_found", message: "批量执行不存在或已结束" }),
+        progress: vi.fn().mockRejectedValue({ code: "not_found", message: "The batch run does not exist or has ended" }),
       });
       mounted = mount(progressElement(api, { startupGraceMs: 100, pollIntervalMs: 5 }));
       // Within the grace the not_found is temporary and polling continues.
@@ -433,7 +433,7 @@ describe("BatchProgressPanel", () => {
       progress: vi
         .fn()
         .mockResolvedValueOnce(snapshot({ phase: "running", succeeded: 0, failed: 0, canceled: 0 }))
-        .mockRejectedValueOnce({ code: "not_found", message: "批量执行不存在或已结束" }),
+        .mockRejectedValueOnce({ code: "not_found", message: "The batch run does not exist or has ended" }),
     });
     mounted = mount(progressElement(api, { startupGraceMs: 60_000 }));
     await flushUntil(() => mounted?.container.querySelector("[role='alert']") !== null);
@@ -451,7 +451,7 @@ describe("BatchProgressPanel", () => {
       const api = fakeApi({
         progress: vi
           .fn()
-          .mockRejectedValueOnce({ code: "not_found", message: "批量执行不存在或已结束" })
+          .mockRejectedValueOnce({ code: "not_found", message: "The batch run does not exist or has ended" })
           .mockResolvedValue(snapshot({ phase: "running", succeeded: 0, failed: 0, canceled: 0 })),
         rerun: vi.fn().mockResolvedValue({
           batchId: "batch-2",
@@ -476,7 +476,7 @@ describe("BatchProgressPanel", () => {
           results: [{ sessionId: "session-bad", status: "exit_error" }],
         });
       });
-      await flushUntil(() => mounted?.container.textContent?.includes("取消执行") ?? false);
+      await flushUntil(() => mounted?.container.textContent?.includes("Cancel run") ?? false);
       expect((api.progress as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(callsBefore);
       await flushUntil(() => mounted?.container.textContent?.includes("confirmed-final") ?? false);
       expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
@@ -489,8 +489,8 @@ describe("BatchProgressPanel", () => {
     const apiA = fakeApi();
     const apiB = fakeApi();
     mounted = mount(progressElement(apiA));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
     expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
 
@@ -515,8 +515,8 @@ describe("BatchProgressPanel", () => {
     mounted = mount(
       createElement(LayoutProbe, null, progressElement(api)),
     );
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
     expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
 
@@ -552,8 +552,8 @@ describe("BatchProgressPanel", () => {
     mounted = mount(
       createElement(StrictMode, null, createElement(LayoutProbe, null, progressElement(api))),
     );
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
     expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
 
@@ -580,12 +580,12 @@ describe("BatchProgressPanel", () => {
     vi.useFakeTimers();
     try {
       const api = fakeApi({
-        progress: vi.fn().mockRejectedValue({ code: "not_found", message: "批量执行不存在或已结束" }),
+        progress: vi.fn().mockRejectedValue({ code: "not_found", message: "The batch run does not exist or has ended" }),
       });
       mounted = mount(progressElement(api, { startupGraceMs: 0 }));
       // Zero grace stops at the first response, not on a scheduling race.
       await flushUntil(() => mounted?.container.querySelector("[role='alert']") !== null);
-      expect(mounted.container.querySelector("[role='alert']")?.textContent).toContain("批量执行不存在或已结束");
+      expect(mounted.container.querySelector("[role='alert']")?.textContent).toContain("The batch run does not exist or has ended");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(30);
       });
@@ -598,7 +598,7 @@ describe("BatchProgressPanel", () => {
   it("renders a fast-completing batch without further polls", async () => {
     const api = fakeApi();
     mounted = mount(progressElement(api));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
     await flush();
     expect(api.progress).toHaveBeenCalledTimes(1);
     expect(mounted.container.textContent).toContain("session-bad");
@@ -611,8 +611,8 @@ describe("BatchProgressPanel", () => {
     });
     const onConfirmationRequired = vi.fn();
     mounted = mount(progressElement(api, { onConfirmationRequired }));
-    await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-    clickButton(mounted.container, "重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+    clickButton(mounted.container, "Rerun failed targets");
     await flush();
     expect(onConfirmationRequired).toHaveBeenCalledTimes(1);
     expect(onConfirmationRequired.mock.calls[0][0]).toEqual(detail);
@@ -628,15 +628,15 @@ describe("BatchProgressPanel", () => {
     });
     mounted = mount(progressElement(api));
     await flushUntil(() => mounted?.container.textContent?.includes("session-ok") ?? false);
-    expect(mounted.container.textContent).not.toContain("重新执行失败目标");
+    expect(mounted.container.textContent).not.toContain("Rerun failed targets");
 
     mounted.unmount();
     const running = fakeApi({
       progress: vi.fn().mockResolvedValue(snapshot({ phase: "running", succeeded: 0, failed: 1, canceled: 0 })),
     });
     mounted = mount(progressElement(running));
-    await flushUntil(() => mounted?.container.textContent?.includes("取消执行") ?? false);
-    expect(mounted.container.textContent).not.toContain("重新执行失败目标");
+    await flushUntil(() => mounted?.container.textContent?.includes("Cancel run") ?? false);
+    expect(mounted.container.textContent).not.toContain("Rerun failed targets");
   });
 });
 
@@ -644,14 +644,14 @@ it("releases busy when an external batch replaces a pending rerun", async () => 
   const pending = deferred<Awaited<ReturnType<BatchProgressApi["rerun"]>>>();
   const api = fakeApi({ rerun: vi.fn(() => pending.promise) });
   mounted = mount(progressElement(api));
-  await flushUntil(() => mounted?.container.textContent?.includes("重新执行失败目标") ?? false);
-  clickButton(mounted.container, "重新执行失败目标");
+  await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
+  clickButton(mounted.container, "Rerun failed targets");
   await flush();
   await act(async () => { mounted!.root.render(progressElement(api, { batchId: "batch-3" })); });
   await flush();
   await act(async () => { pending.resolve({batchId:"batch-2", command:"deploy", startedAt:1, finishedAt:2,results:[]}); });
   await flush();
-  const button = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "重新执行失败目标");
+  const button = [...mounted.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Rerun failed targets");
   expect(button).toBeDefined();
   expect(button!.disabled).toBe(false);
 });

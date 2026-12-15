@@ -254,7 +254,7 @@ func TestPreviewDeviceFallback(t *testing.T) {
 		name string
 		err  error
 	}{
-		{"no device terminals", ipc.NewError(ipc.CodeBadParam, "服务器不支持托管设备终端")},
+		{"no device terminals", ipc.NewError(ipc.CodeBadParam, "The server does not support hosting device terminals")},
 		{"bad value", ipc.NewError(ipc.CodeBadParam, "参数错误: ttl_ms 超出范围")},
 		{"not_found", ipc.NewError(ipc.CodeNotFound, "no terminal")},
 		{"forbidden", ipc.NewError(ipc.CodeForbidden, "terminal disabled")},

@@ -120,8 +120,8 @@ describe("terminal close preference dispatch", () => {
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
     expect(message).toContain("「terminal」");
-    expect(message).toContain("后台会话");
-    expect(options.rememberLabel).toBe("以后都按此选择");
+    expect(message).toContain("Background sessions");
+    expect(options.rememberLabel).toBe("Always use this choice");
     expect(options.choices.map((c: { key: string }) => c.key)).toEqual(["detach", "kill"]);
     expect(options.choices[0].primary).toBe(true);
     expect(options.choices[1].danger).toBe(true);
@@ -262,7 +262,7 @@ describe("terminal close preference dispatch", () => {
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const options = mocks.askChoiceRemember.mock.calls[0][1] as { choices: { key: string; danger?: boolean }[]; rememberLabel?: string };
     expect(options.choices).toEqual([expect.objectContaining({ key: "kill", danger: true })]);
-    expect(options.rememberLabel).toBe("不再询问");
+    expect(options.rememberLabel).toBe("Don't ask again");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill", "s");
     expect(tabsRemaining()).toEqual([]);
     expect(getTerminalPrefs().confirmTemporaryClose).toBe(true);
@@ -519,8 +519,8 @@ describe("consolidated batch close dialog", () => {
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.askChoiceRemember.mock.calls[0];
     expect(message).toContain("3 个终端");
-    expect(message).toContain("后台会话");
-    expect(options.rememberLabel).toBe("以后都按此选择");
+    expect(message).toContain("Background sessions");
+    expect(options.rememberLabel).toBe("Always use this choice");
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledTimes(3);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "kill", "s");
@@ -574,7 +574,7 @@ describe("consolidated batch close dialog", () => {
 
     expect(mocks.askChoiceRemember).toHaveBeenCalledTimes(1);
     expect(mocks.askChoiceRemember.mock.calls[0][0]).toContain("1 个终端");
-    expect(mocks.askChoiceRemember.mock.calls[0][0]).toContain("容器 exec");
+    expect(mocks.askChoiceRemember.mock.calls[0][0]).toContain("Container exec");
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-e1", "kill");
@@ -674,16 +674,16 @@ describe("close button tooltip follows preference", () => {
 
   it("shows tooltip text for ask, kill, and detach preferences", () => {
     const tab = terminal();
-    expect(closeActionHint(tab)).toBe("转入后台或结束进程");
+    expect(closeActionHint(tab)).toBe("Move to background or end process");
     expect(closeTabHint(tab)).toBe("关闭标签页（转入后台或结束进程）");
 
     setTerminalCloseAction("kill");
-    expect(closeActionHint(tab)).toBe("结束进程");
+    expect(closeActionHint(tab)).toBe("End process");
     expect(closeTabHint(tab)).toBe("关闭标签页（结束进程）");
 
     setTerminalCloseAction("detach");
-    expect(closeActionHint(tab)).toBe("转入后台");
-    expect(closeTabHint(tab)).toBe("关闭标签页（转入后台）");
+    expect(closeActionHint(tab)).toBe("Move to background");
+    expect(closeTabHint(tab)).toBe("Close tab (move to background)");
   });
 });
 

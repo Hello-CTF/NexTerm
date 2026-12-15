@@ -34,7 +34,7 @@ func TestIdentityOnlyUnverifiableTerminalCreateUsesResolvedSession(t *testing.T)
 	if !result.OK {
 		t.Fatalf("identity-only unverifiable create failed: %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "The asset identity cannot be verified") || !strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("unverifiable identity not marked: %+v", result)
 	}
 	if len(fake.created) != 1 {
@@ -83,7 +83,7 @@ func TestIdentityOnlyUnverifiableExecBatchUsesResolvedTargets(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("identity-only unverifiable exec failed: %+v", result)
 	}
-	if !strings.Contains(result.Text, "资产身份不可验证") || !strings.Contains(result.Notes, "资产身份不可验证") {
+	if !strings.Contains(result.Text, "The asset identity cannot be verified") || !strings.Contains(result.Notes, "The asset identity cannot be verified") {
 		t.Fatalf("unverifiable batch not marked: %+v", result)
 	}
 	if batches.Load() != 1 {

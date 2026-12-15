@@ -88,7 +88,7 @@ describe("split pane actions", () => {
     setHeight(320);
     expect(useUi.getState().splitPane("down")).toBeNull();
     expect(current().panes).toHaveLength(1);
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("窗口高度不足");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("Window height is too small");
 
     setWidth(1_000_000);
     for (let level = 0; level < SPLIT_TREE_MAX_DEPTH; level += 1) {
@@ -328,7 +328,7 @@ describe("split a pane with a dragged tab", () => {
 
     setHeight(320);
     expect(useUi.getState().splitPaneWithTab("a", "p1", "bottom")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("窗口高度不足，无法向下分屏");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("Window height is too small to split down");
     setHeight(900);
 
     setWidth(1_000_000);

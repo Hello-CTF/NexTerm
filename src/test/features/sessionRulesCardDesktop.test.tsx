@@ -61,7 +61,7 @@ describe("state rules export and import on desktop", () => {
     mounted = mountWithClient(createElement(SessionRulesCard));
     await flush();
 
-    clickButton(mounted.container, "导出");
+    clickButton(mounted.container, "Export");
     await flush();
     expect(mocks.pickSavePath).toHaveBeenCalledWith("nexterm-state-rules.json");
     const [path, text] = mocks.saveFile.mock.calls[0] as [string, string];
@@ -71,7 +71,7 @@ describe("state rules export and import on desktop", () => {
     mocks.pickLocalFile.mockResolvedValue("/home/me/rules.json");
     mocks.readFile.mockResolvedValue({ path: "/home/me/rules.json", size: text.length, contentBase64: btoa(text) });
     mocks.importRules.mockResolvedValue({ created: 1, updated: 0, unchanged: 0 });
-    clickButton(mounted.container, "导入");
+    clickButton(mounted.container, "Import");
     await flush();
     await flush();
     expect(mocks.importRules).toHaveBeenCalledWith(exported);
@@ -82,7 +82,7 @@ describe("state rules export and import on desktop", () => {
     mocks.pickSavePath.mockResolvedValue(null);
     mounted = mountWithClient(createElement(SessionRulesCard));
     await flush();
-    clickButton(mounted.container, "导出");
+    clickButton(mounted.container, "Export");
     await flush();
     expect(mocks.saveFile).not.toHaveBeenCalled();
   });

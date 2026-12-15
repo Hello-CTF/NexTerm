@@ -117,7 +117,7 @@ function menuItem(label: string): HTMLButtonElement | undefined {
 }
 
 function openModeSubmenu(): HTMLElement {
-  const item = menuItem("连接方式");
+  const item = menuItem("Connection method");
   if (!item) throw new Error("连接方式 not in the menu");
   click(item);
   const submenu = document.querySelector<HTMLElement>(".nx-submenu[aria-label='连接方式']");
@@ -167,14 +167,14 @@ afterEach(() => {
 
 describe("devicePathTooltip", () => {
   it.each<[Partial<DevicePathStatus>, string | null]>([
-    [{ path: "direct" }, "直连"],
-    [{ path: "relay" }, "经中转"],
-    [{ path: "connecting_direct" }, "经中转"],
-    [{ mode: "relay", reason: "mode_relay" }, "经中转"],
-    [{ reason: "nat_blocked" }, "经中转"],
-    [{ reason: "connect_failed" }, "经中转"],
-    [{ reason: "unstable" }, "经中转"],
-    [{ reason: "background" }, "经中转"],
+    [{ path: "direct" }, "Direct"],
+    [{ path: "relay" }, "Via relay"],
+    [{ path: "connecting_direct" }, "Via relay"],
+    [{ mode: "relay", reason: "mode_relay" }, "Via relay"],
+    [{ reason: "nat_blocked" }, "Via relay"],
+    [{ reason: "connect_failed" }, "Via relay"],
+    [{ reason: "unstable" }, "Via relay"],
+    [{ reason: "background" }, "Via relay"],
     [{ reason: "server_disabled" }, "经中转（管理员已禁用直连）"],
     [{ reason: "device_unsupported" }, "经中转（设备代理版本不支持直连）"],
     [{ reason: "key_pending" }, "经中转（设备密钥已变化，待确认）"],
@@ -182,15 +182,15 @@ describe("devicePathTooltip", () => {
     [{ reason: "proxy" }, "经中转（经代理连接服务器）"],
     [{ reason: "insecure" }, "经中转（与服务器的连接未验证证书）"],
     [{ reason: "offline" }, null],
-    [{ mode: "direct", path: "direct" }, "直连"],
+    [{ mode: "direct", path: "direct" }, "Direct"],
     [{ mode: "direct", reason: "nat_blocked" }, "直连不可用，当前经中转（当前网络无法直连）"],
     [{ mode: "direct", reason: "connect_failed" }, "直连不可用，当前经中转（直连建立失败）"],
     [{ mode: "direct", reason: "unstable" }, "直连不可用，当前经中转（直连不稳定）"],
     [{ mode: "direct", reason: "background" }, "直连不可用，当前经中转（应用在后台）"],
     [{ mode: "direct", reason: "server_disabled" }, "直连不可用，当前经中转（管理员已禁用直连）"],
-    [{ mode: "direct", reason: "" }, "直连不可用，当前经中转"],
-    [{ mode: "direct", reason: "some_future_code" }, "直连不可用，当前经中转"],
-    [{ mode: "direct", path: "connecting_direct" }, "正在建立直连，当前经中转"],
+    [{ mode: "direct", reason: "" }, "Direct connection unavailable, using the relay"],
+    [{ mode: "direct", reason: "some_future_code" }, "Direct connection unavailable, using the relay"],
+    [{ mode: "direct", path: "connecting_direct" }, "Setting up a direct connection, using the relay for now"],
     [{ mode: "direct", reason: "offline" }, null],
   ])("%o reads %s", (overrides, expected) => {
     expect(devicePathTooltip(pathStatus(overrides))).toBe(expected);
@@ -206,15 +206,15 @@ describe("tab menu and tooltip of a device workspace", () => {
 
     rightClick(tabElement(DEVICE_WS));
     const submenu = openModeSubmenu();
-    expect(radios(submenu).map((radio) => radio.label)).toEqual(["自动", "中转", "直连"]);
-    expect(checkedLabel(submenu)).toBe("中转");
+    expect(radios(submenu).map((radio) => radio.label)).toEqual(["Auto", "Relay", "Direct"]);
+    expect(checkedLabel(submenu)).toBe("Relay");
     closeMenu();
     mounted?.unmount();
 
     renderPane(SSH_WS);
     rightClick(tabElement(SSH_WS));
-    expect(menuItem("关闭标签页")).toBeDefined();
-    expect(menuItem("连接方式")).toBeUndefined();
+    expect(menuItem("Close tab")).toBeDefined();
+    expect(menuItem("Connection method")).toBeUndefined();
     expect(mocks.status).toHaveBeenCalledTimes(1);
   });
 
@@ -225,8 +225,8 @@ describe("tab menu and tooltip of a device workspace", () => {
 
     rightClick(tabElement(DEVICE_WS));
     let submenu = openModeSubmenu();
-    expect(checkedLabel(submenu)).toBe("自动");
-    const direct = radios(submenu).find((radio) => radio.label === "直连");
+    expect(checkedLabel(submenu)).toBe("Auto");
+    const direct = radios(submenu).find((radio) => radio.label === "Direct");
     if (!direct) throw new Error("直连 radio missing");
     click(direct.button);
     await flush();
@@ -235,7 +235,7 @@ describe("tab menu and tooltip of a device workspace", () => {
 
     rightClick(tabElement(DEVICE_WS));
     submenu = openModeSubmenu();
-    expect(checkedLabel(submenu)).toBe("直连");
+    expect(checkedLabel(submenu)).toBe("Direct");
     expect(useUi.getState().toasts).toEqual([]);
   });
 
@@ -245,7 +245,7 @@ describe("tab menu and tooltip of a device workspace", () => {
     await flush();
 
     rightClick(tabElement(DEVICE_WS));
-    const relay = radios(openModeSubmenu()).find((radio) => radio.label === "中转");
+    const relay = radios(openModeSubmenu()).find((radio) => radio.label === "Relay");
     if (!relay) throw new Error("中转 radio missing");
     click(relay.button);
     await flush();
@@ -257,12 +257,12 @@ describe("tab menu and tooltip of a device workspace", () => {
     expect(toasts[0]?.text).toContain("资产选项写入失败");
 
     rightClick(tabElement(DEVICE_WS));
-    expect(checkedLabel(openModeSubmenu())).toBe("自动");
+    expect(checkedLabel(openModeSubmenu())).toBe("Auto");
   });
 
   it("keeps the tooltip line live from fleet://device-path without any toast", async () => {
     renderPane(DEVICE_WS);
-    await flushUntil(() => tabElement(DEVICE_WS).title.includes("经中转"));
+    await flushUntil(() => tabElement(DEVICE_WS).title.includes("Via relay"));
     expect(tabElement(DEVICE_WS).title).toBe("终端 1（经中转）");
 
     act(() => {
@@ -317,11 +317,11 @@ describe("connection tab of a device workspace", () => {
       onSelect: vi.fn(),
     }));
     const tab = () => document.querySelector<HTMLElement>(`[data-project-workspace-id="${DEVICE_WS.id}"]`);
-    await flushUntil(() => Boolean(tab()?.title.includes("经中转")));
+    await flushUntil(() => Boolean(tab()?.title.includes("Via relay")));
     expect(tab()?.title).toContain("经中转（管理员已禁用直连）");
 
     rightClick(tab() as HTMLElement);
-    expect(checkedLabel(openModeSubmenu())).toBe("自动");
+    expect(checkedLabel(openModeSubmenu())).toBe("Auto");
   });
 });
 
@@ -354,22 +354,22 @@ describe("asset tree device row", () => {
     useUi.setState({ workspaces: [], sessions: [] });
     mounted = mountWithClient(createElement(DeviceTreeSection));
     await flushUntil(() => row() !== null);
-    expect(row()?.title).not.toContain("中转");
+    expect(row()?.title).not.toContain("Relay");
     expect(mocks.status).not.toHaveBeenCalled();
 
     rightClick(row() as HTMLElement);
     await flush();
     expect(mocks.getMode).toHaveBeenCalledWith("d-1");
-    expect(checkedLabel(openModeSubmenu())).toBe("直连");
+    expect(checkedLabel(openModeSubmenu())).toBe("Direct");
     closeMenu();
 
     act(() => useUi.setState({ workspaces: [DEVICE_WS], sessions: [session(DEVICE_WS)] }));
-    await flushUntil(() => Boolean(row()?.title.includes("中转")));
+    await flushUntil(() => Boolean(row()?.title.includes("Relay")));
     expect(row()?.title).toContain("web-01 · linux · 经中转");
   });
 });
 
-describe("连接诊断", () => {
+describe("Connection diagnostics", () => {
   const FULL: DeviceP2PDiagnostics = {
     status: pathStatus({ path: "direct", mode: "auto" }),
     localNat: "independent",
@@ -422,92 +422,92 @@ describe("连接诊断", () => {
     await show(FULL);
     expect(mocks.diagnostics).toHaveBeenCalledWith("d-1");
     expect(verdict()).toBe("当前：直连");
-    expect(value("连接方式")).toBe("自动");
+    expect(value("Connection method")).toBe("Auto");
     expect(card().textContent).toContain("中转经服务器转发，始终可用");
     const details = card().querySelector("details");
     expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe("详细信息");
-    expect(value("服务器直连")).toBe("已开启");
-    expect(value("设备直连")).toBe("已启用");
-    expect(value("本机 NAT")).toBe("端点无关映射");
-    expect(value("设备 NAT")).toBe("端点相关映射");
-    expect(value("STUN")).toBe("可达");
-    expect(value("直连 RTT")).toBe("12 ms");
-    expect(value("中转 RTT")).toBe("48 ms");
-    expect(value("丢包")).toBe("0.5%");
-    expect(value("选中的候选对")).toBe("192.0.2.10:50000 ↔ 198.51.100.7:41000 · srflx");
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
+    expect(value("Server direct connections")).toBe("On");
+    expect(value("Device direct connections")).toBe("Enabled");
+    expect(value("Local NAT")).toBe("Endpoint-independent mapping");
+    expect(value("Device NAT")).toBe("Endpoint-dependent mapping");
+    expect(value("STUN")).toBe("Reachable");
+    expect(value("Direct RTT")).toBe("12 ms");
+    expect(value("Relay RTT")).toBe("48 ms");
+    expect(value("Packet loss")).toBe("0.5%");
+    expect(value("Selected candidate pair")).toBe("192.0.2.10:50000 ↔ 198.51.100.7:41000 · srflx");
     const switches = [...card().querySelectorAll("li")].map((item) => item.textContent ?? "");
     expect(switches).toHaveLength(2);
     expect(switches[0]).toContain("直连 → 中转");
-    expect(switches[0]).toContain("直连不稳定");
+    expect(switches[0]).toContain("Direct connection unstable");
     expect(switches[1]).toContain("中转 → 直连");
   });
 
   it("names the server switch as the cause and notes that it overrides the mode", async () => {
     await show(MINIMAL);
     expect(verdict()).toBe("当前：中转 — 服务器已关闭直连");
-    expect(value("连接方式")).toBe("自动（服务器未开启直连，暂用中转）");
-    expect(value("服务器直连")).toBe("已关闭");
-    expect([...card().querySelectorAll("dt")].filter((dt) => dt.textContent === "连接方式")).toHaveLength(1);
+    expect(value("Connection method")).toBe("自动（服务器未开启直连，暂用中转）");
+    expect(value("Server direct connections")).toBe("Off");
+    expect([...card().querySelectorAll("dt")].filter((dt) => dt.textContent === "Connection method")).toHaveLength(1);
   });
 
   it("shows 未检测 for the NAT and STUN fields when no probe ran", async () => {
     await show(MINIMAL);
-    expect(value("本机 NAT")).toBe("未检测");
-    expect(value("设备 NAT")).toBe("未检测");
-    expect(value("STUN")).toBe("未检测");
-    expect(value("直连 RTT")).toBe("—");
-    expect(value("中转 RTT")).toBe("—");
-    expect(value("丢包")).toBe("—");
-    expect(value("选中的候选对")).toBe("—");
-    expect(card().textContent).toContain("暂无切换记录");
+    expect(value("Local NAT")).toBe("Not checked");
+    expect(value("Device NAT")).toBe("Not checked");
+    expect(value("STUN")).toBe("Not checked");
+    expect(value("Direct RTT")).toBe("—");
+    expect(value("Relay RTT")).toBe("—");
+    expect(value("Packet loss")).toBe("—");
+    expect(value("Selected candidate pair")).toBe("—");
+    expect(card().textContent).toContain("No switches yet");
   });
 
   it("reports a probe that found no reachable STUN server", async () => {
     await show({ ...MINIMAL, probed: true, localNat: "blocked", status: pathStatus({ reason: "connect_failed" }), policy: FULL.policy });
     expect(verdict()).toBe("当前：中转 — 直连建立失败");
-    expect(value("本机 NAT")).toBe("UDP 受阻");
-    expect(value("设备 NAT")).toBe("未知");
-    expect(value("STUN")).toBe("不可达");
+    expect(value("Local NAT")).toBe("UDP blocked");
+    expect(value("Device NAT")).toBe("Unknown");
+    expect(value("STUN")).toBe("Unreachable");
   });
 
   it("shows a policy it could not read as unknown, not disabled", async () => {
     await show({ ...MINIMAL, status: pathStatus({ reason: "" }), policy: { server: "unknown", device: "unknown", deviceKey: "", mode: "auto" } });
     expect(verdict()).toBe("当前：中转");
-    expect(value("连接方式")).toBe("自动");
-    expect(value("服务器直连")).toBe("未知");
-    expect(value("设备直连")).toBe("未知");
-    expect(card().textContent).not.toContain("已关闭");
+    expect(value("Connection method")).toBe("Auto");
+    expect(value("Server direct connections")).toBe("Unknown");
+    expect(value("Device direct connections")).toBe("Unknown");
+    expect(card().textContent).not.toContain("Off");
   });
 
   it("names the device key state when the device does not accept direct connections", async () => {
     await show({ ...MINIMAL, status: pathStatus({ reason: "device_unsupported" }), policy: { server: "on", device: "off", deviceKey: "none", mode: "auto" } });
     expect(verdict()).toBe("当前：中转 — 设备未启用直连（代理未注册直连密钥）");
-    expect(value("连接方式")).toBe("自动（设备未启用直连，暂用中转）");
-    expect(value("设备直连")).toBe("未注册直连密钥");
+    expect(value("Connection method")).toBe("自动（设备未启用直连，暂用中转）");
+    expect(value("Device direct connections")).toBe("No direct-connection key registered");
     mounted?.unmount();
     mounted = undefined;
     await show({ ...MINIMAL, status: pathStatus({ reason: "key_pending" }), policy: { server: "on", device: "off", deviceKey: "pending", mode: "auto" } });
     expect(verdict()).toBe("当前：中转 — 设备直连密钥待确认");
-    expect(value("设备直连")).toBe("密钥待确认");
+    expect(value("Device direct connections")).toBe("Key awaiting confirmation");
   });
 
   it("names a refused grant, not the switch, when the server switch is on", async () => {
     await show({ ...MINIMAL, status: pathStatus({ reason: "server_disabled" }), policy: FULL.policy });
     expect(verdict()).toBe("当前：中转 — 服务器拒绝了直连授权");
-    expect(value("服务器直连")).toBe("已开启");
+    expect(value("Server direct connections")).toBe("On");
   });
 
   it("names the relay mode as the cause once both layers allow a direct connection", async () => {
     await show({ ...MINIMAL, status: pathStatus({ mode: "relay", reason: "mode_relay" }), policy: { ...FULL.policy, mode: "relay" } });
     expect(verdict()).toBe("当前：中转 — 连接方式为中转");
-    expect(value("连接方式")).toBe("中转");
+    expect(value("Connection method")).toBe("Relay");
   });
 
   it("refreshes on demand", async () => {
     await show(MINIMAL);
     mocks.diagnostics.mockResolvedValue(FULL);
-    const refresh = [...card().querySelectorAll("button")].find((button) => button.textContent?.includes("刷新"));
+    const refresh = [...card().querySelectorAll("button")].find((button) => button.textContent?.includes("Refresh"));
     if (!refresh) throw new Error("refresh missing");
     click(refresh);
     await flushUntil(() => verdict() === "当前：直连");

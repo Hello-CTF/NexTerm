@@ -33,7 +33,7 @@ afterEach(() => {
 describe("desktop server security settings link", () => {
   it("opens the linked server's account settings section", async () => {
     mounted = mount(createElement(ServerSecurityLink));
-    clickButton(mounted.container, "打开服务端安全设置");
+    clickButton(mounted.container, "Open server security settings");
     await flushUntil(() => mocks.openExternalURL.mock.calls.length === 1);
     expect(mocks.openExternalURL).toHaveBeenCalledWith("https://example.invalid/nexterm#settings-account");
   });
@@ -41,11 +41,11 @@ describe("desktop server security settings link", () => {
   it("shows and copies the exact destination when the browser cannot open", async () => {
     mocks.openExternalURL.mockRejectedValue(new Error("browser unavailable"));
     mounted = mount(createElement(ServerSecurityLink));
-    clickButton(mounted.container, "打开服务端安全设置");
+    clickButton(mounted.container, "Open server security settings");
     await flushUntil(() => mounted!.container.textContent?.includes("无法打开浏览器") ?? false);
     const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="服务端安全设置地址"]');
     expect(input?.value).toBe("https://example.invalid/nexterm#settings-account");
-    clickButton(mounted.container, "复制地址");
+    clickButton(mounted.container, "Copy address");
     await flushUntil(() => mocks.copyText.mock.calls.length === 1);
     expect(mocks.copyText).toHaveBeenCalledWith(input?.value);
   });
@@ -53,7 +53,7 @@ describe("desktop server security settings link", () => {
   it("rejects a saved URL containing embedded credentials", async () => {
     mocks.linkGet.mockResolvedValue({ url: "https://alice:secret@example.invalid", username: "alice" });
     mounted = mount(createElement(ServerSecurityLink));
-    clickButton(mounted.container, "打开服务端安全设置");
+    clickButton(mounted.container, "Open server security settings");
     await flushUntil(() => mounted!.container.textContent?.includes("服务端地址无效") ?? false);
     expect(mocks.openExternalURL).not.toHaveBeenCalled();
   });

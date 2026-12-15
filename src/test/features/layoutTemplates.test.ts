@@ -153,7 +153,7 @@ describe("layout template model", () => {
       id: "ws", kind: "session", title: "web-01", sessionId: "s1", assetId: "asset-1", closable: true,
       panes: ["pa", "pb", "pc"].map((id) => ({
         id, activeTabId: `t-${id}`,
-        tabs: [{ id: `t-${id}`, kind: "terminal" as const, title: "终端", sessionId: "s1", tabId: `live-${id}`, closable: true }],
+        tabs: [{ id: `t-${id}`, kind: "terminal" as const, title: "Terminal", sessionId: "s1", tabId: `live-${id}`, closable: true }],
       })),
       activePaneId: "pa",
       layoutTree: tree,
@@ -306,7 +306,7 @@ describe("opening a template", () => {
     await openLayoutTemplate(template());
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0];
-    expect(message).toContain("生产环境");
+    expect(message).toContain("Production environment");
     expect(options).toMatchObject({ kind: "warning" });
   });
 
@@ -389,7 +389,7 @@ describe("opening a template", () => {
           ...candidate,
           panes: candidate.panes.map((pane) => ({
             ...pane,
-            tabs: [{ id: "other", kind: "terminal" as const, title: "其他", sessionId: "s1", closable: true, tabId: "term-other" }, ...pane.tabs],
+            tabs: [{ id: "other", kind: "terminal" as const, title: "Other", sessionId: "s1", closable: true, tabId: "term-other" }, ...pane.tabs],
           })),
         }),
       }));
@@ -408,7 +408,7 @@ describe("opening a template", () => {
           ...candidate,
           panes: candidate.panes.map((pane) => ({
             ...pane,
-            tabs: [{ id: "other", kind: "terminal" as const, title: "其他", sessionId: "s1", closable: true, tabId: "term-other" }],
+            tabs: [{ id: "other", kind: "terminal" as const, title: "Other", sessionId: "s1", closable: true, tabId: "term-other" }],
           })),
         }),
       }));

@@ -150,15 +150,15 @@ describe("AssetTree project focus", () => {
     if (!selector) throw new Error("Project selector not found");
     click(selector);
     expect([...mounted.container.querySelectorAll('[role="listbox"] [role="option"]')].map((option) => option.textContent)).toEqual([
-      "全部",
-      "未分组",
+      "All",
+      "Ungrouped",
       "group-p1",
       "group-p2",
     ]);
     click(selector);
     expect(mounted.container.querySelector("[role='tree']")?.textContent).toContain("设备区");
 
-    chooseSelectOption(mounted.container, "项目筛选", "group-p1");
+    chooseSelectOption(mounted.container, "Project filter", "group-p1");
     await waitForRendered(() => expect(assetNames(mounted!.container)).toEqual(["root-asset", "child-asset"]));
     expect(mounted.container.querySelector("[role='tree']")?.textContent).toContain("group-child");
     expect(mounted.container.querySelector("[role='tree']")?.textContent).not.toContain("group-p2");
@@ -172,12 +172,12 @@ describe("AssetTree project focus", () => {
     await waitForRendered(() => expect(assetNames(mounted!.container)).toEqual(["root-asset", "child-asset"]));
     setInputValue(search, "");
 
-    chooseSelectOption(mounted.container, "项目筛选", "未分组");
+    chooseSelectOption(mounted.container, "Project filter", "Ungrouped");
     await waitForRendered(() => expect(assetNames(mounted!.container)).toEqual(["free-asset"]));
     expect(mounted.container.querySelector("[role='tree']")?.textContent).not.toContain("group-p1");
     expect(mounted.container.querySelector("[role='tree']")?.textContent).toContain("设备区");
 
-    chooseSelectOption(mounted.container, "项目筛选", "全部");
+    chooseSelectOption(mounted.container, "Project filter", "All");
     await waitForRendered(() => expect(assetNames(mounted!.container)).toHaveLength(4));
     expect(assetNames(mounted.container)).toEqual(["free-asset", "root-asset", "child-asset", "other-asset"]);
   });

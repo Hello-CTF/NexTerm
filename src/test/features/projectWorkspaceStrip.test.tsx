@@ -136,7 +136,7 @@ describe("ProjectWorkspaceStrip", () => {
   it("collects ungrouped and quick-target workspaces", () => {
     renderStrip(UNGROUPED_PROJECT);
     expect(stripWorkspaceIds()).toEqual(["ws-free", "ws-quick"]);
-    expect(mounted?.container.textContent).toContain("未分组");
+    expect(mounted?.container.textContent).toContain("Ungrouped");
   });
 
   it("preserves tab keyboard navigation within the filtered workspaces", () => {
@@ -197,8 +197,8 @@ describe("ProjectWorkspaceStrip close menu", () => {
     renderStrip(focus);
     openMenu(workspaceId);
 
-    expect(menuItem("关闭工作区").disabled).toBe(false);
-    click(menuItem("关闭工作区"));
+    expect(menuItem("Close workspace").disabled).toBe(false);
+    click(menuItem("Close workspace"));
     await flush();
 
     expect(closeWorkspace).toHaveBeenCalledExactlyOnceWith(workspaceId);
@@ -210,15 +210,15 @@ describe("ProjectWorkspaceStrip close menu", () => {
     renderStrip(projectFocusForGroup("p1"));
 
     openMenu("ws-child");
-    expect(menuItem("关闭左侧全部工作区").disabled).toBe(false);
-    expect(menuItem("关闭右侧全部工作区").disabled).toBe(true);
-    click(menuItem("关闭左侧全部工作区"));
+    expect(menuItem("Close all workspaces to the left").disabled).toBe(false);
+    expect(menuItem("Close all workspaces to the right").disabled).toBe(true);
+    click(menuItem("Close all workspaces to the left"));
     await flush();
 
     openMenu("ws-root");
-    expect(menuItem("关闭左侧全部工作区").disabled).toBe(true);
-    expect(menuItem("关闭右侧全部工作区").disabled).toBe(false);
-    click(menuItem("关闭右侧全部工作区"));
+    expect(menuItem("Close all workspaces to the left").disabled).toBe(true);
+    expect(menuItem("Close all workspaces to the right").disabled).toBe(false);
+    click(menuItem("Close all workspaces to the right"));
     await flush();
 
     expect(closeWorkspace.mock.calls).toEqual([["ws-root"], ["ws-child"]]);
@@ -228,7 +228,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
     const closeWorkspace = vi.fn().mockResolvedValue(true);
     renderBatch(closeWorkspace);
     openMenu("ws-current");
-    click(menuItem("关闭右侧全部工作区"));
+    click(menuItem("Close all workspaces to the right"));
     await flush();
 
     expect(closeWorkspace.mock.calls.map(([id]) => id)).toEqual(["ws-right-1", "ws-right-2", "ws-right-3"]);
@@ -240,7 +240,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
     const pinned = { ...workspace("ws-pinned", "root-asset"), closable: false };
     renderBatch(closeWorkspace, [workspace("ws-current", "root-asset"), pinned, workspace("ws-right-1", "root-asset")]);
     openMenu("ws-current");
-    click(menuItem("关闭右侧全部工作区"));
+    click(menuItem("Close all workspaces to the right"));
     await flush();
 
     expect(closeWorkspace.mock.calls).toEqual([["ws-right-1"]]);
@@ -251,7 +251,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
     renderBatch(closeWorkspace, batch, "ws-right-2");
     useUi.setState({ activeWorkspaceId: "ws-right-2" });
     openMenu("ws-current");
-    click(menuItem("关闭右侧全部工作区"));
+    click(menuItem("Close all workspaces to the right"));
     await flush();
 
     expect(closeWorkspace.mock.calls.map(([id]) => id)).toEqual(["ws-right-1", "ws-right-3", "ws-right-2"]);
@@ -266,7 +266,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
       workspace("ws-current", "root-asset"),
     ], "ws-current");
     openMenu("ws-current");
-    click(menuItem("关闭左侧全部工作区"));
+    click(menuItem("Close all workspaces to the left"));
     await flush();
 
     expect(closeWorkspace.mock.calls.map(([id]) => id)).toEqual(["ws-left-1", "ws-left-2", "ws-left-3"]);
@@ -279,12 +279,12 @@ describe("ProjectWorkspaceStrip close menu", () => {
     openMenu("ws-current");
 
     const labels = [...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent?.trim());
-    expect(labels).toEqual(expect.arrayContaining([expect.stringMatching(/^重新连接/), "关闭工作区", "关闭左侧全部工作区", "关闭右侧全部工作区"]));
+    expect(labels).toEqual(expect.arrayContaining([expect.stringMatching(/^重新连接/), "Close workspace", "Close all workspaces to the left", "Close all workspaces to the right"]));
   });
 
   describe("with the real close path", () => {
     function remoteWorkspace(id: string): Workspace {
-      const tab = { id: `${id}-tab`, kind: "remote" as const, title: "远程桌面", closable: true, assetId: "root-asset" };
+      const tab = { id: `${id}-tab`, kind: "remote" as const, title: "Remote desktop", closable: true, assetId: "root-asset" };
       return {
         id,
         kind: "remote",
@@ -303,12 +303,12 @@ describe("ProjectWorkspaceStrip close menu", () => {
       setRemoteStatus("ws-remote-2-tab", "connected");
       renderBatch(realCloseWorkspace, [workspace("ws-current", "root-asset"), remoteWorkspace("ws-remote"), remoteWorkspace("ws-remote-2")]);
       openMenu("ws-current");
-      click(menuItem("关闭右侧全部工作区"));
+      click(menuItem("Close all workspaces to the right"));
       await flushUntil(() => dialogMocks.ask.mock.calls.length > 0);
       await flushUntil(() => useUi.getState().workspaces.length === 1);
 
       expect(dialogMocks.ask).toHaveBeenCalledTimes(1);
-      expect(String(dialogMocks.ask.mock.calls[0][0])).toContain("断开后会话结束");
+      expect(String(dialogMocks.ask.mock.calls[0][0])).toContain("The session ends after disconnecting");
       expect(useUi.getState().workspaces.map((item) => item.id)).toEqual(["ws-current"]);
     });
 
@@ -318,7 +318,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
       setRemoteStatus("ws-remote-2-tab", "connected");
       renderBatch(realCloseWorkspace, [workspace("ws-current", "root-asset"), remoteWorkspace("ws-remote"), remoteWorkspace("ws-remote-2")]);
       openMenu("ws-current");
-      click(menuItem("关闭右侧全部工作区"));
+      click(menuItem("Close all workspaces to the right"));
       await flushUntil(() => dialogMocks.ask.mock.calls.length > 0);
       await flush();
 

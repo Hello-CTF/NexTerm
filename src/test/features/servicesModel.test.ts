@@ -69,12 +69,12 @@ describe("Windows service model", () => {
   });
 
   it("labels states and startup types and leaves unknown values readable", () => {
-    expect(windowsStateLabel("Running")).toBe("运行中");
-    expect(windowsStateLabel("Stopped")).toBe("已停止");
-    expect(windowsStateLabel("Start Pending")).toBe("正在启动");
+    expect(windowsStateLabel("Running")).toBe("Running");
+    expect(windowsStateLabel("Stopped")).toBe("Stopped");
+    expect(windowsStateLabel("Start Pending")).toBe("Starting");
     expect(windowsStateLabel("Weird")).toBe("Weird");
-    expect(windowsStartModeLabel("Delayed")).toBe("自动（延迟）");
-    expect(windowsStartModeLabel("Disabled")).toBe("已禁用");
+    expect(windowsStartModeLabel("Delayed")).toBe("Automatic (delayed)");
+    expect(windowsStartModeLabel("Disabled")).toBe("Disabled");
     expect(windowsStartModeLabel(undefined)).toBe("");
   });
 

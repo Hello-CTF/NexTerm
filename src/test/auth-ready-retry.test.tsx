@@ -150,7 +150,7 @@ const ADMIN = {
   updated_at: 1,
   last_login_at: 1,
 };
-const GROUP = { id: "g1", parentId: null, name: "生产", sort: 0, createdAt: 1, updatedAt: 1 };
+const GROUP = { id: "g1", parentId: null, name: "Production", sort: 0, createdAt: 1, updatedAt: 1 };
 const ASSET: Asset = {
   id: "a-1",
   groupId: "g1",
@@ -303,9 +303,9 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     mounted = mountApp();
     await flushUntil(() => useAuth.getState().gate === "login");
     // Before login: asset tree sits in the 401 error state, status bar vault unavailable
-    await flushUntil(() => text().includes("未能加载资产列表"));
+    await flushUntil(() => text().includes("Failed to load asset list"));
     expect(text()).toContain("访问令牌无效或缺失");
-    expect(vaultStatusText()).toContain("凭据库状态未知");
+    expect(vaultStatusText()).toContain("Credential vault status unknown");
     expect(text()).not.toContain("web-01");
 
     // Toasts left over from before login: one auth-context 401, one non-401 layout error, one non-auth terminal error
@@ -322,9 +322,9 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
 
     // Groups and assets inside groups all come back after login (guard against group assets being hidden), credential/snippet counts recover
     await flushUntil(() => text().includes("web-01"));
-    expect(text()).toContain("生产");
+    expect(text()).toContain("Production");
     expect(assetTreeFooterCount("凭据库（左侧栏查看）")).toBe("");
-    expect(assetTreeFooterCount("打开命令片段")).toContain("1");
+    expect(assetTreeFooterCount("Open command snippets")).toContain("1");
     expect(vaultStatusText()).toBe("");
     expect(useUi.getState().sessions.map((s) => s.id)).toContain("s-1");
 
@@ -375,16 +375,16 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     await logout();
     expect(useAuth.getState().gate).toBe("login");
     // Account-switch direction: no asset/session/vault/SQL state of the old account may linger
-    await flushUntil(() => text().includes("未能加载资产列表"));
+    await flushUntil(() => text().includes("Failed to load asset list"));
     expect(text()).not.toContain("web-01");
     expect(useUi.getState().sessions).toEqual([]);
-    expect(vaultStatusText()).not.toContain("凭据库已锁定");
+    expect(vaultStatusText()).not.toContain("Credential vault locked");
     expect(useUi.getState().getWorkspaceRuntime("ws-account")?.sqlDraft).toBeUndefined();
 
     authed = true;
     await login();
     await flushUntil(() => text().includes("web-01"));
-    expect(text()).toContain("生产");
+    expect(text()).toContain("Production");
     expect(useUi.getState().getWorkspaceRuntime("ws-account")?.sqlDraft).toBeUndefined();
   });
 
@@ -541,7 +541,7 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
       await flush();
     });
     expect(useUi.getState().sessions).toEqual([]);
-    expect(vaultStatusText()).not.toContain("凭据库已锁定");
+    expect(vaultStatusText()).not.toContain("Credential vault locked");
   });
 
   it("does not let in-flight pre-login requests pollute the new session (asset queries and vault state)", async () => {
@@ -558,10 +558,10 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     expect(text()).not.toContain("web-01");
     expect(
       [...document.querySelectorAll('[role="alert"]')].some((el) =>
-        el.textContent?.includes("加载失败"),
+        el.textContent?.includes("Failed to load"),
       ),
     ).toBe(false);
-    expect(vaultStatusText()).not.toContain("凭据库状态未知");
+    expect(vaultStatusText()).not.toContain("Credential vault status unknown");
 
     authed = true;
     await login();

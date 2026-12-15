@@ -192,21 +192,21 @@ describe("BulkMaintenancePanel", () => {
     mocks.bulkEdit.mockResolvedValue({
       results: [
         { assetId: "a", updatedAt: 11 },
-        { assetId: "b", conflict: true, error: "资产已被其他修改更新，请刷新后重试" },
+        { assetId: "b", conflict: true, error: "The asset was updated by another change. Refresh and try again." },
       ],
     });
     await mountPanel();
     click(target("a"));
     click(target("b"));
-    await flushUntil(() => selectOptionTexts("批量编辑分组").length > 2 && selectOptionTexts("批量编辑凭据").length > 2);
-    chooseSelectOption(mounted!.container, "批量编辑分组", "fleet");
-    chooseSelectOption(mounted!.container, "批量编辑跳板机", "不使用跳板机");
-    chooseSelectOption(mounted!.container, "批量编辑凭据", "deploy-credential");
-    click(inputByLabel("修改标签"));
-    setInputValue(inputByLabel("批量编辑标签"), "web, env:prod");
-    click(inputByLabel("修改端口"));
-    setInputValue(inputByLabel("批量编辑端口"), "2222");
-    clickButton(mounted!.container, "应用批量编辑");
+    await flushUntil(() => selectOptionTexts("Bulk edit groups").length > 2 && selectOptionTexts("Bulk edit credentials").length > 2);
+    chooseSelectOption(mounted!.container, "Bulk edit groups", "fleet");
+    chooseSelectOption(mounted!.container, "Bulk edit jump hosts", "No jump host");
+    chooseSelectOption(mounted!.container, "Bulk edit credentials", "deploy-credential");
+    click(inputByLabel("Change tags"));
+    setInputValue(inputByLabel("Bulk edit tags"), "web, env:prod");
+    click(inputByLabel("Change port"));
+    setInputValue(inputByLabel("Bulk edit ports"), "2222");
+    clickButton(mounted!.container, "Apply bulk edit");
     await flushUntil(() => mocks.bulkEdit.mock.calls.length === 1
       && (mounted?.container.textContent.includes("版本 11") ?? false));
 
@@ -235,10 +235,10 @@ describe("BulkMaintenancePanel", () => {
     await mountPanel();
     click(target("a"));
     click(target("b"));
-    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST operator");
-    clickButton(mounted!.container, "部署公钥");
+    setInputValue(inputByLabel("Public key to deploy"), "ssh-ed25519 AAAATEST operator");
+    clickButton(mounted!.container, "Deploy public key");
     await flushUntil(() => mocks.deploy.mock.calls.length === 1
-      && (mounted?.container.textContent.includes("公钥已存在，未重复追加") ?? false));
+      && (mounted?.container.textContent.includes("The public key already exists and was not appended again") ?? false));
     expect(mocks.deploy).toHaveBeenCalledWith({
       batchId: "maintenance-batch",
       sessionIds: ["s-a"],
@@ -248,16 +248,16 @@ describe("BulkMaintenancePanel", () => {
       maxConcurrent: 4,
     });
     const offline = mounted!.container.querySelector('[data-asset-id="b"]');
-    expect(offline?.textContent).toContain("没有可复用的已连接 SSH 会话");
+    expect(offline?.textContent).toContain("No connected SSH sessions to reuse");
 
     click(loginTarget("a"));
     click(loginTarget("b"));
-    clickButton(mounted!.container, "开始连接测试");
-    await flushUntil(() => mocks.testLogin.mock.calls.length === 2 && (loginRow("b")?.textContent.includes("端口不通") ?? false));
+    clickButton(mounted!.container, "Start connection test");
+    await flushUntil(() => mocks.testLogin.mock.calls.length === 2 && (loginRow("b")?.textContent.includes("Port blocked") ?? false));
     expect(mocks.testLogin).toHaveBeenCalledWith(["a"], 10000, 1);
     expect(mocks.testLogin).toHaveBeenCalledWith(["b"], 10000, 1);
-    expect(loginRow("a")?.textContent).toContain("已验证登录");
-    expect(loginRow("b")?.textContent).toContain("端口不通");
+    expect(loginRow("a")?.textContent).toContain("Sign-in verified");
+    expect(loginRow("b")?.textContent).toContain("Port blocked");
   });
 
   it("classifies every test-login outcome with a plain status and keeps the backend next step", async () => {
@@ -273,19 +273,19 @@ describe("BulkMaintenancePanel", () => {
     });
     await mountPanel();
     for (const id of ["a", "b", "c", "d", "e", "f"]) click(loginTarget(id));
-    clickButton(mounted!.container, "开始连接测试");
+    clickButton(mounted!.container, "Start connection test");
     await flushUntil(() => mocks.testLogin.mock.calls.length === 6
       && (loginRows()?.textContent.includes("共 6 个") ?? false));
     const loginResults = loginRows();
     const row = (id: string) => loginRow(id);
-    expect(row("a")?.textContent).toContain("网络不通");
-    expect(row("b")?.textContent).toContain("指纹变了");
+    expect(row("a")?.textContent).toContain("Network unreachable");
+    expect(row("b")?.textContent).toContain("Fingerprint changed");
     expect(row("b")?.getAttribute("data-tone")).toBe("warn");
-    expect(row("c")?.textContent).toContain("登录被拒绝");
-    expect(row("d")?.textContent).toContain("凭据库未解锁");
+    expect(row("c")?.textContent).toContain("Sign-in denied");
+    expect(row("d")?.textContent).toContain("Credential vault not unlocked");
     expect(row("d")?.textContent).toContain("请先解锁密码库");
-    expect(row("e")?.textContent).toContain("配置有误");
-    expect(row("f")?.textContent).toContain("需确认指纹");
+    expect(row("e")?.textContent).toContain("Configuration error");
+    expect(row("f")?.textContent).toContain("Fingerprint confirmation needed");
     expect(row("f")?.textContent).toContain("SHA256:pending");
     // The panel never offers to trust a host key from a test result.
     expect(row("f")?.querySelector("button")).toBeNull();
@@ -300,19 +300,19 @@ describe("BulkMaintenancePanel", () => {
     mocks.assetList.mockResolvedValue([...assets, database].map((item) => ({ ...item })));
     const { describeLoginResult } = await import("../../features/execbatch/BulkMaintenancePanel");
     const portOnly = describeLoginResult(
-      { assetId: "c", reachable: true, kind: "port_only", error: "仅确认端口可以连通，没有验证账号和密码", durationMs: 3 },
+      { assetId: "c", reachable: true, kind: "port_only", error: "Only confirms that the port is reachable; the account and password are not verified", durationMs: 3 },
       "mysql",
       "db-c",
     );
     expect(portOnly.tone).toBe("partial");
-    expect(portOnly.status).toBe("仅端口通");
+    expect(portOnly.status).toBe("Port reachable only");
     expect(portOnly.detail).toContain("没有验证账号和密码");
     // Even without the backend marker, a reachable kind with no real login path is not a verified login.
     expect(describeLoginResult({ assetId: "c", reachable: true, durationMs: 3 }, "winrm", "w").tone).toBe("partial");
     expect(describeLoginResult({ assetId: "a", reachable: true, durationMs: 3 }, "ssh", "a").tone).toBe("ok");
     const verified = describeLoginResult({ assetId: "c", reachable: true, durationMs: 3 }, "redis", "r", true);
     expect(verified.tone).toBe("ok");
-    expect(verified.status).toBe("已登录数据库");
+    expect(verified.status).toBe("Signed in to the database");
     expect(verified.detail).toContain("已使用资产绑定的凭据登录数据库");
     const anonymous = describeLoginResult({ assetId: "c", reachable: true, durationMs: 3 }, "redis", "r", false);
     expect(anonymous.detail).toContain("未绑定凭据");
@@ -333,14 +333,14 @@ describe("BulkMaintenancePanel", () => {
     await mountPanel();
     click(loginTarget("a"));
     click(loginTarget("b"));
-    clickButton(mounted!.container, "开始连接测试");
+    clickButton(mounted!.container, "Start connection test");
     await flushUntil(() => mounted?.container.textContent.includes("重试未通过项（1）") ?? false);
     clickButton(mounted!.container, "重试未通过项（1）");
     await flushUntil(() => mocks.testLogin.mock.calls.length === 3
       && (mounted?.container.textContent.includes("已验证 2") ?? false));
     expect(mocks.testLogin).toHaveBeenLastCalledWith(["b"], 10000, 1);
-    expect(loginRow("a")?.textContent).toContain("已验证登录");
-    expect(loginRow("b")?.textContent).toContain("已验证登录");
+    expect(loginRow("a")?.textContent).toContain("Sign-in verified");
+    expect(loginRow("b")?.textContent).toContain("Sign-in verified");
     expect(mounted!.container.textContent).not.toContain("重试未通过项");
   });
 
@@ -352,7 +352,7 @@ describe("BulkMaintenancePanel", () => {
     ].map((item) => ({ ...item })));
     answerTestLogin({
       m: { reachable: false, kind: "tls", error: "MySQL 127.0.0.1 的 TLS 校验没有通过" },
-      w: { kind: "port_only", error: "仅确认端口可以连通，没有验证账号和密码" },
+      w: { kind: "port_only", error: "Only confirms that the port is reachable; the account and password are not verified" },
     });
     await mountPanel();
     // SSH-only batch actions never list database assets; the test picker lists the DB kinds with a real login path.
@@ -363,12 +363,12 @@ describe("BulkMaintenancePanel", () => {
     expect(() => loginTarget("x")).toThrow();
     click(loginTarget("m"));
     click(loginTarget("r"));
-    clickButton(mounted!.container, "开始连接测试");
+    clickButton(mounted!.container, "Start connection test");
     await flushUntil(() => mocks.testLogin.mock.calls.length === 2 && (loginRows()?.textContent.includes("共 2 个") ?? false));
-    expect(loginRow("m")?.textContent).toContain("TLS 校验失败");
-    expect(loginRow("r")?.textContent).toContain("已登录数据库");
+    expect(loginRow("m")?.textContent).toContain("TLS verification failed");
+    expect(loginRow("r")?.textContent).toContain("Signed in to the database");
     expect(loginRow("r")?.textContent).toContain("未绑定凭据");
-    expect(loginRow("r")?.textContent).not.toContain("仅端口通");
+    expect(loginRow("r")?.textContent).not.toContain("Port reachable only");
   });
 
   it("cancels a running batch, marks the rest as canceled and keeps them out of retry-failed", async () => {
@@ -378,12 +378,12 @@ describe("BulkMaintenancePanel", () => {
     mocks.assetList.mockResolvedValue(ids.map((id, index) => asset(id, `host-${id}`, index)).map((item) => ({ ...item })));
     await mountPanel();
     for (const id of ids) click(loginTarget(id));
-    clickButton(mounted!.container, "开始连接测试");
+    clickButton(mounted!.container, "Start connection test");
     await flushUntil(() => pending.size === 8);
     // One finishes with a real failure before the cancel.
     pending.get("a")!({ results: [resultFor("a", { reachable: false, kind: "auth", error: "账号或凭据被拒绝" })] });
     await flushUntil(() => loginRow("a") !== null);
-    clickButton(mounted!.container, "取消测试");
+    clickButton(mounted!.container, "Cancel test");
     await flushUntil(() => mounted!.container.textContent.includes("已取消 "));
     // No further asset was queued after the cancel, and the UI is free again.
     expect(mocks.testLogin.mock.calls.length).toBeLessThanOrEqual(9);
@@ -391,7 +391,7 @@ describe("BulkMaintenancePanel", () => {
     pending.get("b")!({ results: [resultFor("b")] });
     await flushUntil(() => true);
     expect(mocks.testLogin.mock.calls.length).toBe(calledBeforeLate);
-    expect(loginRow("a")?.textContent).toContain("登录被拒绝");
+    expect(loginRow("a")?.textContent).toContain("Sign-in denied");
     expect(loginRow("b")?.getAttribute("data-tone")).toBe("canceled");
     expect(loginRow("b")?.textContent).toContain("结果不予采用");
     expect(loginRow("j")?.getAttribute("data-tone")).toBe("canceled");
@@ -405,8 +405,8 @@ describe("BulkMaintenancePanel", () => {
     mocks.testLogin.mockClear();
     clickButton(mounted!.container, "测试已取消项（9）");
     await flushUntil(() => mocks.testLogin.mock.calls.length === 9 && (loginRows()?.textContent.includes("已验证 9") ?? false));
-    expect(loginRow("a")?.textContent).toContain("登录被拒绝");
-    expect(loginRows()?.textContent).not.toContain("已取消");
+    expect(loginRow("a")?.textContent).toContain("Sign-in denied");
+    expect(loginRows()?.textContent).not.toContain("Canceled");
   });
 
   it("keeps a public-key deployment running when the panel unmounts and shows its result on remount", async () => {
@@ -414,8 +414,8 @@ describe("BulkMaintenancePanel", () => {
     mocks.deploy.mockReturnValue(new Promise<ExecBatch>((resolve) => { finish = resolve; }));
     await mountPanel();
     click(target("a"));
-    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST operator");
-    clickButton(mounted!.container, "部署公钥");
+    setInputValue(inputByLabel("Public key to deploy"), "ssh-ed25519 AAAATEST operator");
+    clickButton(mounted!.container, "Deploy public key");
     await flushUntil(() => mocks.deploy.mock.calls.length === 1);
 
     mounted?.unmount();
@@ -425,7 +425,7 @@ describe("BulkMaintenancePanel", () => {
     await mountPanel();
     expect(mounted!.container.querySelector("fieldset input:disabled")).not.toBeNull();
     finish(batch([execResult({ stdout: "NEXTERM_PUBLIC_KEY_ALREADY_PRESENT\n" })]));
-    await flushUntil(() => mounted!.container.textContent.includes("公钥已存在，未重复追加"));
+    await flushUntil(() => mounted!.container.textContent.includes("The public key already exists and was not appended again"));
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).not.toHaveBeenCalled();
   });
@@ -437,7 +437,7 @@ describe("BulkMaintenancePanel", () => {
     mocks.assetList.mockResolvedValue(ids.map((id, index) => asset(id, `host-${id}`, index)).map((item) => ({ ...item })));
     await mountPanel();
     for (const id of ids) click(loginTarget(id));
-    clickButton(mounted!.container, "开始连接测试");
+    clickButton(mounted!.container, "Start connection test");
     await flushUntil(() => pending.size === 8);
 
     mounted?.unmount();
@@ -448,10 +448,10 @@ describe("BulkMaintenancePanel", () => {
 
     await mountPanel();
     await flushUntil(() => loginRow("a") !== null);
-    expect(loginRow("a")?.textContent).toContain("已验证登录");
-    expect(mounted!.container.textContent).toContain("取消测试");
+    expect(loginRow("a")?.textContent).toContain("Sign-in verified");
+    expect(mounted!.container.textContent).toContain("Cancel test");
 
-    clickButton(mounted!.container, "取消测试");
+    clickButton(mounted!.container, "Cancel test");
     await flushUntil(() => mounted!.container.textContent.includes("已取消 "));
     const calls = mocks.testLogin.mock.calls.length;
     pending.get("b")!({ results: [resultFor("b")] });
@@ -466,10 +466,10 @@ describe("BulkMaintenancePanel", () => {
     mounted = mountWithClient(createElement(BulkMaintenancePanel, { sessions, onClose }));
     await flushUntil(() => mounted?.container.querySelector('input[type="checkbox"][value="a"]') !== null);
     click(target("a"));
-    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST operator");
-    clickButton(mounted!.container, "部署公钥");
+    setInputValue(inputByLabel("Public key to deploy"), "ssh-ed25519 AAAATEST operator");
+    clickButton(mounted!.container, "Deploy public key");
     await flushUntil(() => mocks.deploy.mock.calls.length === 1);
-    click(inputByLabel("关闭批量维护"));
+    click(inputByLabel("Close bulk maintenance"));
     expect(mocks.cancel).toHaveBeenCalledWith("maintenance-batch");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -481,7 +481,7 @@ describe("BulkMaintenancePanel", () => {
     await flushUntil(() => document.body.querySelector('input[type="checkbox"][value="a"]') !== null);
     click(document.body.querySelector<HTMLInputElement>('input[type="checkbox"][value="a"]')!);
     setInputValue(document.body.querySelector<HTMLTextAreaElement>('[aria-label="部署公钥内容"]')!, "ssh-ed25519 AAAATEST operator");
-    clickButton(document.body, "部署公钥");
+    clickButton(document.body, "Deploy public key");
     await flushUntil(() => mocks.deploy.mock.calls.length === 1);
     const dialog = document.body.querySelector('[role="dialog"]')!;
     act(() => {
@@ -495,9 +495,9 @@ describe("BulkMaintenancePanel", () => {
     mocks.testLogin.mockRejectedValue(new Error("ipc unavailable"));
     await mountPanel();
     click(loginTarget("a"));
-    clickButton(mounted!.container, "开始连接测试");
+    clickButton(mounted!.container, "Start connection test");
     await flushUntil(() => loginRow("a") !== null);
-    expect(loginRow("a")?.textContent).toContain("测试出错");
+    expect(loginRow("a")?.textContent).toContain("Test error");
     expect(mounted!.container.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -507,7 +507,7 @@ describe("BulkMaintenancePanel", () => {
     mocks.deploy
       .mockRejectedValueOnce({
         code: "needs_confirm",
-        message: "生产环境批量执行需要显式确认",
+        message: "Batch runs in a production environment require explicit confirmation",
         detail: {
           kind: "exec_batch_production_confirmation",
           batchId: "maintenance-batch",
@@ -522,8 +522,8 @@ describe("BulkMaintenancePanel", () => {
       ]));
     await mountPanel();
     click(target("a"));
-    setInputValue(inputByLabel("部署公钥内容"), "ssh-ed25519 AAAATEST production");
-    clickButton(mounted!.container, "部署公钥");
+    setInputValue(inputByLabel("Public key to deploy"), "ssh-ed25519 AAAATEST production");
+    clickButton(mounted!.container, "Deploy public key");
     await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
     expect(mocks.deploy).toHaveBeenCalledTimes(1);
 

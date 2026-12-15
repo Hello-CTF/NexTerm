@@ -299,7 +299,7 @@ func formatCatalogExample(t *testing.T, format string, projected bool) string {
 		case 'd':
 			args[token.argument] = 7
 		case 'v', 'w':
-			args[token.argument] = "连接已断开：数据库服务已关闭，请重新连接"
+			args[token.argument] = "The connection was closed: the database service has shut down. Reconnect."
 			if projected {
 				args[token.argument] = "disconnected: database service is closed; reconnect"
 			}
@@ -335,10 +335,10 @@ func TestModelProjectionPreservesFreeContentAndRealNames(t *testing.T) {
 		want string
 	}{
 		{name: "file content is never statically translated", view: modelResultView{Tool: "read_file", OK: true, Text: "没有资产\n用户中文"}, want: "没有资产\n用户中文"},
-		{name: "legacy empty table text stays ambiguous", view: modelResultView{Tool: "db_list_tables", OK: true, Text: "无表"}, want: "无表"},
-		{name: "legacy empty search text stays ambiguous", view: modelResultView{Tool: "search_files", OK: true, Text: "无匹配"}, want: "无匹配"},
-		{name: "legacy docker log text stays ambiguous", view: modelResultView{Tool: "docker_logs", OK: true, Text: "日志为空"}, want: "日志为空"},
-		{name: "legacy docker output text stays ambiguous", view: modelResultView{Tool: "docker_exec", OK: true, Text: "(无输出)"}, want: "(无输出)"},
+		{name: "legacy empty table text stays ambiguous", view: modelResultView{Tool: "db_list_tables", OK: true, Text: "No tables"}, want: "No tables"},
+		{name: "legacy empty search text stays ambiguous", view: modelResultView{Tool: "search_files", OK: true, Text: "No match"}, want: "No match"},
+		{name: "legacy docker log text stays ambiguous", view: modelResultView{Tool: "docker_logs", OK: true, Text: "The log is empty"}, want: "The log is empty"},
+		{name: "legacy docker output text stays ambiguous", view: modelResultView{Tool: "docker_exec", OK: true, Text: "(no output)"}, want: "(no output)"},
 		{name: "subagent answer stays Chinese", view: modelResultView{Tool: "done", OK: true, Text: "没有资产\n模型中文回答"}, want: "没有资产\n模型中文回答"},
 		{name: "failed done summary stays Chinese", view: modelResultView{Tool: "done", OK: false, Text: "没有资产\n失败摘要"}, want: "没有资产\n失败摘要"},
 		{name: "normal subagent answer stays Chinese", view: modelResultView{Tool: "spawn_subagent", OK: true, Text: "没有资产\n子代理中文答案"}, want: "没有资产\n子代理中文答案"},
@@ -398,8 +398,8 @@ func TestModelProjectionPreservesFreeContentAndRealNames(t *testing.T) {
 		},
 		{
 			name: "nested store error preserves built in asset name",
-			view: modelResultView{Tool: "list_assets", Text: "内置资产\"当前设备\"不接受同步写入（各设备身份相互独立）"},
-			want: "the built-in asset \"当前设备\" does not accept sync writes because each device has an independent identity",
+			view: modelResultView{Tool: "list_assets", Text: "The built-in asset \"This device\" does not accept sync writes (each device has an independent identity)"},
+			want: "the built-in asset \"This device\" does not accept sync writes because each device has an independent identity",
 		},
 	}
 	for _, test := range tests {
@@ -526,7 +526,7 @@ func TestProjectModelMessagesRecoversToolNameFromCallID(t *testing.T) {
 	if err := json.Unmarshal([]byte(projected[1].Content), &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if envelope["text"] != "没有资产" {
+	if envelope["text"] != "No assets" {
 		t.Fatalf("tool name was not recovered from call ID: %+v", envelope)
 	}
 }

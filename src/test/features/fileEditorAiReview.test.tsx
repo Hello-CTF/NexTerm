@@ -107,7 +107,7 @@ describe("FileEditor reviews an AI change", () => {
     expect(deleted.join("|")).toContain("log: info");
     expect(view.state.doc.toString()).toBe(AFTER);
     expect(reviewBar().dataset.conflict).toBeUndefined();
-    expect(barButton("全部恢复")).toBeDefined();
+    expect(barButton("Restore all")).toBeDefined();
   });
 
   it("reverts one change through the editor's save, replacing only the version the AI wrote", async () => {
@@ -125,7 +125,7 @@ describe("FileEditor reviews an AI change", () => {
   it("restores the whole file to the content before the change", async () => {
     await mountReview();
     await waitFor(() => expect(revertButtons()).toHaveLength(2));
-    click(barButton("全部恢复")!);
+    click(barButton("Restore all")!);
     await waitFor(() => expect(mocks.write).toHaveBeenCalledTimes(1));
     expect(decoded(mocks.write.mock.calls[0][2])).toBe(BEFORE);
   });
@@ -137,7 +137,7 @@ describe("FileEditor reviews an AI change", () => {
     expect(reviewBar().querySelector('[role="alert"]')?.textContent).toContain("不能逐处撤销");
     await waitFor(() => expect(mounted!.container.querySelector(".cm-deletedChunk")).not.toBeNull());
     expect(revertButtons()).toHaveLength(0);
-    expect(barButton("全部恢复")).toBeUndefined();
+    expect(barButton("Restore all")).toBeUndefined();
     expect(mocks.write).not.toHaveBeenCalled();
   });
 
@@ -150,7 +150,7 @@ describe("FileEditor reviews an AI change", () => {
     await waitFor(() => expect(reviewBar().dataset.conflict).toBe("changed"));
     await waitFor(() => expect(mounted!.container.querySelector('[data-testid="file-disk-change"]')?.getAttribute("data-kind")).toBe("conflict"));
     expect(revertButtons()).toHaveLength(0);
-    expect(barButton("全部恢复")).toBeUndefined();
+    expect(barButton("Restore all")).toBeUndefined();
     expect(mocks.write).toHaveBeenCalledTimes(1);
   });
 
@@ -158,7 +158,7 @@ describe("FileEditor reviews an AI change", () => {
     await mountReview("");
     await waitFor(() => expect(mounted!.container.querySelector(".cm-changedLine, .cm-insertedLine")).not.toBeNull());
     expect(revertButtons()).toHaveLength(0);
-    expect(barButton("全部恢复")).toBeUndefined();
+    expect(barButton("Restore all")).toBeUndefined();
     expect(reviewBar().dataset.conflict).toBeUndefined();
   });
 
@@ -172,8 +172,8 @@ describe("FileEditor reviews an AI change", () => {
     });
     const item = (label: string) =>
       [...document.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].find((el) => el.textContent?.includes(label))!;
-    expect(item("剪切").disabled).toBe(true);
-    expect(item("粘贴").disabled).toBe(true);
+    expect(item("Cut").disabled).toBe(true);
+    expect(item("Paste").disabled).toBe(true);
   });
 
   it("collects line comments into one composer message with file:line anchors and a file reference", async () => {
@@ -196,7 +196,7 @@ describe("FileEditor reviews an AI change", () => {
     await comment(2);
     await waitFor(() => expect(reviewBar().querySelectorAll("[data-comment-id]")).toHaveLength(2));
     expect(mocks.promptText).toHaveBeenCalledWith(`评论 ${PATH}:4`, "", { multiLine: true });
-    click(barButton("发送给 AI")!);
+    click(barButton("Send to AI")!);
     expect(useUi.getState().aiPendingPrompt).toBe(
       `我对 ${PATH} 的修改有以下评论：\n- ${PATH}:2: why 8080?\n  > port: 8080\n- ${PATH}:4: keep info in production\n  > log: debug`,
     );

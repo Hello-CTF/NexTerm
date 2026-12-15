@@ -111,7 +111,7 @@ describe("ForwardStartupRecovery", () => {
     const api = fakeApi({
       getRecoverySettings: vi.fn().mockResolvedValue({ ...DEFAULT_SETTINGS, enabled: true }),
       recoverNow: vi.fn().mockResolvedValue([
-        { assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-prod", reason: "Production assets do not take part in startup recovery" },
       ]),
     });
     mountRecovery(api);

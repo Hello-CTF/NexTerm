@@ -85,7 +85,7 @@ describe("SettingsView vault idle auto-lock", () => {
     expect(autoLockInput()!.value).toBe("30");
     setInputValue(autoLockInput()!, "5");
     await act(async () => {
-      clickButton(mounted!.container.querySelector("#settings-vault")!, "保存");
+      clickButton(mounted!.container.querySelector("#settings-vault")!, "Save");
     });
     await flushUntil(() => mocks.setAutoLock.mock.calls.length > 0);
     expect(mocks.setAutoLock).toHaveBeenCalledWith(5);
@@ -111,12 +111,12 @@ describe("SettingsView vault idle auto-lock", () => {
     await flushUntil(() => autoLockInput() !== null);
     setInputValue(autoLockInput()!, "0");
     await act(async () => {
-      clickButton(mounted!.container.querySelector("#settings-vault")!, "保存");
+      clickButton(mounted!.container.querySelector("#settings-vault")!, "Save");
     });
     await flushUntil(() => mocks.setAutoLock.mock.calls.length > 0);
     expect(mocks.setAutoLock).toHaveBeenCalledWith(0);
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已关闭闲置自动锁定");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Idle auto-lock turned off");
   });
 
   it("rejects out-of-range and non-integer input without making a call", async () => {
@@ -125,11 +125,11 @@ describe("SettingsView vault idle auto-lock", () => {
     for (const bad of ["1441", "-1", "1.5", ""]) {
       setInputValue(autoLockInput()!, bad);
       await act(async () => {
-        clickButton(mounted!.container.querySelector("#settings-vault")!, "保存");
+        clickButton(mounted!.container.querySelector("#settings-vault")!, "Save");
       });
       await flush();
       expect(mocks.setAutoLock).not.toHaveBeenCalled();
-      expect(mocks.toast).toHaveBeenCalledWith("error", "时长须为 0 至 1440 的整数分钟（0 为不自动锁定）");
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Enter a whole number of minutes from 0 to 1440 (0 turns auto-lock off)");
       mocks.toast.mockClear();
     }
   });
@@ -140,7 +140,7 @@ describe("SettingsView vault idle auto-lock", () => {
     await flushUntil(() => autoLockInput() !== null);
     setInputValue(autoLockInput()!, "1440");
     await act(async () => {
-      clickButton(mounted!.container.querySelector("#settings-vault")!, "保存");
+      clickButton(mounted!.container.querySelector("#settings-vault")!, "Save");
     });
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.toast).toHaveBeenCalledWith("error", "输入内容不正确，请检查后重试（原因：auto-lock minutes must be between 0 (disabled) and 1440）。凭据未改动。");

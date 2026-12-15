@@ -62,7 +62,7 @@ func TestSetUserDisabledRevokesSessions(t *testing.T) {
 	if _, err := a.ValidateSession(ctx, token); err == nil || ipc.NormalizeError(err).Code != ipc.CodeForbidden {
 		t.Fatalf("disabled session must fail validation: %v", err)
 	}
-	if _, err := a.Authenticate(ctx, "alice", "password-1"); err == nil || ipc.NormalizeError(err).Message != "账号已禁用" {
+	if _, err := a.Authenticate(ctx, "alice", "password-1"); err == nil || ipc.NormalizeError(err).Message != "The account is disabled" {
 		t.Fatalf("disabled login: %v", err)
 	}
 

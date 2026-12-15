@@ -134,7 +134,7 @@ describe("createSelectionAutoCopy", () => {
       autoCopy.notifySelectionChanged();
       await vi.advanceTimersByTimeAsync(20);
       expect(harness.errors).toHaveLength(1);
-      expect(String((harness.errors[0] as Error).message)).toContain("剪贴板");
+      expect(String((harness.errors[0] as Error).message)).toContain("Clipboard");
       autoCopy.dispose();
     } finally {
       Object.defineProperty(navigator, "clipboard", { value: original, configurable: true });

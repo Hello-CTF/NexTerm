@@ -160,7 +160,7 @@ func TestTestAssetRedisWrongPasswordIsAuthFailure(t *testing.T) {
 	}()
 	service := testconnService(testconnAsset("redis", listener.Addr().(*net.TCPAddr).Port, ""))
 	got, message := describeAsset(t, service, "redis", 2*time.Second)
-	if got != TestKindAuth || !strings.Contains(message, "凭据") {
+	if got != TestKindAuth || !strings.Contains(message, "Credential") {
 		t.Fatalf("kind=%q message=%q", got, message)
 	}
 }

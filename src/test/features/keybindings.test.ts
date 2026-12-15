@@ -82,7 +82,7 @@ describe("formatBinding", () => {
     expect(formatBinding("Escape")).toBe("Esc");
     expect(formatBinding("Mod+1-9")).toBe("Ctrl+1…9");
     expect(formatBinding("Mod+\\")).toBe("Ctrl+\\");
-    expect(formatBinding(null)).toBe("未绑定");
+    expect(formatBinding(null)).toBe("Unbound");
   });
 });
 

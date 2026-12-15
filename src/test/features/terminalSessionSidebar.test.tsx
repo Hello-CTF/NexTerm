@@ -466,7 +466,7 @@ describe("session sidebar placement", () => {
     await mountPane();
     await pressFromTerminal("B", SIDEBAR);
     expect(sidebar()).toBeNull();
-    expect(pushToast).toHaveBeenCalledWith("info", "窗格太窄，无法显示会话侧栏");
+    expect(pushToast).toHaveBeenCalledWith("info", "The pane is too narrow to show the session sidebar");
     expect(localStorage.getItem(SESSION_SIDEBAR_STORAGE_KEY)).not.toBe("1");
   });
 
@@ -480,7 +480,7 @@ describe("session sidebar placement", () => {
   it("shows a single copy of the command blocks when the sidebar is open", async () => {
     setSessionSidebarOpen(true);
     await mountPane();
-    const list = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.includes("命令列表"));
+    const list = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.includes("Command list"));
     await act(async () => list!.click());
     expect(mounted!.container.querySelectorAll("[data-testid='command-blocks']")).toHaveLength(1);
     expect(sidebar()?.querySelector("[data-testid='command-blocks']")).not.toBeNull();

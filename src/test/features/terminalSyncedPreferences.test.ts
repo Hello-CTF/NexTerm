@@ -209,7 +209,7 @@ describe("overlapping account writes", () => {
 
 describe("quick commands preference", () => {
   const commands: QuickCommand[] = [
-    { label: "状态", text: "git status", appendEnter: true },
+    { label: "Status", text: "git status", appendEnter: true },
     { label: "两行", text: "cd /tmp\nls", appendEnter: false },
   ];
 

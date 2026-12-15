@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 const desktop: AppTab = { id: "rd", kind: "remote", title: "build-box", assetId: "asset-rd", closable: true };
-const notes: AppTab = { id: "audit", kind: "audit", title: "审计", closable: true };
+const notes: AppTab = { id: "audit", kind: "audit", title: "Audit", closable: true };
 
 function remoteWorkspace(tabs: AppTab[]): Workspace {
   return {

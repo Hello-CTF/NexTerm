@@ -119,7 +119,7 @@ describe("modifier policy", () => {
     expect(linkOpenHint("modifier", false, true)).toBe("Ctrl+Shift+单击打开");
     expect(linkOpenHint("modifier", true, false)).toBe("⌘+单击打开");
     expect(linkOpenHint("click", false, true)).toBe("Shift+单击打开");
-    expect(linkOpenHint("click", false, false)).toBe("单击打开");
+    expect(linkOpenHint("click", false, false)).toBe("Click to open");
   });
 });
 
@@ -474,7 +474,7 @@ describe("terminal links in a real xterm", () => {
     link.hover?.(mouse("mousemove"), link.text);
     const tip = host.querySelector(".nx-term-link-tip");
     expect(tip?.textContent).toContain("https://xn--bcher-kva.example/");
-    expect(tip?.textContent).toContain("单击打开");
+    expect(tip?.textContent).toContain("Click to open");
   });
 
   it("with mouse tracking on, opens only with Ctrl+Shift and says so in the tooltip", async () => {

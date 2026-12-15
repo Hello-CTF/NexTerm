@@ -32,7 +32,7 @@ func mysqlAssetResolver(ids ...string) AssetResolver {
 	}
 	return AssetResolverFunc(func(_ context.Context, id string) (Asset, error) {
 		if _, ok := known[id]; !ok {
-			return Asset{}, errors.New("资产不存在")
+			return Asset{}, errors.New("The asset does not exist")
 		}
 		host := "db.internal"
 		return Asset{Kind: "mysql", Host: &host}, nil
@@ -194,7 +194,7 @@ func TestAssetIDOfAbsentForFailedConnectsAndServiceClose(t *testing.T) {
 	ctx := ipc.WithUserID(t.Context(), "account-a")
 
 	failing := identityTestService(t, AssetResolverFunc(func(context.Context, string) (Asset, error) {
-		return Asset{}, errors.New("资产不存在")
+		return Asset{}, errors.New("The asset does not exist")
 	}))
 	failing.newID = func() (string, error) { return "conn-fail", nil }
 	if _, err := failing.Connect(ctx, ConnectArgs{AssetID: "missing"}); err == nil {

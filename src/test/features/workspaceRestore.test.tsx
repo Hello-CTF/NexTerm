@@ -187,7 +187,7 @@ describe("workspace restore readiness and banner", () => {
     expect(banner()?.textContent).toContain("1 个主机工作区需要重新连接");
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
 
-    clickButton(view.container, "选择…");
+    clickButton(view.container, "Select…");
     expect(view.container.querySelector('input[aria-label="选择 ws"]')).not.toBeNull();
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
     await flush();
@@ -199,7 +199,7 @@ describe("workspace restore readiness and banner", () => {
       seed([hostWorkspace("ws")]);
       const view = mountBanner();
       const banner = () => view.container.querySelector('section[aria-label="工作区恢复"]');
-      clickButton(view.container, "全部重新连接");
+      clickButton(view.container, "Reconnect all");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
@@ -221,7 +221,7 @@ describe("workspace restore readiness and banner", () => {
       return connectedSession(`${assetId}-session`, assetId);
     });
     const view = mountBanner();
-    clickButton(view.container, "全部重新连接");
+    clickButton(view.container, "Reconnect all");
     await flushUntil(() => (view.container.textContent ?? "").includes("1 个主机工作区连接失败"));
     expect(view.container.textContent).toContain("refused");
     expect(view.container.querySelector('input[aria-label="选择 ws-bad"]')).not.toBeNull();
@@ -252,7 +252,7 @@ describe("previewed account layout", () => {
     mocks.layoutStatus = { pending: false, preview: true, count: 2 };
     const view = mountBanner();
     expect(view.container.textContent).toContain("已载入账号中的 2 个工作区，尚未连接");
-    clickButton(view.container, "恢复并全部连接");
+    clickButton(view.container, "Restore and connect all");
     await flushUntil(() => useUi.getState().workspaceRestoreResults.ws?.status === "success");
     expect(mocks.finishLayoutRestore).toHaveBeenCalledTimes(1);
     expect(mocks.finishLayoutRestore.mock.invocationCallOrder[0]).toBeLessThan(
@@ -265,7 +265,7 @@ describe("previewed account layout", () => {
     mocks.layoutStatus = { pending: false, preview: true, count: 1 };
     mocks.finishLayoutRestore.mockResolvedValue(false);
     const view = mountBanner();
-    clickButton(view.container, "恢复并全部连接");
+    clickButton(view.container, "Restore and connect all");
     await flush();
     expect(mocks.finishLayoutRestore).toHaveBeenCalledTimes(1);
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
@@ -275,7 +275,7 @@ describe("previewed account layout", () => {
     seed([hostWorkspace("ws")]);
     mocks.layoutStatus = { pending: false, preview: true, count: 1 };
     const view = mountBanner();
-    clickButton(view.container, "仅恢复布局");
+    clickButton(view.container, "Restore layout only");
     await flushUntil(() => useUi.getState().workspaceRestoreDismissed);
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
   });
@@ -284,7 +284,7 @@ describe("previewed account layout", () => {
     seed([hostWorkspace("ws")]);
     mocks.layoutStatus = { pending: false, preview: true, count: 1 };
     const view = mountBanner();
-    clickButton(view.container, "撤销恢复");
+    clickButton(view.container, "Undo");
     expect(mocks.undoLayoutRestore).toHaveBeenCalledTimes(1);
     expect(mocks.finishLayoutRestore).not.toHaveBeenCalled();
   });
@@ -334,7 +334,7 @@ describe("workspace restore queue", () => {
       return connectedSession(`${assetId}-session`, assetId);
     });
     const view = mountBanner();
-    clickButton(view.container, "全部重新连接");
+    clickButton(view.container, "Reconnect all");
 
     await waitForRendered(() => {
       expect(useUi.getState().workspaceRestoreResults["ws-a"]?.status).toBe("success");
@@ -350,9 +350,9 @@ describe("workspace restore queue", () => {
     });
     expect(state.connectionProblems).toEqual({});
     expect(view.container.textContent).toContain("ws-a");
-    expect(view.container.textContent).toContain("已连接");
+    expect(view.container.textContent).toContain("Connected");
     expect(view.container.textContent).toContain("ws-b");
-    expect(view.container.textContent).toContain("连接失败");
+    expect(view.container.textContent).toContain("Connection failed");
     expect(view.container.textContent).toContain("B unavailable");
   });
 
@@ -378,14 +378,14 @@ describe("workspace restore queue", () => {
     });
     seed([hostWorkspace("normal"), empty, database, deleted, exec]);
     const view = mountBanner();
-    clickButton(view.container, "全部重新连接");
+    clickButton(view.container, "Reconnect all");
 
     await waitForRendered(() => expect(useUi.getState().workspaceRestoreResults.normal?.status).toBe("success"));
     const results = useUi.getState().workspaceRestoreResults;
-    expect(results.empty).toMatchObject({ status: "skipped", detail: "空工作区无需重新连接" });
+    expect(results.empty).toMatchObject({ status: "skipped", detail: "An empty workspace does not need to reconnect" });
     expect(results.database).toMatchObject({ status: "skipped" });
-    expect(results.deleted).toMatchObject({ status: "skipped", detail: "原资产已删除" });
-    expect(results.exec).toMatchObject({ status: "skipped", detail: "容器内命令不会自动重新打开" });
+    expect(results.deleted).toMatchObject({ status: "skipped", detail: "The original asset was deleted" });
+    expect(results.exec).toMatchObject({ status: "skipped", detail: "In-container commands are not reopened automatically" });
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(1);
     expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-normal");
     expect(mocks.dbConnect).not.toHaveBeenCalled();

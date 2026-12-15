@@ -128,14 +128,14 @@ describe("SettingsView responsive structure", () => {
         (s) => s.getAttribute("aria-label") === label,
       );
     expect(segmentByLabel("界面文字倍率")).toBeUndefined();
-    const size = segmentByLabel("界面字号");
+    const size = segmentByLabel("Interface font size");
     expect(size).toBeTruthy();
     expect(size!.className).toContain("flex-wrap");
     expect([...size!.querySelectorAll(".nx-segment-item")].map((it) => it.textContent)).toEqual([
       ...UI_FONT_PRESETS.map(String),
-      "自定义",
+      "Custom",
     ]);
-    for (const label of ["界面主题", "终端与编辑器主题"]) {
+    for (const label of ["Interface theme", "Terminal and editor theme"]) {
       expect(segmentByLabel(label)?.className ?? "").not.toContain("flex-wrap");
     }
   });
@@ -145,7 +145,7 @@ describe("SettingsView responsive structure", () => {
     await flush();
     const appearance = document.getElementById("settings-appearance")!;
     const appearanceToggle = [...appearance.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "高级设置",
+      (b) => b.textContent?.trim() === "Advanced settings",
     )!;
     expect(appearanceToggle.getAttribute("aria-expanded")).toBe("false");
     expect(appearance.querySelector('[aria-label="终端对比度"]')).toBeNull();
@@ -154,7 +154,7 @@ describe("SettingsView responsive structure", () => {
 
     const terminal = document.getElementById("settings-terminal")!;
     const terminalToggle = [...terminal.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "高级设置",
+      (b) => b.textContent?.trim() === "Advanced settings",
     )!;
     expect(terminalToggle.getAttribute("aria-expanded")).toBe("false");
     expect(terminal.querySelector('[aria-label="终端 GPU 加速"]')).toBeNull();
@@ -165,25 +165,25 @@ describe("SettingsView responsive structure", () => {
 
     const aiModel = document.getElementById("settings-ai-model")!;
     const connToggle = [...aiModel.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "连通性测试",
+      (b) => b.textContent?.trim() === "Connectivity test",
     )!;
     expect(connToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(aiModel.textContent).not.toContain("测试连通性");
+    expect(aiModel.textContent).not.toContain("Test connectivity");
     click(connToggle);
     expect(connToggle.getAttribute("aria-expanded")).toBe("true");
-    expect(aiModel.textContent).toContain("测试连通性");
+    expect(aiModel.textContent).toContain("Test connectivity");
   });
 
   it("wraps the AI model card header and connectivity test button", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const title = [...mounted.container.querySelectorAll(".nx-card-title")].find(
-      (s) => s.textContent === "AI 模型",
+      (s) => s.textContent === "AI model",
     );
     expect(title?.parentElement?.className).toContain("flex-wrap");
-    clickButton(document.getElementById("settings-ai-model")!, "连通性测试");
+    clickButton(document.getElementById("settings-ai-model")!, "Connectivity test");
     const button = [...mounted.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("测试连通性"),
+      b.textContent?.includes("Test connectivity"),
     );
     expect(button?.className).toContain("whitespace-normal");
     expect(button?.className).toContain("h-auto");
@@ -204,11 +204,11 @@ describe("SettingsView responsive structure", () => {
   it("uses success styling for successful connectivity and danger styling for failures", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
-    clickButton(mounted.container, "连通性测试");
-    clickButton(mounted.container, "测试连通性");
+    clickButton(mounted.container, "Connectivity test");
+    clickButton(mounted.container, "Test connectivity");
     await flush();
     const okAlert = [...mounted.container.querySelectorAll(".nx-alert")].find((el) =>
-      el.textContent?.includes("测试结果"),
+      el.textContent?.includes("Test result"),
     );
     expect(okAlert?.className).toContain("nx-alert-success");
     expect(okAlert?.className).not.toContain("nx-alert-danger");
@@ -219,10 +219,10 @@ describe("SettingsView responsive structure", () => {
       modelsError: "boom",
       chatError: "bang",
     });
-    clickButton(mounted.container, "测试连通性");
+    clickButton(mounted.container, "Test connectivity");
     await flush();
     const failAlert = [...mounted.container.querySelectorAll(".nx-alert")].find((el) =>
-      el.textContent?.includes("测试结果"),
+      el.textContent?.includes("Test result"),
     );
     expect(failAlert?.className).toContain("nx-alert-danger");
     expect(failAlert?.textContent).toContain("boom");
@@ -231,7 +231,7 @@ describe("SettingsView responsive structure", () => {
   it("submits new rules on Enter but not during IME composition", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
-    clickButton(mounted.container, "添加规则");
+    clickButton(mounted.container, "Add rule");
     const input = mounted.container.querySelector<HTMLInputElement>(
       'input[placeholder*="Enter 保存"]',
     );
@@ -269,7 +269,7 @@ describe("SettingsView responsive structure", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const label = [...mounted.container.querySelectorAll("label")].find((l) =>
-      l.textContent?.includes("用密码保护凭据"),
+      l.textContent?.includes("Protect credentials with a password"),
     );
     expect(label).toBeTruthy();
     expect(label!.querySelector('input[type="checkbox"]')).toBeTruthy();
@@ -327,17 +327,17 @@ describe("SettingsView responsive structure", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const terminal = document.getElementById("settings-terminal")!;
-    clickButton(terminal, "高级设置");
+    clickButton(terminal, "Advanced settings");
     expect(terminal.querySelector('[aria-label="终端 GPU 加速"]')).not.toBeNull();
     expect(terminal.querySelector('[aria-label="持久终端历史上限"]')).toBeNull();
-    expect(terminal.textContent).not.toContain("持久终端历史上限");
+    expect(terminal.textContent).not.toContain("Persistent terminal history limit");
   });
 
   it("groups clipboard and paste settings, including copy on select, in the terminal card", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const terminal = document.getElementById("settings-terminal")!;
-    const clipboard = [...terminal.querySelectorAll("h3")].find((h) => h.textContent === "剪贴板与粘贴")?.parentElement;
+    const clipboard = [...terminal.querySelectorAll("h3")].find((h) => h.textContent === "Clipboard and paste")?.parentElement;
     expect(clipboard).toBeTruthy();
     expect(clipboard!.querySelector('[data-setting="osc52"]')).not.toBeNull();
     expect(clipboard!.querySelector('[data-setting="terminal-confirm-multiline-paste"]')).not.toBeNull();

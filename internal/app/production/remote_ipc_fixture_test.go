@@ -149,16 +149,16 @@ func newRemoteTestMux(t *testing.T, f *remoteTestAccounts) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie("nexterm_session")
 			if err != nil || cookie.Value == "" {
-				remoteTestWriteError(w, http.StatusUnauthorized, ipc.CodeForbidden, "会话无效或缺失，请重新登录")
+				remoteTestWriteError(w, http.StatusUnauthorized, ipc.CodeForbidden, "The session is invalid or missing; sign in again")
 				return
 			}
 			identity, err := f.accounts.ValidateSession(r.Context(), cookie.Value)
 			if err != nil {
-				remoteTestWriteError(w, http.StatusUnauthorized, ipc.CodeForbidden, "会话无效或缺失，请重新登录")
+				remoteTestWriteError(w, http.StatusUnauthorized, ipc.CodeForbidden, "The session is invalid or missing; sign in again")
 				return
 			}
 			if identity.State == account.StateResetRequired {
-				remoteTestWriteError(w, http.StatusForbidden, ipc.CodeForbidden, "必须先完成密码重置")
+				remoteTestWriteError(w, http.StatusForbidden, ipc.CodeForbidden, "Complete the password reset first")
 				return
 			}
 			ctx := context.WithValue(r.Context(), remoteTestIdentityKey{}, identity)
@@ -169,7 +169,7 @@ func newRemoteTestMux(t *testing.T, f *remoteTestAccounts) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			identity, _ := r.Context().Value(remoteTestIdentityKey{}).(*account.Identity)
 			if identity == nil || !f.accounts.CSRFValid(identity.SessionID, r.Header.Get("X-NexTerm-CSRF")) {
-				remoteTestWriteError(w, http.StatusForbidden, ipc.CodeForbidden, "CSRF 校验失败：页面已过期，请刷新后重试")
+				remoteTestWriteError(w, http.StatusForbidden, ipc.CodeForbidden, "CSRF check failed: the page has expired; refresh and try again")
 				return
 			}
 			next.ServeHTTP(w, r)

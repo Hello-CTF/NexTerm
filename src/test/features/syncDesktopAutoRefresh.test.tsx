@@ -105,7 +105,7 @@ afterEach(() => {
 describe("Desktop account sync card - automatic status refresh", () => {
   it("changes from pending sync to logged in after a background session is established and sync://status is broadcast", async () => {
     mounted = mountCard();
-    await flushUntil(() => document.body.textContent?.includes("未登录") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Not signed in") ?? false);
     expect(mocks.syncStatusHandlers.length).toBeGreaterThan(0);
 
     loggedIn = true;
@@ -121,7 +121,7 @@ describe("Desktop account sync card - automatic status refresh", () => {
 
   it("surfaces LastError after a background probe failure and sync://status broadcast", async () => {
     mounted = mountCard();
-    await flushUntil(() => document.body.textContent?.includes("未登录") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Not signed in") ?? false);
 
     lastError = "cannot reach remote sync service: connection refused";
     fireSyncStatus();
@@ -138,7 +138,7 @@ describe("Desktop login controls", () => {
     mounted = mountCard();
     expect(mounted.container.textContent).toContain("正在检查登录状态");
     expect(mounted.container.querySelector("#sync-url")).toBeNull();
-    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.trim() === "登录")).toBe(false);
+    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Sign in")).toBe(false);
     await act(async () => pending.resolve(statusPayload()));
     await flushUntil(() => mounted!.container.querySelector("#sync-url") !== null);
   });
@@ -149,9 +149,9 @@ describe("Desktop login controls", () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("已登录 alice") === true);
     expect(mounted.container.querySelector("#sync-pass")).toBeNull();
-    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.trim() === "登录")).toBe(false);
+    expect([...mounted.container.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Sign in")).toBe(false);
     expect(mounted.container.textContent).toContain("上次同步失败");
-    expect(mounted.container.textContent).toContain("退出登录");
+    expect(mounted.container.textContent).toContain("Sign out");
   });
 
   it("keeps the account connected when logout confirmation is canceled", async () => {
@@ -159,7 +159,7 @@ describe("Desktop login controls", () => {
     mocks.ask.mockResolvedValue(false);
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("已登录 alice") === true);
-    clickButton(mounted.container, "退出登录");
+    clickButton(mounted.container, "Sign out");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("本机和服务端的数据均会保留"), expect.objectContaining({ kind: "warning" }));
     expect(mocks.ask.mock.calls[0][0]).not.toContain("开放本机终端");
@@ -173,7 +173,7 @@ describe("Desktop login controls", () => {
     mocks.getExposure.mockResolvedValue({ enabled: true, state: "online" });
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("已登录 alice") === true);
-    clickButton(mounted.container, "退出登录");
+    clickButton(mounted.container, "Sign out");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(mocks.ask.mock.calls[0][0]).toContain("开放本机终端");
   });
@@ -191,7 +191,7 @@ describe("Desktop login controls", () => {
     const stale = deferred<ReturnType<typeof statusPayload>>();
     mocks.status.mockReturnValueOnce(stale.promise);
     fireSyncStatus();
-    clickButton(mounted.container, "退出登录");
+    clickButton(mounted.container, "Sign out");
     await flushUntil(() => mounted!.container.querySelector("#sync-pass") !== null);
     expect(mocks.linkSet).toHaveBeenCalledExactlyOnceWith({ username: "", password: "" });
     expect(mounted.container.querySelector<HTMLInputElement>("#sync-url")?.value).toBe(LINK.url);
@@ -206,7 +206,7 @@ describe("Desktop login controls", () => {
     mocks.ask.mockReturnValue(confirmation.promise);
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("已登录 alice") === true);
-    clickButton(mounted.container, "退出登录");
+    clickButton(mounted.container, "Sign out");
     mocks.linkGet.mockResolvedValue({ ...LINK, username: "bob" });
     mocks.status.mockResolvedValue({ ...statusPayload(), username: "bob", userId: "u-2" });
     fireSyncStatus();

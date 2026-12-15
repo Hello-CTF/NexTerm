@@ -36,13 +36,13 @@ describe("terminal input failures", () => {
     reportInputFailure("t", new Error("a"));
     reportInputFailure("t", new Error("b"));
     expect(handler).toHaveBeenCalledTimes(1);
-    reportInputFailure("t", { code: "disconnected", message: "断开" });
+    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
     expect(handler).toHaveBeenCalledTimes(2);
     expect(handler.mock.calls[1][0]).toMatchObject({ tabId: "t", connectionLost: true });
-    reportInputFailure("t", { code: "disconnected", message: "断开" });
+    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
     expect(handler).toHaveBeenCalledTimes(2);
     vi.setSystemTime(1_000_000 + INPUT_FAILURE_THROTTLE_MS);
-    reportInputFailure("t", { code: "disconnected", message: "断开" });
+    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
     expect(handler).toHaveBeenCalledTimes(3);
   });
 
@@ -72,7 +72,7 @@ describe("terminal input failures", () => {
     setInputFailureHandler(handler);
     reportInputOverflow("t");
     reportInputFailure("t", new Error("a"));
-    reportInputFailure("t", { code: "disconnected", message: "断开" });
+    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
     expect(handler).toHaveBeenCalledTimes(3);
   });
 

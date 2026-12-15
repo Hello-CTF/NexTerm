@@ -179,8 +179,8 @@ describe("BackgroundSessions host-scoped view", () => {
     const view = mountHost();
     try {
       await flush();
-      await waitForRendered(() => expect(view.container.textContent).toContain("该主机上没有在后台运行的终端"));
-      expect(view.container.textContent).toContain("持久终端关闭标签页后会继续在主机上运行并出现在这里；临时终端关闭后会结束");
+      await waitForRendered(() => expect(view.container.textContent).toContain("No terminals are running in the background on this host"));
+      expect(view.container.textContent).toContain("A persistent terminal keeps running on the host after you close its tab and appears here; a temporary terminal ends when closed");
     } finally {
       view.unmount();
     }
@@ -192,7 +192,7 @@ describe("BackgroundSessions host-scoped view", () => {
       liveTab({ tabId: "tab-ssh", sessionId: "s1", sessionName: "主机一", title: "远程构建" }),
       liveTab({ tabId: "tab-other", sessionId: "s2", sessionName: "主机二", title: "其他主机" }),
       liveTab({ tabId: "tab-attached", sessionId: "s1", sessionName: "主机一", title: "有人看着", subscribers: 1 }),
-      liveTab({ tabId: "tab-exited", sessionId: "s1", sessionName: "主机一", title: "已结束", exited: true }),
+      liveTab({ tabId: "tab-exited", sessionId: "s1", sessionName: "主机一", title: "Ended", exited: true }),
     ]);
     seedScope("s1", "s2");
     const view = mountHost();
@@ -202,7 +202,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.textContent).toContain("远程构建");
       expect(view.container.textContent).not.toContain("其他主机");
       expect(view.container.textContent).not.toContain("有人看着");
-      expect(view.container.textContent).not.toContain("已结束");
+      expect(view.container.textContent).not.toContain("Ended");
       expect(view.container.querySelector('select[aria-label="选择会话"]')).toBeNull();
       expect(view.container.querySelector('[data-testid="background-host"]')?.textContent).toContain("主机一");
       expect(view.container.querySelector('[data-background-view="local"]')).not.toBeNull();
@@ -233,7 +233,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(mocks.listDurable).toHaveBeenCalledWith("s1");
       expect(mocks.listDurable).not.toHaveBeenCalledWith("s2");
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       expect(useUi.getState().workspaces.flatMap((workspace) => workspace.panes)
@@ -255,7 +255,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await waitForRendered(() => expect(view.container.textContent).toContain("远端训练"));
       expect(mocks.listDurable).toHaveBeenCalledWith("s1");
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       const tab = useUi.getState().workspaces.flatMap((workspace) => workspace.panes)
@@ -299,7 +299,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("远端任务"));
       await act(async () => {
-        actionButton(view, "结束进程").click();
+        actionButton(view, "End process").click();
         await flush();
       });
       expect(mocks.ask).toHaveBeenCalled();
@@ -319,7 +319,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("SSH disconnected"));
       expect(view.container.textContent).toContain("已有后台");
-      expect(view.container.textContent).not.toContain("该主机上没有在后台运行的终端");
+      expect(view.container.textContent).not.toContain("No terminals are running in the background on this host");
     } finally {
       view.unmount();
     }
@@ -343,11 +343,11 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       expect(view.container.textContent).toContain("主机一");
-      expect(view.container.textContent).toContain("连接主机后才能确认是否仍在运行");
+      expect(view.container.textContent).toContain("Connect to the host to confirm whether it is still running");
       expect(mocks.listDurable).not.toHaveBeenCalled();
 
       await act(async () => {
-        actionButton(view, "连接并查找").click();
+        actionButton(view, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.reconnectSession).toHaveBeenCalledWith("s1"));
@@ -376,17 +376,17 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       await act(async () => {
-        actionButton(view, "连接并查找").click();
+        actionButton(view, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(toastText()).toContain("重新连接失败：重新连接未能启动"));
       expect(useUi.getState().workspaceRuntime["ws-host"]?.problems?.[0]).toMatchObject({
         connectionKey: assetConnectionProblemKey("asset-host-one"),
-        summary: "重新连接未能启动",
+        summary: "Reconnecting could not start",
       });
 
       await act(async () => {
-        actionButton(view, "连接并查找").click();
+        actionButton(view, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("s1"));
@@ -415,10 +415,10 @@ describe("BackgroundSessions host-scoped view", () => {
         await flush();
       });
       const row = [...view.container.querySelectorAll("tbody tr")].find((candidate) => candidate.textContent?.includes("持续编译"));
-      expect(row?.textContent).toContain("待核实");
-      expect(row?.textContent).toContain("连接并查找");
-      expect(row?.textContent).not.toContain("接管");
-      expect(row?.textContent).not.toContain("结束进程");
+      expect(row?.textContent).toContain("To verify");
+      expect(row?.textContent).toContain("Connect and find");
+      expect(row?.textContent).not.toContain("Take over");
+      expect(row?.textContent).not.toContain("End process");
       expect(mocks.closeTab).not.toHaveBeenCalled();
     } finally {
       view.unmount();
@@ -444,7 +444,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("快速连接的终端"));
       expect(mocks.listDurable).toHaveBeenCalledWith("s1");
-      expect(view.container.textContent).not.toContain("连接并查找");
+      expect(view.container.textContent).not.toContain("Connect and find");
       expect(mocks.connectSession).not.toHaveBeenCalled();
     } finally {
       view.unmount();
@@ -466,9 +466,9 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       const row = [...view.container.querySelectorAll("tbody tr")].find((candidate) => candidate.textContent?.includes("布局里的任务"));
-      expect(row?.textContent).toContain("待核实");
-      expect(row?.textContent).toContain("连接并查找");
-      expect(row?.textContent).not.toContain("接管");
+      expect(row?.textContent).toContain("To verify");
+      expect(row?.textContent).toContain("Connect and find");
+      expect(row?.textContent).not.toContain("Take over");
       expect(mocks.listDurable).not.toHaveBeenCalled();
     } finally {
       view.unmount();
@@ -500,21 +500,21 @@ describe("BackgroundSessions host-scoped view", () => {
     mocks.listDurable.mockClear();
     const second = mountHost();
     try {
-      const row = [...second.container.querySelectorAll("tbody tr")].find((candidate) => candidate.textContent?.includes("尚未查找的终端"));
-      expect(row?.textContent).toContain("待核实");
-      expect(row?.textContent).not.toContain("接管");
+      const row = [...second.container.querySelectorAll("tbody tr")].find((candidate) => candidate.textContent?.includes("Terminals not found yet"));
+      expect(row?.textContent).toContain("To verify");
+      expect(row?.textContent).not.toContain("Take over");
       expect(second.container.textContent).not.toContain("远端任务");
       expect(mocks.listDurable).not.toHaveBeenCalled();
 
       mocks.connectSession.mockResolvedValue({ ...s1, id: "fresh-host", assetId: "asset-host-one" });
       mocks.listDurable.mockResolvedValue([{ id: "saved-shell", cols: 80, rows: 24, dead: false, title: "远端任务" }]);
       await act(async () => {
-        actionButton(second, "连接并查找").click();
+        actionButton(second, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("fresh-host"));
       expect(mocks.listDurable).not.toHaveBeenCalledWith("s1");
-      expect(second.container.textContent).toContain("接管");
+      expect(second.container.textContent).toContain("Take over");
     } finally {
       second.unmount();
     }
@@ -546,12 +546,12 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       expect(second.container.textContent).not.toContain("仅账号 A 可见");
-      expect(second.container.textContent).toContain("连接并查找");
+      expect(second.container.textContent).toContain("Connect and find");
       expect(mocks.listDurable).not.toHaveBeenCalled();
       mocks.connectSession.mockResolvedValue({ ...s1, id: "fresh-a", assetId: "asset-host-one" });
       mocks.listDurable.mockResolvedValue([]);
       await act(async () => {
-        actionButton(second, "连接并查找").click();
+        actionButton(second, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("fresh-a"));
@@ -581,7 +581,7 @@ describe("BackgroundSessions host-scoped view", () => {
           ? { ...session, status: "disconnected" as const } : session) }));
       });
       expect(view.container.textContent).not.toContain("账号 A 的任务");
-      expect(view.container.textContent).toContain("尚未查找的终端");
+      expect(view.container.textContent).toContain("Terminals not found yet");
     } finally {
       view.unmount();
     }
@@ -609,7 +609,7 @@ describe("BackgroundSessions host-scoped view", () => {
 
     useUi.setState({
       sessions: [],
-      workspaces: [{ id: "tools", kind: "tools", title: "工具", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true }],
+      workspaces: [{ id: "tools", kind: "tools", title: "Tools", panes: [{ id: "p", tabs: [], activeTabId: null }], activePaneId: "p", closable: true }],
       activeWorkspaceId: "tools",
     });
     mocks.listDurable.mockClear();
@@ -645,7 +645,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       expect(mocks.listDurable).not.toHaveBeenCalled();
       await act(async () => {
-        actionButton(view, "连接并查找").click();
+        actionButton(view, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.connectSession).toHaveBeenCalledWith("asset-host-one"));
@@ -676,7 +676,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       expect(mocks.listDurable).not.toHaveBeenCalled();
       await act(async () => {
-        actionButton(view, "连接并查找").click();
+        actionButton(view, "Connect and find").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.connectDevice).toHaveBeenCalledWith("dev-1", "设备一"));
@@ -711,7 +711,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.textContent).not.toContain("不能接管");
       expect(mocks.listDurable).not.toHaveBeenCalled();
       await act(async () => {
-        actionButton(view, "连接并查找").click();
+        actionButton(view, "Connect and find").click();
         await flush();
       });
       expect(mocks.reconnectSession).not.toHaveBeenCalled();
@@ -734,14 +734,14 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("旧任务"));
-      expect(view.container.textContent).not.toContain("连接并查找");
+      expect(view.container.textContent).not.toContain("Connect and find");
       expect(mocks.listDurable).not.toHaveBeenCalled();
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       expect(view.container.textContent).toContain("旧任务");
-      expect(toastText()).toContain("主机未连接，请先重新连接再接管");
+      expect(toastText()).toContain("The host is not connected. Reconnect before taking over");
       expect(useUi.getState().workspaces.flatMap((workspace) => workspace.panes)
         .flatMap((pane) => pane.tabs).some((tab) => tab.tabId === "old-shell")).toBe(false);
     } finally {
@@ -773,14 +773,14 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       await waitForRendered(() => expect(view.container.querySelectorAll('tr[aria-hidden="true"]').length).toBeGreaterThan(0));
-      expect(view.container.textContent).toContain("正在加载");
-      expect(view.container.textContent).not.toContain("该主机上没有在后台运行的终端");
+      expect(view.container.textContent).toContain("Loading");
+      expect(view.container.textContent).not.toContain("No terminals are running in the background on this host");
 
       await act(async () => {
         pending.resolve([]);
         await pending.promise;
       });
-      expect(view.container.textContent).toContain("该主机上没有在后台运行的终端");
+      expect(view.container.textContent).toContain("No terminals are running in the background on this host");
       expect(view.container.querySelector('tr[aria-hidden="true"]')).toBeNull();
       expect(view.container.textContent).not.toContain("无法读取后台会话");
     } finally {
@@ -796,7 +796,7 @@ describe("BackgroundSessions host-scoped view", () => {
     const view = mountHost();
     try {
       await flush();
-      await waitForRendered(() => expect(view.container.textContent).toContain("暂无输出"));
+      await waitForRendered(() => expect(view.container.textContent).toContain("No output yet"));
       expect(view.container.textContent).toContain("空终端");
     } finally {
       view.unmount();
@@ -811,7 +811,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("无法读取后台会话"));
       expect(view.container.textContent).toContain("database unavailable");
-      expect(view.container.textContent).not.toContain("该主机上没有在后台运行的终端");
+      expect(view.container.textContent).not.toContain("No terminals are running in the background on this host");
     } finally {
       view.unmount();
     }
@@ -827,7 +827,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("AI 构建"));
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       const added = useUi
@@ -856,7 +856,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("vim"));
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       const added = useUi
@@ -881,7 +881,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("部署"));
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       const added = useUi
@@ -899,7 +899,7 @@ describe("BackgroundSessions host-scoped view", () => {
 
   it("restores a background row and resynchronizes sessions after kill fails", async () => {
     mocks.listLive.mockResolvedValue([
-      liveTab({ tabId: "tab-local", sessionKind: "local", sessionName: "本机", title: "构建" }),
+      liveTab({ tabId: "tab-local", sessionKind: "local", sessionName: "This computer", title: "构建" }),
     ]);
     mocks.closeTab.mockRejectedValueOnce(new Error("boom"));
     seed([{ id: "p", tabs: [], activeTabId: null }], "local");
@@ -908,7 +908,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("构建"));
       const button = [...view.container.querySelectorAll("button")].find(
-        (candidate) => candidate.textContent?.trim() === "结束进程",
+        (candidate) => candidate.textContent?.trim() === "End process",
       );
       await act(async () => {
         button?.click();
@@ -1078,9 +1078,9 @@ describe("BackgroundSessions host-scoped view", () => {
     const view = mount(createElement(BackgroundSessions));
     try {
       await flush();
-      expect(view.container.textContent).not.toContain("尚未查找的终端");
+      expect(view.container.textContent).not.toContain("Terminals not found yet");
       expect(view.container.textContent).not.toContain("第一个工作区的任务");
-      expect(view.container.textContent).not.toContain("连接并查找");
+      expect(view.container.textContent).not.toContain("Connect and find");
     } finally {
       view.unmount();
     }
@@ -1097,7 +1097,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.querySelectorAll("tbody tr[data-background-row]")).toHaveLength(1);
       expect(view.container.textContent).toContain("共享任务");
       await act(async () => {
-        actionButton(view, "接管").click();
+        actionButton(view, "Take over").click();
         await flush();
       });
       expect(useUi.getState().workspaces.flatMap((workspace) => workspace.panes)
@@ -1188,7 +1188,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.textContent).toContain("第二个持久任务");
       inventory = "partial";
       await act(async () => {
-        actionButton(view, "刷新").click();
+        actionButton(view, "Refresh").click();
         await flush();
       });
       expect(view.container.textContent).toContain("新发现任务");
@@ -1225,7 +1225,7 @@ describe("BackgroundSessions host-scoped view", () => {
         await flush();
       });
       expect(view.container.textContent).not.toContain("新发现任务");
-      expect(view.container.textContent).toContain("尚未查找的终端");
+      expect(view.container.textContent).toContain("Terminals not found yet");
       expect(view.container.querySelectorAll("tbody tr")).toHaveLength(1);
     } finally {
       view.unmount();
@@ -1254,7 +1254,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.querySelectorAll("tbody tr[data-background-row]")).toHaveLength(2);
 
       const firstRow = [...view.container.querySelectorAll("tbody tr[data-background-row]")].find((row) => row.textContent?.includes("主机一任务"));
-      const killFirst = [...(firstRow?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.includes("结束进程"));
+      const killFirst = [...(firstRow?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.includes("End process"));
       if (!killFirst) throw new Error("主机一的结束按钮未找到");
       await act(async () => {
         killFirst.click();
@@ -1265,7 +1265,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.textContent).not.toContain("主机一任务");
 
       const secondRow = [...view.container.querySelectorAll("tbody tr[data-background-row]")].find((row) => row.textContent?.includes("主机二任务"));
-      const takeOverSecond = [...(secondRow?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.includes("接管"));
+      const takeOverSecond = [...(secondRow?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.includes("Take over"));
       if (!takeOverSecond) throw new Error("主机二的接管按钮未找到");
       await act(async () => {
         takeOverSecond.click();
@@ -1354,13 +1354,13 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("构建"));
       await act(async () => {
-        actionButton(view, "结束进程").click();
+        actionButton(view, "End process").click();
         await flush();
       });
       await waitForRendered(() => expect(mocks.closeTab).toHaveBeenCalledWith("t1", "kill", "s1"));
       expect(mocks.ask).toHaveBeenCalledWith(
         expect.stringContaining("无法恢复"),
-        { title: "结束进程", kind: "warning" },
+        { title: "End process", kind: "warning" },
       );
       expect(mocks.resyncSessions).toHaveBeenCalledWith({ silent: true });
     } finally {
@@ -1379,7 +1379,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("构建"));
       await act(async () => {
-        actionButton(view, "结束进程").click();
+        actionButton(view, "End process").click();
         await flush();
       });
       await waitForRendered(() => expect(toastText()).toContain("无法结束终端中的程序：kill failed"));
@@ -1400,7 +1400,7 @@ describe("BackgroundSessions host-scoped view", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("构建"));
       await act(async () => {
-        actionButton(view, "结束进程").click();
+        actionButton(view, "End process").click();
         await flush();
       });
       expect(mocks.closeTab).not.toHaveBeenCalled();
@@ -1517,16 +1517,16 @@ describe("closing a local terminal follows explicit capability and preference", 
   it("hints use the explicit local capability instead of only the session kind", () => {
     const tab = { ...terminal(), retainable: true };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }], "local");
-    expect(closeActionHint(tab)).toBe("转入后台");
-    expect(closeTabHint(tab)).toBe("关闭标签页（转入后台）");
+    expect(closeActionHint(tab)).toBe("Move to background");
+    expect(closeTabHint(tab)).toBe("Close tab (move to background)");
 
     const unknown = { ...terminal("unknown"), retainable: undefined };
     seed([{ id: "p", tabs: [unknown], activeTabId: unknown.id }], "local");
-    expect(closeActionHint(unknown)).toBe("终端未连接，仅关闭标签页");
+    expect(closeActionHint(unknown)).toBe("The terminal is not connected; only the tab will be closed");
     expect(closeTabHint(unknown)).toBe("关闭标签页（终端未连接，仅关闭标签页）");
 
     const regular = { ...terminal("regular"), retainable: false };
     seed([{ id: "p", tabs: [regular], activeTabId: regular.id }], "local");
-    expect(closeActionHint(regular)).toBe("结束本机进程");
+    expect(closeActionHint(regular)).toBe("End local process");
   });
 });

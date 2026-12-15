@@ -126,7 +126,7 @@ type fakeResolver struct{ assets map[string]Asset }
 func (f fakeResolver) ResolveAsset(_ context.Context, id string) (Asset, error) {
 	asset, ok := f.assets[id]
 	if !ok {
-		return Asset{}, ipc.NewError(ipc.CodeNotFound, "资产不存在")
+		return Asset{}, ipc.NewError(ipc.CodeNotFound, "The asset does not exist")
 	}
 	return asset, nil
 }
@@ -222,7 +222,7 @@ func TestWakeRejectsForeignOwnerAndUnsetMAC(t *testing.T) {
 func TestWakeChecksAccountSession(t *testing.T) {
 	f := newWakeFixture(t, Asset{ID: "a1", OwnerID: "u1", Kind: "ssh", OptionsJSON: `{"wakeMac":"AA:BB:CC:DD:EE:01"}`})
 	ctx := ipc.WithAccountSessionCheck(ipc.WithUserID(t.Context(), "u1"), func(context.Context) error {
-		return ipc.NewError(ipc.CodeForbidden, "登录会话已失效")
+		return ipc.NewError(ipc.CodeForbidden, "The sign-in session has expired")
 	})
 	if _, err := f.svc.Wake(ctx, "a1"); err == nil || len(f.local) != 0 {
 		t.Fatalf("revoked session woke a host: %v", err)

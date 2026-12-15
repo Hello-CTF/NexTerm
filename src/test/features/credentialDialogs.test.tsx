@@ -131,7 +131,7 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
     return mounted!.container.querySelector<HTMLElement>(".nx-modal")!;
   }
 
-  async function closeModal(modal: HTMLElement, button: "取消" | "确定"): Promise<void> {
+  async function closeModal(modal: HTMLElement, button: "Cancel" | "OK"): Promise<void> {
     clickButton(modal, button);
     await waitFor(() =>
       expect(mounted!.container.querySelector(".nx-modal")).toBeNull(),
@@ -140,18 +140,18 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
 
   it("clearing the passphrase shows a warning overlay (alertdialog), and canceling aborts", async () => {
     mounted = mountPanel();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("使用它的资产"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Assets that use it"));
 
-    clickButton(mounted!.container, "清除口令");
+    clickButton(mounted!.container, "Clear passphrase");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("清除凭据库中保存的私钥口令");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.updateCredential).not.toHaveBeenCalled();
 
-    clickButton(mounted!.container, "清除口令");
+    clickButton(mounted!.container, "Clear passphrase");
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() =>
       expect(mocks.updateCredential).toHaveBeenCalledWith("c1", { passphrase: "" }),
     );
@@ -159,18 +159,18 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
 
   it("deleting a credential shows a warning overlay explaining reference impact, and canceling aborts", async () => {
     mounted = mountPanel();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("使用它的资产"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Assets that use it"));
 
-    clickButton(mounted!.container, "删除");
+    clickButton(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("1 个资产正在使用");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.deleteCredential).not.toHaveBeenCalled();
 
-    clickButton(mounted!.container, "删除");
+    clickButton(mounted!.container, "Delete");
     const modal2 = await openModal();
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.deleteCredential).toHaveBeenCalledWith("c1"));
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("引用已置空"));
@@ -183,16 +183,16 @@ describe("Unlock and empty-reference copy", () => {
     mocks.unlock.mockResolvedValue(undefined);
     mocks.promptText.mockResolvedValue("hunter2");
     mounted = mountPanel();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("凭据库已锁定"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Credential vault locked"));
 
-    clickButton(mounted!.container, "解锁");
+    clickButton(mounted!.container, "Unlock");
     await waitFor(() =>
-      expect(mocks.promptText).toHaveBeenCalledWith("输入保护密码解锁凭据库", "", {
+      expect(mocks.promptText).toHaveBeenCalledWith("Enter the protection password to unlock the credential vault", "", {
         secret: true,
       }),
     );
     await waitFor(() => expect(mocks.unlock).toHaveBeenCalledWith("hunter2"));
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已解锁");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Unlocked");
   });
 
   it("immediately reports an incorrect master password when unlocking fails", async () => {
@@ -200,9 +200,9 @@ describe("Unlock and empty-reference copy", () => {
     mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect master password" });
     mocks.promptText.mockResolvedValue("wrong");
     mounted = mountPanel();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("凭据库已锁定"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Credential vault locked"));
 
-    clickButton(mounted!.container, "解锁");
+    clickButton(mounted!.container, "Unlock");
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码不正确，请重新输入"),
     );
@@ -217,9 +217,9 @@ describe("Unlock and empty-reference copy", () => {
       passphrase: "pp",
     });
     mounted = mountPanel();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("使用它的资产"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Assets that use it"));
 
-    clickButton(mounted!.container, "显示");
+    clickButton(mounted!.container, "Show");
     await waitFor(() => expect(mocks.revealCredential).toHaveBeenCalledWith("c1"));
     await flush();
     expect(mounted!.container.textContent).toContain("15 秒后自动隐藏");
@@ -229,9 +229,9 @@ describe("Unlock and empty-reference copy", () => {
   it("states only the fact for an unreferenced credential, without redundant guidance", async () => {
     mocks.listCredentials.mockResolvedValue([{ ...CRED, usedBy: [] }]);
     mounted = mountPanel();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("使用它的资产"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Assets that use it"));
 
-    expect(mounted!.container.textContent).toContain("暂无资产使用该凭据。");
+    expect(mounted!.container.textContent).toContain("No assets use this credential.");
     expect(mounted!.container.textContent).not.toContain("改完值可以在这里确认");
   });
 });

@@ -454,7 +454,7 @@ describe("XtermView stream wiring", () => {
     // report unrecoverable output: the replay restored the full sequence.
     expect(harness.pushToast).not.toHaveBeenCalledWith(
       "error",
-      "终端输出积压过长，早期输出无法恢复，画面可能不完整",
+      "The terminal output backlog was too long, so earlier output could not be recovered. The display may be incomplete.",
     );
     expect(t.writeLog.length).toBe(5);
     const total = t.writeLog.reduce((n, entry) => n + entry.length, 0);

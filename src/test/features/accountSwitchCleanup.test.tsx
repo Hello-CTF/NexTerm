@@ -101,7 +101,7 @@ beforeEach(() => {
     choose: (message, options) =>
       new Promise<{ key: string; remember: boolean } | null>((resolve) => {
         useUi.getState().openAppChoice({
-          title: options?.title ?? "请选择",
+          title: options?.title ?? "Choose",
           message,
           options: options?.choices ?? [],
           level: options?.level ?? "info",
@@ -261,7 +261,7 @@ describe("queued dialog account isolation", () => {
       if (!deleteButton) throw new Error("delete button not found");
       click(deleteButton);
       click(deleteButton);
-      await waitForRendered(() => expect(useUi.getState().appDialog?.message).toContain("删除片段"));
+      await waitForRendered(() => expect(useUi.getState().appDialog?.message).toContain("Delete snippet"));
 
       // Account switch: the queued old confirmations must never fire a delete in B.
       authReady(USER_B);

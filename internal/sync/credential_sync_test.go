@@ -80,7 +80,7 @@ func TestEngineCredentialDeferredWhileVaultLocked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("locked vault must not fail the round: %v", err)
 	}
-	if !warningsContain(report.Warnings, "凭据") {
+	if !warningsContain(report.Warnings, "Credential") {
 		t.Fatalf("locked round must warn about deferred credentials: %+v", report)
 	}
 	objects := serverObjectIDs(t, server)
@@ -226,7 +226,7 @@ func TestApplyAssetRestoresCredentialReference(t *testing.T) {
 	}
 
 	result = mustApplyObjects(t, instance, ApplyObject{ID: credentialID, Kind: KindCredential, Payload: applyPayload(t, credentialObject{
-		ID: credentialID, Name: "凭据", Kind: "password", Secret: "s3cret", UpdatedAt: 100,
+		ID: credentialID, Name: "Credential", Kind: "password", Secret: "s3cret", UpdatedAt: 100,
 	})})
 	requireApplyResult(t, result.Objects[0], ApplyResultApplied)
 

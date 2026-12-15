@@ -29,7 +29,7 @@ func TestDatabaseSessionMetadataListAndRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	token, issued, err := a.IssueSessionWithMetadata(ctx, user.ID, "", SessionMetadata{
-		ClientName: "NexTerm 桌面端", Origin: "192.0.2.10",
+		ClientName: "NexTerm desktop", Origin: "192.0.2.10",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestDatabaseSessionMetadataListAndRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed, err := a.ListUserSessions(ctx, user.ID)
-	if err != nil || len(listed) != 1 || listed[0].ID != issued.ID || listed[0].ClientName != "NexTerm 桌面端" || listed[0].Origin != "192.0.2.10" || listed[0].LastSeenAt != *now {
+	if err != nil || len(listed) != 1 || listed[0].ID != issued.ID || listed[0].ClientName != "NexTerm desktop" || listed[0].Origin != "192.0.2.10" || listed[0].LastSeenAt != *now {
 		t.Fatalf("session metadata after validated activity = %+v, %v", listed, err)
 	}
 	if err := a.RevokeUserSession(ctx, user.ID, issued.ID); err != nil {

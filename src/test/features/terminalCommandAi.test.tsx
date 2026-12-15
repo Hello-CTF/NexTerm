@@ -84,7 +84,7 @@ describe("failed command chip", () => {
     const container = render(<FailedCommandChip block={block()} onExplain={onExplain} onDismiss={onDismiss} />);
     const chip = container.querySelector("[data-testid='failed-command-chip']")!;
     expect(chip.textContent).toContain("退出码 2");
-    expect(chip.textContent).toContain("让 AI 解释");
+    expect(chip.textContent).toContain("Ask AI to explain");
     click(chip.querySelector("button")!);
     expect(onExplain).toHaveBeenCalledWith(expect.objectContaining({ index: 3 }));
     click(chip.querySelector("button[aria-label='关闭提示']")!);
@@ -119,7 +119,7 @@ describe("insertCommandAtPrompt", () => {
     expect(mocks.write).not.toHaveBeenCalled();
     const toast = useUi.getState().toasts.at(-1);
     expect(toast?.text).toContain("未填入终端");
-    expect(toast?.action?.label).toBe("复制命令");
+    expect(toast?.action?.label).toBe("Copy command");
   });
 
   it("asks before typing into a production host and stops when declined", async () => {
@@ -159,7 +159,7 @@ describe("insert guard", () => {
       expect(mocks.write).not.toHaveBeenCalled();
       const toast = useUi.getState().toasts.at(-1);
       expect(toast?.text).toContain("全屏程序");
-      expect(toast?.action?.label).toBe("复制命令");
+      expect(toast?.action?.label).toBe("Copy command");
       buffer = "normal";
       await expect(insertCommandAtPrompt(target, "uptime")).resolves.toBe(true);
       expect(written()).toEqual([["k1", "uptime"]]);
@@ -211,8 +211,8 @@ describe("AI command prompt", () => {
     pressEnter(input);
     await waitFor(() => expect(container.querySelector("[data-testid='ai-command-result']")).not.toBeNull());
     const labels = [...container.querySelectorAll("button")].map((b) => b.textContent);
-    expect(labels).toContain("复制命令");
-    expect(labels).not.toContain("填入终端");
+    expect(labels).toContain("Copy command");
+    expect(labels).not.toContain("Insert into terminal");
     pressEnter(input);
     await flush();
     expect(onInsert).not.toHaveBeenCalled();
@@ -239,12 +239,12 @@ describe("AI command prompt", () => {
   it("says when no model is configured", async () => {
     mocks.overview.mockResolvedValue({ profiles: [] });
     const container = render(<AiCommandPrompt context={{}} target={target} onInsert={vi.fn()} onClose={vi.fn()} />);
-    await waitFor(() => expect(container.textContent).toContain("尚未配置模型"));
+    await waitFor(() => expect(container.textContent).toContain("No model configured yet"));
     expect(container.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
   });
 
   it("explains an unavailable AI runtime and other failures", async () => {
-    mocks.generate.mockRejectedValueOnce({ code: "unsupported", message: "AI 模型不可用" });
+    mocks.generate.mockRejectedValueOnce({ code: "unsupported", message: "AI model is unavailable" });
     const container = render(<AiCommandPrompt context={{}} target={target} onInsert={vi.fn()} onClose={vi.fn()} />);
     await flush();
     const input = container.querySelector<HTMLInputElement>("input")!;

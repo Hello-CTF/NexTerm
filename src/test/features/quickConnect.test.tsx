@@ -272,7 +272,7 @@ describe("QuickConnect rendering and recency/frequency ordering", () => {
   it("shows the local badge for the built-in local asset and excludes it from probing", async () => {
     const view = await mountSettled({ onClose: vi.fn() });
     const localRow = options(view.container).find((o) => o.textContent?.includes("Current device"));
-    expect(localRow?.textContent).toContain("本机");
+    expect(localRow?.textContent).toContain("This computer");
     await waitFor(() => expect(mocks.probeBatch).toHaveBeenCalled());
     const probedIds = mocks.probeBatch.mock.calls[0]?.[0] as string[];
     expect(probedIds).not.toContain("a-local");
@@ -305,7 +305,7 @@ describe("QuickConnect asset search", () => {
       expect.stringContaining("root@10.0.0.8:22"),
       expect.stringContaining("deploy@10.0.0.18:22"),
     ]);
-    expect(rows[1]?.textContent).toContain("连接中");
+    expect(rows[1]?.textContent).toContain("Connecting");
   });
 
   it("filters by name", async () => {
@@ -331,7 +331,7 @@ describe("QuickConnect asset search", () => {
     setInputValue(searchInput(view.container), "missing asset");
     await flush();
     expect(options(view.container)).toHaveLength(0);
-    expect(view.container.textContent).toContain("没有匹配的资产");
+    expect(view.container.textContent).toContain("No matching assets");
   });
 });
 
@@ -341,20 +341,20 @@ describe("QuickConnect database entry scope", () => {
     const view = mountOverlay({ onClose: vi.fn(), kindFilter: "database" });
     await waitFor(() => expect(view.container.textContent).toContain("暂无数据库资产"));
     expect(options(view.container)).toHaveLength(0);
-    expect(view.container.textContent).not.toContain("导入 SSH 配置");
-    expect(view.container.textContent).not.toContain("打开本机终端");
+    expect(view.container.textContent).not.toContain("Import SSH config");
+    expect(view.container.textContent).not.toContain("Open local terminal");
 
     setInputValue(searchInput(view.container), "admin@example.com:22");
     await flush();
     expect(options(view.container)).toHaveLength(0);
-    expect(view.container.textContent).toContain("没有匹配的数据库资产");
+    expect(view.container.textContent).toContain("No matching database assets");
     expect(view.container.textContent).not.toContain("保存为资产并连接");
   });
 
   it("offers hidden database assets from the empty filtered result", async () => {
     useAssetVisibility.getState().hide(DB.id);
     const view = mountOverlay({ onClose: vi.fn(), kindFilter: "database" });
-    await waitFor(() => expect(view.container.textContent).toContain("数据库资产已隐藏"));
+    await waitFor(() => expect(view.container.textContent).toContain("Database asset is hidden"));
     expect(options(view.container)).toHaveLength(0);
 
     const reveal = [...view.container.querySelectorAll("button")].find((button) =>
@@ -391,7 +391,7 @@ describe("QuickConnect database entry scope", () => {
     setInputValue(searchInput(view.container), "admin@example.com:22");
     await flush();
     expect(options(view.container)).toHaveLength(0);
-    expect(view.container.textContent).toContain("没有匹配的数据库资产");
+    expect(view.container.textContent).toContain("No matching database assets");
   });
 
   it("rechecks the kind when activating a row whose asset changed after loading", async () => {
@@ -403,7 +403,7 @@ describe("QuickConnect database entry scope", () => {
     click(options(view.container)[0]);
     expect(mocks.dbConnect).not.toHaveBeenCalled();
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", "这里只能连接数据库资产");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Only database assets can be connected here");
   });
 });
 
@@ -478,7 +478,7 @@ describe("QuickConnect connection failures and retries", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
 
-    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "重试");
+    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "Retry");
     expect(retry).toBeTruthy();
     click(retry as HTMLButtonElement);
     await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledTimes(2));
@@ -490,7 +490,7 @@ describe("QuickConnect connection failures and retries", () => {
     const view = await mountSettled({ onClose: vi.fn() });
     const alert = await waitForAlert(view.container);
     expect(alert.textContent).toContain("读写文件失败");
-    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "重试");
+    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "Retry");
     click(retry as HTMLButtonElement);
     await waitFor(() => expect(options(view.container).length).toBeGreaterThan(0));
   });
@@ -511,7 +511,7 @@ describe("QuickConnect in-flight connection guard", () => {
     pressKey(input, "Enter");
     await flush();
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(1);
-    expect(options(view.container)[0]?.textContent).toContain("连接中…");
+    expect(options(view.container)[0]?.textContent).toContain("Connecting…");
     expect(onClose).not.toHaveBeenCalled();
 
     gate.resolve(SESSION);
@@ -533,8 +533,8 @@ describe("QuickConnect reachability indicators", () => {
       const labels = [...view.container.querySelectorAll('[role="img"]')].map((el) =>
         el.getAttribute("aria-label"),
       );
-      expect(labels).toContain("可达");
-      expect(labels).toContain("不可达");
+      expect(labels).toContain("Reachable");
+      expect(labels).toContain("Unreachable");
     });
     const probedIds = mocks.probeBatch.mock.calls[0]?.[0] as string[];
     expect(mocks.probeBatch).toHaveBeenCalledTimes(1);
@@ -559,7 +559,7 @@ describe("QuickConnect reachability indicators", () => {
     const view = await mountSettled({ onClose: vi.fn() });
     const alert = await waitForAlert(view.container);
     expect(alert.textContent).toContain("读写文件失败");
-    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "重试");
+    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "Retry");
     click(retry as HTMLButtonElement);
     await waitFor(() => expect(mocks.probeBatch).toHaveBeenCalledTimes(2));
   });
@@ -585,7 +585,7 @@ describe("QuickConnect Retry keyboard activation is not hijacked by the Enter sh
     expect(activeRow?.textContent).toContain("web-02");
 
     const retry = [...alert.querySelectorAll("button")].find(
-      (b) => b.textContent === "重试",
+      (b) => b.textContent === "Retry",
     ) as HTMLButtonElement;
     retry.focus();
     const event = pressKey(retry, "Enter");
@@ -603,7 +603,7 @@ describe("QuickConnect Retry keyboard activation is not hijacked by the Enter sh
     expect(mocks.probeBatch).toHaveBeenCalledTimes(1);
 
     const retry = [...alert.querySelectorAll("button")].find(
-      (b) => b.textContent === "重试",
+      (b) => b.textContent === "Retry",
     ) as HTMLButtonElement;
     retry.focus();
     const event = pressKey(retry, "Enter");
@@ -624,7 +624,7 @@ describe("QuickConnect Retry keyboard activation is not hijacked by the Enter sh
     const alert = await waitForAlert(view.container);
 
     const retry = [...alert.querySelectorAll("button")].find(
-      (b) => b.textContent === "重试",
+      (b) => b.textContent === "Retry",
     ) as HTMLButtonElement;
     retry.focus();
     click(retry);
@@ -687,7 +687,7 @@ describe("QuickConnect ad-hoc connections", () => {
     expect(mocks.sessionConnectQuick).toHaveBeenCalledWith({
       host: "example.com", port: 2222, username: "deploy", authKind: "password", password: "secret",
     });
-    await expect(reconnectDeadHost({ title: "legacy remote", assetKind: "ssh" })).rejects.toThrow("缺少可恢复的主机目标");
+    await expect(reconnectDeadHost({ title: "legacy remote", assetKind: "ssh" })).rejects.toThrow("No host target to restore");
   });
 
   it("shows ad-hoc and save-as-asset rows for user@host:port, defaulting Enter to the ad-hoc connection", async () => {
@@ -796,7 +796,7 @@ describe("QuickConnect ad-hoc connections", () => {
     expect(alert.textContent).toContain("authentication failed");
     expect(onClose).not.toHaveBeenCalled();
 
-    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "重试");
+    const retry = [...alert.querySelectorAll("button")].find((b) => b.textContent === "Retry");
     click(retry as HTMLButtonElement);
     await waitFor(() => expect(mocks.sessionConnectQuick).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -895,7 +895,7 @@ describe("QuickConnect ad-hoc connections", () => {
 
     const section = view.container.querySelector('section[aria-label="本次问题"]') as HTMLElement;
     const reconnect = [...section.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "重新连接",
+      (button) => button.textContent?.trim() === "Reconnect",
     );
     expect(reconnect).toBeDefined();
     click(reconnect!);
@@ -946,7 +946,7 @@ describe("QuickConnect ad-hoc connections", () => {
     const rows = options(view.container);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.textContent).toContain("web-01");
-    expect(view.container.textContent).not.toContain("临时连接");
+    expect(view.container.textContent).not.toContain("Temporary connection");
 
     setInputValue(searchInput(view.container), "10.0.0.8");
     await flush();
@@ -968,7 +968,7 @@ describe("QuickConnect ad-hoc connections", () => {
     pressKey(input, "Enter");
     await flush();
     expect(mocks.sessionConnectQuick).toHaveBeenCalledTimes(1);
-    expect(options(view.container)[0]?.textContent).toContain("连接中…");
+    expect(options(view.container)[0]?.textContent).toContain("Connecting…");
 
     gate.resolve(QUICK_SESSION);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -987,27 +987,27 @@ describe("QuickConnect first connection and returning paths", () => {
   it("offers create, import, and the existing local terminal when there are no remote assets", async () => {
     mocks.list.mockResolvedValue([{ ...LOCAL }]);
     const view = mountOverlay({ onClose: vi.fn() });
-    await waitFor(() => expect(actionButton(view.container, "新建连接")).toBeTruthy());
-    expect(actionButton(view.container, "导入 SSH 配置")).toBeTruthy();
-    expect(actionButton(view.container, "打开本机终端")).toBeTruthy();
+    await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
+    expect(actionButton(view.container, "Import SSH config")).toBeTruthy();
+    expect(actionButton(view.container, "Open local terminal")).toBeTruthy();
   });
 
   it("keeps returning users on direct asset search without first-connection actions", async () => {
     const view = await mountSettled({ onClose: vi.fn() });
     expect(options(view.container).length).toBeGreaterThan(0);
-    expect(view.container.textContent).not.toContain("新建连接");
-    expect(view.container.textContent).not.toContain("导入 SSH 配置");
-    expect(view.container.textContent).not.toContain("打开本机终端");
+    expect(view.container.textContent).not.toContain("New connection");
+    expect(view.container.textContent).not.toContain("Import SSH config");
+    expect(view.container.textContent).not.toContain("Open local terminal");
   });
 
   it("offers create, import, and local terminal in-place when an existing-asset search has no results", async () => {
     const view = await mountSettled({ onClose: vi.fn() });
     setInputValue(searchInput(view.container), "missing asset");
     await flush();
-    expect(view.container.textContent).toContain("没有匹配的资产");
-    expect(actionButton(view.container, "新建连接")).toBeTruthy();
-    expect(actionButton(view.container, "导入 SSH 配置")).toBeTruthy();
-    expect(actionButton(view.container, "打开本机终端")).toBeTruthy();
+    expect(view.container.textContent).toContain("No matching assets");
+    expect(actionButton(view.container, "New connection")).toBeTruthy();
+    expect(actionButton(view.container, "Import SSH config")).toBeTruthy();
+    expect(actionButton(view.container, "Open local terminal")).toBeTruthy();
   });
 
   it("connects a newly saved asset through the existing host-key confirmation flow", async () => {
@@ -1021,16 +1021,16 @@ describe("QuickConnect first connection and returning paths", () => {
       .mockResolvedValueOnce({ ...SESSION, id: "s-new", assetId: "a-new", name: "example.com:2222" });
     const onClose = vi.fn();
     const view = mountOverlay({ onClose });
-    await waitFor(() => expect(actionButton(view.container, "新建连接")).toBeTruthy());
-    click(actionButton(view.container, "新建连接"));
+    await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
+    click(actionButton(view.container, "New connection"));
 
     const dialogs = view.container.querySelectorAll<HTMLElement>('[role="dialog"]');
     const editor = dialogs[dialogs.length - 1] as HTMLElement;
-    await waitFor(() => expect(editor.textContent).toContain("新建资产"));
+    await waitFor(() => expect(editor.textContent).toContain("New asset"));
     const inputs = editor.querySelectorAll<HTMLInputElement>("input.nx-input");
     setInputValue(inputs[0]!, "example.com:2222");
     setInputValue(inputs[1]!, "example.com");
-    click(actionButton(editor, "保存"));
+    click(actionButton(editor, "Save"));
 
     await waitFor(() => expect(mocks.ask).toHaveBeenCalled());
     expect(mocks.knownHostAccept).toHaveBeenCalledWith(
@@ -1048,15 +1048,15 @@ describe("QuickConnect first connection and returning paths", () => {
   it("returns focus to the create action after canceling the asset editor", async () => {
     mocks.list.mockResolvedValue([{ ...LOCAL }]);
     const view = mountOverlay({ onClose: vi.fn() });
-    await waitFor(() => expect(actionButton(view.container, "新建连接")).toBeTruthy());
-    const create = actionButton(view.container, "新建连接");
+    await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
+    const create = actionButton(view.container, "New connection");
     create.focus();
     click(create);
     const dialogs = view.container.querySelectorAll<HTMLElement>('[role="dialog"]');
     const editor = dialogs[dialogs.length - 1] as HTMLElement;
-    await waitFor(() => expect(editor.textContent).toContain("新建资产"));
+    await waitFor(() => expect(editor.textContent).toContain("New asset"));
 
-    click(actionButton(editor, "取消"));
+    click(actionButton(editor, "Cancel"));
     await waitFor(() => expect(document.activeElement).toBe(create));
     expect(searchInput(view.container)).toBeTruthy();
   });
@@ -1065,8 +1065,8 @@ describe("QuickConnect first connection and returning paths", () => {
     mocks.list.mockResolvedValue([{ ...LOCAL }]);
     const onClose = vi.fn();
     const view = mountOverlay({ onClose });
-    await waitFor(() => expect(actionButton(view.container, "打开本机终端")).toBeTruthy());
-    click(actionButton(view.container, "打开本机终端"));
+    await waitFor(() => expect(actionButton(view.container, "Open local terminal")).toBeTruthy());
+    click(actionButton(view.container, "Open local terminal"));
     await waitFor(() => expect(mocks.sessionConnect).toHaveBeenCalledWith("a-local"));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
@@ -1075,12 +1075,12 @@ describe("QuickConnect first connection and returning paths", () => {
     mocks.mobile = true;
     mocks.list.mockResolvedValue([{ ...LOCAL }]);
     const view = mountOverlay({ onClose: vi.fn() });
-    await waitFor(() => expect(actionButton(view.container, "新建连接")).toBeTruthy());
+    await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
     expect(view.container.textContent).not.toContain("Current device");
-    expect(view.container.textContent).not.toContain("打开本机终端");
+    expect(view.container.textContent).not.toContain("Open local terminal");
 
-    click(actionButton(view.container, "导入 SSH 配置"));
-    await waitFor(() => expect(view.container.textContent).toContain("OpenSSH 配置"));
+    click(actionButton(view.container, "Import SSH config"));
+    await waitFor(() => expect(view.container.textContent).toContain("OpenSSH config"));
     expect(view.container.textContent).not.toContain("Termius");
   });
 
@@ -1088,11 +1088,11 @@ describe("QuickConnect first connection and returning paths", () => {
     mocks.mobile = true;
     mocks.list.mockResolvedValue([{ ...LOCAL }]);
     const view = mountOverlay({ onClose: vi.fn() });
-    await waitFor(() => expect(actionButton(view.container, "新建连接")).toBeTruthy());
-    click(actionButton(view.container, "新建连接"));
+    await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
+    click(actionButton(view.container, "New connection"));
     const dialogs = view.container.querySelectorAll<HTMLElement>('[role="dialog"]');
     const editor = dialogs[dialogs.length - 1] as HTMLElement;
-    await waitFor(() => expect(editor.textContent).toContain("新建资产"));
+    await waitFor(() => expect(editor.textContent).toContain("New asset"));
 
     const type = editor.querySelector<HTMLSelectElement>("select.nx-select")!;
     expect([...type.options].map((option) => option.value)).not.toContain("local");
@@ -1107,15 +1107,15 @@ describe("QuickConnect first connection and returning paths", () => {
     );
     const onClose = vi.fn();
     const view = mountOverlay({ onClose });
-    await waitFor(() => expect(actionButton(view.container, "新建连接")).toBeTruthy());
-    click(actionButton(view.container, "新建连接"));
+    await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
+    click(actionButton(view.container, "New connection"));
     const dialogs = view.container.querySelectorAll<HTMLElement>('[role="dialog"]');
     const editor = dialogs[dialogs.length - 1] as HTMLElement;
-    await waitFor(() => expect(editor.textContent).toContain("新建资产"));
+    await waitFor(() => expect(editor.textContent).toContain("New asset"));
     const inputs = editor.querySelectorAll<HTMLInputElement>("input.nx-input");
     setInputValue(inputs[0]!, "unexpected local");
     setInputValue(inputs[1]!, "example.com");
-    click(actionButton(editor, "保存"));
+    click(actionButton(editor, "Save"));
 
     await waitFor(() => expect(mocks.assetCreate).toHaveBeenCalled());
     await flush();
@@ -1123,7 +1123,7 @@ describe("QuickConnect first connection and returning paths", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(
       "info",
-      "移动端不支持本机终端，请双击资产连接远程主机",
+      "Local terminals are not supported on mobile. Double-click an asset to connect to a remote host.",
     );
   });
 });
@@ -1183,7 +1183,7 @@ describe("QuickConnect workspace problems", () => {
     expect(problems()[0].detail).not.toContain("fixture-token");
     expect(problems()[0].detail).not.toContain("fixture-env");
     const copy = [...problemSection(view.container).querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "复制",
+      (button) => button.textContent?.trim() === "Copy",
     );
     click(copy!);
     await waitFor(() => expect(mocks.writeText).toHaveBeenCalledTimes(1));
@@ -1196,7 +1196,7 @@ describe("QuickConnect workspace problems", () => {
     setInputValue(searchInput(view.container), "web-02");
     await flush();
     const reconnect = [...problemSection(view.container).querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "重新连接",
+      (button) => button.textContent?.trim() === "Reconnect",
     );
     expect(reconnect).toBeTruthy();
     click(reconnect!);
@@ -1220,11 +1220,11 @@ describe("QuickConnect workspace problems", () => {
     const reopened = await mountSettled({ onClose: vi.fn() });
     const section = problemSection(reopened.container);
     expect(section.textContent).toContain("web-01");
-    expect(section.textContent).toContain("复制");
-    expect(section.textContent).toContain("查看详情");
+    expect(section.textContent).toContain("Copy");
+    expect(section.textContent).toContain("View details");
     expect(
       [...section.querySelectorAll("button")].some(
-        (button) => button.textContent?.trim() === "重新连接",
+        (button) => button.textContent?.trim() === "Reconnect",
       ),
     ).toBe(false);
   });

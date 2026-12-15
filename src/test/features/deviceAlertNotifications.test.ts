@@ -110,8 +110,8 @@ describe("device alert notifications", () => {
     expect(show).toHaveBeenCalledTimes(1);
     const arg = (show.mock.calls[0] as unknown as [{ title: string; body: string }])[0];
     expect(arg.title).toBe("web-01 · 2 条告警");
-    expect(arg.body).toContain("磁盘使用率");
-    expect(arg.body).toContain("CPU 使用率");
+    expect(arg.body).toContain("Disk utilization");
+    expect(arg.body).toContain("CPU usage");
     expect(arg.body).toContain("；");
   });
 

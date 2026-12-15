@@ -228,7 +228,7 @@ describe("inbox with the cross-host listing", () => {
   it("prefers the state a tab here reports over the listing", () => {
     applyAwareness([attention("held", { state: "running", version: 3 })]);
     const rows = aggregateRows({
-      hosts: new Map([["local", host("local", { kind: "local", name: "本机" })]]),
+      hosts: new Map([["local", host("local", { kind: "local", name: "This computer" })]]),
       sessionsByHost: new Map([["local", [item("local", "held")]]]),
     });
     expect(buildInbox(useAwarenessStore.getState().byTabId, [workspace("ws", "web-01", "held")], rows)).toEqual([]);

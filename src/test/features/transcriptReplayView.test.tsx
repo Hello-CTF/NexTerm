@@ -186,11 +186,11 @@ describe("TranscriptReplayView", () => {
     });
     const terminal = terminalMocks.instances[0];
     const playButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "开始回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Start replay",
     );
     expect(playButton).toBeDefined();
 
-    chooseSelectOption(mounted.container, "回放倍速", "5x");
+    chooseSelectOption(mounted.container, "Replay speed", "5x");
     act(() => {
       playButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -206,7 +206,7 @@ describe("TranscriptReplayView", () => {
       { cols: 120, rows: 40 },
     ]);
     const pauseButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "暂停回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Pause playback",
     );
     expect(pauseButton).toBeUndefined();
     const clock = mounted.container.querySelector("[data-testid='replay-clock']");
@@ -221,7 +221,7 @@ describe("TranscriptReplayView", () => {
     });
     const terminal = terminalMocks.instances[0];
     const playButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "开始回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Start replay",
     );
     act(() => {
       playButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -296,7 +296,7 @@ describe("TranscriptReplayView", () => {
     });
     const terminal = terminalMocks.instances[0];
     const playButton = [...mounted.container.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "开始回放",
+      (candidate) => candidate.getAttribute("aria-label") === "Start replay",
     );
     act(() => {
       playButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -318,7 +318,7 @@ describe("TranscriptReplayView", () => {
     await flush();
 
     expect(mocks.transcriptRead).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("仅保留元数据");
+    expect(mounted.container.textContent).toContain("Metadata only");
     expect(mounted.container.textContent).not.toContain("没有任何可回放的内容");
     expect(
       mounted.container.querySelector<HTMLButtonElement>('button[aria-label="开始回放"]')?.disabled,

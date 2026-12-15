@@ -97,7 +97,7 @@ func TestWaitForQuietContinuousOutputTimeoutCancelAndZeroOutput(t *testing.T) {
 		if result.OK || !strings.Contains(result.Text, context.Canceled.Error()) {
 			t.Fatalf("continuous output result = %+v", result)
 		}
-		if strings.Contains(result.Text, "模式已出现") {
+		if strings.Contains(result.Text, "Pattern appeared") {
 			t.Fatalf("quiet satisfied despite continuous output: %+v", result)
 		}
 		if advanced := fixture.clock.Load() - startClock; advanced < 60 {

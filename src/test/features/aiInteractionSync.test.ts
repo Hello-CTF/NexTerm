@@ -15,7 +15,7 @@ function apply(state: ConversationState, ev: Record<string, unknown>): Conversat
 
 function withConfirm(): ConversationState {
   let state = beginRun(createConversation(), 1);
-  state = apply(state, { type: "toolCall", id: "call-1", name: "exec_commands", display: "执行命令" });
+  state = apply(state, { type: "toolCall", id: "call-1", name: "exec_commands", display: "Run commands" });
   return apply(state, {
     type: "confirmRequired",
     id: "call-1",
@@ -29,11 +29,11 @@ function withConfirm(): ConversationState {
 
 function withQuestion(): ConversationState {
   let state = beginRun(createConversation(), 1);
-  state = apply(state, { type: "toolCall", id: "call-q", name: "ask_user", display: "提问" });
+  state = apply(state, { type: "toolCall", id: "call-q", name: "ask_user", display: "Question" });
   return apply(state, {
     type: "questionRequired",
     id: "call-q",
-    question: { question: "继续吗？", options: ["继续"] },
+    question: { question: "继续吗？", options: ["Continue"] },
     confirmationNonce: "nonce-q",
   });
 }
@@ -54,32 +54,32 @@ describe("interaction resolution from the run stream", () => {
   it("resolves an answered question and an expired confirmation with their outcome", () => {
     const answered = apply(withQuestion(), { type: "interactionResolved", callId: "call-q", decision: "answered" });
     expect(pendingInteraction(answered, 1, "question")).toBeNull();
-    expect(resolutionOf(answered, "question")).toBe("已回答");
+    expect(resolutionOf(answered, "question")).toBe("Answered");
 
     const expired = apply(withConfirm(), { type: "interactionResolved", callId: "call-1", decision: "expired" });
     expect(pendingInteraction(expired, 1, "confirm")).toBeNull();
-    expect(resolutionOf(expired, "confirm")).toBe("等待已过期，无需再处理");
+    expect(resolutionOf(expired, "confirm")).toBe("The wait has expired and needs no further action");
   });
 
   it("keeps a resolution this client already stamped and ignores unknown calls", () => {
     let state = withConfirm();
     state = {
       ...state,
-      items: state.items.map((item): ChatItem => (item.role === "confirm" ? { ...item, resolution: "已允许一次" } : item)),
+      items: state.items.map((item): ChatItem => (item.role === "confirm" ? { ...item, resolution: "Allowed once" } : item)),
     };
     expect(applyAiEvent(state, 1, { type: "interactionResolved", callId: "call-1", decision: "deny" }).accepted).toBe(false);
-    expect(resolutionOf(state, "confirm")).toBe("已允许一次");
+    expect(resolutionOf(state, "confirm")).toBe("Allowed once");
     expect(applyAiEvent(withConfirm(), 1, { type: "interactionResolved", callId: "other", decision: "deny" }).accepted).toBe(false);
   });
 
   it("resolves a card when the tool result of its call arrives (servers without interactionResolved)", () => {
-    const confirmed = apply(withConfirm(), { type: "toolResult", id: "call-1", ok: true, summary: "完成", text: "完成" });
+    const confirmed = apply(withConfirm(), { type: "toolResult", id: "call-1", ok: true, summary: "Done", text: "Done" });
     expect(pendingInteraction(confirmed, 1, "confirm")).toBeNull();
-    expect(resolutionOf(confirmed, "confirm")).toBe("已在其他地方处理");
+    expect(resolutionOf(confirmed, "confirm")).toBe("Handled elsewhere");
     const tool = confirmed.items.find((item) => item.role === "tool");
-    expect(tool && tool.role === "tool" ? tool.summary : undefined).toBe("完成");
+    expect(tool && tool.role === "tool" ? tool.summary : undefined).toBe("Done");
 
-    const answered = apply(withQuestion(), { type: "toolResult", id: "call-q", ok: true, summary: "继续", text: "继续" });
+    const answered = apply(withQuestion(), { type: "toolResult", id: "call-q", ok: true, summary: "Continue", text: "Continue" });
     expect(pendingInteraction(answered, 1, "question")).toBeNull();
   });
 

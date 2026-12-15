@@ -26,7 +26,7 @@ async function load(web: boolean) {
     addTab: mocks.addTab,
     sessions: [
       { id: "s1", assetId: "a1", name: "web-01", kind: "ssh", status: "connected", tabs: [], createdAt: 0 },
-      { id: "local-1", assetId: null, name: "本机", kind: "local", status: "connected", tabs: [], createdAt: 0 },
+      { id: "local-1", assetId: null, name: "This computer", kind: "local", status: "connected", tabs: [], createdAt: 0 },
     ],
   });
   return import("../../features/terminal/terminalLinkActions");
@@ -63,8 +63,8 @@ describe("terminal link actions", () => {
     const { terminalLinkDeps } = await load(false);
     const confirm = vi.spyOn(window, "confirm");
     mocks.ask.mockResolvedValue(true);
-    await expect(terminalLinkDeps("s1", undefined, () => null).confirm("open?", "打开外部链接")).resolves.toBe(true);
-    expect(mocks.ask).toHaveBeenCalledWith("open?", { title: "打开外部链接", kind: "warning" });
+    await expect(terminalLinkDeps("s1", undefined, () => null).confirm("open?", "Open external link")).resolves.toBe(true);
+    expect(mocks.ask).toHaveBeenCalledWith("open?", { title: "Open external link", kind: "warning" });
     expect(confirm).not.toHaveBeenCalled();
   });
 

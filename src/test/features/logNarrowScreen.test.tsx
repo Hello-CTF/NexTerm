@@ -141,7 +141,7 @@ describe("log views on narrow screens", () => {
     const toggle = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="更多选项"]')!;
     click(toggle);
     const box = Array.from(mounted.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(
-      (input) => input.closest("label")?.textContent?.includes("自动换行"),
+      (input) => input.closest("label")?.textContent?.includes("Word wrap"),
     )!;
     expect(box.checked).toBe(true);
     click(box);
@@ -160,13 +160,13 @@ describe("log views on narrow screens", () => {
     click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="选择主机与来源"]')!);
     const sourceInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="来源 host-one"]')!;
     setInputValue(sourceInput, "/var/log/one.log");
-    clickButton(mounted.container, "开始跟随");
+    clickButton(mounted.container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
     act(() => {
       mocks.onEvent?.({ runId: "run-test", timeMs: 1, sequence: 1, type: "line", sourceId: "s1", sessionId: "s1", text: "hello" });
     });
     await flushUntil(() => (mounted?.container.textContent ?? "").includes("hello"));
-    expect(mounted.container.textContent).not.toContain("跳到最新");
+    expect(mounted.container.textContent).not.toContain("Jump to latest");
     const log = logArea(mounted.container);
     Object.defineProperty(log, "scrollHeight", { value: 1000, configurable: true });
     Object.defineProperty(log, "clientHeight", { value: 200, configurable: true });
@@ -174,10 +174,10 @@ describe("log views on narrow screens", () => {
       log.scrollTop = 0;
       log.dispatchEvent(new Event("scroll", { bubbles: true }));
     });
-    const jump = clickButton(mounted.container, "跳到最新");
+    const jump = clickButton(mounted.container, "Jump to latest");
     expect(jump).toBeTruthy();
     expect(log.scrollTop).toBe(1000);
-    expect(mounted.container.textContent).not.toContain("跳到最新");
+    expect(mounted.container.textContent).not.toContain("Jump to latest");
   });
 });
 
@@ -191,7 +191,7 @@ describe("ServiceJournal on narrow screens", () => {
     expect(include.className).toContain("flex-1");
     expect(include.className).not.toMatch(/(^|\s)w-52(\s|$)/);
     expect(logArea(mounted.container).dataset.wrap).toBe("true");
-    const wrapButton = Array.from(mounted.container.querySelectorAll("button")).find((b) => b.textContent === "自动换行")!;
+    const wrapButton = Array.from(mounted.container.querySelectorAll("button")).find((b) => b.textContent === "Word wrap")!;
     click(wrapButton);
     expect(logArea(mounted.container).dataset.wrap).toBe("false");
   });

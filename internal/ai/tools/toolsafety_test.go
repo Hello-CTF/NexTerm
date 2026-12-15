@@ -43,7 +43,7 @@ func TestToolSafetyConvertsMalformedArgumentsToFailedResult(t *testing.T) {
 	if output.OK || output.ExitCode == 0 {
 		t.Fatalf("output=%+v", output)
 	}
-	if !strings.HasPrefix(output.Text, "工具参数无法解析：") || strings.Contains(output.Text, "hunter2") || strings.Contains(output.ModelText, "hunter2") {
+	if !strings.HasPrefix(output.Text, "Could not parse the tool arguments: ") || strings.Contains(output.Text, "hunter2") || strings.Contains(output.ModelText, "hunter2") {
 		t.Fatalf("text=%q model=%q", output.Text, output.ModelText)
 	}
 	if !strings.Contains(output.ModelText, "a_tool") || !strings.Contains(output.ModelText, "Fix the arguments") {
@@ -57,7 +57,7 @@ func TestToolSafetyConvertsGenericErrorAndTruncates(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := decodeOutput(t, raw)
-	if output.OK || !strings.HasPrefix(output.Text, "工具执行出错：") || len(output.Text) > 1000 {
+	if output.OK || !strings.HasPrefix(output.Text, "Tool execution failed: ") || len(output.Text) > 1000 {
 		t.Fatalf("len=%d output=%+v", len(output.Text), output)
 	}
 }

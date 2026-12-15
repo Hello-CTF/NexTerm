@@ -107,11 +107,11 @@ describe("forward settings IPC adapter", () => {
     mockSettingsCalls({
       forward_rule_recover_now: [
         { assetId: "asset-1", sessionId: "s1", started: ["rule-1"] },
-        { assetId: "asset-prod", skipped: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-prod", skipped: "Production assets do not take part in startup recovery" },
       ],
     });
     const api = createForwardSettingsIpcApi();
-    await expect(api.recoverNow()).resolves.toEqual([{ assetId: "asset-prod", reason: "生产环境资产不参与启动恢复" }]);
+    await expect(api.recoverNow()).resolves.toEqual([{ assetId: "asset-prod", reason: "Production assets do not take part in startup recovery" }]);
   });
 
   it("recoverNow reports device failures instead of swallowing them", async () => {
@@ -129,7 +129,7 @@ describe("forward settings IPC adapter", () => {
     mockSettingsCalls({
       forward_rule_recover_now: [
         { assetId: "asset-1", error: "boom" },
-        { assetId: "asset-prod", skipped: "生产环境资产不参与启动恢复" },
+        { assetId: "asset-prod", skipped: "Production assets do not take part in startup recovery" },
       ],
     });
     const api = createForwardSettingsIpcApi();
@@ -168,9 +168,9 @@ describe("ForwardPanel settings section", () => {
       forward_rule_recover_now: [{ assetId: "asset-1", error: "恢复设备连接失败: dial refused" }],
     });
     mountForwardPanel();
-    await waitForRendered(() => expect(settingsSwitch("启动时自动恢复转发").getAttribute("aria-checked")).toBe("true"));
+    await waitForRendered(() => expect(settingsSwitch("Restore forwarding automatically on startup").getAttribute("aria-checked")).toBe("true"));
 
-    click([...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "立即恢复")!);
+    click([...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Restore now")!);
     await waitForRendered(() => expect(mocks.call).toHaveBeenCalledWith("forward_rule_recover_now"));
     await waitForRendered(() => {
       const alert = mounted!.container.querySelector('[role="alert"]');

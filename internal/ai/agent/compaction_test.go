@@ -447,7 +447,7 @@ func TestDurableCompactionTruncatesToolEnvelopeAndKeepsEnglishProjection(t *test
 		t.Fatal(err)
 	}
 	text, ok := truncated["text"].(string)
-	if !ok || !strings.HasPrefix(text, "等待超时，最近输出：\n") || !strings.Contains(text, "[History Truncated]") {
+	if !ok || !strings.HasPrefix(text, "Wait timed out. Recent output:\n") || !strings.Contains(text, "[History Truncated]") {
 		t.Fatalf("truncated Chinese tool text = %q", text)
 	}
 	projected := provider.ProjectModelMessages(fitted)

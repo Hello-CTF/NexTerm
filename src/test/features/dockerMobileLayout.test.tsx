@@ -95,7 +95,7 @@ async function openLogsOnPhone(): Promise<void> {
   mounted = mountPanel();
   await waitFor(() => expect(mounted!.container.textContent).toContain(container.name));
   click(mounted.container.querySelector<HTMLButtonElement>(`button[aria-label="${container.name} 更多操作"]`)!);
-  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes("查看日志"));
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes("View logs"));
   click(item!);
   await flush();
   await waitFor(() => expect(mounted!.container.querySelector('[role="log"]')).not.toBeNull());
@@ -138,11 +138,11 @@ describe("docker log stream on a phone-width pane", () => {
     expect(mocks.copyText).toHaveBeenCalledWith("alpha one\nalpha three");
 
     setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="过滤日志"]')!, "");
-    const pause = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "暂停")!;
+    const pause = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Pause")!;
     click(pause);
     emitLog("gamma four\n");
     expect(log.textContent).not.toContain("gamma four");
-    click([...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "继续")!);
+    click([...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Continue")!);
     expect(log.textContent).toContain("gamma four");
   });
 });

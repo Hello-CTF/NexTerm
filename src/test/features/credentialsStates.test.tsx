@@ -90,25 +90,25 @@ describe("CredentialsSidebar states", () => {
   it("list failure shows the real error with a retry, not the empty state", async () => {
     mocks.listCredentials.mockRejectedValue(new Error("vault unavailable"));
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => text().includes("未能加载凭据列表"));
+    await flushUntil(() => text().includes("Failed to load credential list"));
     expect(text()).toContain("vault unavailable");
-    expect(text()).not.toContain("暂无任何凭据");
+    expect(text()).not.toContain("No credentials yet");
   });
 
   it("after retry it recovers; only a truly empty vault shows the empty state", async () => {
     mocks.listCredentials.mockRejectedValueOnce(new Error("vault unavailable"));
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => text().includes("未能加载凭据列表"));
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => text().includes("暂无任何凭据"));
+    await flushUntil(() => text().includes("Failed to load credential list"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => text().includes("No credentials yet"));
   });
 
   it("the Unused badge uses the semantic warning foreground", async () => {
     mocks.listCredentials.mockResolvedValue([UNUSED_CRED]);
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => text().includes("未使用"));
+    await flushUntil(() => text().includes("Unused"));
     const badge = [...mounted!.container.querySelectorAll("span")].find(
-      (s) => s.textContent === "未使用",
+      (s) => s.textContent === "Unused",
     );
     expect(badge?.className).toContain("var(--nx-fg-warning)");
     expectNoLowContrastAmberText(mounted!.container);
@@ -123,8 +123,8 @@ describe("CredentialsSidebar states", () => {
     await flushUntil(() => text().includes("deploy-key"));
     const chips = [...mounted!.container.querySelectorAll("button[aria-pressed]")];
     expect(chips.length).toBe(3);
-    const all = chips.find((b) => b.textContent?.includes("全部"))!;
-    const key = chips.find((b) => b.textContent?.includes("私钥"))!;
+    const all = chips.find((b) => b.textContent?.includes("All"))!;
+    const key = chips.find((b) => b.textContent?.includes("Private key"))!;
     expect(all.getAttribute("aria-pressed")).toBe("true");
     expect(all.className).toContain("var(--color-accent)");
     expect(all.className).not.toContain("bg-white/");
@@ -144,31 +144,31 @@ describe("CredentialsSidebar states", () => {
       [...mounted!.container.querySelectorAll("button[aria-pressed]")].find((b) =>
         b.textContent?.includes(label),
       )!;
-    expect(chip("全部").getAttribute("aria-pressed")).toBe("true");
-    click(chip("私钥"));
+    expect(chip("All").getAttribute("aria-pressed")).toBe("true");
+    click(chip("Private key"));
     await flushUntil(() => !text().includes("db-prod"));
-    expect(chip("私钥").getAttribute("aria-pressed")).toBe("true");
-    expect(chip("私钥").className).toContain("var(--color-accent)");
-    expect(chip("全部").getAttribute("aria-pressed")).toBe("false");
-    click(chip("私钥"));
+    expect(chip("Private key").getAttribute("aria-pressed")).toBe("true");
+    expect(chip("Private key").className).toContain("var(--color-accent)");
+    expect(chip("All").getAttribute("aria-pressed")).toBe("false");
+    click(chip("Private key"));
     await flushUntil(() => text().includes("db-prod"));
-    expect(chip("私钥").getAttribute("aria-pressed")).toBe("false");
+    expect(chip("Private key").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("loading exposes role=status semantics instead of silent plain text", async () => {
     mocks.listCredentials.mockReturnValue(new Promise(() => {}));
     mounted = withClient(createElement(CredentialsSidebar));
     await flushUntil(() => !!mounted!.container.querySelector('[role="status"]'));
-    expect(mounted!.container.querySelector('[role="status"]')?.textContent).toContain("正在加载");
+    expect(mounted!.container.querySelector('[role="status"]')?.textContent).toContain("Loading");
   });
 
   it("sidebar and panel share the same empty state", async () => {
     mocks.listCredentials.mockResolvedValue([]);
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => text().includes("暂无任何凭据"));
+    await flushUntil(() => text().includes("No credentials yet"));
     mounted.unmount();
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("暂无任何凭据"));
+    await flushUntil(() => text().includes("No credentials yet"));
   });
 });
 
@@ -176,16 +176,16 @@ describe("CredentialsPanel states", () => {
   it("list failure shows the error with a retry, not the empty state", async () => {
     mocks.listCredentials.mockRejectedValue(new Error("vault unavailable"));
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("未能加载凭据列表"));
-    expect(text()).not.toContain("暂无任何凭据");
+    await flushUntil(() => text().includes("Failed to load credential list"));
+    expect(text()).not.toContain("No credentials yet");
   });
 
   it("retry recovers to the empty state", async () => {
     mocks.listCredentials.mockRejectedValueOnce(new Error("vault unavailable"));
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("未能加载凭据列表"));
-    clickButton(mounted!.container, "重试");
-    await flushUntil(() => text().includes("暂无任何凭据"));
+    await flushUntil(() => text().includes("Failed to load credential list"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => text().includes("No credentials yet"));
   });
 
   it("loading exposes role=status semantics", async () => {
@@ -202,13 +202,13 @@ describe("CredentialsPanel password generator", () => {
     mocks.listCredentials.mockResolvedValue([UNUSED_CRED]);
     mocks.updateCredential.mockResolvedValue(undefined);
     mounted = withClient(createElement(CredentialsPanel, { credId: "c1" }));
-    await flushUntil(() => text().includes("生成随机密码"));
-    clickButton(mounted.container, "生成随机密码");
+    await flushUntil(() => text().includes("Generate random password"));
+    clickButton(mounted.container, "Generate random password");
     const generated = mounted.container.querySelector('[data-testid="generated-password"]')!.textContent!;
-    clickButton(mounted.container, "使用此密码");
+    clickButton(mounted.container, "Use this password");
     expect(mounted.container.querySelector<HTMLInputElement>('input[aria-label="新值"]')!.value).toBe(generated);
 
-    clickButton(mounted.container, "保存");
+    clickButton(mounted.container, "Save");
     await flushUntil(() => mocks.toast.mock.calls.some(([kind]) => kind === "success"));
     expect(mocks.updateCredential).toHaveBeenCalledWith("c1", { secret: generated });
     await flushUntil(() => !mounted!.container.textContent?.includes("正在保存"));
@@ -225,8 +225,8 @@ describe("CredentialsPanel vault status badges", () => {
       passwordless: false,
     });
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("未初始化"));
-    expect(text()).not.toContain("未启用密码保护");
+    await flushUntil(() => text().includes("Not initialized"));
+    expect(text()).not.toContain("Password protection is not enabled");
     expectNoLowContrastAmberText(mounted!.container);
   });
 
@@ -239,9 +239,9 @@ describe("CredentialsPanel vault status badges", () => {
       passwordless: true,
     });
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("已启用 · 未设密码"));
-    expect(text()).not.toContain("凭据库已锁定");
-    expect(text()).not.toContain("未启用密码保护");
+    await flushUntil(() => text().includes("Enabled · no password set"));
+    expect(text()).not.toContain("Credential vault locked");
+    expect(text()).not.toContain("Password protection is not enabled");
     await flushUntil(() => mocks.unlock.mock.calls.length > 0);
     expect(mocks.unlock).toHaveBeenCalledWith("");
   });
@@ -255,8 +255,8 @@ describe("CredentialsPanel vault status badges", () => {
       passwordless: false,
     });
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("凭据库已锁定"));
-    expect(text()).toContain("已锁定");
+    await flushUntil(() => text().includes("Credential vault locked"));
+    expect(text()).toContain("Locked");
     expect(mocks.unlock).not.toHaveBeenCalled();
   });
 });
@@ -285,12 +285,12 @@ describe("NewCredentialModal form and keyboard", () => {
   it("visible labels are associated with their controls", () => {
     mountModal();
     const doc = mounted!.container;
-    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "名称");
+    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Name");
     expect(nameLabel).toBeTruthy();
     const nameInput = doc.querySelector<HTMLInputElement>(`input[id="${nameLabel!.htmlFor}"]`);
     expect(nameInput).not.toBeNull();
 
-    const valueLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "值");
+    const valueLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Value");
     expect(valueLabel).toBeTruthy();
     const valueInput = doc.querySelector<HTMLInputElement>(`input[id="${valueLabel!.htmlFor}"]`);
     expect(valueInput).not.toBeNull();
@@ -302,7 +302,7 @@ describe("NewCredentialModal form and keyboard", () => {
   it("focus lands on the name input on open", () => {
     mountModal();
     const doc = mounted!.container;
-    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "名称");
+    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Name");
     const nameInput = doc.querySelector<HTMLInputElement>(`input[id="${nameLabel!.htmlFor}"]`);
     expect(document.activeElement).toBe(nameInput);
   });
@@ -337,7 +337,7 @@ describe("NewCredentialModal form and keyboard", () => {
   it("fills the value from the random password generator", () => {
     mountModal();
     const doc = mounted!.container;
-    clickButton(doc, "生成随机密码");
+    clickButton(doc, "Generate random password");
     const output = doc.querySelector('[data-testid="generated-password"]')!;
     const first = output.textContent!;
     expect(first).toHaveLength(20);
@@ -351,8 +351,8 @@ describe("NewCredentialModal form and keyboard", () => {
     const longer = doc.querySelector('[data-testid="generated-password"]')!.textContent!;
     expect(longer).toHaveLength(32);
 
-    clickButton(doc, "使用此密码");
-    const valueLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "值")!;
+    clickButton(doc, "Use this password");
+    const valueLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Value")!;
     expect(doc.querySelector<HTMLInputElement>(`input[id="${valueLabel.htmlFor}"]`)!.value).toBe(longer);
     expect(doc.querySelector('[data-testid="generated-password"]')).toBeNull();
   });
@@ -360,7 +360,7 @@ describe("NewCredentialModal form and keyboard", () => {
   it("keeps at least one character class selected", () => {
     mountModal();
     const doc = mounted!.container;
-    clickButton(doc, "生成随机密码");
+    clickButton(doc, "Generate random password");
     for (const label of ["A-Z", "a-z", "0-9", "!#$%"]) clickButton(doc, label);
     const pressed = [...doc.querySelectorAll<HTMLButtonElement>('[aria-label="字符类型"] button')].filter(
       (b) => b.getAttribute("aria-pressed") === "true",
@@ -380,11 +380,11 @@ describe("NewCredentialModal form and keyboard", () => {
       ),
     );
     const doc = mounted.container;
-    expect(text()).not.toContain("生成新密钥对");
-    clickButton(doc, "私钥");
-    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "名称")!;
+    expect(text()).not.toContain("Generate new key pair");
+    clickButton(doc, "Private key");
+    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Name")!;
     setInputValue(doc.querySelector<HTMLInputElement>(`input[id="${nameLabel.htmlFor}"]`)!, " deploy ");
-    clickButton(doc, "生成新密钥对");
+    clickButton(doc, "Generate new key pair");
     expect(onGenerateKey).toHaveBeenCalledWith("deploy");
   });
 
@@ -395,6 +395,6 @@ describe("NewCredentialModal form and keyboard", () => {
     expect(modal.getAttribute("aria-modal")).toBe("true");
     const labelledBy = modal.getAttribute("aria-labelledby");
     expect(labelledBy).toBeTruthy();
-    expect(modal.querySelector(`[id="${labelledBy}"]`)?.textContent).toContain("新建凭据");
+    expect(modal.querySelector(`[id="${labelledBy}"]`)?.textContent).toContain("New credential");
   });
 });

@@ -75,18 +75,18 @@ function mountKeyForm(kind: FormKind, initial?: Asset): MountedView {
         });
   const mounted = mount(createElement(QueryClientProvider, { client }, node));
   if (kind === "credential") {
-    clickButton(mounted.container, "私钥");
+    clickButton(mounted.container, "Private key");
   } else {
     const auth = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="认证方式"][aria-haspopup="listbox"]');
     if (!auth) throw new Error("Auth select not found");
-    if (!auth.textContent?.includes("私钥文件")) chooseSelectOption(mounted.container, "认证方式", "私钥文件");
+    if (!auth.textContent?.includes("Private key file")) chooseSelectOption(mounted.container, "Authentication method", "Private key file");
   }
   return mounted;
 }
 
 function refPathInput(container: HTMLElement, kind: FormKind): HTMLInputElement {
   const placeholder =
-    kind === "credential" ? "C:\\Users\\you\\.ssh\\id_rsa" : "选择或输入私钥路径";
+    kind === "credential" ? "C:\\Users\\you\\.ssh\\id_rsa" : "Choose or enter a private key path";
   const input = [...container.querySelectorAll<HTMLInputElement>("input")].find(
     (candidate) => candidate.placeholder === placeholder,
   );
@@ -158,13 +158,13 @@ describe("AssetEditor private key source defaults", () => {
     mocks.available.mockReturnValue(false);
     mounted = mountKeyForm("asset");
     const row = [...mounted.container.querySelectorAll<HTMLElement>(".nx-form-row")].find(
-      (candidate) => candidate.querySelector(".nx-label")?.textContent?.trim() === "私钥来源",
+      (candidate) => candidate.querySelector(".nx-label")?.textContent?.trim() === "Private key source",
     );
     const segment = row?.querySelector(".nx-segment");
     if (!segment) throw new Error("key source segment not found");
     expect([...segment.querySelectorAll("button")].map((button) => button.textContent?.trim())).toEqual([
-      "存入凭据库",
-      "引用文件路径",
+      "Save to credential vault",
+      "Reference file path",
     ]);
   });
 
@@ -214,12 +214,12 @@ describe("AssetEditor private key source defaults", () => {
         keyPath: null,
         credId: FILE_KEY_CREDENTIAL.id,
       });
-      clickButton(mounted.container, "引用文件路径");
-      clickButton(mounted.container, "存入凭据库");
+      clickButton(mounted.container, "Reference file path");
+      clickButton(mounted.container, "Save to credential vault");
       listed.resolve([FILE_KEY_CREDENTIAL]);
       await flush();
       expect(inlineFileInput(mounted.container)).not.toBeNull();
-      clickButton(mounted.container, "引用文件路径");
+      clickButton(mounted.container, "Reference file path");
       expect(refPathInput(mounted.container, "asset").value).toBe("");
     },
   );
@@ -236,7 +236,7 @@ describe.each<FormKind>(["credential", "asset"])("Web private key source for %s"
   it("shows only the server path input without a browse button in reference mode", () => {
     mocks.available.mockReturnValue(true);
     mounted = mountKeyForm(kind);
-    clickButton(mounted.container, kind === "asset" ? "引用文件路径" : "引用本地文件");
+    clickButton(mounted.container, kind === "asset" ? "Reference file path" : "Reference local file");
     const input = refPathInput(mounted.container, kind);
     expect(input.closest("div")?.querySelector("button")).toBeNull();
     expect(mounted.container.textContent).toContain("服务器上的私钥路径");
@@ -249,10 +249,10 @@ describe.each<FormKind>(["credential", "asset"])("Desktop private key source for
     mocks.available.mockReturnValue(false);
     mocks.pickKeyFile.mockResolvedValue("/keys/id_rsa");
     mounted = mountKeyForm(kind);
-    clickButton(mounted.container, kind === "asset" ? "引用文件路径" : "引用本地文件");
+    clickButton(mounted.container, kind === "asset" ? "Reference file path" : "Reference local file");
     const input = refPathInput(mounted.container, kind);
     const browse = input.closest("div")?.querySelector<HTMLButtonElement>("button");
-    expect(browse?.textContent).toBe("浏览…");
+    expect(browse?.textContent).toBe("Browse…");
     if (!browse) throw new Error("browse button not found");
     click(browse);
     await flush();

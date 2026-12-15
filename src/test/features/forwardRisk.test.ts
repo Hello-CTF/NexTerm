@@ -49,10 +49,10 @@ async function mountForward(): Promise<MountedView> {
   const mounted = mount(
     createElement(QueryClientProvider, { client }, createElement(ForwardPanel, { sessionId: "s" })),
   );
-  clickButton(mounted.container, "SOCKS5 代理");
+  clickButton(mounted.container, "SOCKS5 proxy");
   await waitFor(() => {
     const create = [...mounted.container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "创建",
+      (button) => button.textContent?.trim() === "Create",
     );
     expect(create?.disabled).toBe(false);
   });
@@ -92,13 +92,13 @@ describe("SOCKS exposure confirmation", () => {
       .mockResolvedValueOnce({ id: "f1", kind: "socks" });
     mocks.ask.mockResolvedValue(true);
     mounted = await mountForward();
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
 
     await waitFor(() => expect(mocks.createSocks).toHaveBeenCalledTimes(2));
     expect(mocks.createSocks).toHaveBeenNthCalledWith(1, "s", 1080);
     expect(mocks.createSocks).toHaveBeenNthCalledWith(2, "s", 1080, true);
     expect(mocks.ask).toHaveBeenCalledWith(expect.stringMatching(/无认证.*开放 SOCKS5 代理/), {
-      title: "确认开放代理风险",
+      title: "Confirm open proxy risk",
       kind: "warning",
     });
     expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringMatching(/SOCKS5 代理已就绪/));
@@ -107,7 +107,7 @@ describe("SOCKS exposure confirmation", () => {
   it("keeps desktop loopback creation free of the additional confirmation", async () => {
     mocks.env.mockResolvedValue({ listenHost: "127.0.0.1" });
     mounted = await mountForward();
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
 
     await waitFor(() => expect(mocks.createSocks).toHaveBeenCalledOnce());
     expect(mocks.createSocks).toHaveBeenCalledWith("s", 1080);
@@ -123,7 +123,7 @@ describe("SOCKS exposure confirmation", () => {
     });
     mocks.ask.mockResolvedValue(false);
     mounted = await mountForward();
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
 
     await waitFor(() => expect(mocks.ask).toHaveBeenCalledOnce());
     expect(mocks.createSocks).toHaveBeenCalledOnce();
@@ -143,7 +143,7 @@ describe("SOCKS exposure confirmation", () => {
     mocks.ask.mockResolvedValue(true);
     env.resolve({ listenHost: "0.0.0.0" });
     mounted = await mountForward();
-    clickButton(mounted.container, "创建");
+    clickButton(mounted.container, "Create");
 
     await waitFor(() => expect(mocks.createSocks).toHaveBeenCalledTimes(2));
     const warning = mocks.ask.mock.calls[0][0] as string;
@@ -226,22 +226,22 @@ describe("stop forward confirmation (R42, real DialogHost)", () => {
       );
       return m.container.querySelector<HTMLElement>(".nx-modal")!;
     }
-    async function closeModal(modal: HTMLElement, button: "取消" | "确定"): Promise<void> {
+    async function closeModal(modal: HTMLElement, button: "Cancel" | "OK"): Promise<void> {
       clickButton(modal, button);
       await waitFor(() => expect(m.container.querySelector(".nx-modal")).toBeNull());
     }
 
-    clickButton(m.container, "停止");
+    clickButton(m.container, "Stop");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     expect(modal.textContent).toContain("已经建立的连接会被断开");
-    await closeModal(modal, "取消");
+    await closeModal(modal, "Cancel");
     expect(mocks.remove).not.toHaveBeenCalled();
 
-    clickButton(m.container, "停止");
+    clickButton(m.container, "Stop");
     const modal2 = await openModal();
     expect(modal2.getAttribute("role")).toBe("alertdialog");
-    await closeModal(modal2, "确定");
+    await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("f9"));
   });
 });

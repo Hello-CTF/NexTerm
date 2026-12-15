@@ -95,9 +95,9 @@ func TestOpenAIStreamReportsStatusWithoutLeakingKey(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{http.StatusUnauthorized, `{"error":{"message":"bad key sk-secret"}}`, "拒绝了密钥"},
+		{http.StatusUnauthorized, `{"error":{"message":"bad key sk-secret"}}`, "rejected the key"},
 		{http.StatusNotFound, `<html>not found</html>`, "/audio/transcriptions"},
-		{http.StatusTooManyRequests, `{"message":"quota"}`, "限流"},
+		{http.StatusTooManyRequests, `{"message":"quota"}`, "rate limited"},
 	}
 	for _, tc := range cases {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

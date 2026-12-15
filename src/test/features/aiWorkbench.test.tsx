@@ -148,7 +148,7 @@ describe("HostAiHistoryPanel", () => {
     useUi.setState({ workspaces: [host], activeWorkspaceId: host.id });
     mounted = mount(createElement(HostAiHistoryPanel, { visible: true, assetId: "asset-web" }));
     await waitForRendered(() => expect(text()).toContain("Restart nginx"));
-    clickButton(document.body, "去到全局");
+    clickButton(document.body, "Go to global view");
     await flush();
     const state = useUi.getState();
     const tools = state.workspaces.find((candidate) => candidate.kind === "tools");
@@ -188,13 +188,13 @@ describe("AiWorkbenchView", () => {
     expect(lastOverview()).toMatchObject({ assetId: "asset-db" });
     expect(text()).not.toContain("Restart nginx");
 
-    chooseSelectOption(document.body, "按主机筛选", "全部主机");
+    chooseSelectOption(document.body, "Filter by host", "All hosts");
 
     await flush();
     await waitForRendered(() => expect(text()).toContain("Restart nginx"));
     expect(lastOverview().assetId).toBeUndefined();
 
-    chooseSelectOption(document.body, "按状态筛选", "失败");
+    chooseSelectOption(document.body, "Filter by status", "Failed");
 
     await flush();
     await waitForRendered(() => expect(lastOverview()).toMatchObject({ status: "failed" }));
@@ -208,13 +208,13 @@ describe("AiWorkbenchView", () => {
     await flush();
     await waitForRendered(() => expect(lastOverview()).toMatchObject({ status: "failed", query: "replication" }));
 
-    chooseSelectOption(document.body, "按主机筛选", "未关联主机");
+    chooseSelectOption(document.body, "Filter by host", "No host");
 
     await flush();
     await waitForRendered(() => expect(lastOverview()).toMatchObject({ unlinked: true }));
     expect(lastOverview().assetId).toBeUndefined();
 
-    chooseSelectOption(document.body, "按时间筛选", "最近 7 天");
+    chooseSelectOption(document.body, "Filter by time", "Last 7 days");
 
     await flush();
     await waitForRendered(() => expect(typeof lastOverview().updatedFrom).toBe("number"));
@@ -231,7 +231,7 @@ describe("AiWorkbenchView", () => {
     const details = document.querySelector('[data-testid="ai-workbench-details"]')!;
     await waitForRendered(() => expect(details.textContent).toContain("systemctl restart nginx"));
     expect(details.textContent).toContain("/etc/nginx/nginx.conf");
-    expect(details.textContent).toContain("已允许一次");
+    expect(details.textContent).toContain("Allowed once");
     expect(details.textContent).toContain("Work · gpt-x");
     expect(details.textContent).toContain("重试 1 次");
     expect(details.textContent).toContain("web-01");
@@ -240,7 +240,7 @@ describe("AiWorkbenchView", () => {
   it("continues the conversation in the AI dock", async () => {
     mounted = mount(createElement(AiWorkbenchView, { visible: true }));
     await selectConversation("Restart nginx");
-    clickButton(document.body, "在侧边栏继续");
+    clickButton(document.body, "Continue in sidebar");
     const state = useUi.getState();
     const board = state.aiBoards[GLOBAL_AI_BOARD_KEY];
     const bound = board.tabs.filter((tab) => tab.conversationId === "conv-web");
@@ -248,7 +248,7 @@ describe("AiWorkbenchView", () => {
     expect(board.activeTabId).toBe(bound[0].id);
     expect(state.rightOpen).toBe(true);
 
-    clickButton(document.body, "在侧边栏继续");
+    clickButton(document.body, "Continue in sidebar");
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs.filter((tab) => tab.conversationId === "conv-web")).toHaveLength(1);
   });
 
@@ -273,13 +273,13 @@ describe("AiWorkbenchView", () => {
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith("conv-web"));
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     await waitForRendered(() => expect(document.querySelector('ul[aria-label="AI 对话列表"]')?.textContent).not.toContain("Restart nginx"));
-    expect(text()).toContain("选择左侧的对话查看内容");
+    expect(text()).toContain("Select a conversation on the left to view it");
   });
 
   it("exports the selected conversation as Markdown", async () => {
     mounted = mount(createElement(AiWorkbenchView, { visible: true }));
     await selectConversation("Restart nginx");
-    clickButton(document.body, "导出 Markdown");
+    clickButton(document.body, "Export Markdown");
     await waitForRendered(() => expect(mocks.exportConversations).toHaveBeenCalled());
     expect(mocks.pickSavePath).toHaveBeenCalledWith("Restart-nginx.md");
     expect(mocks.exportConversations.mock.calls[0][0]).toMatchObject({
@@ -287,7 +287,7 @@ describe("AiWorkbenchView", () => {
       ids: ["conv-web"],
       path: "/save/out",
       hostNames: { "asset-web": "web-01" },
-      labels: expect.objectContaining({ user: "用户" }),
+      labels: expect.objectContaining({ user: "User" }),
     });
     await waitForRendered(() => expect(mocks.finishSave).toHaveBeenCalledWith("/save/out", "Restart-nginx.md"));
   });
@@ -295,16 +295,16 @@ describe("AiWorkbenchView", () => {
   it("batch exports with the current filters as the default selection", async () => {
     mounted = mount(createElement(AiWorkbenchView, { visible: true, assetId: "asset-web" }));
     await waitForRendered(() => expect(text()).toContain("Restart nginx"));
-    chooseSelectOption(document.body, "按状态筛选", "已完成");
+    chooseSelectOption(document.body, "Filter by status", "Completed");
     await flush();
     await waitForRendered(() => expect(lastOverview()).toMatchObject({ status: "completed" }));
-    clickButton(document.body, "批量导出");
+    clickButton(document.body, "Batch export");
     await flush();
     await waitForRendered(() => expect(mocks.exportConversations).toHaveBeenCalled());
     expect(mocks.exportConversations.mock.calls[0][0]).toMatchObject({ dryRun: true, assetId: "asset-web", status: "completed", format: "zip" });
     const dialog = document.querySelector('[data-testid="ai-archive-dialog"]')!;
     await waitForRendered(() => expect(dialog.textContent).toContain("将导出 2 个"));
-    click([...dialog.querySelectorAll("button")].find((button) => button.textContent === "导出")!);
+    click([...dialog.querySelectorAll("button")].find((button) => button.textContent === "Export")!);
     await flush();
     await waitForRendered(() => expect(mocks.finishSave).toHaveBeenCalled());
     const final = mocks.exportConversations.mock.calls.find((call) => !call[0].dryRun)![0];

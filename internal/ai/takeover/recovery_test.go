@@ -207,7 +207,7 @@ func TestSlowWriteKeepsRecordContext(t *testing.T) {
 			results = append(results, event.Text)
 		}
 	}
-	if len(results) != 2 || results[0] != "已发送" || results[1] != "已发送" {
+	if len(results) != 2 || results[0] != "Sent" || results[1] != "Sent" {
 		t.Fatalf("results = %q", results)
 	}
 	h.mu.Lock()

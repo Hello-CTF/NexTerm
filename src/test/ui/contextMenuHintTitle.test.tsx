@@ -25,9 +25,9 @@ afterEach(() => {
 
 describe("context menu hint", () => {
   it("exposes the full hint as a title so a truncated hint stays readable", () => {
-    const hint = "~/.ssh/config 或 Termius";
+    const hint = "~/.ssh/config or Termius";
     const items: MenuItem[] = [
-      { kind: "item", label: "导入 SSH 配置", hint },
+      { kind: "item", label: "Import SSH config", hint },
       { kind: "item", label: "无提示" },
     ];
     mounted = mount(createElement(ContextMenu, { state: { x: 0, y: 0, items }, onClose: vi.fn() }));

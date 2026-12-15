@@ -70,7 +70,7 @@ function text(container: ParentNode): string {
 
 function moreButton(container: ParentNode): HTMLButtonElement | undefined {
   return [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => b.textContent?.trim() === "加载更多",
+    (b) => b.textContent?.trim() === "Load more",
   );
 }
 
@@ -96,7 +96,7 @@ describe("AuditView pagination", () => {
     mocks.auditQuery.mockResolvedValue([]);
     mounted = mount(createElement(AuditView));
     await flush();
-    expect(mounted.container.querySelector(".nx-toolbar")?.textContent).toContain("审计日志");
+    expect(mounted.container.querySelector(".nx-toolbar")?.textContent).toContain("Audit log");
     expect(
       mounted.container.querySelector('.nx-toolbar span[title="全局面板：内容不随工作区切换"]'),
     ).toBeNull();
@@ -113,13 +113,13 @@ describe("AuditView pagination", () => {
     expect(mocks.auditQuery).toHaveBeenCalledWith({ source: undefined, limit: 100, offset: 0 });
     expect(mounted!.container.querySelectorAll("tbody tr").length).toBe(100);
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 200);
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: undefined, limit: 100, offset: 100 });
     expect(text(mounted!.container)).toContain("已显示 200 / 250 条");
 
-    clickButton(mounted!.container, "加载更多");
-    await flushUntil(() => text(mounted!.container).includes("已加载全部"));
+    clickButton(mounted!.container, "Load more");
+    await flushUntil(() => text(mounted!.container).includes("All loaded"));
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: undefined, limit: 100, offset: 200 });
     expect(mounted!.container.querySelectorAll("tbody tr").length).toBe(250);
     expect(rowKinds(mounted!.container)[249]).toBe("k250");
@@ -133,8 +133,8 @@ describe("AuditView pagination", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 100);
 
-    clickButton(mounted!.container, "加载更多");
-    await flushUntil(() => text(mounted!.container).includes("已加载全部"));
+    clickButton(mounted!.container, "Load more");
+    await flushUntil(() => text(mounted!.container).includes("All loaded"));
 
     const kinds = rowKinds(mounted!.container);
     expect(kinds.length).toBe(150);
@@ -154,11 +154,11 @@ describe("AuditView pagination", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 100);
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flushUntil(() => text(mounted!.container).includes("未能加载更多：Network interrupted"));
     expect(mounted!.container.querySelectorAll("tbody tr").length).toBe(100);
 
-    clickButton(mounted!.container, "重试");
+    clickButton(mounted!.container, "Retry");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 200);
     expect(text(mounted!.container)).toContain("已显示 200 / 250 条");
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: undefined, limit: 100, offset: 100 });
@@ -175,9 +175,9 @@ describe("AuditView pagination", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 100);
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flush();
-    clickButton(mounted!.container, "刷新");
+    clickButton(mounted!.container, "Refresh");
     await flushUntil(() => rowKinds(mounted!.container)[0] === "k500");
 
     stale.resolve(makeRows(100, 900));
@@ -190,7 +190,7 @@ describe("AuditView pagination", () => {
     expect(button).toBeTruthy();
     expect(button!.disabled).toBe(false);
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 200);
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: undefined, limit: 100, offset: 100 });
     expect(rowKinds(mounted!.container)[199]).toBe("k699");
@@ -207,7 +207,7 @@ describe("AuditView pagination", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 100);
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flush();
     clickButton(mounted!.container, "AI");
     await flushUntil(() => rowKinds(mounted!.container)[0] === "k1001");
@@ -222,7 +222,7 @@ describe("AuditView pagination", () => {
     expect(button).toBeTruthy();
     expect(button!.disabled).toBe(false);
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 200);
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: "ai", limit: 100, offset: 100 });
     expect(rowKinds(mounted!.container)[199]).toBe("k1200");
@@ -242,7 +242,7 @@ describe("AuditView counts and filters", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => text(mounted!.container).includes("共 250 条"));
 
-    clickButton(mounted!.container, "加载更多");
+    clickButton(mounted!.container, "Load more");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 200);
 
     clickButton(mounted!.container, "AI");
@@ -253,9 +253,9 @@ describe("AuditView counts and filters", () => {
     expect(aiKinds).toHaveLength(7);
     expect(aiKinds[0]).toBe("k1000");
     expect(text(mounted!.container)).toContain("已显示 7 / 7 条");
-    expect(text(mounted!.container)).toContain("已加载全部");
+    expect(text(mounted!.container)).toContain("All loaded");
 
-    clickButton(mounted!.container, "全部");
+    clickButton(mounted!.container, "All");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 100);
     expect(text(mounted!.container)).toContain("共 250 条");
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: undefined, limit: 100, offset: 0 });
@@ -284,8 +284,8 @@ describe("AuditView counts and filters", () => {
     expect(text(mounted!.container)).not.toContain("共 100 条");
     expect(text(mounted!.container)).toContain("已显示 100 条");
 
-    clickButton(mounted!.container, "加载更多");
-    await flushUntil(() => text(mounted!.container).includes("已加载全部"));
+    clickButton(mounted!.container, "Load more");
+    await flushUntil(() => text(mounted!.container).includes("All loaded"));
     expect(text(mounted!.container)).toContain("共 150 条");
     expect(text(mounted!.container)).toContain("已显示 150 / 150 条");
     expect(mounted!.container.querySelectorAll("tbody tr").length).toBe(150);
@@ -317,7 +317,7 @@ describe("AuditView loading states", () => {
 
     mocks.auditCount.mockResolvedValue({ total: 2 });
     mocks.auditQuery.mockResolvedValue(makeRows(2, 1));
-    clickButton(mounted!.container, "刷新");
+    clickButton(mounted!.container, "Refresh");
     await flushUntil(() => text(mounted!.container).includes("共 2 条"));
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ source: undefined, limit: 100, offset: 0 });
     expect(mounted!.container.querySelectorAll("tbody tr").length).toBe(2);
@@ -350,7 +350,7 @@ describe("AuditView responsive layout", () => {
         (d) => d.className.includes("flex-wrap") && d.textContent?.includes("已显示"),
       );
       expect(paginationBar).toBeTruthy();
-      expect(paginationBar!.textContent).toContain("加载更多");
+      expect(paginationBar!.textContent).toContain("Load more");
       const status = paginationBar!.querySelector("span");
       expect(status!.className).toContain("min-w-0");
       expect(status!.className).toContain("truncate");
@@ -358,7 +358,7 @@ describe("AuditView responsive layout", () => {
       const longError = `E${"x".repeat(200)}`;
       mocks.auditQuery.mockReset();
       mocks.auditQuery.mockRejectedValueOnce(new Error(longError));
-      clickButton(mounted!.container, "加载更多");
+      clickButton(mounted!.container, "Load more");
       await flushUntil(() => text(mounted!.container).includes("未能加载更多"));
       const errorSpan = [...mounted!.container.querySelectorAll("span")].find((s) =>
         s.textContent?.includes("未能加载更多"),
@@ -416,24 +416,24 @@ describe("AuditView device timeline", () => {
     // With no device selected, the source filter is kept.
     expect(mocks.auditQuery).toHaveBeenCalledWith({ source: undefined, limit: 100, offset: 0 });
 
-    chooseSelectOption(mounted!.container, "按设备过滤", "web-01");
+    chooseSelectOption(mounted!.container, "Filter by device", "web-01");
     await flushUntil(() => {
       const body = text(mounted!.container);
       const refresh = [...mounted!.container.querySelectorAll<HTMLButtonElement>("button")].find(
-        (button) => button.textContent?.trim() === "刷新",
+        (button) => button.textContent?.trim() === "Refresh",
       );
-      return body.includes("设备上线") && body.includes("共 2 条") && refresh?.disabled === false;
+      return body.includes("Device online") && body.includes("共 2 条") && refresh?.disabled === false;
     });
     expect(mocks.auditQuery).toHaveBeenLastCalledWith({ assetId: "d-1", limit: 100, offset: 0 });
 
     const body = text(mounted!.container);
-    expect(body).toContain("设备上线");
-    expect(body).toContain("设备接入");
+    expect(body).toContain("Device online");
+    expect(body).toContain("Device enrolled");
     const badges = [...mounted!.container.querySelectorAll("tbody .nx-badge")].map((b) => b.textContent);
-    expect(badges).toContain("设备");
+    expect(badges).toContain("Device");
     // During device filtering the source filter is disabled (avoiding an empty set from the "source + device" combination).
     const userSegment = [...mounted!.container.querySelectorAll<HTMLButtonElement>(".nx-segment-item")].find(
-      (b) => b.textContent?.trim() === "用户",
+      (b) => b.textContent?.trim() === "User",
     );
     expect(userSegment?.disabled).toBe(true);
   });

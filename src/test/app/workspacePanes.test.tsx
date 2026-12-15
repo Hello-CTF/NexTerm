@@ -271,8 +271,8 @@ describe("PaneForTab", () => {
       render(tab({ kind: "terminal", sessionId: "s1" }));
       expect(view!.container.querySelector('[data-panel="terminal"]')).toBeNull();
       expect(view!.container.textContent).toContain("「prod」尚未连接");
-      expect(view!.container.textContent).toContain("后台会话");
-      click(button("连接"));
+      expect(view!.container.textContent).toContain("Background sessions");
+      click(button("Connect"));
       await flushUntil(() => mocks.reconnectWorkspace.mock.calls.length === 1);
       await flush();
       expect(mocks.reconnectWorkspace).toHaveBeenCalledWith("ws");
@@ -282,8 +282,8 @@ describe("PaneForTab", () => {
       mocks.reconnectWorkspace.mockResolvedValue({ ok: false, error: "refused" });
       useUi.setState({ workspaces: [workspace({ restorePending: true, assetKind: "local" })] });
       render(tab({ kind: "terminal" }));
-      expect(view!.container.textContent).not.toContain("后台会话");
-      click(button("连接"));
+      expect(view!.container.textContent).not.toContain("Background sessions");
+      click(button("Connect"));
       await flushUntil(() => useUi.getState().toasts.some((t) => t.text === "refused"));
       await flush();
     });
@@ -291,15 +291,15 @@ describe("PaneForTab", () => {
     it("explains that a workspace whose asset was deleted cannot reconnect", () => {
       useUi.setState({ workspaces: [workspace({ restorePending: true, deletedTarget: true })] });
       render(tab({ kind: "terminal" }));
-      expect(view!.container.textContent).toContain("资产已删除");
+      expect(view!.container.textContent).toContain("The asset has been deleted");
       expect(view!.container.querySelector("button")).toBeNull();
     });
 
     it("offers to reopen a restored terminal tab and surfaces failures", async () => {
       mocks.reconnectTab.mockResolvedValue({ ok: false, error: "no route" });
       render(tab({ kind: "terminal", id: "t9", restorePending: true }));
-      expect(view!.container.textContent).toContain("持久终端");
-      click(button("新开终端"));
+      expect(view!.container.textContent).toContain("Persistent terminal");
+      click(button("Open new terminal"));
       await flushUntil(() => useUi.getState().toasts.some((t) => t.text === "no route"));
       expect(mocks.reconnectTab).toHaveBeenCalledWith("t9");
     });
@@ -310,14 +310,14 @@ describe("PaneForTab", () => {
       expect(view!.container.textContent).toContain("原终端已结束");
       remount(tab({ kind: "files", sessionId: "s1", restorePending: true }));
       expect(view!.container.textContent).toContain("连接主机后才能打开此标签页");
-      expect(button("连接并打开")).toBeDefined();
+      expect(button("Connect and open")).toBeDefined();
     });
 
     it("opens the background sessions tab after reconnecting a durable host", async () => {
       useUi.setState({ workspaces: [workspace({ sessionId: "live" })] });
       render(tab({ kind: "terminal", restorePending: true }));
       await act(async () => {
-        click(button("查看后台会话"));
+        click(button("View background sessions"));
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
       expect(mocks.reconnectWorkspace).toHaveBeenCalledTimes(1);
@@ -330,7 +330,7 @@ describe("PaneForTab", () => {
       const onClose = vi.fn().mockResolvedValue(undefined);
       render(tab({ kind: "terminal", id: "ct", containerId: "c1", restorePending: true }), { onClose });
       expect(view!.container.textContent).toContain("容器终端不会自动重新打开");
-      click(button("关闭标签页"));
+      click(button("Close tab"));
       expect(onClose).toHaveBeenCalledWith("ct");
     });
   });

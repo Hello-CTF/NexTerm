@@ -58,13 +58,13 @@ describe("concurrent snippet variable prompts", () => {
     expect(dialogText()).not.toContain("第二个提示");
 
     setInputValue(input(), "alice");
-    clickButton(document.body, "继续");
+    clickButton(document.body, "Continue");
     await flush();
     await expect(first).resolves.toEqual({ who: "alice" });
 
     expect(dialogText()).toContain("第二个提示");
     setInputValue(input(), "bob");
-    clickButton(document.body, "继续");
+    clickButton(document.body, "Continue");
     await flush();
     await expect(second).resolves.toEqual({ who: "bob" });
     expect(dialogText()).not.toContain("第二个提示");
@@ -79,13 +79,13 @@ describe("concurrent snippet variable prompts", () => {
     });
     await flush();
 
-    clickButton(document.body, "取消");
+    clickButton(document.body, "Cancel");
     await flush();
     await expect(first).resolves.toBeNull();
 
     expect(dialogText()).toContain("第二个提示");
     setInputValue(input(), "carol");
-    clickButton(document.body, "继续");
+    clickButton(document.body, "Continue");
     await expect(second).resolves.toEqual({ who: "carol" });
   });
 });

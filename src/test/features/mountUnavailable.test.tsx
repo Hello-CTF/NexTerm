@@ -19,7 +19,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
 import { setMountUnavailableReason } from "../../app/capabilities";
 import { MountPanel } from "../../features/files/MountPanel";
 
-const reason = "多用户服务端不支持挂载：它会在服务器上用服务进程的 SSH 配置和凭据执行 sshfs";
+const reason = "The multi-user server does not support mounts: it would run sshfs on the server with the service process's SSH config and credentials";
 let mounted: MountedView | undefined;
 afterEach(() => {
   mounted?.unmount();

@@ -74,6 +74,6 @@ describe("jump palette snippets", () => {
     expect(mocks.execute).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("info", "带参数的片段请在片段面板中执行");
+    expect(toast).toHaveBeenCalledWith("info", "Run snippets with parameters from the snippets panel");
   });
 });

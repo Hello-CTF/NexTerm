@@ -307,7 +307,7 @@ describe("AiSidebar session restore", () => {
     expect(textOf(view!)).toContain("未能打开此对话：会话库不可用");
     expect(textOf(view!)).not.toContain("开始新的对话");
 
-    clickButton(view!.container, "重试");
+    clickButton(view!.container, "Retry");
     await flushReplay();
     expect(textOf(view!)).toContain("旧问题");
     expect(textOf(view!)).not.toContain("会话加载失败");
@@ -339,7 +339,7 @@ describe("AiSidebar session restore", () => {
         type: "questionRequired",
         seq: 1,
         id: "ask-1",
-        question: { question: "继续吗？", options: ["继续"] },
+        question: { question: "继续吗？", options: ["Continue"] },
         confirmationNonce: "nonce-old",
         requestId: "req-old",
         attempt: 1,
@@ -368,7 +368,7 @@ describe("AiSidebar session restore", () => {
           expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
           attempt: 1,
           seq: 1,
-          question: { id: "req-old", text: "继续吗？", options: ["继续"] },
+          question: { id: "req-old", text: "继续吗？", options: ["Continue"] },
         },
       ],
     });
@@ -377,10 +377,10 @@ describe("AiSidebar session restore", () => {
 
     expect(useUi.getState().aiBusy).toBe(true);
     expect(textOf(view!)).toContain("继续吗？");
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     expect(mocks.answer).toHaveBeenCalledWith(
-      { jobId: "job-old", callId: "ask-1", nonce: "nonce-old", text: "继续" },
+      { jobId: "job-old", callId: "ask-1", nonce: "nonce-old", text: "Continue" },
       expect.anything(),
     );
     emit({ type: "done", answer: "Done" });
@@ -400,7 +400,7 @@ describe("AiSidebar session restore", () => {
     await flush();
     const ring = () => view!.container.querySelector('span[role="img"]:not([aria-label="AI 正在回答"])');
     expect(ring()?.getAttribute("aria-label")).toContain("上下文占用");
-    expect(textOf(view!)).toContain("任务清单");
+    expect(textOf(view!)).toContain("Task list");
 
     emit({ type: "done", answer: "当前回答" });
     await flush();
@@ -413,8 +413,8 @@ describe("AiSidebar session restore", () => {
 
     expect(textOf(view!)).toContain("旧问题");
     expect(textOf(view!)).not.toContain("当前回答");
-    expect(ring()?.getAttribute("aria-label")).toBe("尚未产生用量");
-    expect(textOf(view!)).not.toContain("任务清单");
+    expect(ring()?.getAttribute("aria-label")).toBe("No usage yet");
+    expect(textOf(view!)).not.toContain("Task list");
   });
 
   it("shows a waiting phase while a confirmation card is pending", async () => {
@@ -436,7 +436,7 @@ describe("AiSidebar session restore", () => {
     expect(textOf(view!)).toContain("等待你确认后继续");
     expect(textOf(view!)).not.toContain("正在思考");
 
-    clickButton(view!.container, "允许一次");
+    clickButton(view!.container, "Allow once");
     await flush();
     expect(textOf(view!)).not.toContain("等待你确认后继续");
   });
@@ -448,13 +448,13 @@ describe("AiSidebar session restore", () => {
     emit({
       type: "questionRequired",
       id: "q-1",
-      question: { question: "Continue?", options: ["继续"] },
+      question: { question: "Continue?", options: ["Continue"] },
       confirmationNonce: "nonce-q",
     });
     await flush();
     expect(textOf(view!)).toContain("等待你回答后继续");
 
-    clickButton(view!.container, "继续");
+    clickButton(view!.container, "Continue");
     await flush();
     expect(textOf(view!)).not.toContain("等待你回答后继续");
   });
@@ -475,7 +475,7 @@ describe("AiSidebar session restore", () => {
     });
     await flush();
     expect(mocks.steer).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("正在启动"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Starting"));
     expect((view!.container.querySelector("textarea") as HTMLTextAreaElement).value).toBe("先补充一句");
 
     resolveChat({ jobId: "job-1", conversationId: "conv-1" });

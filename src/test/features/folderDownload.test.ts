@@ -206,7 +206,7 @@ describe("downloadToFolder", () => {
     expect(h.downloads).toEqual(["/r/proj/a.txt->/dl/proj/a.txt"]);
     const b = taskSummary().find((task) => task.remote === "/r/proj/sub/b.txt");
     expect(b?.status).toBe("skipped");
-    expect(b?.text).toContain("已是最新");
+    expect(b?.text).toContain("Up to date");
     expect(h.created[0]).toEqual(["/dl/proj/empty"]);
   });
 
@@ -246,7 +246,7 @@ describe("downloadToFolder", () => {
     await downloadToFolder({ sessionId: "s1", entries: [top] });
     await settle();
     expect(h.downloads).toEqual([]);
-    expect(taskSummary()[0].text).toContain("不是普通文件");
+    expect(taskSummary()[0].text).toContain("Not a regular file");
   });
 
   it("leaves everything untouched when the conflict question is dismissed", async () => {

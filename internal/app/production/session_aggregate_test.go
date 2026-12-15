@@ -82,7 +82,7 @@ func TestSessionAggregateListsTheAccountsDevicesThroughTheBridge(t *testing.T) {
 			checked = append(checked, userID+"/"+deviceID)
 			mu.Unlock()
 			if deviceID == "revoked" {
-				return ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+				return ipc.NewError(ipc.CodeForbidden, "The device has been revoked")
 			}
 			return nil
 		},
@@ -756,7 +756,7 @@ func TestProductionAggregatorWiringFiltersBackgroundRefreshes(t *testing.T) {
 	hostOf := func(key string) session.AggregateHost {
 		return digestList(map[string]string{key: map[string]string{"shared": "mine", "other": "theirs"}[key]}, false).Hosts[0].AggregateHost
 	}
-	local := session.AggregateTarget{Host: session.AggregateHost{Key: session.AggregateKeyLocal, Kind: session.KindLocal, Name: "本机"}, List: empty}
+	local := session.AggregateTarget{Host: session.AggregateHost{Key: session.AggregateKeyLocal, Kind: session.KindLocal, Name: "This computer"}, List: empty}
 	next := func(want string) session.AggregateUpdate {
 		t.Helper()
 		select {
@@ -888,7 +888,7 @@ func TestSessionAggregateStaleLocalAnswerIsSettledByUnchangedRefresh(t *testing.
 		}
 		return nil, nil
 	}
-	targets := []session.AggregateTarget{{Host: session.AggregateHost{Key: session.AggregateKeyLocal, Kind: session.KindLocal, Name: "本机"}, List: list}}
+	targets := []session.AggregateTarget{{Host: session.AggregateHost{Key: session.AggregateKeyLocal, Kind: session.KindLocal, Name: "This computer"}, List: list}}
 	ctx := session.WithOpenAccess(context.Background())
 
 	first := service.listTargets(ctx, "", targets, sessionAggregateMaxWait, nil)

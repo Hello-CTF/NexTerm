@@ -16,11 +16,11 @@ describe("user message references", () => {
   });
 
   it("searches the visible text, not the prefix header", () => {
-    const text = composeUserMessage("查看日志", [{ label: "build", detail: "ci" }]);
+    const text = composeUserMessage("View logs", [{ label: "build", detail: "ci" }]);
     const searchable = searchableTextOf({ id: "u", role: "user", text, attempt: null } as never);
     expect(searchable).toContain("build（ci）");
-    expect(searchable).toContain("查看日志");
-    expect(searchable).not.toContain("[引用]");
+    expect(searchable).toContain("View logs");
+    expect(searchable).not.toContain("[Reference]");
   });
 
   it("reads the @ query only while a reference is being typed", () => {

@@ -391,7 +391,7 @@ describe("RdpClient connect", () => {
       throw null;
     };
     const second = await failureOf(new RdpClient(document.body.appendChild(document.createElement("div")), options(), callbacks()).connect());
-    expect(second.failure.message).toBe("RDP 连接失败");
+    expect(second.failure.message).toBe("RDP connection failed");
   });
 
   it("bounds a very long error message", async () => {
@@ -421,7 +421,7 @@ describe("RdpClient connect", () => {
     timeouts[0]();
     const error = await pending;
     expect(error.failure.stage).toBe("connect");
-    expect(error.failure.message).toBe("远程桌面组件加载超时");
+    expect(error.failure.message).toBe("Loading the remote desktop component timed out");
     expect(stage.children).toHaveLength(0);
   });
 
@@ -458,7 +458,7 @@ describe("RdpClient session end", () => {
     scenario.connect = async () => ({ run: async () => ({ reason: () => "" }) });
     const { cb } = await connected();
     await vi.waitFor(() => expect(cb.onDisconnected).toHaveBeenCalledTimes(1));
-    expect(cb.onDisconnected.mock.calls[0][0].message).toBe("远程桌面已断开");
+    expect(cb.onDisconnected.mock.calls[0][0].message).toBe("The remote desktop is disconnected");
   });
 
   it("reports a failed session as a closed-stage failure of an established session", async () => {

@@ -410,12 +410,12 @@ describe("XtermView production grid lifecycle", () => {
   it("reports the durable fallback notice with the attach info", async () => {
     harness.attach.mockResolvedValue({
       tabId: "tab-new", sessionId: "session", cols: 36, rows: 20, sizeOwner: "me", subscribers: 1, viewers: 1,
-      exited: false, shell: "posix", retainable: false, durable: false, fallbackNotice: "持久终端不可用",
+      exited: false, shell: "posix", retainable: false, durable: false, fallbackNotice: "Persistent terminal is unavailable",
     });
     const notices: Array<[string | undefined, boolean | undefined]> = [];
     await show(props({ onAttachInfo: (info) => notices.push([info.fallbackNotice, info.durableRequested]) }));
 
-    expect(notices).toEqual([["持久终端不可用", true]]);
+    expect(notices).toEqual([["Persistent terminal is unavailable", true]]);
   });
 
   it("reports that a regular shell was requested", async () => {
@@ -936,7 +936,7 @@ describe("XtermView stream anchors", () => {
     expect(harness.blockClearCount).toBe(1);
     expect(written).toEqual([
       ...Array.from(new TextEncoder().encode(replay)),
-      ...Array.from(new TextEncoder().encode("\x1b[33m[输出历史已过期，已刷新屏幕]\x1b[0m\n")),
+      ...Array.from(new TextEncoder().encode("\u001b[33m[Output history expired; the screen was refreshed]\u001b[0m\n")),
       7,
     ]);
     expect(clipboard).not.toHaveBeenCalled();
@@ -1048,6 +1048,6 @@ describe("XtermView stream anchors", () => {
     await flushWork();
 
     expect(onAttachFailed).toHaveBeenCalledWith(code);
-    expect(written.join("").includes("连接失败")).toBe(shown);
+    expect(written.join("").includes("Connection failed")).toBe(shown);
   });
 });

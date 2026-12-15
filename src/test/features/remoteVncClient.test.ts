@@ -397,7 +397,7 @@ describe("VncClient clipboard", () => {
   it("warns that non-Latin-1 text turns into question marks without the extended clipboard", async () => {
     stubClipboard({});
     const { client } = await connected();
-    const data = { files: [], types: ["text/plain"], getData: () => "中文" } as unknown as DataTransfer;
+    const data = { files: [], types: ["text/plain"], getData: () => "Chinese" } as unknown as DataTransfer;
     const classic = await client.sendClipboard(data);
     expect(classic.status).toBe("done");
     expect(classic.note).toBeTruthy();

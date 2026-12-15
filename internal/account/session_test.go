@@ -46,7 +46,7 @@ func TestSessionListLastSeenAndScopedRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, current, err := a.IssueSessionWithMetadata(ctx, owner.ID, "", SessionMetadata{ClientName: "NexTerm 桌面端", Origin: "192.0.2.10"})
+	token, current, err := a.IssueSessionWithMetadata(ctx, owner.ID, "", SessionMetadata{ClientName: "NexTerm desktop", Origin: "192.0.2.10"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestSessionListLastSeenAndScopedRevoke(t *testing.T) {
 		t.Fatalf("owner sessions = %+v, %v", listed, err)
 	}
 	for _, info := range listed {
-		if info.ID == current.ID && (info.ClientName != "NexTerm 桌面端" || info.Origin != "192.0.2.10" || info.LastSeenAt != current.TouchedAt) {
+		if info.ID == current.ID && (info.ClientName != "NexTerm desktop" || info.Origin != "192.0.2.10" || info.LastSeenAt != current.TouchedAt) {
 			t.Fatalf("current session metadata = %+v", info)
 		}
 		if info.ID == legacy.ID && (info.ClientName != "" || info.Origin != "") {

@@ -78,7 +78,7 @@ describe("WorkspaceEmpty", () => {
   it("keeps the terminal prompt for a session workspace", () => {
     useUi.setState({ workspaces: [workspace()] });
     const onNew = render();
-    expect(text()).toContain("暂无终端");
+    expect(text()).toContain("No terminals");
     click(view!.container.querySelector("button")!);
     expect(onNew).toHaveBeenCalledTimes(1);
     expect(mocks.reopen).not.toHaveBeenCalled();
@@ -108,8 +108,8 @@ describe("WorkspaceEmpty", () => {
     ]);
     mocks.sessionList.mockResolvedValue([session]);
     render();
-    await waitForRendered(() => expect(buttons()).toEqual(["新建终端", "接管"]));
-    expect(text()).toContain("后台运行的持久终端");
+    await waitForRendered(() => expect(buttons()).toEqual(["New terminal", "Take over"]));
+    expect(text()).toContain("Persistent terminals running in the background");
     expect(text()).toContain("deploy");
     expect(mocks.listDurable).toHaveBeenCalledWith("s1");
 
@@ -131,13 +131,13 @@ describe("WorkspaceEmpty", () => {
       });
       render();
       await flush();
-      expect(buttons()).toEqual(["新建终端"]);
+      expect(buttons()).toEqual(["New terminal"]);
 
       mocks.listDurable.mockResolvedValue([{ id: "d1", title: "deploy", windowTitle: "", cols: 80, rows: 24, dead: false, createdAt: 1 }]);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
       });
-      expect(buttons()).toEqual(["新建终端", "接管"]);
+      expect(buttons()).toEqual(["New terminal", "Take over"]);
     } finally {
       vi.useRealTimers();
     }
@@ -160,7 +160,7 @@ describe("WorkspaceEmpty", () => {
       const list = deferred<unknown[]>();
       mocks.sessionList.mockReturnValue(list.promise);
       render();
-      await waitForRendered(() => expect(buttons()).toEqual(["新建终端", "接管"]));
+      await waitForRendered(() => expect(buttons()).toEqual(["New terminal", "Take over"]));
       click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="接管 deploy"]')!);
       return list;
     }
@@ -206,16 +206,16 @@ describe("WorkspaceEmpty", () => {
     render();
     await waitForRendered(() => expect(mocks.listDurable).toHaveBeenCalledWith("s1"));
     await flush();
-    expect(buttons()).toEqual(["新建终端"]);
+    expect(buttons()).toEqual(["New terminal"]);
   });
 
   it("offers reconnect, not a terminal, in a closed remote desktop workspace", async () => {
     useUi.setState({ workspaces: [workspace({ kind: "remote", assetId: "a1", assetKind: "rdp" })] });
     const onNew = render();
-    expect(text()).toContain("远程桌面已关闭");
-    expect(text()).not.toContain("终端");
+    expect(text()).toContain("The remote desktop is closed");
+    expect(text()).not.toContain("Terminal");
     expect(text()).not.toContain("文件树");
-    expect(buttons()).toEqual(["重新连接"]);
+    expect(buttons()).toEqual(["Reconnect"]);
     click(view!.container.querySelector("button")!);
     await flush();
     expect(mocks.reopen).toHaveBeenCalledWith("ws", "p1");
@@ -225,7 +225,7 @@ describe("WorkspaceEmpty", () => {
   it("shows no reconnect button when the asset was deleted", () => {
     useUi.setState({ workspaces: [workspace({ kind: "remote", assetId: "a1", deletedTarget: true })] });
     render();
-    expect(text()).toContain("已删除");
+    expect(text()).toContain("Deleted");
     expect(buttons()).toEqual([]);
   });
 
@@ -237,7 +237,7 @@ describe("WorkspaceEmpty", () => {
           assetId: "a1",
           panes: [
             { id: "p1", tabs: [], activeTabId: null },
-            { id: "p2", tabs: [{ id: "r1", kind: "remote", title: "远程桌面", closable: true }], activeTabId: "r1" },
+            { id: "p2", tabs: [{ id: "r1", kind: "remote", title: "Remote desktop", closable: true }], activeTabId: "r1" },
           ],
         }),
       ],
@@ -267,8 +267,8 @@ describe("WorkspaceEmpty", () => {
       });
       useUi.setState({ workspaces: [dbWorkspace()] });
       const onNew = render();
-      expect(text()).not.toContain("终端");
-      expect(buttons()).toEqual(["重新打开数据库"]);
+      expect(text()).not.toContain("Terminal");
+      expect(buttons()).toEqual(["Reopen database"]);
 
       click(view!.container.querySelector("button")!);
       await flush();
@@ -297,7 +297,7 @@ describe("WorkspaceEmpty", () => {
     it("offers nothing to reopen when the asset was deleted", () => {
       useUi.setState({ workspaces: [dbWorkspace({ deletedTarget: true })] });
       render();
-      expect(text()).toContain("已删除");
+      expect(text()).toContain("Deleted");
       expect(buttons()).toEqual([]);
     });
   });
@@ -305,7 +305,7 @@ describe("WorkspaceEmpty", () => {
   it("offers no terminal in a tools workspace", () => {
     useUi.setState({ workspaces: [workspace({ kind: "tools" })] });
     const onNew = render();
-    expect(text()).toContain("此窗格暂无内容");
+    expect(text()).toContain("This pane is empty");
     expect(buttons()).toEqual([]);
     expect(onNew).not.toHaveBeenCalled();
   });

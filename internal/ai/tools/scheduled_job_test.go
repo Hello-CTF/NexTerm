@@ -26,7 +26,7 @@ func (f *fakeScheduledJobs) ValidateSchedule(_ context.Context, schedule, _ stri
 		return f.validateErr
 	}
 	if schedule == "@every 10s" {
-		return errors.New("定时任务的执行间隔不能短于 1 分钟")
+		return errors.New("Scheduled job runs must be at least 1 minute apart")
 	}
 	return nil
 }
@@ -67,11 +67,11 @@ func TestValidateScheduleJobArgs(t *testing.T) {
 		args    ScheduleJobArgs
 		wantErr string
 	}{
-		{"empty prompt", ScheduleJobArgs{Schedule: "0 9 * * *"}, "定时任务内容不能为空"},
-		{"blank prompt", ScheduleJobArgs{Prompt: "  ", Schedule: "0 9 * * *"}, "定时任务内容不能为空"},
+		{"empty prompt", ScheduleJobArgs{Schedule: "0 9 * * *"}, "Scheduled job prompt cannot be empty"},
+		{"blank prompt", ScheduleJobArgs{Prompt: "  ", Schedule: "0 9 * * *"}, "Scheduled job prompt cannot be empty"},
 		{"long prompt", ScheduleJobArgs{Prompt: strings.Repeat("x", scheduledJobPromptMax+1), Schedule: "0 9 * * *"}, "定时任务内容过长"},
 		{"long name", ScheduleJobArgs{Prompt: "p", Name: strings.Repeat("名", scheduledJobNameMax+1), Schedule: "0 9 * * *"}, "定时任务名称过长"},
-		{"missing schedule", ScheduleJobArgs{Prompt: "p"}, "schedule 不能为空"},
+		{"missing schedule", ScheduleJobArgs{Prompt: "p"}, "schedule cannot be empty"},
 		{"one-shot schedule", ScheduleJobArgs{Prompt: "p", Schedule: "@at 2026-01-02T09:00:00Z"}, "send_reminder"},
 		{"valid", ScheduleJobArgs{Prompt: " 检查磁盘 ", Name: " 巡检 ", Schedule: " 0 9 * * * ", Timezone: " Asia/Shanghai "}, ""},
 	} {
@@ -201,7 +201,7 @@ func TestScheduledJobPrecheckFailsBeforeConfirmation(t *testing.T) {
 		want string
 	}{
 		{`{"prompt":"p","schedule":"@every 10s"}`, "1 分钟"},
-		{`{"prompt":"","schedule":"0 9 * * *"}`, "定时任务内容不能为空"},
+		{`{"prompt":"","schedule":"0 9 * * *"}`, "Scheduled job prompt cannot be empty"},
 		{`{"prompt":"p","schedule":"@at 2026-01-02T09:00:00Z"}`, "send_reminder"},
 	} {
 		// A call that reached the confirmation step would interrupt instead of returning a failure.

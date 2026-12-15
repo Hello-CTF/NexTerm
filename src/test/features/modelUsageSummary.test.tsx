@@ -54,11 +54,11 @@ describe("Model usage summary", () => {
     const view = mount(createElement(UsageSummarySection));
     await flush();
     const text = view.container.textContent ?? "";
-    expect(text).toContain("对话");
-    expect(text).toContain("定时任务");
-    expect(text).toContain("子任务");
+    expect(text).toContain("Conversation");
+    expect(text).toContain("Scheduled tasks");
+    expect(text).toContain("Subtask");
     expect(text).toContain("公司 DeepSeek");
-    expect(text).toContain("未记录");
+    expect(text).toContain("Not recorded");
     expect(text).toContain("1.2k");
     expect(text).toContain("128");
     expect(text).toContain("1.5s");
@@ -78,7 +78,7 @@ describe("Model usage summary", () => {
     mocks.usageSummary.mockResolvedValue([]);
     const view = mount(createElement(UsageSummarySection));
     await flush();
-    expect(view.container.textContent).toContain("暂无已完成的 AI 任务");
+    expect(view.container.textContent).toContain("No completed AI tasks");
     view.unmount();
   });
 });

@@ -417,7 +417,7 @@ func TestDescribeLoginFailure(t *testing.T) {
 		{"refused ssh", newConnectError(ErrorKindRefused, "dial", "h", 22, "", errors.New("refused")), false, "refused", []string{"拒绝连接"}},
 		{"refused port", newConnectError(ErrorKindRefused, "dial", "h", 3306, "", errors.New("refused")), true, "refused", []string{"h:3306", "拒绝了连接"}},
 		{"timeout port", newConnectError(ErrorKindTimeout, "dial", "h", 3306, "", errors.New("t")), true, "timeout", []string{"超时"}},
-		{"canceled", newConnectError(ErrorKindCanceled, "dial", "h", 22, "", context.Canceled), false, "canceled", []string{"已取消"}},
+		{"canceled", newConnectError(ErrorKindCanceled, "dial", "h", 22, "", context.Canceled), false, "canceled", []string{"Canceled"}},
 		{"unclassified", errors.New("boom " + secret), false, "internal", []string{"重试"}},
 	}
 	for _, tc := range cases {

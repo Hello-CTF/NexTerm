@@ -96,12 +96,12 @@ function text(): string {
 
 async function mountCard() {
   mounted = withClient(createElement(SyncBundleCard));
-  clickButton(mounted!.container, "导出资产包");
+  clickButton(mounted!.container, "Export asset bundle");
   await flushUntil(() => text().includes("web-01"));
 }
 
 function openImport() {
-  clickButton(mounted!.container, "导入资产包");
+  clickButton(mounted!.container, "Import asset bundle");
 }
 
 function exportRow(name: string): HTMLElement {
@@ -112,7 +112,7 @@ function exportRow(name: string): HTMLElement {
 
 function exportButton(): HTMLButtonElement {
   const btn = [...mounted!.container.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === "导出资产包（.nxbm）",
+    (b) => b.textContent?.trim() === "Export asset bundle (.nxbm)",
   ) as HTMLButtonElement | undefined;
   if (!btn) throw new Error("export button not found");
   return btn;
@@ -124,7 +124,7 @@ describe("SyncBundleCard single .nxbm export format", () => {
     expect(exportButton().disabled).toBe(true);
     click(exportRow("web-01").querySelector('input[type="checkbox"]')!);
     expect(exportButton().disabled).toBe(false);
-    expect(text()).toContain("未设置口令");
+    expect(text()).toContain("No passphrase set");
     expect(mounted!.container.querySelector("#bundle-password")).not.toBeNull();
   });
 
@@ -133,7 +133,7 @@ describe("SyncBundleCard single .nxbm export format", () => {
     click(exportRow("web-01").querySelector('input[type="checkbox"]')!);
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#bundle-password")!, "correct-horse");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#bundle-password2")!, "battery-staple");
-    expect(text()).toContain("两次输入的导出口令不一致");
+    expect(text()).toContain("The two export passphrases do not match");
     expect(exportButton().disabled).toBe(true);
 
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#bundle-password2")!, "correct-horse");
@@ -146,7 +146,7 @@ describe("SyncBundleCard single .nxbm export format", () => {
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#bundle-password")!, "correct-horse");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>("#bundle-password2")!, "correct-horse");
     click(exportButton());
-    await flushUntil(() => text().includes("已加密导出"));
+    await flushUntil(() => text().includes("Exported with encryption"));
 
     expect(mocks.saveWailsFile).toHaveBeenCalledOnce();
     expect(String(mocks.saveWailsFile.mock.calls[0]?.[0])).toContain(".nxbm");
@@ -163,13 +163,13 @@ describe("SyncBundleCard single .nxbm export format", () => {
     await mountCard();
     click(exportRow("web-01").querySelector('input[type="checkbox"]')!);
     click(exportButton());
-    await flushUntil(() => text().includes("已导出"));
+    await flushUntil(() => text().includes("Exported"));
 
     expect(mocks.writeBundleFile).toHaveBeenCalledOnce();
     const [, content, password] = mocks.writeBundleFile.mock.calls[0] as [string, string, string];
     expect(JSON.parse(content).protocol).toBe(1);
     expect(password).toBe("");
-    expect(text()).toContain("已导出");
+    expect(text()).toContain("Exported");
   });
 });
 
@@ -177,14 +177,14 @@ describe("SyncBundleCard encrypted import", () => {
   it("prompts for a passphrase after reading an encrypted bundle on desktop and rereads the same file with it", async () => {
     mocks.openWailsFile.mockResolvedValue("/home/user/backup.nxbm");
     mocks.readBundleFile
-      .mockRejectedValueOnce({ code: "bad_param", message: "资产包已加密，请提供口令" })
+      .mockRejectedValueOnce({ code: "bad_param", message: "The asset bundle is encrypted. Provide the passphrase." })
       .mockResolvedValue(
         JSON.stringify({ protocol: 1, origin: "other", exportedAt: Date.now(), groups: [], assets: [], creds: [] }),
       );
     mocks.promptText.mockResolvedValue("correct-horse");
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("确认导入 0 条资产"));
 
     expect(mocks.promptText).toHaveBeenCalledOnce();
@@ -197,23 +197,23 @@ describe("SyncBundleCard encrypted import", () => {
   it("shows the decryption failure reason for an incorrect passphrase", async () => {
     mocks.openWailsFile.mockResolvedValue("/home/user/backup.nxbm");
     mocks.readBundleFile
-      .mockRejectedValueOnce({ code: "bad_param", message: "资产包已加密，请提供口令" })
-      .mockRejectedValue({ code: "decrypt", message: "资产包解密失败：口令错误或数据已被篡改" });
+      .mockRejectedValueOnce({ code: "bad_param", message: "The asset bundle is encrypted. Provide the passphrase." })
+      .mockRejectedValue({ code: "decrypt", message: "Asset bundle decryption failed: the passphrase is wrong or the data has been tampered with" });
     mocks.promptText.mockResolvedValue("wrong-password");
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flushUntil(() => text().includes("口令错误或数据已被篡改"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 
   it("returns quietly when passphrase entry is canceled without reporting an error or importing", async () => {
     mocks.openWailsFile.mockResolvedValue("/home/user/backup.nxbm");
-    mocks.readBundleFile.mockRejectedValue({ code: "bad_param", message: "资产包已加密，请提供口令" });
+    mocks.readBundleFile.mockRejectedValue({ code: "bad_param", message: "The asset bundle is encrypted. Provide the passphrase." });
     mocks.promptText.mockResolvedValue(null);
     await mountCard();
     openImport();
-    clickButton(mounted!.container, "选择资产包文件…");
+    clickButton(mounted!.container, "Choose asset bundle file…");
     await flush();
     expect(text()).not.toContain("口令错误");
     expect(mocks.readBundleFile).toHaveBeenCalledTimes(1);

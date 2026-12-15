@@ -45,7 +45,7 @@ func TestCompareNameExtraction(t *testing.T) {
 		t.Fatalf("transcript name=%q", transcript.name)
 	}
 	permission := mustEntity(t, "global", KindAIPermission, aiPermissionObject{ID: "global", Mode: "ask", UpdatedAt: 1})
-	if permission.name != "全局 AI 权限" {
+	if permission.name != "Global AI permissions" {
 		t.Fatalf("ai_permission name=%q", permission.name)
 	}
 	// Falls back to the id when the name is missing or the payload is corrupt.
