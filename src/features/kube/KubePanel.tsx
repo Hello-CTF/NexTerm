@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { kubeApi, type KubeExecPlugin, type KubeResource, type KubeResourceRef, type KubeRow } from "../../ipc/kubeApi";
+import { WEB } from "../../ipc/env";
 import { useUi } from "../../app/store";
 import { ask, promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -267,7 +268,8 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
               {selected.name}
             </span>
             <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
-            {forwardKind && (
+            {/* Port forwarding is desktop only: in the browser its port would open on the NexTerm host. */}
+            {forwardKind && !WEB && (
               <button type="button" className="nx-btn nx-btn-outline" disabled={!can.portForward} title={can.portForward ? undefined : denied} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
             )}
             {isScalable(resource) && (

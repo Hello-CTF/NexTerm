@@ -21,11 +21,14 @@ import (
 )
 
 type Service struct {
-	provider         DialerProvider
-	sessionHost      func(context.Context, string) (string, error)
-	rules            RuleStore
-	isProduction     func(context.Context, string) (bool, error)
-	kube             KubeForwarder
+	provider     DialerProvider
+	sessionHost  func(context.Context, string) (string, error)
+	rules        RuleStore
+	isProduction func(context.Context, string) (bool, error)
+	kube         KubeForwarder
+	// desktop is false in server mode, where a kube forward's port on the NexTerm host would be reachable by
+	// other users and processes there with the owner's cluster credentials.
+	desktop          bool
 	env              Environment
 	reconnect        ReconnectPolicy
 	dialTimeout      time.Duration
@@ -74,6 +77,7 @@ func NewService(config Config) *Service {
 		rules:            config.Rules,
 		isProduction:     config.IsProduction,
 		kube:             config.Kube,
+		desktop:          config.Policy.Desktop,
 		env:              config.Policy.Environment(),
 		reconnect:        reconnect,
 		dialTimeout:      config.DialTimeout,

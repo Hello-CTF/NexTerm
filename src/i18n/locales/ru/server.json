@@ -1097,6 +1097,7 @@
   "Kubernetes changes in a production environment require typing the actual environment name to confirm": "Для изменений Kubernetes в производственной среде нужно подтвердить их, введя точное имя среды",
   "Kubernetes clusters are not available here": "Кластеры Kubernetes здесь недоступны",
   "Kubernetes port forwarding is not available here": "Проброс портов Kubernetes здесь недоступен",
+  "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials": "Проброс портов Kubernetes доступен только в настольном приложении: в браузере его порт открылся бы на хосте NexTerm, где другие пользователи могли бы обратиться к кластеру с вашими учётными данными",
   "Kubernetes resource or workload change": "Изменение ресурсов или рабочих нагрузок Kubernetes",
   "Last activity": "Последняя активность",
   "Latest resolution by the running helper": "Последний разбор в работающем helper",

@@ -2748,7 +2748,6 @@
   "In progress": "進行中",
   "In progress, amount unknown": "実行中、進捗は不明",
   "In sync": "一致",
-  "In the browser, the port listens on the host running NexTerm, not on this computer.": "ブラウザーでは、ポートはこのコンピューターではなく NexTerm を実行しているホストで待ち受けます。",
   "In use": "使用中",
   "In use. Turn off data masking or switch to another model first.": "使用中です。先にマスキングをオフにするか、別のモデルに切り替えてください",
   "In use: {join}": "使用中：{join}",

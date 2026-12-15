@@ -80,6 +80,9 @@ func (s *Service) kubeForwarder() (KubeForwarder, error) {
 	if s.kube == nil {
 		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes port forwarding is not available here"))
 	}
+	if !s.desktop {
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials"))
+	}
 	return s.kube, nil
 }
 

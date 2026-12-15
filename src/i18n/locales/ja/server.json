@@ -1097,6 +1097,7 @@
   "Kubernetes changes in a production environment require typing the actual environment name to confirm": "本番環境での Kubernetes の変更には、確認のため実際の環境名を入力する必要があります",
   "Kubernetes clusters are not available here": "ここでは Kubernetes クラスターを使用できません",
   "Kubernetes port forwarding is not available here": "ここでは Kubernetes のポートフォワーディングを利用できません",
+  "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials": "Kubernetes のポートフォワーディングはデスクトップアプリでのみ使えます。ブラウザーではポートが NexTerm のホストで開き、他のユーザーがあなたの認証情報でクラスターに届いてしまいます",
   "Kubernetes resource or workload change": "Kubernetes リソースまたはワークロードの変更",
   "Last activity": "最終アクティビティ",
   "Latest resolution by the running helper": "実行中の helper の直近の解決結果",

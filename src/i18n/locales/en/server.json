@@ -1097,6 +1097,7 @@
   "Kubernetes changes in a production environment require typing the actual environment name to confirm": "Kubernetes changes in a production environment require typing the actual environment name to confirm",
   "Kubernetes clusters are not available here": "Kubernetes clusters are not available here",
   "Kubernetes port forwarding is not available here": "Kubernetes port forwarding is not available here",
+  "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials": "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials",
   "Kubernetes resource or workload change": "Kubernetes resource or workload change",
   "Last activity": "Last activity",
   "Latest resolution by the running helper": "Latest resolution by the running helper",

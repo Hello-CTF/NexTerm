@@ -366,6 +366,22 @@ func TestKubeForwardBindAddressAndValidation(t *testing.T) {
 	}
 }
 
+// In server mode a kube forward's port would open on the NexTerm host, where other users and processes reach the
+// cluster with the owner's credentials, so it is refused.
+func TestKubeForwardIsDesktopOnly(t *testing.T) {
+	kube := &fakeKube{pods: []string{"echo-1"}}
+	server := NewService(Config{Kube: kube, Policy: Policy{Desktop: false}})
+	defer server.Close()
+	_, err := server.CreateKube(context.Background(), CreateKubeArgs{Target: webService})
+	var ipcErr *ipc.Error
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeUnsupported || !strings.Contains(ipcErr.Message, "desktop app") {
+		t.Fatalf("server-mode kube forward err = %v", err)
+	}
+	if len(server.List()) != 0 || len(kube.auditList()) != 0 || kube.guarded != 0 {
+		t.Fatal("a refused kube forward reached the cluster")
+	}
+}
+
 func TestKubeForwardsEndWithTheirLoginSession(t *testing.T) {
 	kube := &fakeKube{echo: startEchoServer(t), pods: []string{"echo-1"}}
 	service := newKubeService(t, kube)

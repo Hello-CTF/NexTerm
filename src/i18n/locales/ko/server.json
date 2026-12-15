@@ -1097,6 +1097,7 @@
   "Kubernetes changes in a production environment require typing the actual environment name to confirm": "프로덕션 환경에서 Kubernetes를 변경하려면 확인을 위해 실제 환경 이름을 입력해야 합니다",
   "Kubernetes clusters are not available here": "여기서는 Kubernetes 클러스터를 사용할 수 없습니다",
   "Kubernetes port forwarding is not available here": "여기서는 Kubernetes 포트 포워딩을 사용할 수 없습니다",
+  "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials": "Kubernetes 포트 포워딩은 데스크톱 앱에서만 쓸 수 있습니다. 브라우저에서는 포트가 NexTerm 호스트에서 열려 다른 사용자가 당신의 자격 증명으로 클러스터에 접근할 수 있습니다",
   "Kubernetes resource or workload change": "Kubernetes 리소스 또는 워크로드 변경",
   "Last activity": "마지막 활동",
   "Latest resolution by the running helper": "실행 중인 helper의 가장 최근 확인",

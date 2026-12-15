@@ -1097,6 +1097,7 @@
   "Kubernetes changes in a production environment require typing the actual environment name to confirm": "Kubernetes-Änderungen in einer Produktionsumgebung erfordern zur Bestätigung die Eingabe des tatsächlichen Umgebungsnamens",
   "Kubernetes clusters are not available here": "Kubernetes-Cluster sind hier nicht verfügbar",
   "Kubernetes port forwarding is not available here": "Kubernetes-Portweiterleitung ist hier nicht verfügbar",
+  "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials": "Kubernetes-Portweiterleitung gibt es nur in der Desktop-App: im Browser würde ihr Port auf dem NexTerm-Host geöffnet, wo andere Benutzer den Cluster mit Ihren Zugangsdaten erreichen könnten",
   "Kubernetes resource or workload change": "Änderung an Kubernetes-Ressourcen oder Workloads",
   "Last activity": "Letzte Aktivität",
   "Latest resolution by the running helper": "Letzte Auflösung des laufenden Helpers",

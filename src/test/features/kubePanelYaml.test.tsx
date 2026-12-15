@@ -23,6 +23,19 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   closeWatch: vi.fn(),
   retryYaml: vi.fn(),
+  web: false,
+}));
+vi.mock("../../ipc/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ipc/env")>();
+  return {
+    ...actual,
+    get WEB() {
+      return mocks.web;
+    },
+  };
+});
+vi.mock("../../features/kube/KubePortForward", () => ({
+  KubePortForward: (props: { kind: string; name: string }) => createElement("div", { "data-testid": "forward-dialog" }, `forward ${props.kind}/${props.name}`),
 }));
 const PRODUCTION_CHALLENGE = {
   kind: "kube_production_confirmation",
@@ -84,6 +97,7 @@ let mounted: MountedView | undefined;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.web = false;
   document.body.replaceChildren();
   mocks.info.mockResolvedValue({ server: "https://k:6443", version: "v1.31.0", defaultNamespace: "apps", resources: [DEPLOYMENTS, PODS], partialErrors: [] });
   mocks.namespaces.mockResolvedValue(["apps", "kube-system"]);
@@ -150,5 +164,20 @@ describe("KubePanel YAML actions", () => {
     await flushUntil(() => mocks.watch.mock.calls.length === 2 && text().includes("web-1"));
     clickButton(mounted!.container, "Create from YAML");
     await flushUntil(() => text().includes("create in []"));
+  });
+
+  it("offers port forwarding on the desktop only", async () => {
+    mocks.access.mockResolvedValue({ delete: true, patch: true, scale: true, exec: true, logs: true, portForward: true, checked: true });
+    mountPanel();
+    await selectWeb();
+    await flushUntil(() => text().includes("Port forward"));
+    clickButton(document.body, "Port forward");
+    await flushUntil(() => text().includes("forward pod/web-1"));
+    mounted?.unmount();
+    mocks.web = true;
+    mountPanel();
+    await selectWeb();
+    await flushUntil(() => text().includes("Edit"));
+    expect(text()).not.toContain("Port forward");
   });
 });

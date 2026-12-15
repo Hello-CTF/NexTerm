@@ -2796,7 +2796,6 @@
   "In progress": "In Bearbeitung",
   "In progress, amount unknown": "Läuft, Fortschritt unbekannt",
   "In sync": "Übereinstimmend",
-  "In the browser, the port listens on the host running NexTerm, not on this computer.": "Im Browser lauscht der Port auf dem Host, auf dem NexTerm läuft, nicht auf diesem Computer.",
   "In use": "Aktiv",
   "In use. Turn off data masking or switch to another model first.": "In Verwendung. Deaktivieren Sie zuerst die Maskierung oder wechseln Sie zu einem anderen Modell.",
   "In use: {join}": "In Verwendung: {join}",

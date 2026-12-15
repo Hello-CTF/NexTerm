@@ -1097,6 +1097,7 @@
   "Kubernetes changes in a production environment require typing the actual environment name to confirm": "在生产环境中修改 Kubernetes 需要输入实际的环境名进行确认",
   "Kubernetes clusters are not available here": "此处不支持 Kubernetes 集群",
   "Kubernetes port forwarding is not available here": "此处不支持 Kubernetes 端口转发",
+  "Kubernetes port forwarding is only available in the desktop app: in the browser its port would open on the NexTerm host, where other users could reach the cluster with your credentials": "Kubernetes 端口转发仅在桌面应用中可用：在浏览器中，其端口会在 NexTerm 主机上打开，其他用户可借此以你的凭据访问集群",
   "Kubernetes resource or workload change": "Kubernetes 资源或工作负载变更",
   "Last activity": "最后活动",
   "Latest resolution by the running helper": "运行中 helper 最近一次解析",
