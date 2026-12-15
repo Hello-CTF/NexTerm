@@ -65,6 +65,7 @@ import {
 import { terminalLinkDeps } from "./terminalLinkActions";
 import { attachTerminalTargets } from "./terminalTargets";
 import { extractTerminalLinks, type DetectedTarget, type ExtractedLink } from "./terminalLinkProvider";
+import { terminalRecentLines } from "./terminalRecentLines";
 import { measureTerminalGeometry, resizeTerminalToGridPreservingSelection } from "./terminalGeometry";
 import { TerminalGridCoordinator, type TerminalGrid } from "./terminalGrid";
 import { productionGridRuntime } from "./gridRuntimeAdapter";
@@ -144,6 +145,8 @@ export interface TerminalHandle {
   hoveredTarget?: () => DetectedTarget | null;
   // URLs found in the visible screen and recent scrollback, with their surrounding text.
   extractLinks?: (maxScrollbackRows?: number) => ExtractedLink[];
+  // Text of the last rows up to the cursor, wrapped rows joined, for voice input context.
+  recentLines?: (rows: number) => string[];
 }
 
 export type { TerminalLinkMenuRequest } from "./terminalLinks";
@@ -661,6 +664,7 @@ export function XtermView(props: XtermViewProps) {
       openLink,
       hoveredTarget: () => links.hoveredTarget(),
       extractLinks: (maxScrollbackRows) => extractTerminalLinks(term, maxScrollbackRows),
+      recentLines: (rows) => terminalRecentLines(term, rows),
     });
 
     let ephemeral: boolean | undefined;

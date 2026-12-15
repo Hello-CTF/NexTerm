@@ -166,9 +166,11 @@ describe("voice input settings card", () => {
     expect(input("单次录音上限（秒）")?.value).toBe("0");
     setInputValue(input("单次录音上限（秒）")!, "120");
     act(() => input("提示音")!.click());
+    expect(mounted!.container.textContent).toContain("仅火山引擎使用");
+    act(() => input("使用上下文")!.click());
     await act(async () => saveButton().click());
     await flush();
-    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120, sounds: true }));
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120, sounds: true, useContext: true }));
   });
 
   it("marks a tested configuration verified, saving it at once when nothing else changed", async () => {

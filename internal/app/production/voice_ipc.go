@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/voice"
@@ -51,6 +53,8 @@ type voiceSettingsDTO struct {
 	Hotwords []string `json:"hotwords"`
 	// Corrections replace recurring misrecognitions in every final transcript.
 	Corrections []voiceCorrectionDTO `json:"corrections"`
+	// UseContext sends recent terminal output or conversation to the speech provider and the cleanup model.
+	UseContext bool `json:"useContext"`
 	// Verified is set when a test from the settings card succeeded with exactly this service, endpoint, model, key
 	// source and key. It is read-only.
 	Verified bool `json:"verified"`
@@ -81,6 +85,8 @@ type voiceStartRequest struct {
 	// Test runs this session with unsaved settings from the settings card instead of the stored ones. A masked key
 	// stands for the stored key of the same service. A successful stop returns a token for voice_settings_set.
 	Test *voiceSettingsDTO `json:"test,omitempty"`
+	// Context is recent terminal output or conversation; it is used only when the settings turn context on.
+	Context string `json:"context,omitempty"`
 }
 
 type voiceStartDTO struct {
@@ -124,6 +130,8 @@ type voiceCleanupRequest struct {
 	// Target is "chat" or "terminal"; it picks the configured style unless Style is set.
 	Target string `json:"target"`
 	Style  string `json:"style,omitempty"`
+	// Context is recent terminal output or conversation; it is used only when the settings turn context on.
+	Context string `json:"context,omitempty"`
 }
 
 type voiceCleanupDTO struct {
@@ -147,6 +155,9 @@ type voiceRuntime struct {
 	open func(ctx context.Context, credentials voice.Credentials, options voice.StreamOptions) (voice.Stream, error)
 	// generate runs a cleanup model call; nil uses the profile manager.
 	generate func(ctx context.Context, profileID string) (voice.Generator, error)
+	// protect masks private values in text bound for the speech provider with the AI privacy engine; nil, or a nil
+	// exchange when the user turned the engine off, leaves it unchanged.
+	protect func(ctx context.Context, text string) (string, error)
 
 	verifyMu sync.Mutex
 	// tests are the running test sessions and the configuration each tests, by session ID.
@@ -234,12 +245,21 @@ func (r *voiceRuntime) redeemVerify(owner string, input voiceSettingsDTO) bool {
 	return true
 }
 
-func newVoiceRuntime(database *store.Store, manager *profiles.Manager, shared bool) *voiceRuntime {
+func newVoiceRuntime(database *store.Store, manager *profiles.Manager, privacyManager *privacy.Manager, shared bool) *voiceRuntime {
 	runtime := &voiceRuntime{
 		service:  voice.NewService(),
 		settings: voice.NewSettingsStore(database, database.SecretProtector),
 		shared:   shared,
 		open:     voice.Open,
+	}
+	if privacyManager != nil {
+		runtime.protect = func(ctx context.Context, text string) (string, error) {
+			exchange, err := privacyManager.Exchange(ctx)
+			if err != nil || exchange == nil {
+				return text, err
+			}
+			return exchange.Protect(ctx, text)
+		}
 	}
 	if manager != nil {
 		runtime.profiles = manager
@@ -415,6 +435,9 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 		return voiceStartDTO{}, err
 	}
 	options := voice.StreamOptions{Language: settings.Language, RetryAttempts: settings.RetryAttempts, Hotwords: settings.Hotwords}
+	if settings.UseContext && settings.Provider.TakesContext() {
+		options.Context = r.providerContext(ctx, input.Context)
+	}
 	if language := strings.TrimSpace(input.Language); language != "" {
 		options.Language = language
 	}
@@ -459,6 +482,20 @@ func (r *voiceRuntime) append(ctx context.Context, input voiceAppendRequest) (vo
 		return voiceAppendDTO{}, voiceIPCError(err)
 	}
 	return voiceAppendDTO{Partial: voice.CleanTranscript(partial, true)}, nil
+}
+
+// providerContext cleans the client's context for a speech provider: secrets matched by pattern are scrubbed, and the
+// AI privacy engine, when on, masks what it detects. If the engine is required but cannot run, no context is sent.
+func (r *voiceRuntime) providerContext(ctx context.Context, raw string) []string {
+	lines := voice.ContextLines(tools.RedactText(raw))
+	if len(lines) == 0 || r.protect == nil {
+		return lines
+	}
+	protected, err := r.protect(ctx, strings.Join(lines, "\n"))
+	if err != nil {
+		return nil
+	}
+	return voice.ContextLines(protected)
 }
 
 // finalize applies the corrections to a transcript the browser's own recognizer produced, which never passes through
@@ -508,6 +545,10 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 		return voiceCleanupDTO{}, err
 	}
 	options := voice.CleanupOptions{Style: style, Language: settings.Language, Hotwords: settings.Hotwords, Corrections: settings.Corrections}
+	if settings.UseContext {
+		// The cleanup call goes through the profile's client, whose privacy guard covers the whole prompt.
+		options.Context = voice.ContextLines(tools.RedactText(input.Context))
+	}
 	result, err := voice.Cleanup(ctx, generate, options, input.Text)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -599,6 +640,7 @@ func voiceSettingsToDTO(settings voice.Settings, verified bool) voiceSettingsDTO
 		SilenceAutoStopSeconds: settings.AutoStopSeconds(), MaxRecordingSeconds: settings.MaxRecordingSeconds,
 		Sounds: settings.Sounds, Verified: verified,
 		Hotwords: append([]string{}, settings.Hotwords...), Corrections: []voiceCorrectionDTO{},
+		UseContext: settings.UseContext,
 	}
 	for _, correction := range settings.Corrections {
 		dto.Corrections = append(dto.Corrections, voiceCorrectionDTO{From: correction.From, To: correction.To})
@@ -615,7 +657,7 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
 		RetryAttempts: input.RetryAttempts, SilenceThresholdDB: input.SilenceThresholdDB,
 		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds, MaxRecordingSeconds: input.MaxRecordingSeconds,
-		Sounds: input.Sounds, Hotwords: input.Hotwords,
+		Sounds: input.Sounds, Hotwords: input.Hotwords, UseContext: input.UseContext,
 	}
 	for _, correction := range input.Corrections {
 		settings.Corrections = append(settings.Corrections, voice.Correction{From: correction.From, To: correction.To})

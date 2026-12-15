@@ -150,3 +150,25 @@ func TestServiceFinalizesTheTranscript(t *testing.T) {
 		t.Fatalf("Stop = %q, %v", text, err)
 	}
 }
+
+func TestVolcengineCorpusCarriesDialogContextNewestFirst(t *testing.T) {
+	corpus := volcengineCorpus(StreamOptions{Hotwords: []string{"NexTerm"}, Context: []string{"old line", "new line"}})
+	var parsed struct {
+		Hotwords []struct {
+			Word string `json:"word"`
+		} `json:"hotwords"`
+		ContextType string `json:"context_type"`
+		ContextData []struct {
+			Text string `json:"text"`
+		} `json:"context_data"`
+	}
+	if err := json.Unmarshal([]byte(corpus), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed.ContextType != "dialog_ctx" || len(parsed.ContextData) != 2 || parsed.ContextData[0].Text != "new line" || parsed.Hotwords[0].Word != "NexTerm" {
+		t.Fatalf("corpus = %s", corpus)
+	}
+	if volcengineCorpus(StreamOptions{}) != "" {
+		t.Fatal("empty corpus sent")
+	}
+}

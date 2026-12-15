@@ -4010,6 +4010,7 @@ export type VoiceCleanupRequest = {
   text: string;
   target: string;
   style?: string;
+  context?: string;
 };
 
 export type VoiceCorrectionDTO = {
@@ -4052,6 +4053,7 @@ export type VoiceSettingsDTO = {
   sounds: boolean;
   hotwords: string[];
   corrections: VoiceCorrectionDTO[];
+  useContext: boolean;
   verified: boolean;
   verifyToken?: string;
 };
@@ -4066,6 +4068,7 @@ export type VoiceStartDTO = {
 export type VoiceStartRequest = {
   language?: string;
   test?: VoiceSettingsDTO | null;
+  context?: string;
 };
 
 export type VoiceStopDTO = {

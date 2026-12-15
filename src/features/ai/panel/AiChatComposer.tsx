@@ -17,7 +17,7 @@ import { PLAN_MODE_HINT, statusText, MODE_LABEL, appliedPermissionMode, permissi
 import type { AiChatCtx } from "./aiChatCtx";
 import { t } from "../../../i18n";
 import { refSourceHint, revealRefSource } from "../refSource";
-import { useComposerVoice } from "../../voice/ComposerVoice";
+import { conversationVoiceContext, useComposerVoice } from "../../voice/ComposerVoice";
 
 export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
   const chatPrivacy = useChatPrivacy(ctx.tabKey);
@@ -44,7 +44,7 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
   // Soft keyboards have no Shift+Enter, so on touch screens Enter starts a new line and the send button sends.
   const touch = useCoarsePointer() || isMobileShell();
   // Voice input fills the message field; see features/voice/ComposerVoice.
-  const voice = useComposerVoice({ inputRef, setInput, touch, mobile: isMobileShell() });
+  const voice = useComposerVoice({ inputRef, setInput, touch, mobile: isMobileShell(), context: () => conversationVoiceContext(conv.items) });
   // The indicator names the mode tool calls here are decided with, and why it applies.
   const applied = perm ? appliedPermissionMode(perm.mode, aiScopeProduction?.production === true) : null;
   const permReason = applied?.capped

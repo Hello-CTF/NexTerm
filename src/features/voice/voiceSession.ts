@@ -289,6 +289,10 @@ export class VoiceController {
   // Recording length: when it began and how long it may run.
   private recordingStartedAt = 0;
   private limitMs = 0;
+  // Recent terminal output or conversation captured at the start of the recording, when the settings allow it.
+  private context = "";
+  /** Supplies recent terminal output or conversation; read only when the settings turn context on. */
+  contextSource: (() => string) | null = null;
 
   constructor(
     readonly target: VoiceTarget,
@@ -366,6 +370,14 @@ export class VoiceController {
     }
     if (generation !== this.generation) return;
     this.settings = settings;
+    this.context = "";
+    if (settings.useContext && this.contextSource) {
+      try {
+        this.context = this.contextSource();
+      } catch {
+        this.context = "";
+      }
+    }
     const style = styleFor(this.target, settings);
     if (!isRemoteProvider(settings.provider)) {
       this.dispatch({ type: "start", engine: "browser", style });
@@ -426,7 +438,7 @@ export class VoiceController {
   private async startRemote(generation: number): Promise<void> {
     const capture = this.deps.capture();
     this.capture = capture;
-    const session = this.deps.api.start().then(
+    const session = (this.context ? this.deps.api.start({ context: this.context }) : this.deps.api.start()).then(
       (started) => ({ ok: true as const, started }),
       (cause: unknown) => ({ ok: false as const, cause }),
     );
@@ -652,7 +664,9 @@ export class VoiceController {
     let cleaned: string | null = null;
     let note: string | null = null;
     try {
-      const result = await this.deps.api.cleanup(raw, this.target, this.current.style);
+      const result = this.context
+        ? await this.deps.api.cleanup(raw, this.target, this.current.style, this.context)
+        : await this.deps.api.cleanup(raw, this.target, this.current.style);
       if (result.applied) cleaned = result.text;
       else note = result.reason ?? "rejected";
     } catch (cause) {

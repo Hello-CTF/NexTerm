@@ -21,6 +21,19 @@ export function insertAtCaret(value: string, caret: number, text: string): { val
   return { value: `${before}${insert}${after}`, caret: at + insert.length };
 }
 
+/** The last few turns of a conversation as context: who spoke and what, newest last, each turn shortened. */
+export function conversationVoiceContext(items: readonly { role: string; text?: string }[], turns = 6, perTurn = 600): string {
+  const picked: string[] = [];
+  for (let i = items.length - 1; i >= 0 && picked.length < turns; i -= 1) {
+    const item = items[i];
+    if ((item.role !== "user" && item.role !== "assistant") || !item.text?.trim()) continue;
+    const text = item.text.trim();
+    const clipped = text.length > perTurn ? `${text.slice(0, perTurn)}…` : text;
+    picked.push(clipped.split("\n").map((line) => `${item.role === "user" ? "User" : "Assistant"}: ${line}`).join("\n"));
+  }
+  return picked.reverse().join("\n");
+}
+
 /** Replaces the last occurrence of previous with next; null when the user already edited it away. */
 export function replaceInserted(value: string, previous: string, next: string): string | null {
   const index = value.lastIndexOf(previous);
@@ -37,13 +50,19 @@ export function useComposerVoice({
   setInput,
   touch,
   mobile,
+  context,
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   setInput: Dispatch<SetStateAction<string>>;
   touch: boolean;
   mobile: boolean;
+  /** Recent conversation, read only when the settings turn context on. */
+  context?: () => string;
 }): { button: ReactNode; panel: ReactNode } {
   const { controller, state } = useVoiceInput("chat");
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  controller.contextSource = () => contextRef.current?.() ?? "";
   // The text this recording put into the field, so switching versions replaces it.
   const inserted = useRef<string | null>(null);
   const replaceNext = useRef(false);

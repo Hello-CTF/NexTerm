@@ -46,6 +46,11 @@ func (p Provider) Remote() bool {
 	return p == ProviderOpenAI || p == ProviderDashScope || p == ProviderVolcengine
 }
 
+// TakesContext reports whether the provider has a field for recent dialog context.
+func (p Provider) TakesContext() bool {
+	return p == ProviderVolcengine
+}
+
 // Streaming reports whether the provider returns text while audio is still arriving.
 func (p Provider) Streaming() bool {
 	return p == ProviderDashScope || p == ProviderVolcengine
@@ -84,6 +89,8 @@ type StreamOptions struct {
 	RetryAttempts int
 	// Hotwords bias recognition towards these spellings where the provider has a field for them.
 	Hotwords []string
+	// Context is recent terminal output or conversation, oldest line first, for providers that take dialog context.
+	Context []string
 }
 
 // Stream is one recognition session.

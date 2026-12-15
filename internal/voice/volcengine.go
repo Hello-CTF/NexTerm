@@ -170,19 +170,39 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	return nil
 }
 
-// volcengineCorpus is request.corpus.context: a JSON string holding the hotwords.
+// volcengineHotwordTokens is Volcengine's limit on hotwords passed in the request, by this package's estimate.
+const volcengineHotwordTokens = 100
+
+// volcengineCorpus is request.corpus.context: a JSON string with the hotwords and, as dialog context, the recent
+// lines newest first.
 func volcengineCorpus(options StreamOptions) string {
-	if len(options.Hotwords) == 0 {
+	if len(options.Hotwords) == 0 && len(options.Context) == 0 {
 		return ""
 	}
 	type word struct {
 		Word string `json:"word"`
 	}
+	type turn struct {
+		Text string `json:"text"`
+	}
 	context := struct {
-		Hotwords []word `json:"hotwords"`
+		Hotwords    []word `json:"hotwords,omitempty"`
+		ContextType string `json:"context_type,omitempty"`
+		ContextData []turn `json:"context_data,omitempty"`
 	}{}
+	// Hotwords sent directly are limited to about 100 tokens; the rest still reach the cleanup prompt.
+	budget := volcengineHotwordTokens
 	for _, term := range options.Hotwords {
-		context.Hotwords = append(context.Hotwords, word{Word: term})
+		if cost := contextTokens(term); cost <= budget {
+			context.Hotwords = append(context.Hotwords, word{Word: term})
+			budget -= cost
+		}
+	}
+	if len(options.Context) > 0 {
+		context.ContextType = "dialog_ctx"
+		for i := len(options.Context) - 1; i >= 0; i-- {
+			context.ContextData = append(context.ContextData, turn{Text: options.Context[i]})
+		}
 	}
 	encoded, err := json.Marshal(context)
 	if err != nil {

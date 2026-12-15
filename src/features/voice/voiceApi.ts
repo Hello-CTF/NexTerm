@@ -39,6 +39,7 @@ export function defaultVoiceSettings(): VoiceSettings {
     verified: false,
     hotwords: [],
     corrections: [],
+    useContext: false,
   };
 }
 
@@ -49,13 +50,14 @@ export interface VoiceApi {
   settings: () => Promise<VoiceSettings>;
   saveSettings: (settings: VoiceSettings) => Promise<VoiceSettings>;
   /** Starts a session; test runs it with unsaved settings from the settings card. */
-  start: (options?: { language?: string; test?: VoiceSettings }) => Promise<VoiceStartDTO>;
+  start: (options?: { language?: string; test?: VoiceSettings; context?: string }) => Promise<VoiceStartDTO>;
   append: (sessionId: string, seq: number, audio: string) => Promise<VoiceAppendDTO>;
   stop: (sessionId: string) => Promise<VoiceStopDTO>;
   /** Applies the correction table to a transcript of the browser's own recognizer; test uses unsaved settings. */
   finalize: (text: string, test?: VoiceSettings) => Promise<VoiceFinalizeDTO>;
   cancel: (sessionId: string) => Promise<unknown>;
-  cleanup: (text: string, target: VoiceTarget, style?: VoiceStyle) => Promise<VoiceCleanupDTO>;
+  /** context is recent terminal output or conversation; the backend uses it only when the settings turn it on. */
+  cleanup: (text: string, target: VoiceTarget, style?: VoiceStyle, context?: string) => Promise<VoiceCleanupDTO>;
 }
 
 export const voiceApi: VoiceApi = {
@@ -66,7 +68,8 @@ export const voiceApi: VoiceApi = {
   stop: (sessionId) => call("voice_stop", { sessionId }),
   finalize: (text, test) => call("voice_finalize", test ? { text, test } : { text }),
   cancel: (sessionId) => call("voice_cancel", { sessionId }),
-  cleanup: (text, target, style) => call("voice_cleanup", style ? { text, target, style } : { text, target }),
+  cleanup: (text, target, style, context) =>
+    call("voice_cleanup", { text, target, ...(style ? { style } : {}), ...(context ? { context } : {}) }),
 };
 
 export function isRemoteProvider(provider: string): boolean {

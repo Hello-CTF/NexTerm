@@ -572,3 +572,40 @@ describe("browser engine corrections", () => {
     expect(failing.controller.state.raw).toBe("browser text");
   });
 });
+
+describe("context", () => {
+  async function record(settings: Partial<VoiceSettings>) {
+    const context = setup({ cleanup: "auto", ...settings });
+    context.controller.contextSource = vi.fn(() => "$ git status\nOn branch main");
+    void context.controller.start();
+    await settle();
+    context.capture.opened.resolve();
+    context.started.resolve({ sessionId: "s1", provider: "volcengine", streaming: true });
+    await settle();
+    context.capture.push([3000, -3000]);
+    await settle();
+    for (const append of context.appends) append.reply.resolve({ partial: "", limit: false });
+    await context.controller.stop();
+    return context;
+  }
+
+  it("sends recent output with the recording and the cleanup only when the settings allow it", async () => {
+    const on = await record({ useContext: true });
+    expect(on.api.start).toHaveBeenCalledWith({ context: "$ git status\nOn branch main" });
+    expect(on.api.cleanup).toHaveBeenCalledWith("hello world", "chat", "prompt", "$ git status\nOn branch main");
+    const off = await record({ useContext: false });
+    expect(off.controller.contextSource).not.toHaveBeenCalled();
+    expect(off.api.start).toHaveBeenCalledWith();
+    expect(off.api.cleanup).toHaveBeenCalledWith("hello world", "chat", "prompt");
+  });
+
+  it("records without context when reading it fails", async () => {
+    const context = setup({ useContext: true });
+    context.controller.contextSource = () => {
+      throw new Error("buffer gone");
+    };
+    void context.controller.start();
+    await settle();
+    expect(context.api.start).toHaveBeenCalledWith();
+  });
+});

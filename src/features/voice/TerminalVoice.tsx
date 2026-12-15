@@ -18,6 +18,9 @@ function coarsePointer(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 }
 
+/** Rows of terminal output read for context; the backend keeps the last 20 lines with words. */
+const TERMINAL_CONTEXT_ROWS = 60;
+
 export interface TerminalVoiceOptions {
   /** The terminal pane; the shortcut acts while focus is in its xterm. */
   paneRef: RefObject<HTMLElement | null>;
@@ -50,6 +53,8 @@ export function useTerminalVoice(options: TerminalVoiceOptions): {
   const mobile = touch;
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  // Recent output of this terminal, read only when the settings turn context on.
+  controller.contextSource = () => optionsRef.current.handleRef.current?.recentLines?.(TERMINAL_CONTEXT_ROWS).join("\n") ?? "";
   // Set when the result was not typed: it waits for review, or typing was refused.
   const [review, setReview] = useState<{ blocked: TerminalVoiceBlock | null; error: string | null } | null>(null);
   const reviewOpen = useRef(false);

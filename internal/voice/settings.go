@@ -65,6 +65,9 @@ type Settings struct {
 	Hotwords []string `json:"hotwords,omitempty"`
 	// Corrections replace recurring misrecognitions in every final transcript.
 	Corrections []Correction `json:"corrections,omitempty"`
+	// UseContext sends recent terminal output or conversation text to the speech provider and the cleanup model.
+	// Off by default: it shares more than the recording itself.
+	UseContext bool `json:"useContext,omitempty"`
 
 	// Verified is the fingerprint of the configuration a test from the settings card last succeeded with. It stops
 	// matching, and the configuration reads as unverified, once the service, endpoint, model, key source or key change.

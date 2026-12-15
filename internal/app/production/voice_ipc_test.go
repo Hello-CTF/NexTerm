@@ -456,3 +456,60 @@ func TestVoiceHotwordsAndCorrections(t *testing.T) {
 		t.Fatalf("cleanup prompt lacks the vocabulary: %s", system)
 	}
 }
+
+func TestVoiceContextOnlyWhenTurnedOn(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	h.runtime.protect = func(_ context.Context, text string) (string, error) {
+		return strings.ReplaceAll(text, "alice@example.com", "[EMAIL_1]"), nil
+	}
+	terminal := "\x1b[1m$ export API_KEY=sk-live-123\x1b[0m\n$ mail alice@example.com\n│ deploy done │\n"
+	start := func() voice.StreamOptions {
+		t.Helper()
+		var started voiceStartDTO
+		if err := h.call(t, ctx, "voice_start", voiceStartRequest{Context: terminal}, &started); err != nil {
+			t.Fatal(err)
+		}
+		<-h.opened
+		options := <-h.options
+		if err := h.call(t, ctx, "voice_cancel", voiceSessionRequest{SessionID: started.SessionID}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return options
+	}
+	settings := voiceSettingsDTO{Provider: "volcengine", APIKey: "vk", Cleanup: "auto"}
+	if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	if options := start(); len(options.Context) != 0 {
+		t.Fatalf("context sent while off: %q", options.Context)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "hi", Target: "terminal", Context: terminal}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; strings.Contains(system, "<context>") {
+		t.Fatal("cleanup received context while off")
+	}
+
+	settings.APIKey = voice.MaskedKey
+	settings.UseContext = true
+	if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	options := start()
+	joined := strings.Join(options.Context, "\n")
+	if joined != "$ export API_KEY=<redacted>\n$ mail [EMAIL_1]\ndeploy done" {
+		t.Fatalf("provider context = %q", joined)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "hi", Target: "terminal", Context: terminal}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; !strings.Contains(system, "<context>\n$ export API_KEY=<redacted>\n") || strings.Contains(system, "sk-live-123") {
+		t.Fatalf("cleanup context = %s", system)
+	}
+	// A privacy engine that is required but cannot run keeps the context back from the provider.
+	h.runtime.protect = func(context.Context, string) (string, error) { return "", errors.New("model missing") }
+	if options := start(); len(options.Context) != 0 {
+		t.Fatalf("context sent without the privacy engine: %q", options.Context)
+	}
+}

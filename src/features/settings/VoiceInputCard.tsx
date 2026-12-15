@@ -571,6 +571,24 @@ export function VoiceInputCard() {
 
           <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
             <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] text-neutral-200" data-setting="voice-context">
+                {t("使用上下文")}
+              </div>
+              <p className="nx-hint mt-0.5">
+                {t("开启后，终端最近的输出或 AI 对话的最近几轮会发送给语音识别服务（目前仅火山引擎使用）和整理用的 AI 模型，帮助识别命令、路径和名称。发送前会去掉常见密钥，并按 AI 信息脱敏设置处理。")}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0"
+              aria-label={t("使用上下文")}
+              checked={draft.useContext}
+              onChange={(event) => update({ useContext: event.target.checked })}
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+            <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-sounds">
                 {t("提示音")}
               </div>
