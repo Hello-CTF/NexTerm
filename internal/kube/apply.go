@@ -566,7 +566,7 @@ func (c *client) createObject(ctx context.Context, document manifestDocument, dr
 
 // createInOrder validates and creates the documents one at a time, each after the ones before it, and stops at the
 // first failure; the documents after it are not created.
-func (c *client) createInOrder(ctx context.Context, objects []map[string]any, namespace string) KubeCreateResult {
+func (c *client) createInOrder(ctx context.Context, objects []map[string]any, namespace string) (KubeCreateResult, createFailures) {
 	result := KubeCreateResult{Items: make([]KubeCreateItem, len(objects))}
 	definedHere := false
 	for index, object := range objects {
@@ -588,7 +588,7 @@ func (c *client) createInOrder(ctx context.Context, objects []map[string]any, na
 				skipped.Error = msg.T("Not created: an earlier document failed")
 				result.Items[rest] = skipped
 			}
-			return result
+			return result, createFailures{documentFailure(index, object, document.err)}
 		}
 		item.Created = true
 		if name := stringField(created, "metadata", "name"); name != "" {
@@ -599,7 +599,7 @@ func (c *client) createInOrder(ctx context.Context, objects []map[string]any, na
 			definedHere = true
 		}
 	}
-	return result
+	return result, nil
 }
 
 // itemError is the text shown for a failed document.
@@ -737,23 +737,24 @@ func (s *Service) Create(ctx context.Context, assetID, namespace, text string, d
 		}
 	}
 	if firstDependency >= 0 {
-		result = c.createInOrder(ctx, objects, namespace)
+		var failed createFailures
+		result, failed = c.createInOrder(ctx, objects, namespace)
 		var failure error
-		if result.Failed {
-			failure = errors.New("creation stopped at a failed document")
+		if len(failed) > 0 {
+			failure = failed
 		}
 		s.audit(ctx, asset, operation, failure)
 		return result, nil
 	}
 	result.DryRun = false
-	var failures []string
+	var failures createFailures
 	for index, document := range documents {
 		created, err := c.createObject(ctx, document, false)
 		item := result.Items[index]
 		if err != nil {
 			item.Error = itemError(err)
 			result.Failed = true
-			failures = append(failures, fmt.Sprintf("%d: %s", index+1, item.Error))
+			failures = append(failures, documentFailure(index, document.object, err))
 		} else {
 			item.Created = true
 			if name := stringField(created, "metadata", "name"); name != "" {
@@ -764,7 +765,7 @@ func (s *Service) Create(ctx context.Context, assetID, namespace, text string, d
 	}
 	var failure error
 	if len(failures) > 0 {
-		failure = errors.New(strings.Join(failures, "; "))
+		failure = failures
 	}
 	s.audit(ctx, asset, operation, failure)
 	return result, nil

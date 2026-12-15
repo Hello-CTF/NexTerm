@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -313,6 +315,66 @@ func (s *Service) Containers(ctx context.Context, assetID, namespace, pod string
 	return containers, IPCError(err)
 }
 
+// AuditFailure is what an audit row keeps of a failure: the HTTP code and the Status reason, never the API
+// server's message, which can echo field values; for a create, the documents that failed by kind and name.
+type AuditFailure struct {
+	Code      int                  `json:"code,omitempty"`
+	Reason    string               `json:"reason"`
+	Documents []AuditDocumentError `json:"documents,omitempty"`
+}
+
+// AuditDocumentError is one failed document of a create.
+type AuditDocumentError struct {
+	Index  int    `json:"index"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Code   int    `json:"code,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// createFailures are the failed documents of a create.
+type createFailures []AuditDocumentError
+
+func (f createFailures) Error() string { return fmt.Sprintf("%d documents failed", len(f)) }
+
+func failureReason(err error) (int, string) {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		reason := apiErr.Reason
+		if reason == "" {
+			reason = http.StatusText(apiErr.Code)
+		}
+		return apiErr.Code, reason
+	}
+	var ipcErr *ipc.Error
+	if errors.As(err, &ipcErr) {
+		return 0, string(ipcErr.Code)
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return 0, "Timeout"
+	}
+	return 0, "RequestFailed"
+}
+
+func auditFailure(err error) AuditFailure {
+	var documents createFailures
+	if errors.As(err, &documents) {
+		return AuditFailure{Reason: "DocumentsFailed", Documents: documents}
+	}
+	code, reason := failureReason(err)
+	return AuditFailure{Code: code, Reason: reason}
+}
+
+// documentFailure names a failed document for the audit row.
+func documentFailure(index int, object map[string]any, err error) AuditDocumentError {
+	code, reason := failureReason(err)
+	name := stringField(object, "metadata", "name")
+	if name == "" {
+		name = stringField(object, "metadata", "generateName")
+	}
+	return AuditDocumentError{Index: index, Kind: stringField(object, "kind"), Name: name, Code: code, Reason: reason}
+}
+
 // mutate runs a guarded, audited action.
 func (s *Service) mutate(ctx context.Context, asset Asset, operation Operation, confirmation json.RawMessage, run func() error) error {
 	if s.guard != nil {
@@ -332,7 +394,7 @@ func (s *Service) audit(ctx context.Context, asset Asset, operation Operation, f
 	payload := map[string]any{"operation": operation, "cluster": asset.Name}
 	exitCode := int32(0)
 	if failure != nil {
-		payload["error"] = failure.Error()
+		payload["error"] = auditFailure(failure)
 		exitCode = 1
 	}
 	auditCtx, cancel := context.WithTimeout(ipc.WithUserID(context.WithoutCancel(ctx), ipc.OwnerID(ctx)), 5*time.Second)

@@ -543,3 +543,47 @@ func TestCreateInDocumentOrderStopsAtTheFirstFailure(t *testing.T) {
 		t.Fatalf("audit = %+v", entry)
 	}
 }
+
+// Audit rows keep the HTTP code and the Status reason of a failure, never the API server's message, which can
+// echo field values.
+func TestAuditRowsKeepNoAPIErrorText(t *testing.T) {
+	fake, _ := newApplyCluster(t, true)
+	base := fake.extra
+	fake.extra = func(w http.ResponseWriter, r *http.Request, body []byte) bool {
+		if r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/deployments/web") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Invalid", "code": 422,
+				"message": `Deployment "web" is invalid: password: Invalid value: "hunter2-in-message"`})
+			return true
+		}
+		return base(w, r, body)
+	}
+	auditor := &recordingAuditor{}
+	service := NewService(newResolver(fake.asset()), WithAuditor(auditor))
+	ctx := context.Background()
+	if err := service.Delete(ctx, "cluster-1", deploymentsResource, "default", "web", nil); err == nil {
+		t.Fatal("the refused delete succeeded")
+	}
+	// A late create failure of one document of an unordered YAML.
+	if _, err := service.Create(ctx, "cluster-1", "default", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: late\n", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(auditor.entries) != 2 {
+		t.Fatalf("audits = %v", auditor.kinds())
+	}
+	for _, entry := range auditor.entries {
+		payload, _ := json.Marshal(entry.Payload)
+		if strings.Contains(string(payload), "hunter2") || strings.Contains(string(payload), "already exists") || strings.Contains(string(payload), "is invalid") {
+			t.Fatalf("audit kept the API message: %s", payload)
+		}
+	}
+	deleted, _ := json.Marshal(auditor.entries[0].Payload)
+	if !strings.Contains(string(deleted), `"error":{"code":422,"reason":"Invalid"}`) {
+		t.Fatalf("delete audit = %s", deleted)
+	}
+	created, _ := json.Marshal(auditor.entries[1].Payload)
+	if !strings.Contains(string(created), `"documents":[{"index":0,"kind":"ConfigMap","name":"late","code":409,"reason":"Conflict"}]`) {
+		t.Fatalf("create audit = %s", created)
+	}
+}
