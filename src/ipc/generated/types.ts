@@ -2451,6 +2451,7 @@ export type McpServerStatus = {
 
 export type McpStateDTO = {
   supported: boolean;
+  server?: boolean;
   config: McpServerConfig;
   status: McpServerStatus;
   tokens: McpTokenInfo[];
@@ -2460,6 +2461,7 @@ export type McpStateDTO = {
 export type McpTokenCreateRequest = {
   name: string;
   scope: string;
+  expiresAt?: number;
 };
 
 export type McpTokenInfo = {

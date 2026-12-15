@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -11,6 +12,9 @@ import (
 )
 
 const registrationSettingKey = "auth.registration_open"
+
+// mcpEnabledSettingKey holds the administrator's switch for the server's MCP endpoint; it is off until turned on.
+const mcpEnabledSettingKey = "auth.mcp_enabled"
 
 func (a *Accounts) CountUsers(ctx context.Context) (int, error) {
 	appUser := a.q.AppUser
@@ -110,6 +114,41 @@ func (a *Accounts) SetRegistrationEnabled(ctx context.Context, enabled bool) err
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
 	}).Create(&store.Setting{Key: registrationSettingKey, Value: value, UpdatedAt: a.now()}).Error; err != nil {
+		return dbError(err)
+	}
+	return nil
+}
+
+// MCPEnabled reports whether the administrator turned on the server's MCP endpoint.
+func (a *Accounts) MCPEnabled(ctx context.Context) (bool, error) {
+	return a.boolSetting(ctx, mcpEnabledSettingKey)
+}
+
+func (a *Accounts) SetMCPEnabled(ctx context.Context, enabled bool) error {
+	return a.setBoolSetting(ctx, mcpEnabledSettingKey, enabled)
+}
+
+func (a *Accounts) boolSetting(ctx context.Context, key string) (bool, error) {
+	setting := a.q.Setting
+	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, dbError(err)
+	}
+	return row.Value == "true", nil
+}
+
+func (a *Accounts) setBoolSetting(ctx context.Context, key string, enabled bool) error {
+	value := "false"
+	if enabled {
+		value = "true"
+	}
+	if err := a.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "key"}},
+		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
+	}).Create(&store.Setting{Key: key, Value: value, UpdatedAt: a.now()}).Error; err != nil {
 		return dbError(err)
 	}
 	return nil

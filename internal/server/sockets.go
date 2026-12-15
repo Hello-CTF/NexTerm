@@ -119,6 +119,21 @@ func (t *socketTracker) revokeMatching(match func(*socketEntry) bool) {
 	}
 }
 
+// hasUser reports whether the user has a connection of the kind open.
+func (t *socketTracker) hasUser(kind, userID string) bool {
+	if userID == "" {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, entry := range t.entries {
+		if entry.kind == kind && entry.userID == userID {
+			return true
+		}
+	}
+	return false
+}
+
 // closeSession signals every connection opened under the login session.
 func (t *socketTracker) closeSession(sessionID string) {
 	if sessionID == "" {

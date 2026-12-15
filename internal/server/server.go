@@ -105,10 +105,12 @@ type Config struct {
 	AccountCleanupPrepare AccountCleanupPrepareFunc
 	// AccountPurge stops an account's live server-side state when an administrator deletes it; nil skips it.
 	AccountPurge AccountPurgeFunc
-	Version      string
-	MaxRPCBytes  int64
-	Logger       *slog.Logger
-	WebSocket    WebSocketConfig
+	// MCP is served at /mcp when the server has accounts and is not sync-only; nil serves no MCP endpoint.
+	MCP         MCPService
+	Version     string
+	MaxRPCBytes int64
+	Logger      *slog.Logger
+	WebSocket   WebSocketConfig
 }
 
 type Server struct {
@@ -172,6 +174,8 @@ type Server struct {
 	accountCleanup        AccountCleanupFunc
 	accountCleanupPrepare AccountCleanupPrepareFunc
 	accountPurge          AccountPurgeFunc
+	// mcp is the mounted MCP endpoint; nil without one.
+	mcp MCPService
 	// blobStore is the staging store mounted under /files/blob, purged per owner when an account is deleted.
 	blobStore                 *BlobStore
 	accountRevocationMu       *sync.Mutex
@@ -453,6 +457,7 @@ func (s *Server) routes(config Config) http.Handler {
 	if s.fleet != nil {
 		s.fleet.Mount(mux)
 	}
+	s.mountMCP(mux, config.MCP)
 	if !s.options.SyncOnly && s.previews != nil && s.spectator != nil {
 		// Remote preview's public data plane: a plain GET shares the same static entry as the app shell,
 		// only the WS upgrade goes through token checks; read-only/writable is decided by the link permission.

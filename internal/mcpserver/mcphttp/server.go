@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -35,50 +36,271 @@ const (
 
 var errTooManyCalls = msg.New("Too many calls of this client are running; try again when one has finished")
 
-// Server runs the MCP endpoint on the configured address and restarts it when the configuration changes.
-type Server struct {
-	tokens    *mcpserver.Tokens
-	approvals *mcpserver.Approvals
-	executor  mcpserver.Executor
-	version   string
-
-	mu       sync.Mutex
-	config   mcpserver.ServerConfig
-	status   mcpserver.ServerStatus
-	http     *http.Server
-	served   chan struct{}
+// Handler serves MCP clients on an HTTP server it does not own: the desktop's own listener, or the browser-mode
+// server's mux.
+type Handler struct {
+	config   mcpserver.HandlerConfig
 	mcp      *mcp.Server
 	sessions *mcp.StreamableHTTPHandler
+	http     http.Handler
 
-	// callsMu guards the running calls and the token each session belongs to.
+	// callsMu guards the running calls and the token and owner each session belongs to.
 	callsMu       sync.Mutex
 	calls         map[string]int
 	running       map[*runningCall]struct{}
-	sessionTokens map[string]string
+	sessionTokens map[string]sessionToken
+}
+
+type sessionToken struct {
+	tokenID string
+	ownerID string
 }
 
 // runningCall ends one tool call: the SDK runs calls on the session and closing a session waits for them, so the
-// server cancels them itself when it stops or their token is revoked.
+// handler cancels them itself when it stops or their token is revoked.
 type runningCall struct {
 	tokenID string
+	ownerID string
 	cancel  context.CancelFunc
 }
 
 // sessionCloseWait bounds how long a stop waits for sessions whose calls ignore their cancellation.
 const sessionCloseWait = 5 * time.Second
 
+var _ mcpserver.Handler = (*Handler)(nil)
+
+// NewHandler is the mcpserver.NewHandler the browser-mode server injects.
+func NewHandler(config mcpserver.HandlerConfig) (mcpserver.Handler, error) {
+	return newHandler(context.Background(), config)
+}
+
+func newHandler(ctx context.Context, config mcpserver.HandlerConfig) (*Handler, error) {
+	if config.Version == "" {
+		config.Version = "dev"
+	}
+	h := &Handler{config: config, calls: map[string]int{}, running: map[*runningCall]struct{}{}, sessionTokens: map[string]sessionToken{}}
+	server := mcp.NewServer(&mcp.Implementation{Name: "nexterm", Title: "NexTerm", Version: config.Version}, &mcp.ServerOptions{
+		Instructions: mcpserver.Instructions,
+		InitializedHandler: func(_ context.Context, request *mcp.InitializedRequest) {
+			session := request.Session
+			go func() {
+				_ = session.Wait()
+				h.callsMu.Lock()
+				delete(h.sessionTokens, session.ID())
+				h.callsMu.Unlock()
+				config.Executor.SessionClosed(session.ID())
+			}()
+		},
+	})
+	schemas, err := config.Executor.Tools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, schema := range schemas {
+		name := schema.Name
+		server.AddTool(&mcp.Tool{Name: name, Description: schema.Description, InputSchema: schema.Parameters}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return h.call(ctx, request, name)
+		})
+	}
+	h.mcp = server
+	h.sessions = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{SessionTimeout: sessionIdleTimeout})
+	var handler http.Handler = readRequest(auth.RequireBearerToken(h.verify, nil)(h.sessions))
+	if config.LoopbackOrigins {
+		handler = checkOrigin(handler)
+	}
+	h.http = handler
+	return h, nil
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.http.ServeHTTP(w, r) }
+
+// CloseToken ends what a revoked token still has open: its confirmations are refused and its sessions closed, which
+// ends their calls in flight. Requests with the token fail authentication already.
+func (h *Handler) CloseToken(tokenID string) {
+	if h.config.Approvals != nil {
+		h.config.Approvals.RefuseToken(tokenID)
+	}
+	h.closeSelected(func(token sessionToken) bool { return token.tokenID == tokenID })
+}
+
+// CloseOwner ends what an account's tokens still have open, when the account may no longer use them.
+func (h *Handler) CloseOwner(ownerID string) {
+	if h.config.Approvals != nil {
+		h.config.Approvals.RefuseOwner(ownerID)
+	}
+	h.closeSelected(func(token sessionToken) bool { return token.ownerID == ownerID })
+}
+
+// CloseAll ends every session and call, and refuses every confirmation they wait for.
+func (h *Handler) CloseAll() {
+	if h.config.Approvals != nil {
+		h.config.Approvals.Stop()
+	}
+	h.cancelCalls(func(*runningCall) bool { return true })
+	closeSessions(h.mcp, func(string) bool { return true })
+}
+
+func (h *Handler) closeSelected(selected func(sessionToken) bool) {
+	h.cancelCalls(func(call *runningCall) bool {
+		return selected(sessionToken{tokenID: call.tokenID, ownerID: call.ownerID})
+	})
+	h.callsMu.Lock()
+	closing := map[string]bool{}
+	for session, token := range h.sessionTokens {
+		if selected(token) {
+			closing[session] = true
+		}
+	}
+	h.callsMu.Unlock()
+	if len(closing) > 0 {
+		closeSessions(h.mcp, func(id string) bool { return closing[id] })
+	}
+}
+
+// cancelCalls cancels the selected running calls.
+func (h *Handler) cancelCalls(selected func(*runningCall) bool) {
+	h.callsMu.Lock()
+	defer h.callsMu.Unlock()
+	for call := range h.running {
+		if selected(call) {
+			call.cancel()
+		}
+	}
+}
+
+// closeSessions closes the selected sessions, waiting a bounded time for calls that ignore their cancellation.
+func closeSessions(server *mcp.Server, selected func(string) bool) {
+	var wait sync.WaitGroup
+	for session := range server.Sessions() {
+		if selected(session.ID()) {
+			wait.Go(func() { _ = session.Close() })
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		wait.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(sessionCloseWait):
+		slog.Warn("MCP sessions did not close in time")
+	}
+}
+
+func (h *Handler) verify(ctx context.Context, secret string, _ *http.Request) (*auth.TokenInfo, error) {
+	token, stops, err := h.config.Authenticate(ctx, secret)
+	if err != nil {
+		if errors.Is(err, mcpserver.ErrInvalidToken) {
+			if err == mcpserver.ErrInvalidToken {
+				return nil, auth.ErrInvalidToken
+			}
+			// The secret is valid but its owner may not use it now; the client learns why.
+			return nil, fmt.Errorf("%w: %s", auth.ErrInvalidToken, strings.TrimPrefix(err.Error(), mcpserver.ErrInvalidToken.Error()+": "))
+		}
+		// The caller is not authenticated yet: the cause stays in the log.
+		slog.Warn("MCP token verification failed", "error", err)
+		return nil, errVerifyFailed
+	}
+	if stops.IsZero() {
+		// The token does not expire; the transport still needs a deadline, and every request verifies again.
+		stops = time.Now().Add(time.Hour)
+	}
+	// UserID binds an MCP session to the token that opened it, so another token cannot take it over.
+	return &auth.TokenInfo{UserID: token.ID, Expiration: stops, Scopes: []string{string(token.Scope)}, Extra: map[string]any{"name": token.Name, "owner": token.OwnerID}}, nil
+}
+
+func (h *Handler) call(ctx context.Context, request *mcp.CallToolRequest, name string) (*mcp.CallToolResult, error) {
+	caller := mcpserver.Caller{}
+	if request.Session != nil {
+		caller.SessionID = request.Session.ID()
+		if params := request.Session.InitializeParams(); params != nil && params.ClientInfo != nil {
+			caller.ClientName = params.ClientInfo.Name
+		}
+	}
+	if request.Extra != nil && request.Extra.TokenInfo != nil {
+		info := request.Extra.TokenInfo
+		caller.TokenID = info.UserID
+		caller.TokenName, _ = info.Extra["name"].(string)
+		caller.OwnerID, _ = info.Extra["owner"].(string)
+		if len(info.Scopes) > 0 {
+			caller.Scope = mcpserver.TokenScope(info.Scopes[0])
+		}
+	}
+	if caller.TokenID == "" {
+		return nil, auth.ErrInvalidToken
+	}
+	ctx, call, ok := h.startCall(ctx, caller)
+	if !ok {
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errTooManyCalls.Error()}}}, nil
+	}
+	defer h.endCall(call)
+	var args json.RawMessage
+	if request.Params != nil {
+		args = request.Params.Arguments
+	}
+	result, err := h.config.Executor.Call(ctx, caller, name, args)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.CallToolResult{IsError: result.IsError, Content: []mcp.Content{&mcp.TextContent{Text: result.Text}}}, nil
+}
+
+// errVerifyFailed is all an unauthenticated caller learns about a failure to check its token.
+var errVerifyFailed = errors.New("token verification failed")
+
+// startCall counts a call against its token's limit, makes it cancellable and remembers which token and owner the
+// session belongs to.
+func (h *Handler) startCall(ctx context.Context, caller mcpserver.Caller) (context.Context, *runningCall, bool) {
+	h.callsMu.Lock()
+	defer h.callsMu.Unlock()
+	if caller.SessionID != "" {
+		h.sessionTokens[caller.SessionID] = sessionToken{tokenID: caller.TokenID, ownerID: caller.OwnerID}
+	}
+	if h.calls[caller.TokenID] >= MaxCallsPerToken {
+		return ctx, nil, false
+	}
+	h.calls[caller.TokenID]++
+	ctx, cancel := context.WithCancel(ctx)
+	call := &runningCall{tokenID: caller.TokenID, ownerID: caller.OwnerID, cancel: cancel}
+	h.running[call] = struct{}{}
+	return ctx, call, true
+}
+
+func (h *Handler) endCall(call *runningCall) {
+	call.cancel()
+	h.callsMu.Lock()
+	defer h.callsMu.Unlock()
+	delete(h.running, call)
+	if h.calls[call.tokenID]--; h.calls[call.tokenID] <= 0 {
+		delete(h.calls, call.tokenID)
+	}
+}
+
+// Server runs the MCP endpoint on the desktop's configured address and restarts it when the configuration changes.
+type Server struct {
+	tokens    mcpserver.TokenStore
+	approvals *mcpserver.Approvals
+	executor  mcpserver.Executor
+	version   string
+
+	mu      sync.Mutex
+	config  mcpserver.ServerConfig
+	status  mcpserver.ServerStatus
+	http    *http.Server
+	served  chan struct{}
+	handler *Handler
+}
+
 // New returns a stopped endpoint; it is the mcpserver.NewEndpoint the desktop injects.
-func New(tokens *mcpserver.Tokens, approvals *mcpserver.Approvals, executor mcpserver.Executor, version string) mcpserver.Endpoint {
+func New(tokens mcpserver.TokenStore, approvals *mcpserver.Approvals, executor mcpserver.Executor, version string) mcpserver.Endpoint {
 	return NewServer(tokens, approvals, executor, version)
 }
 
 // NewServer returns a stopped server. approvals (optional) holds the confirmations its calls wait for; they are
 // refused whenever the server stops or restarts.
-func NewServer(tokens *mcpserver.Tokens, approvals *mcpserver.Approvals, executor mcpserver.Executor, version string) *Server {
-	if version == "" {
-		version = "dev"
-	}
-	return &Server{tokens: tokens, approvals: approvals, executor: executor, version: version, calls: map[string]int{}, running: map[*runningCall]struct{}{}, sessionTokens: map[string]string{}}
+func NewServer(tokens mcpserver.TokenStore, approvals *mcpserver.Approvals, executor mcpserver.Executor, version string) *Server {
+	return &Server{tokens: tokens, approvals: approvals, executor: executor, version: version}
 }
 
 // Apply stops the running endpoint and, when the configuration is on, starts it again on the configured address.
@@ -101,16 +323,18 @@ func (s *Server) Apply(ctx context.Context, config mcpserver.ServerConfig) mcpse
 		s.status.Error = err.Error()
 		return s.status
 	}
-	handler, server, sessions, err := s.handler(ctx, config)
+	handler, err := newHandler(ctx, mcpserver.HandlerConfig{Authenticate: s.tokens.Verify, Approvals: s.approvals, Executor: s.executor, Version: s.version, LoopbackOrigins: true})
 	if err != nil {
 		_ = listener.Close()
 		s.status.Error = err.Error()
 		return s.status
 	}
+	mux := http.NewServeMux()
+	mux.Handle(mcpserver.Path, handler)
 	port := listener.Addr().(*net.TCPAddr).Port
 	// No write timeout: a call can wait minutes for the user's confirmation and a stream stays open. The read timeout
 	// covers the request, which the handler reads in full before the response starts.
-	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: requestReadTimeout, IdleTimeout: 2 * time.Minute}
+	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: requestReadTimeout, IdleTimeout: 2 * time.Minute}
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
@@ -118,7 +342,7 @@ func (s *Server) Apply(ctx context.Context, config mcpserver.ServerConfig) mcpse
 			slog.Warn("MCP server stopped", "error", err)
 		}
 	}()
-	s.http, s.served, s.mcp, s.sessions = httpServer, served, server, sessions
+	s.http, s.served, s.handler = httpServer, served, handler
 	host := config.Address
 	if host == mcpserver.AddressAll {
 		host = mcpserver.AddressLoopback
@@ -152,96 +376,22 @@ func (s *Server) stopLocked() {
 	}
 	// Tool calls run on their MCP session, not on the HTTP request: they are cancelled, their sessions closed, and
 	// closing the HTTP server ends the open streams.
-	s.cancelCalls("")
-	closeSessions(s.mcp, func(string) bool { return true })
+	s.handler.CloseAll()
 	_ = s.http.Close()
 	<-s.served
-	s.http, s.served, s.mcp, s.sessions = nil, nil, nil, nil
+	s.http, s.served, s.handler = nil, nil, nil
 }
 
-// CloseToken ends what a revoked token still has open: its confirmations are refused and its sessions closed, which
-// ends their calls in flight. Requests with the token fail authentication already.
+// CloseToken ends what a revoked token still has open.
 func (s *Server) CloseToken(tokenID string) {
-	if s.approvals != nil {
+	s.mu.Lock()
+	handler := s.handler
+	s.mu.Unlock()
+	if handler != nil {
+		handler.CloseToken(tokenID)
+	} else if s.approvals != nil {
 		s.approvals.RefuseToken(tokenID)
 	}
-	s.cancelCalls(tokenID)
-	s.callsMu.Lock()
-	closing := map[string]bool{}
-	for session, token := range s.sessionTokens {
-		if token == tokenID {
-			closing[session] = true
-		}
-	}
-	s.callsMu.Unlock()
-	s.mu.Lock()
-	server := s.mcp
-	s.mu.Unlock()
-	if server != nil && len(closing) > 0 {
-		closeSessions(server, func(id string) bool { return closing[id] })
-	}
-}
-
-// cancelCalls cancels the running calls of a token, or every running call for an empty token.
-func (s *Server) cancelCalls(tokenID string) {
-	s.callsMu.Lock()
-	defer s.callsMu.Unlock()
-	for call := range s.running {
-		if tokenID == "" || call.tokenID == tokenID {
-			call.cancel()
-		}
-	}
-}
-
-// closeSessions closes the selected sessions, waiting a bounded time for calls that ignore their cancellation.
-func closeSessions(server *mcp.Server, selected func(string) bool) {
-	var wait sync.WaitGroup
-	for session := range server.Sessions() {
-		if selected(session.ID()) {
-			wait.Go(func() { _ = session.Close() })
-		}
-	}
-	done := make(chan struct{})
-	go func() {
-		wait.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(sessionCloseWait):
-		slog.Warn("MCP sessions did not close in time")
-	}
-}
-
-func (s *Server) handler(ctx context.Context, config mcpserver.ServerConfig) (http.Handler, *mcp.Server, *mcp.StreamableHTTPHandler, error) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "nexterm", Title: "NexTerm", Version: s.version}, &mcp.ServerOptions{
-		Instructions: mcpserver.Instructions,
-		InitializedHandler: func(_ context.Context, request *mcp.InitializedRequest) {
-			session := request.Session
-			go func() {
-				_ = session.Wait()
-				s.callsMu.Lock()
-				delete(s.sessionTokens, session.ID())
-				s.callsMu.Unlock()
-				s.executor.SessionClosed(session.ID())
-			}()
-		},
-	})
-	schemas, err := s.executor.Tools(ctx)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	for _, schema := range schemas {
-		name := schema.Name
-		server.AddTool(&mcp.Tool{Name: name, Description: schema.Description, InputSchema: schema.Parameters}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			return s.call(ctx, request, name)
-		})
-	}
-	sessions := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{SessionTimeout: sessionIdleTimeout})
-	authenticated := auth.RequireBearerToken(s.verify, nil)(sessions)
-	mux := http.NewServeMux()
-	mux.Handle(mcpserver.Path, checkOrigin(readRequest(authenticated)))
-	return mux, server, sessions, nil
 }
 
 // readRequest reads a request body in full, at most maxRequestBytes, within the server's read timeout, then lifts
@@ -264,90 +414,6 @@ func readRequest(next http.Handler) http.Handler {
 		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 		next.ServeHTTP(w, r)
 	})
-}
-
-func (s *Server) verify(ctx context.Context, secret string, _ *http.Request) (*auth.TokenInfo, error) {
-	token, stops, err := s.tokens.Verify(ctx, secret)
-	if err != nil {
-		if errors.Is(err, mcpserver.ErrInvalidToken) {
-			return nil, auth.ErrInvalidToken
-		}
-		// The caller is not authenticated yet: the cause stays in the log.
-		slog.Warn("MCP token verification failed", "error", err)
-		return nil, errVerifyFailed
-	}
-	if stops.IsZero() {
-		// The token does not expire; the transport still needs a deadline, and every request verifies again.
-		stops = time.Now().Add(time.Hour)
-	}
-	// UserID binds an MCP session to the token that opened it, so another token cannot take it over.
-	return &auth.TokenInfo{UserID: token.ID, Expiration: stops, Scopes: []string{string(token.Scope)}, Extra: map[string]any{"name": token.Name}}, nil
-}
-
-func (s *Server) call(ctx context.Context, request *mcp.CallToolRequest, name string) (*mcp.CallToolResult, error) {
-	caller := mcpserver.Caller{}
-	if request.Session != nil {
-		caller.SessionID = request.Session.ID()
-		if params := request.Session.InitializeParams(); params != nil && params.ClientInfo != nil {
-			caller.ClientName = params.ClientInfo.Name
-		}
-	}
-	if request.Extra != nil && request.Extra.TokenInfo != nil {
-		info := request.Extra.TokenInfo
-		caller.TokenID = info.UserID
-		caller.TokenName, _ = info.Extra["name"].(string)
-		if len(info.Scopes) > 0 {
-			caller.Scope = mcpserver.TokenScope(info.Scopes[0])
-		}
-	}
-	if caller.TokenID == "" {
-		return nil, auth.ErrInvalidToken
-	}
-	ctx, call, ok := s.startCall(ctx, caller)
-	if !ok {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errTooManyCalls.Error()}}}, nil
-	}
-	defer s.endCall(call)
-	var args json.RawMessage
-	if request.Params != nil {
-		args = request.Params.Arguments
-	}
-	result, err := s.executor.Call(ctx, caller, name, args)
-	if err != nil {
-		return nil, err
-	}
-	return &mcp.CallToolResult{IsError: result.IsError, Content: []mcp.Content{&mcp.TextContent{Text: result.Text}}}, nil
-}
-
-// errVerifyFailed is all an unauthenticated caller learns about a failure to check its token.
-var errVerifyFailed = errors.New("token verification failed")
-
-// startCall counts a call against its token's limit, makes it cancellable and remembers which token the session
-// belongs to.
-func (s *Server) startCall(ctx context.Context, caller mcpserver.Caller) (context.Context, *runningCall, bool) {
-	s.callsMu.Lock()
-	defer s.callsMu.Unlock()
-	if caller.SessionID != "" {
-		s.sessionTokens[caller.SessionID] = caller.TokenID
-	}
-	if s.calls[caller.TokenID] >= MaxCallsPerToken {
-		return ctx, nil, false
-	}
-	s.calls[caller.TokenID]++
-	ctx, cancel := context.WithCancel(ctx)
-	call := &runningCall{tokenID: caller.TokenID, cancel: cancel}
-	s.running[call] = struct{}{}
-	return ctx, call, true
-}
-
-func (s *Server) endCall(call *runningCall) {
-	call.cancel()
-	s.callsMu.Lock()
-	defer s.callsMu.Unlock()
-	delete(s.running, call)
-	if s.calls[call.tokenID]--; s.calls[call.tokenID] <= 0 {
-		delete(s.calls, call.tokenID)
-	}
 }
 
 // checkOrigin refuses requests from web pages: an Origin header is accepted only from the machine itself (a local

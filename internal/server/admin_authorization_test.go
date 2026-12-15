@@ -19,6 +19,8 @@ func adminAuthorizationRequest(route adminRoute, disableTargetID, resetTargetID,
 		path = "/admin/users/" + resetTargetID + "/reset"
 	case "DELETE /admin/users/{id}":
 		path = "/admin/users/" + deleteTargetID
+	case "DELETE /admin/mcp/tokens/{id}":
+		path = "/admin/mcp/tokens/matrix-token"
 	case "PUT /admin/settings":
 		body = map[string]any{"registration_open": true}
 	case "PUT /admin/preferences":
@@ -49,7 +51,7 @@ func TestAdminRouteAuthorizationMatrix(t *testing.T) {
 	}
 
 	routes := fixture.server.adminRoutes()
-	if got, want := len(routes), 9; got != want {
+	if got, want := len(routes), 11; got != want {
 		t.Errorf("admin route count = %d, want %d; update the ratchet only for an intentional route surface change", got, want)
 	}
 	for _, route := range routes {
@@ -69,6 +71,10 @@ func TestAdminRouteAuthorizationMatrix(t *testing.T) {
 				{name: "ordinary_user", session: user, csrf: user.csrf, want: http.StatusForbidden},
 				{name: "admin_without_csrf", session: admin, want: adminWithoutCSRFStatus},
 				{name: "admin_with_csrf", session: admin, csrf: admin.csrf, want: http.StatusOK},
+			}
+			if route.name == "revoke_mcp_token" {
+				// The fixture serves no MCP endpoint: an authorized administrator reaches the handler, which finds no token.
+				scenarios[len(scenarios)-1].want = http.StatusNotFound
 			}
 			for _, scenario := range scenarios {
 				t.Run(scenario.name, func(t *testing.T) {

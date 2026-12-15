@@ -453,7 +453,7 @@ func TestMCPServerSettingsAreNotCollectedForSync(t *testing.T) {
 	if _, err := mcpserver.SaveConfig(ctx, instance.db, mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressAll, Port: 47999}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := mcpserver.NewTokens(instance.db, nil).Create(ctx, "claude-sync-probe", mcpserver.ScopeFull); err != nil {
+	if _, _, err := mcpserver.NewTokens(instance.db, nil).Create(ctx, "", mcpserver.TokenSpec{Name: "claude-sync-probe", Scope: mcpserver.ScopeFull}); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{mcpserver.ConfigSettingKey, mcpserver.TokensSettingKey} {

@@ -21,6 +21,8 @@ const MaxPendingPerToken = 4
 // Approval is one tool call of an external client waiting for the user's confirmation in the app.
 type Approval struct {
 	ID string `json:"id"`
+	// OwnerID is the account whose token's call waits; only that account sees and answers it. Empty on the desktop.
+	OwnerID string `json:"-"`
 	// TokenID is the token whose call waits; revoking it refuses the call.
 	TokenID    string `json:"tokenId"`
 	TokenName  string `json:"tokenName"`
@@ -53,6 +55,7 @@ var (
 	ErrApprovalNotFound = msg.New("The request no longer waits for confirmation")
 	ErrApprovalNames    = msg.New("The typed environment names do not match; the operation was not allowed")
 	errApprovalExpired  = msg.New("The user did not confirm the operation in time; it was not run")
+	errApprovalAbsent   = msg.New("No NexTerm browser session of the token's owner was open to confirm the operation in time; it was not run")
 	errApprovalStopped  = msg.New("The MCP server stopped before the user confirmed the operation; it was not run")
 	errApprovalRevoked  = msg.New("The token was revoked before the user confirmed the operation; it was not run")
 	errApprovalTooMany  = msg.New("Too many operations of this client are waiting for confirmation; this one was not run")
@@ -69,7 +72,10 @@ type pendingApproval struct {
 type Approvals struct {
 	ttl     time.Duration
 	now     func() time.Time
-	changed func([]Approval)
+	changed func(ownerID string, pending []Approval)
+	// present (optional) reports whether an owner has an open app session to answer in; a request that times out
+	// while none is open says so.
+	present func(ownerID string) bool
 
 	// notifyMu keeps the change notifications in the order of the changes.
 	notifyMu sync.Mutex
@@ -78,8 +84,8 @@ type Approvals struct {
 	stopped  chan struct{}
 }
 
-// NewApprovals returns an empty set; changed (optional) receives the pending list after every change.
-func NewApprovals(ttl time.Duration, now func() time.Time, changed func([]Approval)) *Approvals {
+// NewApprovals returns an empty set; changed (optional) receives an owner's pending list after every change to it.
+func NewApprovals(ttl time.Duration, now func() time.Time, changed func(ownerID string, pending []Approval)) *Approvals {
 	if ttl <= 0 {
 		ttl = ApprovalTTL
 	}
@@ -87,6 +93,13 @@ func NewApprovals(ttl time.Duration, now func() time.Time, changed func([]Approv
 		now = time.Now
 	}
 	return &Approvals{ttl: ttl, now: now, changed: changed, pending: map[string]*pendingApproval{}, stopped: make(chan struct{})}
+}
+
+// SetPresence sets how the set tells whether an owner has an app session open; set it before the first request.
+func (a *Approvals) SetPresence(present func(ownerID string) bool) {
+	a.mu.Lock()
+	a.present = present
+	a.mu.Unlock()
 }
 
 // Ask shows the approval and waits for the user's answer. A request that times out, whose client goes away, or
@@ -99,7 +112,7 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 	entry := &pendingApproval{approval: approval, answer: make(chan ApprovalAnswer, 1), revoked: make(chan struct{})}
 	var stopped chan struct{}
 	full := false
-	a.change(func() bool {
+	a.change(func() []string {
 		waiting := 0
 		for _, other := range a.pending {
 			if other.approval.TokenID == approval.TokenID {
@@ -108,11 +121,11 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 		}
 		if waiting >= MaxPendingPerToken {
 			full = true
-			return false
+			return nil
 		}
 		stopped = a.stopped
 		a.pending[approval.ID] = entry
-		return true
+		return []string{approval.OwnerID}
 	})
 	if full {
 		return ApprovalAnswer{}, errApprovalTooMany
@@ -127,16 +140,25 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 		err = ctx.Err()
 	case <-timer.C:
 		err = errApprovalExpired
+		a.mu.Lock()
+		present := a.present
+		a.mu.Unlock()
+		if present != nil && !present(approval.OwnerID) {
+			err = errApprovalAbsent
+		}
 	case <-stopped:
 		err = errApprovalStopped
 	case <-entry.revoked:
 		err = errApprovalRevoked
 	}
 	waiting := false
-	a.change(func() bool {
+	a.change(func() []string {
 		_, waiting = a.pending[approval.ID]
 		delete(a.pending, approval.ID)
-		return waiting
+		if !waiting {
+			return nil
+		}
+		return []string{approval.OwnerID}
 	})
 	if !waiting {
 		// The answer arrived while the wait ended; it was taken out together with the entry.
@@ -149,31 +171,32 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 	return ApprovalAnswer{}, err
 }
 
-// Answer records the user's decision. Allowing a production target needs the environment names typed back exactly.
-func (a *Approvals) Answer(id string, answer ApprovalAnswer) error {
+// Answer records the user's decision on an approval of the owner; another owner's approval is not found. Allowing a
+// production target needs the environment names typed back exactly.
+func (a *Approvals) Answer(ownerID, id string, answer ApprovalAnswer) error {
 	var err error
-	a.change(func() bool {
+	a.change(func() []string {
 		entry := a.pending[id]
-		if entry == nil {
+		if entry == nil || entry.approval.OwnerID != ownerID {
 			err = ErrApprovalNotFound
-			return false
+			return nil
 		}
 		if answer.Allow && !guard.EnvironmentNamesMatch(answer.EnvironmentNames, entry.approval.RequiredEnvironmentNames) {
 			err = ErrApprovalNames
-			return false
+			return nil
 		}
 		delete(a.pending, id)
 		entry.answer <- answer
-		return true
+		return []string{ownerID}
 	})
 	return err
 }
 
-// List returns the approvals waiting for the user, oldest first.
-func (a *Approvals) List() []Approval {
+// List returns the approvals of an owner waiting for the user, oldest first.
+func (a *Approvals) List(ownerID string) []Approval {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.listLocked()
+	return a.listLocked(ownerID)
 }
 
 // Stop refuses every waiting approval; later requests wait again.
@@ -186,23 +209,36 @@ func (a *Approvals) Stop() {
 
 // RefuseToken refuses every approval a token's calls wait for.
 func (a *Approvals) RefuseToken(tokenID string) {
-	a.change(func() bool {
-		changed := false
+	a.refuse(func(approval Approval) bool { return approval.TokenID == tokenID })
+}
+
+// RefuseOwner refuses every approval an owner's calls wait for, when the account may no longer use its tokens.
+func (a *Approvals) RefuseOwner(ownerID string) {
+	a.refuse(func(approval Approval) bool { return approval.OwnerID == ownerID })
+}
+
+func (a *Approvals) refuse(selected func(Approval) bool) {
+	a.change(func() []string {
+		var owners []string
 		for id, entry := range a.pending {
-			if entry.approval.TokenID == tokenID {
+			if selected(entry.approval) {
 				delete(a.pending, id)
 				close(entry.revoked)
-				changed = true
+				if !slices.Contains(owners, entry.approval.OwnerID) {
+					owners = append(owners, entry.approval.OwnerID)
+				}
 			}
 		}
-		return changed
+		return owners
 	})
 }
 
-func (a *Approvals) listLocked() []Approval {
+func (a *Approvals) listLocked(ownerID string) []Approval {
 	result := make([]Approval, 0, len(a.pending))
 	for _, entry := range a.pending {
-		result = append(result, entry.approval)
+		if entry.approval.OwnerID == ownerID {
+			result = append(result, entry.approval)
+		}
 	}
 	slices.SortFunc(result, func(left, right Approval) int {
 		if left.CreatedAt != right.CreatedAt {
@@ -216,21 +252,27 @@ func (a *Approvals) listLocked() []Approval {
 	return result
 }
 
-// change applies one mutation and, when it reports a change, notifies the new pending list. Notifications run
+// change applies one mutation and notifies the new pending list of every owner it reports changed. Notifications run
 // outside the state lock but in the order of the changes.
-func (a *Approvals) change(mutate func() bool) {
+func (a *Approvals) change(mutate func() []string) {
 	a.notifyMu.Lock()
 	defer a.notifyMu.Unlock()
 	a.mu.Lock()
-	changed := mutate()
-	snapshot := a.listLocked()
+	owners := mutate()
+	snapshots := make([][]Approval, len(owners))
+	for index, owner := range owners {
+		snapshots[index] = a.listLocked(owner)
+	}
 	a.mu.Unlock()
-	if changed && a.changed != nil {
-		a.changed(snapshot)
+	if a.changed == nil {
+		return
+	}
+	for index, owner := range owners {
+		a.changed(owner, snapshots[index])
 	}
 }
 
 // IsApprovalRefusal reports whether err ended a call because nobody allowed it in time.
 func IsApprovalRefusal(err error) bool {
-	return errors.Is(err, errApprovalExpired) || errors.Is(err, errApprovalStopped) || errors.Is(err, errApprovalRevoked) || errors.Is(err, errApprovalTooMany)
+	return errors.Is(err, errApprovalExpired) || errors.Is(err, errApprovalAbsent) || errors.Is(err, errApprovalStopped) || errors.Is(err, errApprovalRevoked) || errors.Is(err, errApprovalTooMany)
 }

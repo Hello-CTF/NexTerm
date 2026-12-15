@@ -146,6 +146,8 @@ func (s *Server) adminRoutes() []adminRoute {
 		{name: "put_settings", pattern: "PUT /admin/settings", csrfRequired: true, handler: s.serveAdminSettingsPut},
 		{name: "get_preferences", pattern: "GET /admin/preferences", handler: s.serveAdminPreferencesGet},
 		{name: "put_preferences", pattern: "PUT /admin/preferences", csrfRequired: true, handler: s.serveAdminPreferencesPut},
+		{name: "list_mcp_tokens", pattern: "GET /admin/mcp/tokens", handler: s.serveAdminMCPTokens},
+		{name: "revoke_mcp_token", pattern: "DELETE /admin/mcp/tokens/{id}", csrfRequired: true, handler: s.serveAdminMCPTokenRevoke},
 	}
 }
 
@@ -1153,12 +1155,16 @@ func (s *Server) auditResumedDeletion(ctx context.Context, entry account.Pending
 type accountAdminSettingsView struct {
 	RegistrationOpen bool `json:"registration_open"`
 	MFARequired      bool `json:"mfa_required"`
+	// MCPAvailable reports whether this server can serve MCP clients at all; MCPEnabled is the administrator's switch.
+	MCPAvailable bool `json:"mcp_available"`
+	MCPEnabled   bool `json:"mcp_enabled"`
 }
 
 // accountAdminSettingsPutRequest uses pointers to distinguish "not carried" (keep unchanged) from "empty string" (clear).
 type accountAdminSettingsPutRequest struct {
 	RegistrationOpen bool  `json:"registration_open"`
 	MFARequired      *bool `json:"mfa_required"`
+	MCPEnabled       *bool `json:"mcp_enabled"`
 }
 
 func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -1172,7 +1178,12 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{RegistrationOpen: registration, MFARequired: mfaRequired})
+	mcpEnabled, err := s.accounts.MCPEnabled(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled})
 }
 
 func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
@@ -1193,6 +1204,20 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if err := s.accounts.SetMFARequired(r.Context(), *request.MFARequired); err != nil {
 			writeAccountFailure(w, err)
 			return
+		}
+	}
+	if request.MCPEnabled != nil {
+		current, err := s.accounts.MCPEnabled(r.Context())
+		if err != nil || current != *request.MCPEnabled {
+			noteAdminAudit(r, "", "mcp_enabled")
+		}
+		if err := s.accounts.SetMCPEnabled(r.Context(), *request.MCPEnabled); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+		// Turning MCP off ends the sessions and calls in flight; new requests are refused by the switch.
+		if !*request.MCPEnabled && s.mcp != nil {
+			s.mcp.CloseAll()
 		}
 	}
 	if err := s.accounts.SetRegistrationEnabled(r.Context(), request.RegistrationOpen); err != nil {
