@@ -217,6 +217,22 @@ func TestMCPServerAuditsTokenChangesAndRefusedCalls(t *testing.T) {
 	if len(calls) != 1 || calls[0]["ok"] != false || calls[0]["tokenId"] != live.ID || calls[0]["userId"] != h.alice.ID || !strings.Contains(calls[0]["error"].(string), "two-factor") {
 		t.Fatalf("refused call audit = %+v", calls)
 	}
+
+	// Nothing is written in the name of an account being deleted, whose rows are going away.
+	if err := h.accounts.SetMFARequired(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	_, bobToken := h.token(t, h.bob, "leaving", mcpserver.ScopeReadOnly)
+	if _, err := h.accounts.BeginDeleteUser(ctx, h.bob.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := mcpserver.Caller{TokenID: bobToken.ID, TokenName: "leaving", OwnerID: h.bob.ID, Scope: mcpserver.ScopeReadOnly, SessionID: "gone"}
+	if result, err := h.runtime.Call(ctx, gone, "list_assets", nil); err != nil || !result.IsError || !strings.Contains(result.Text, "being deleted") {
+		t.Fatalf("a deleting account's call = %+v, %v", result, err)
+	}
+	if rows := h.auditPayloads(t, ipc.WithUserID(ctx, h.bob.ID), "ai", "mcp_call"); len(rows) != 0 {
+		t.Fatalf("a deleting account got audit rows: %+v", rows)
+	}
 }
 
 func TestMCPServerRechecksTheSwitchAndTheAccountForEveryCall(t *testing.T) {
@@ -313,8 +329,9 @@ func TestMCPServerThrottlesTokenGuessingByAddress(t *testing.T) {
 	if !throttled {
 		t.Fatal("guessing secrets from one address was never slowed down")
 	}
-	if status, _ := h.probe(t, secret); status != http.StatusTooManyRequests {
-		t.Fatalf("a valid secret from the throttled address = %d", status)
+	// Everyone behind the same proxy or NAT shares the address: a valid secret still opens.
+	if status, body := h.probe(t, secret); status != http.StatusOK {
+		t.Fatalf("a valid secret from the throttled address = %d %q", status, body)
 	}
 	failures := h.auditPayloads(t, ipc.WithRole(ipc.WithUserID(context.Background(), root.ID), "superadmin"), "auth", "login_failure")
 	if len(failures) == 0 || failures[0]["stage"] != "mcp_token" {

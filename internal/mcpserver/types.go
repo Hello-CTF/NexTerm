@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -135,6 +136,21 @@ type AccountBinding struct {
 
 // RefuseAccount is a Check refusal: the token is valid, but its account may not use it now.
 func RefuseAccount(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidToken, reason) }
+
+// ErrAccountGone marks the refusal of an account that no longer exists or is being deleted: nothing is written in
+// its name, since its rows are going away.
+var ErrAccountGone = errors.New("the account is gone")
+
+// RefuseGoneAccount is a Check refusal for an account that no longer exists or is being deleted.
+func RefuseGoneAccount(reason string) error { return goneRefusal{reason: reason} }
+
+type goneRefusal struct{ reason string }
+
+func (e goneRefusal) Error() string { return ErrInvalidToken.Error() + ": " + e.reason }
+
+func (e goneRefusal) Is(target error) bool {
+	return target == ErrInvalidToken || target == ErrAccountGone
+}
 
 type rejectedTokenKey struct{}
 

@@ -3,6 +3,7 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -442,8 +443,13 @@ func (r *mcpRuntime) Call(ctx context.Context, caller mcpserver.Caller, name str
 		owned, err := r.ownerContext(ctx, caller)
 		if err != nil {
 			refusal := msg.Errorf("The token's account cannot use MCP now, so the tool call was not run: %w", err)
-			// The refused call is recorded in its account's audit log like the calls that ran.
-			r.record(ipc.WithUserID(ctx, caller.OwnerID), caller, callID, name, tools.Output{}, refusal, "", time.Since(started), nil)
+			if errors.Is(err, mcpserver.ErrAccountGone) {
+				// Nothing is written in the name of an account whose rows are being deleted.
+				slog.Info("MCP call of a deleted account refused", "user", caller.OwnerID, "token", caller.TokenID, "tool", name)
+			} else {
+				// The refused call is recorded in its account's audit log like the calls that ran.
+				r.record(ipc.WithUserID(ctx, caller.OwnerID), caller, callID, name, tools.Output{}, refusal, "", time.Since(started), nil)
+			}
 			return mcpserver.CallResult{Text: refusal.Error(), IsError: true}, nil
 		}
 		ctx = owned

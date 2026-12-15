@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -58,26 +57,26 @@ func (s *Server) mountMCP(mux *http.ServeMux, service MCPService) {
 			http.Error(w, "MCP is turned off on this server", http.StatusForbidden)
 			return
 		}
-		// A client address that keeps presenting secrets that open nothing is slowed down like password guessing.
-		key := ipThrottleKey(r, "mcp-bearer")
-		if !s.accountThrottle.mcpBearer.Peek(key) {
-			http.Error(w, "too many failed token attempts; try again later", http.StatusTooManyRequests)
-			return
-		}
+		// Every secret is verified; one that opens no token counts against its client address, and once the address
+		// guessed too often its wrong secrets are answered 429. A valid secret is never held back by its address, which
+		// behind a proxy or a shared NAT is also everyone else's. A request without one is no guess.
 		if fields := strings.Fields(r.Header.Get("Authorization")); len(fields) != 2 || !strings.EqualFold(fields[0], "bearer") {
-			s.rejectMCPBearer(r, key)
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			http.Error(w, "no bearer token", http.StatusUnauthorized)
 			return
 		}
-		var rejected atomic.Bool
-		r = r.WithContext(mcpserver.WithRejectedToken(r.Context(), func() { rejected.Store(true) }))
-		service.ServeHTTP(&mcpResponseWriter{ResponseWriter: w, controller: http.NewResponseController(w)}, r)
-		if rejected.Load() {
+		key := ipThrottleKey(r, "mcp-bearer")
+		writer := &mcpResponseWriter{ResponseWriter: w, controller: http.NewResponseController(w)}
+		r = r.WithContext(mcpserver.WithRejectedToken(r.Context(), func() {
+			writer.throttled = !s.accountThrottle.mcpBearer.PeekOwn(key)
 			s.rejectMCPBearer(r, key)
-		}
+		}))
+		service.ServeHTTP(writer, r)
 	}))
 }
+
+// mcpGuessingMessage answers a wrong secret from an address that guessed too often.
+const mcpGuessingMessage = "too many failed token attempts; try again later\n"
 
 // rejectMCPBearer counts a request whose bearer secret opened no token against its client address and records it,
 // a bounded number of times per address and window like failed sign-ins.
@@ -134,9 +133,24 @@ func (s *Server) closeMCPWithoutTOTP(ctx context.Context) {
 type mcpResponseWriter struct {
 	http.ResponseWriter
 	controller *http.ResponseController
+	// throttled turns the refusal of a wrong secret into 429 for an address that guessed too often.
+	throttled bool
+	replaced  bool
+}
+
+func (w *mcpResponseWriter) WriteHeader(status int) {
+	if w.throttled && status == http.StatusUnauthorized {
+		w.replaced = true
+		status = http.StatusTooManyRequests
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 func (w *mcpResponseWriter) Write(data []byte) (int, error) {
+	if w.replaced {
+		_, err := w.ResponseWriter.Write([]byte(mcpGuessingMessage))
+		return len(data), err
+	}
 	n, err := w.ResponseWriter.Write(data)
 	_ = w.controller.SetWriteDeadline(time.Time{})
 	return n, err
@@ -157,13 +171,13 @@ func (s *Server) mcpAccountCheck(ctx context.Context, userID string) (string, er
 	if err != nil {
 		var appErr *ipc.Error
 		if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
-			return "", mcpserver.RefuseAccount("the token's account no longer exists")
+			return "", mcpserver.RefuseGoneAccount("the token's account no longer exists")
 		}
 		return "", err
 	}
 	switch {
 	case user.Deleting:
-		return "", mcpserver.RefuseAccount("the token's account is being deleted")
+		return "", mcpserver.RefuseGoneAccount("the token's account is being deleted")
 	case user.State == account.StateDisabled:
 		return "", mcpserver.RefuseAccount("the token's account is disabled")
 	case user.State == account.StateResetRequired:
