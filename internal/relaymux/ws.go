@@ -43,7 +43,11 @@ type yamuxSession struct {
 
 func newYamuxSession(ws *websocket.Conn, client bool) (*yamuxSession, error) {
 	ws.SetReadLimit(wsReadLimit)
-	carrier := &coalescingConn{Conn: websocket.NetConn(context.Background(), ws, websocket.MessageBinary)}
+	conn := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
+	if !client {
+		conn = failedReadConn{conn}
+	}
+	carrier := &coalescingConn{Conn: conn}
 	var mux *yamux.Session
 	var err error
 	if client {
@@ -217,6 +221,20 @@ func AcceptWS(w http.ResponseWriter, r *http.Request) (Session, error) {
 		return nil, err
 	}
 	return newYamuxSession(conn, false)
+}
+
+// failedReadConn drops the bytes of a read that failed. The server unmasks a client frame's payload only after
+// its read succeeded, so when the connection fails or closes in the middle of a message (a dropped link) the
+// websocket NetConn returns the bytes read so far still masked, together with the error. yamux would deliver
+// them to the stream as data, and the relay would forward garbage that an rstream accepts at those offsets.
+type failedReadConn struct{ net.Conn }
+
+func (c failedReadConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 // yamuxHeaderSize and yamuxTypeData follow yamux's frame header: version, type, flags, stream id, length.
