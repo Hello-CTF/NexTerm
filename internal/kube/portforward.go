@@ -102,6 +102,9 @@ func (c *client) resolveForward(ctx context.Context, target PortForwardTarget) (
 	if target.Namespace == "" || target.Name == "" || target.Port == 0 {
 		return PortForwardEndpoint{}, ipc.NewError(ipc.CodeBadParam, msg.T("Choose the namespace, object and port to forward to"))
 	}
+	if err := checkObject(target.Kind+"s", target.Namespace, target.Name); err != nil {
+		return PortForwardEndpoint{}, err
+	}
 	switch target.Kind {
 	case ForwardPod:
 		var pod podSummary
@@ -371,6 +374,9 @@ func (s *Service) ResolvePortForward(ctx context.Context, assetID string, target
 
 // DialPortForward opens one forwarded connection; the connection ends with the context only through Close.
 func (s *Service) DialPortForward(ctx context.Context, assetID, namespace string, endpoint PortForwardEndpoint) (net.Conn, error) {
+	if err := checkObject("pods", namespace, endpoint.Pod); err != nil {
+		return nil, err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return nil, err
@@ -395,6 +401,9 @@ func portForwardOperation(target PortForwardTarget) Operation {
 // GuardPortForward asks for the production confirmation before a port forward to a production cluster starts or
 // restarts, as exec does: a forward reaches into a pod as exec does.
 func (s *Service) GuardPortForward(ctx context.Context, assetID string, target PortForwardTarget, confirmation json.RawMessage) error {
+	if err := checkObject(target.Kind+"s", target.Namespace, target.Name); err != nil {
+		return err
+	}
 	if s.guard == nil {
 		return nil
 	}

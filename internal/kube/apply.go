@@ -489,6 +489,9 @@ func (c *client) prepareDocument(ctx context.Context, object map[string]any, nam
 		default:
 			document.namespace = own
 		}
+		if document.err == nil {
+			document.err = checkNamespace(document.namespace)
+		}
 		if metadata, ok := object["metadata"].(map[string]any); ok && document.err == nil {
 			metadata["namespace"] = document.namespace
 		}
@@ -627,6 +630,9 @@ func objectList(documents []manifestDocument) []string {
 
 // EditYAML reads an object for editing: without its managed fields and status.
 func (s *Service) EditYAML(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (string, error) {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return "", err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return "", err
@@ -647,6 +653,9 @@ func applyError(err error) error {
 // a real apply passes the production guard and is audited. original is the YAML the editor opened, used by the
 // merge patch fallback.
 func (s *Service) Apply(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name, original, edited string, dryRun, force bool, confirmation json.RawMessage) (KubeApplyResult, error) {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return KubeApplyResult{}, err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return KubeApplyResult{}, err
@@ -680,6 +689,9 @@ func (s *Service) Apply(ctx context.Context, assetID string, ref KubeResourceRef
 // Create creates the objects of a multi-document YAML in a namespace. Every document is dry-run first; when one
 // fails nothing is created. A real create passes the production guard and is audited once for the whole set.
 func (s *Service) Create(ctx context.Context, assetID, namespace, text string, dryRun bool, confirmation json.RawMessage) (KubeCreateResult, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return KubeCreateResult{}, err
+	}
 	asset, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return KubeCreateResult{}, err

@@ -143,7 +143,11 @@ func (s *Service) aiTarget(ctx context.Context, assetID, kind, namespace string,
 	if err != nil {
 		return nil, KubeResource{}, "", IPCError(err)
 	}
-	return c, resource, aiNamespace(asset, resource.Namespaced, namespace, all), nil
+	namespace = aiNamespace(asset, resource.Namespaced, namespace, all)
+	if err := checkNamespace(namespace); err != nil {
+		return nil, KubeResource{}, "", err
+	}
+	return c, resource, namespace, nil
 }
 
 // aiNamespace is the namespace a read uses: none for cluster-scoped kinds and for all namespaces, else the given
@@ -264,8 +268,8 @@ func cellText(value any) string {
 
 // aiObject reads one object without managed fields and with Secret values redacted.
 func (c *client) aiObject(ctx context.Context, resource KubeResource, namespace, name string) (map[string]any, error) {
-	if strings.TrimSpace(name) == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The object name cannot be empty"))
+	if err := checkObject(resource.Resource, namespace, name); err != nil {
+		return nil, err
 	}
 	var object map[string]any
 	if err := c.getJSON(ctx, resourcePath(resource.ref(), resource.Namespaced, namespace, name, ""), nil, &object); err != nil {
@@ -311,6 +315,12 @@ func (s *Service) AILogs(ctx context.Context, assetID string, query AILogQuery) 
 		return "", err
 	}
 	namespace := aiNamespace(asset, true, query.Namespace, false)
+	if err := checkObject("pods", namespace, query.Pod); err != nil {
+		return "", err
+	}
+	if err := checkContainer(query.Container); err != nil {
+		return "", err
+	}
 	values := url.Values{"tailLines": {strconv.FormatInt(query.TailLines, 10)}, "limitBytes": {strconv.Itoa(aiLogMaxBytes)}}
 	if query.Container != "" {
 		values.Set("container", query.Container)
@@ -438,6 +448,9 @@ func (s *Service) AIEvents(ctx context.Context, assetID string, query AIEventsQu
 			return "", err
 		}
 		namespace := aiNamespace(asset, true, query.Namespace, query.AllNamespaces)
+		if err := checkNamespace(namespace); err != nil {
+			return "", err
+		}
 		selector := ""
 		if query.WarningsOnly {
 			selector = "type=Warning"

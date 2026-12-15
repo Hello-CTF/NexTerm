@@ -255,6 +255,9 @@ func (s *Service) Namespaces(ctx context.Context, assetID string) ([]string, err
 }
 
 func (s *Service) List(ctx context.Context, assetID string, ref KubeResourceRef, namespace, selector string) (KubeTable, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return KubeTable{}, err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return KubeTable{}, err
@@ -264,6 +267,9 @@ func (s *Service) List(ctx context.Context, assetID string, ref KubeResourceRef,
 }
 
 func (s *Service) Get(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (string, error) {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return "", err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return "", err
@@ -273,6 +279,9 @@ func (s *Service) Get(ctx context.Context, assetID string, ref KubeResourceRef, 
 }
 
 func (s *Service) Events(ctx context.Context, assetID, namespace, uid string) ([]KubeEvent, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return nil, err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return nil, err
@@ -282,6 +291,9 @@ func (s *Service) Events(ctx context.Context, assetID, namespace, uid string) ([
 }
 
 func (s *Service) Access(ctx context.Context, assetID string, ref KubeResourceRef, namespace string) (KubeAccess, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return KubeAccess{}, err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return KubeAccess{}, err
@@ -290,6 +302,9 @@ func (s *Service) Access(ctx context.Context, assetID string, ref KubeResourceRe
 }
 
 func (s *Service) Containers(ctx context.Context, assetID, namespace, pod string) (KubePodContainers, error) {
+	if err := checkObject("pods", namespace, pod); err != nil {
+		return KubePodContainers{}, err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return KubePodContainers{}, err
@@ -329,6 +344,9 @@ func (s *Service) audit(ctx context.Context, asset Asset, operation Operation, f
 }
 
 func (s *Service) Delete(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return err
@@ -338,6 +356,9 @@ func (s *Service) Delete(ctx context.Context, assetID string, ref KubeResourceRe
 }
 
 func (s *Service) Scale(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, replicas int32, confirmation json.RawMessage) error {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return err
@@ -348,6 +369,9 @@ func (s *Service) Scale(ctx context.Context, assetID string, ref KubeResourceRef
 
 // Replicas is the desired replica count of a scalable object.
 func (s *Service) Replicas(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (int32, error) {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return 0, err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return 0, err
@@ -357,6 +381,9 @@ func (s *Service) Replicas(ctx context.Context, assetID string, ref KubeResource
 }
 
 func (s *Service) Restart(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return err
@@ -414,6 +441,9 @@ func endEvent(err error, code *int) KubeStreamEvent {
 // Watch streams the changes of a listed kind from resourceVersion. The stream ends with a RESYNC event; the
 // viewer lists again and opens a new watch.
 func (s *Service) Watch(ctx context.Context, assetID string, ref KubeResourceRef, namespace, selector, resourceVersion string, sink Sink) (string, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return "", err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return "", err
@@ -431,6 +461,12 @@ func (s *Service) Watch(ctx context.Context, assetID string, ref KubeResourceRef
 }
 
 func (s *Service) Logs(ctx context.Context, assetID, namespace, pod string, options LogOptions, sink Sink) (string, error) {
+	if err := checkObject("pods", namespace, pod); err != nil {
+		return "", err
+	}
+	if err := checkContainer(options.Container); err != nil {
+		return "", err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return "", err
@@ -446,6 +482,12 @@ func (s *Service) Logs(ctx context.Context, assetID, namespace, pod string, opti
 // Exec starts a command in a container after the production guard; the stream carries its output and its
 // exit code.
 func (s *Service) Exec(ctx context.Context, assetID, namespace, pod string, options ExecOptions, confirmation json.RawMessage, sink Sink) (string, error) {
+	if err := checkObject("pods", namespace, pod); err != nil {
+		return "", err
+	}
+	if err := checkContainer(options.Container); err != nil {
+		return "", err
+	}
 	asset, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return "", err
