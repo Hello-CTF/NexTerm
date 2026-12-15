@@ -444,6 +444,9 @@ type Session struct {
 	durableCreateFailure error
 	// helperUpdateRetrying (guarded by mu) marks a running retryWaitingHelperUpdate.
 	helperUpdateRetrying bool
+	// durableOpening (guarded by mu) counts OpenTab calls for a durable terminal that are not registered yet; each
+	// holds a waiting helper update like a live durable terminal does.
+	durableOpening int
 	// helperUpdateRecheck marks a running runHelperUpdateRecheck loop.
 	helperUpdateRecheck atomic.Bool
 	fallbackNotified    bool

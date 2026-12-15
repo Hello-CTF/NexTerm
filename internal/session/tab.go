@@ -444,6 +444,14 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 	encoding := asset.Encoding
 	startupCommand := asset.StartupCommand
 	environment := asset.Env
+	if options.Durable != nil {
+		session.durableOpening++
+		defer func() {
+			session.mu.Lock()
+			session.durableOpening--
+			session.mu.Unlock()
+		}()
+	}
 	session.mu.Unlock()
 	m.mu.Unlock()
 	if options.Retainable && (kind != KindLocal || !options.Ephemeral || options.Durable != nil) {
