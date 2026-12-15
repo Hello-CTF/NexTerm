@@ -1937,6 +1937,62 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/logtail.Request", ts: "LogTailRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/logtail.StartResult", ts: "LogTailStartResult" },
     },
+    "mcp_approval_answer": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpApprovalAnswerRequest", ts: "McpApprovalAnswerRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpApprovalsDTO", ts: "McpApprovalsDTO" },
+    },
+    "mcp_approval_list": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpApprovalsDTO", ts: "McpApprovalsDTO" },
+    },
+    "mcp_server_get": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpStateDTO", ts: "McpStateDTO" },
+    },
+    "mcp_server_set": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpConfigRequest", ts: "McpConfigRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpStateDTO", ts: "McpStateDTO" },
+    },
+    "mcp_token_create": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpTokenCreateRequest", ts: "McpTokenCreateRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpTokenSecretDTO", ts: "McpTokenSecretDTO" },
+    },
+    "mcp_token_revoke": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpTokenRequest", ts: "McpTokenRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpStateDTO", ts: "McpStateDTO" },
+    },
+    "mcp_token_rotate": {
+      scope: "mcp",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpTokenRequest", ts: "McpTokenRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.mcpTokenSecretDTO", ts: "McpTokenSecretDTO" },
+    },
     "memory_create": {
       nested: false,
       channel: false,
@@ -4660,6 +4716,34 @@ export interface IPCCommandTypeMap {
   "log_tail_start": {
     input: contractTypes.LogTailRequest;
     output: contractTypes.LogTailStartResult;
+  };
+  "mcp_approval_answer": {
+    input: contractTypes.McpApprovalAnswerRequest;
+    output: contractTypes.McpApprovalsDTO;
+  };
+  "mcp_approval_list": {
+    input: Record<string, never>;
+    output: contractTypes.McpApprovalsDTO;
+  };
+  "mcp_server_get": {
+    input: Record<string, never>;
+    output: contractTypes.McpStateDTO;
+  };
+  "mcp_server_set": {
+    input: contractTypes.McpConfigRequest;
+    output: contractTypes.McpStateDTO;
+  };
+  "mcp_token_create": {
+    input: contractTypes.McpTokenCreateRequest;
+    output: contractTypes.McpTokenSecretDTO;
+  };
+  "mcp_token_revoke": {
+    input: contractTypes.McpTokenRequest;
+    output: contractTypes.McpStateDTO;
+  };
+  "mcp_token_rotate": {
+    input: contractTypes.McpTokenRequest;
+    output: contractTypes.McpTokenSecretDTO;
   };
   "mount_capability": {
     input: Record<string, never>;

@@ -107,6 +107,21 @@ export type ApplyObjectsResult = {
   objects: ApplyObjectResult[];
 };
 
+export type Approval = {
+  id: string;
+  tokenName: string;
+  clientName?: string;
+  tool: string;
+  risk: string;
+  rendered: string;
+  reason?: string;
+  detail?: string;
+  commands?: string[];
+  requiredEnvironmentNames?: string[];
+  createdAt: number;
+  expiresAt: number;
+};
+
 export type AssetBulkEditIPCRequest = {
   targets: AssetBulkEditTarget[];
   groupId?: string | null;
@@ -2400,6 +2415,45 @@ export type LogTailStartResult = {
   runId: string;
 };
 
+export type McpApprovalAnswerRequest = {
+  id: string;
+  allow: boolean;
+  environmentNames?: string[];
+};
+
+export type McpApprovalsDTO = {
+  pending: Approval[];
+};
+
+export type McpConfigRequest = {
+  enabled: boolean;
+  address: string;
+  port: number;
+};
+
+export type McpStateDTO = {
+  supported: boolean;
+  config: ServerConfig;
+  status: ServerStatus;
+  tokens: TokenInfo[];
+  rotationGraceSeconds: number;
+};
+
+export type McpTokenCreateRequest = {
+  name: string;
+  scope: string;
+};
+
+export type McpTokenRequest = {
+  id: string;
+};
+
+export type McpTokenSecretDTO = {
+  secret: string;
+  token: TokenInfo;
+  state: McpStateDTO;
+};
+
 export type MountCreateArgs = {
   sessionId: string;
   remotePath: string;
@@ -3241,6 +3295,20 @@ export type ScreenInsets = {
   right: number;
 };
 
+export type ServerConfig = {
+  enabled: boolean;
+  address: string;
+  port: number;
+};
+
+export type ServerStatus = {
+  running: boolean;
+  address?: string;
+  port?: number;
+  url?: string;
+  error?: string;
+};
+
 export type ServiceHostResult = {
   result: ExecBatchResult;
   platform: string;
@@ -3877,6 +3945,17 @@ export type TerminalWriteRequest = {
   data: number[];
   clientId: string;
   broadcast?: TerminalBroadcastWriteOptions | null;
+};
+
+export type TokenInfo = {
+  id: string;
+  name: string;
+  scope: string;
+  createdAt: number;
+  rotatedAt?: number;
+  previousUntil?: number;
+  expiresAt?: number;
+  lastUsedAt?: number;
 };
 
 export type TranscriptArchiveProgress = {

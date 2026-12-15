@@ -19,6 +19,7 @@ export const ipcEventTopics = {
   "inventoryChanged": "inventory://changed",
   "layoutChanged": "layout://changed",
   "localHelperStatus": "local://helper-status",
+  "mcpApprovals": "mcp://approvals",
   "notificationClick": "app://notification-click",
   "sessionStatus": "session://status",
   "syncRoundComplete": "sync://round-complete",

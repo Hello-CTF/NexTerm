@@ -1,0 +1,130 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+)
+
+type approvalWatcher struct {
+	mu      sync.Mutex
+	changes [][]Approval
+	ready   chan Approval
+}
+
+func newApprovalWatcher() *approvalWatcher { return &approvalWatcher{ready: make(chan Approval, 8)} }
+
+func (w *approvalWatcher) changed(pending []Approval) {
+	w.mu.Lock()
+	w.changes = append(w.changes, pending)
+	w.mu.Unlock()
+	if len(pending) > 0 {
+		w.ready <- pending[len(pending)-1]
+	}
+}
+
+func (w *approvalWatcher) last() []Approval {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.changes[len(w.changes)-1]
+}
+
+type askResult struct {
+	answer ApprovalAnswer
+	err    error
+}
+
+func ask(approvals *Approvals, ctx context.Context, approval Approval) chan askResult {
+	done := make(chan askResult, 1)
+	go func() {
+		answer, err := approvals.Ask(ctx, approval)
+		done <- askResult{answer: answer, err: err}
+	}()
+	return done
+}
+
+func TestApprovalsAnswerOnceAndCheckEnvironmentNames(t *testing.T) {
+	watcher := newApprovalWatcher()
+	approvals := NewApprovals(time.Hour, nil, watcher.changed)
+	done := ask(approvals, context.Background(), Approval{TokenName: "claude", Tool: "send_keys", RequiredEnvironmentNames: []string{"production"}})
+	pending := <-watcher.ready
+	if pending.ID == "" || pending.TokenName != "claude" || pending.ExpiresAt <= pending.CreatedAt {
+		t.Fatalf("pending = %+v", pending)
+	}
+	if err := approvals.Answer(pending.ID, ApprovalAnswer{Allow: true}); !errors.Is(err, ErrApprovalNames) {
+		t.Fatalf("allow without the names = %v", err)
+	}
+	if err := approvals.Answer(pending.ID, ApprovalAnswer{Allow: true, EnvironmentNames: []string{"staging"}}); !errors.Is(err, ErrApprovalNames) {
+		t.Fatalf("allow with wrong names = %v", err)
+	}
+	if err := approvals.Answer(pending.ID, ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
+		t.Fatal(err)
+	}
+	result := <-done
+	if result.err != nil || !result.answer.Allow {
+		t.Fatalf("ask = %+v", result)
+	}
+	if err := approvals.Answer(pending.ID, ApprovalAnswer{}); !errors.Is(err, ErrApprovalNotFound) {
+		t.Fatalf("second answer = %v", err)
+	}
+	if len(approvals.List()) != 0 || len(watcher.last()) != 0 {
+		t.Fatalf("approvals left: %+v", approvals.List())
+	}
+}
+
+func TestApprovalsDenyNeedsNoNames(t *testing.T) {
+	watcher := newApprovalWatcher()
+	approvals := NewApprovals(time.Hour, nil, watcher.changed)
+	done := ask(approvals, context.Background(), Approval{Tool: "send_keys", RequiredEnvironmentNames: []string{"production"}})
+	pending := <-watcher.ready
+	if err := approvals.Answer(pending.ID, ApprovalAnswer{Allow: false}); err != nil {
+		t.Fatal(err)
+	}
+	if result := <-done; result.err != nil || result.answer.Allow {
+		t.Fatalf("ask = %+v", result)
+	}
+}
+
+func TestApprovalsEndWithoutAnAnswer(t *testing.T) {
+	t.Run("client gone", func(t *testing.T) {
+		watcher := newApprovalWatcher()
+		approvals := NewApprovals(time.Hour, nil, watcher.changed)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := ask(approvals, ctx, Approval{Tool: "send_keys"})
+		<-watcher.ready
+		cancel()
+		if result := <-done; !errors.Is(result.err, context.Canceled) {
+			t.Fatalf("ask = %+v", result)
+		}
+		if len(approvals.List()) != 0 || len(watcher.last()) != 0 {
+			t.Fatal("the abandoned approval is still listed")
+		}
+	})
+	t.Run("expired", func(t *testing.T) {
+		approvals := NewApprovals(10*time.Millisecond, nil, nil)
+		if _, err := approvals.Ask(context.Background(), Approval{Tool: "send_keys"}); !IsApprovalRefusal(err) {
+			t.Fatalf("expired ask = %v", err)
+		}
+	})
+	t.Run("server stopped", func(t *testing.T) {
+		watcher := newApprovalWatcher()
+		approvals := NewApprovals(time.Hour, nil, watcher.changed)
+		done := ask(approvals, context.Background(), Approval{Tool: "send_keys"})
+		<-watcher.ready
+		approvals.Stop()
+		if result := <-done; !IsApprovalRefusal(result.err) {
+			t.Fatalf("ask = %+v", result)
+		}
+		// Later requests wait again.
+		again := ask(approvals, context.Background(), Approval{Tool: "send_keys"})
+		pending := <-watcher.ready
+		if err := approvals.Answer(pending.ID, ApprovalAnswer{Allow: true}); err != nil {
+			t.Fatal(err)
+		}
+		if result := <-again; result.err != nil || !result.answer.Allow {
+			t.Fatalf("ask after stop = %+v", result)
+		}
+	})
+}
