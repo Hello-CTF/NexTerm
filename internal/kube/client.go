@@ -1,0 +1,189 @@
+package kube
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
+)
+
+const (
+	acceptJSON  = "application/json"
+	acceptTable = "application/json;as=Table;v=v1;g=meta.k8s.io,application/json"
+	// maxResponseBytes bounds one non-streaming response.
+	maxResponseBytes = 64 << 20
+	requestTimeout   = 30 * time.Second
+	discoveryTTL     = 5 * time.Minute
+)
+
+// client talks to one cluster with one asset version's credentials.
+type client struct {
+	base   string
+	config *rest.Config
+	http   *http.Client
+
+	mu          sync.Mutex
+	discovered  *KubeClusterInfo
+	discoveryAt time.Time
+}
+
+func newClient(config *rest.Config) (*client, error) {
+	httpClient, err := rest.HTTPClientFor(config)
+	if err != nil {
+		return nil, ipc.BadParam(msg.Errorf("The Kubernetes client configuration is invalid: %w", err))
+	}
+	return &client{base: strings.TrimRight(config.Host, "/"), config: config, http: httpClient}, nil
+}
+
+// APIError is a failed API response with the server's Status message.
+type APIError struct {
+	Code    int
+	Reason  string
+	Message string
+}
+
+func (e *APIError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("kubernetes API %d: %s", e.Code, e.Message)
+	}
+	return fmt.Sprintf("kubernetes API %d", e.Code)
+}
+
+// IPCError maps a client error to an interface error.
+func IPCError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ipcErr *ipc.Error
+	if errors.As(err, &ipcErr) {
+		return err
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.Code {
+		case http.StatusUnauthorized:
+			return ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("The cluster rejected the credentials: %s", apiErr.Message), err)
+		case http.StatusForbidden:
+			return ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("The cluster does not allow this: %s", apiErr.Message), err)
+		case http.StatusNotFound:
+			return ipc.WrapError(ipc.CodeNotFound, msg.Sprintf("Not found in the cluster: %s", apiErr.Message), err)
+		case http.StatusConflict:
+			return ipc.WrapError(ipc.Code("conflict"), msg.Sprintf("The object changed in the cluster: %s", apiErr.Message), err)
+		}
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes API failed: %s", apiErr.Error()), err)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ipc.WrapError(ipc.CodeTimeout, msg.T("The Kubernetes API did not answer in time"), err)
+	}
+	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Cannot reach the Kubernetes API: %v", err), err)
+}
+
+type request struct {
+	method      string
+	path        string
+	query       url.Values
+	accept      string
+	contentType string
+	body        []byte
+}
+
+// open sends a request and returns the response of a successful status; the caller closes its body.
+func (c *client) open(ctx context.Context, r request) (*http.Response, error) {
+	target := c.base + r.path
+	if len(r.query) > 0 {
+		target += "?" + r.query.Encode()
+	}
+	var body io.Reader
+	if r.body != nil {
+		body = bytes.NewReader(r.body)
+	}
+	httpRequest, err := http.NewRequestWithContext(ctx, r.method, target, body)
+	if err != nil {
+		return nil, err
+	}
+	accept := r.accept
+	if accept == "" {
+		accept = acceptJSON
+	}
+	httpRequest.Header.Set("Accept", accept)
+	if r.contentType != "" {
+		httpRequest.Header.Set("Content-Type", r.contentType)
+	}
+	response, err := c.http.Do(httpRequest)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode >= 200 && response.StatusCode < 300 {
+		return response, nil
+	}
+	defer response.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	apiErr := &APIError{Code: response.StatusCode}
+	var status metav1.Status
+	if json.Unmarshal(data, &status) == nil && status.Kind == "Status" {
+		apiErr.Reason, apiErr.Message = string(status.Reason), status.Message
+	} else {
+		apiErr.Message = strings.TrimSpace(string(data))
+	}
+	return nil, apiErr
+}
+
+// do sends a request and reads its body.
+func (c *client) do(ctx context.Context, r request) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	response, err := c.open(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxResponseBytes {
+		return nil, ipc.NewError(ipc.CodeIO, msg.T("The Kubernetes API response is too large"))
+	}
+	return data, nil
+}
+
+func (c *client) getJSON(ctx context.Context, path string, query url.Values, into any) error {
+	data, err := c.do(ctx, request{method: http.MethodGet, path: path, query: query})
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, into)
+}
+
+// resourcePath is the REST path of a resource kind, an object of it, or a subresource of that object.
+func resourcePath(ref KubeResourceRef, namespaced bool, namespace, name, subresource string) string {
+	var path strings.Builder
+	if ref.Group == "" {
+		path.WriteString("/api/" + url.PathEscape(ref.Version))
+	} else {
+		path.WriteString("/apis/" + url.PathEscape(ref.Group) + "/" + url.PathEscape(ref.Version))
+	}
+	if namespaced && namespace != "" {
+		path.WriteString("/namespaces/" + url.PathEscape(namespace))
+	}
+	path.WriteString("/" + url.PathEscape(ref.Resource))
+	if name != "" {
+		path.WriteString("/" + url.PathEscape(name))
+		if subresource != "" {
+			path.WriteString("/" + subresource)
+		}
+	}
+	return path.String()
+}

@@ -1,0 +1,69 @@
+package kube
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+)
+
+type CredentialDecryptor interface {
+	DecryptCredentialString(context.Context, store.CredentialRow) (string, error)
+}
+
+// StoreResolver reads cluster assets from the store with the caller's ownership and decrypts their credential.
+type StoreResolver struct {
+	store     *store.Store
+	decryptor CredentialDecryptor
+}
+
+func NewStoreResolver(database *store.Store, decryptor CredentialDecryptor) *StoreResolver {
+	return &StoreResolver{store: database, decryptor: decryptor}
+}
+
+func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset, error) {
+	if r == nil || r.store == nil {
+		return Asset{}, errors.New("kubernetes asset store is not configured")
+	}
+	row, err := r.store.AssetGetLive(ctx, id)
+	if err != nil {
+		return Asset{}, err
+	}
+	asset := Asset{ID: row.ID, Name: row.Name, Kind: row.Kind, Tags: row.Tags}
+	if row.Host != nil {
+		asset.Host = strings.TrimSpace(*row.Host)
+	}
+	if row.Port != nil {
+		asset.Port = int(*row.Port)
+	}
+	if row.AuthKind != nil {
+		asset.AuthKind = *row.AuthKind
+	}
+	if strings.TrimSpace(row.OptionsJSON) != "" {
+		if err := json.Unmarshal([]byte(row.OptionsJSON), &asset.Options); err != nil {
+			return Asset{}, ipc.BadParam(msg.Errorf("The Kubernetes cluster configuration is invalid: %w", err))
+		}
+	}
+	version := []string{strconv.FormatInt(row.UpdatedAt, 10)}
+	if row.CredID != nil && *row.CredID != "" {
+		if r.decryptor == nil {
+			return Asset{}, errors.New("kubernetes credential decryptor is not configured")
+		}
+		credential, err := r.store.CredentialGetRow(ctx, *row.CredID)
+		if err != nil {
+			return Asset{}, err
+		}
+		asset.Secret, err = r.decryptor.DecryptCredentialString(ctx, credential)
+		if err != nil {
+			return Asset{}, err
+		}
+		version = append(version, credential.ID, strconv.FormatInt(credential.UpdatedAt, 10))
+	}
+	asset.Version = strings.Join(version, "/")
+	return asset, nil
+}
