@@ -107,21 +107,6 @@ export type ApplyObjectsResult = {
   objects: ApplyObjectResult[];
 };
 
-export type Approval = {
-  id: string;
-  tokenName: string;
-  clientName?: string;
-  tool: string;
-  risk: string;
-  rendered: string;
-  reason?: string;
-  detail?: string;
-  commands?: string[];
-  requiredEnvironmentNames?: string[];
-  createdAt: number;
-  expiresAt: number;
-};
-
 export type AssetBulkEditIPCRequest = {
   targets: AssetBulkEditTarget[];
   groupId?: string | null;
@@ -2415,6 +2400,24 @@ export type LogTailStartResult = {
   runId: string;
 };
 
+export type McpApproval = {
+  id: string;
+  tokenName: string;
+  clientName?: string;
+  tool: string;
+  risk: string;
+  rendered: string;
+  reason?: string;
+  detail?: string;
+  commands?: string[];
+  previewTitle?: string;
+  previewBefore?: string;
+  previewAfter?: string;
+  requiredEnvironmentNames?: string[];
+  createdAt: number;
+  expiresAt: number;
+};
+
 export type McpApprovalAnswerRequest = {
   id: string;
   allow: boolean;
@@ -2422,7 +2425,7 @@ export type McpApprovalAnswerRequest = {
 };
 
 export type McpApprovalsDTO = {
-  pending: Approval[];
+  pending: McpApproval[];
 };
 
 export type McpConfigRequest = {
@@ -2431,11 +2434,25 @@ export type McpConfigRequest = {
   port: number;
 };
 
+export type McpServerConfig = {
+  enabled: boolean;
+  address: string;
+  port: number;
+};
+
+export type McpServerStatus = {
+  running: boolean;
+  address?: string;
+  port?: number;
+  url?: string;
+  error?: string;
+};
+
 export type McpStateDTO = {
   supported: boolean;
-  config: ServerConfig;
-  status: ServerStatus;
-  tokens: TokenInfo[];
+  config: McpServerConfig;
+  status: McpServerStatus;
+  tokens: McpTokenInfo[];
   rotationGraceSeconds: number;
 };
 
@@ -2444,13 +2461,24 @@ export type McpTokenCreateRequest = {
   scope: string;
 };
 
+export type McpTokenInfo = {
+  id: string;
+  name: string;
+  scope: string;
+  createdAt: number;
+  rotatedAt?: number;
+  previousUntil?: number;
+  expiresAt?: number;
+  lastUsedAt?: number;
+};
+
 export type McpTokenRequest = {
   id: string;
 };
 
 export type McpTokenSecretDTO = {
   secret: string;
-  token: TokenInfo;
+  token: McpTokenInfo;
   state: McpStateDTO;
 };
 
@@ -3295,20 +3323,6 @@ export type ScreenInsets = {
   right: number;
 };
 
-export type ServerConfig = {
-  enabled: boolean;
-  address: string;
-  port: number;
-};
-
-export type ServerStatus = {
-  running: boolean;
-  address?: string;
-  port?: number;
-  url?: string;
-  error?: string;
-};
-
 export type ServiceHostResult = {
   result: ExecBatchResult;
   platform: string;
@@ -3945,17 +3959,6 @@ export type TerminalWriteRequest = {
   data: number[];
   clientId: string;
   broadcast?: TerminalBroadcastWriteOptions | null;
-};
-
-export type TokenInfo = {
-  id: string;
-  name: string;
-  scope: string;
-  createdAt: number;
-  rotatedAt?: number;
-  previousUntil?: number;
-  expiresAt?: number;
-  lastUsedAt?: number;
 };
 
 export type TranscriptArchiveProgress = {

@@ -32,13 +32,20 @@ type Caller struct {
 type Executor interface {
 	// Tools lists the tools offered to clients.
 	Tools(ctx context.Context) ([]tools.Schema, error)
-	// Call runs one tool call. A tool failure is a failed Output, not an error.
-	Call(ctx context.Context, caller Caller, name string, args json.RawMessage) (tools.Output, error)
+	// Call runs one tool call and returns what the client reads. A tool failure is an error result, not an error;
+	// the executor hides private values in the result before the client sees it.
+	Call(ctx context.Context, caller Caller, name string, args json.RawMessage) (CallResult, error)
 	// SessionClosed releases what the executor kept for an MCP session.
 	SessionClosed(sessionID string)
 }
 
-// Status is the state of the server as the settings show it.
+// CallResult is what a client reads back from one tool call.
+type CallResult struct {
+	Text    string
+	IsError bool
+}
+
+// ServerStatus is the state of the server as the settings show it.
 type ServerStatus struct {
 	Running bool   `json:"running"`
 	Address string `json:"address,omitempty"`
@@ -143,7 +150,7 @@ func (s *Server) stopLocked() {
 
 func (s *Server) handler(ctx context.Context, config ServerConfig) (http.Handler, *mcp.StreamableHTTPHandler, error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "nexterm", Title: "NexTerm", Version: s.version}, &mcp.ServerOptions{
-		Instructions: "NexTerm tools for terminals and assets. Calls run under the NexTerm user's AI permission settings; operations that need confirmation wait until the user allows or denies them in the NexTerm app.",
+		Instructions: Instructions,
 		InitializedHandler: func(_ context.Context, request *mcp.InitializedRequest) {
 			session := request.Session
 			go func() {
@@ -208,16 +215,21 @@ func (s *Server) call(ctx context.Context, request *mcp.CallToolRequest, name st
 	if request.Params != nil {
 		args = request.Params.Arguments
 	}
-	output, err := s.executor.Call(ctx, caller, name, args)
+	result, err := s.executor.Call(ctx, caller, name, args)
 	if err != nil {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+		return nil, err
 	}
-	return toolResult(output), nil
+	return &mcp.CallToolResult{IsError: result.IsError, Content: []mcp.Content{&mcp.TextContent{Text: result.Text}}}, nil
 }
 
-// toolResult hands the client the result the assistant's model reads: the tool's JSON result, whose text is the
+// Instructions tells clients how the tools behave, including the privacy placeholders the assistant's model is told
+// about.
+const Instructions = "NexTerm tools for terminals, hosts, databases and assets. Calls run under the NexTerm user's AI permission settings; operations that need confirmation wait until the user allows or denies them in the NexTerm app. Host-bound tools take the target explicitly: session_id from terminal_list, conn_id from database_connections, tab_id from terminal_list or terminal_create. " +
+	"When AI data masking is on, private values in results are replaced by placeholders such as <PRIVATE_EMAIL_...> and <SECRET_...>; the original values stay in NexTerm. Preserve each placeholder exactly when referencing that value, including in tool arguments. Do not infer, modify, or decode them."
+
+// ModelResult is the result the assistant's model reads for a tool output: the tool's JSON result, whose text is the
 // model text when the tool set one.
-func toolResult(output tools.Output) *mcp.CallToolResult {
+func ModelResult(output tools.Output) CallResult {
 	text := output.Text
 	if output.ModelText != "" {
 		output.Text, output.ModelText = output.ModelText, ""
@@ -225,7 +237,7 @@ func toolResult(output tools.Output) *mcp.CallToolResult {
 	if encoded, err := json.Marshal(output); err == nil {
 		text = string(encoded)
 	}
-	return &mcp.CallToolResult{IsError: !output.OK, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return CallResult{Text: text, IsError: !output.OK}
 }
 
 // checkOrigin refuses requests from web pages: an Origin header is accepted only from the machine itself (a local

@@ -9,7 +9,9 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/hitl"
+	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
@@ -18,9 +20,16 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/version"
 )
 
-// mcpConsoleScope is the scope every MCP call runs in: like the AI console it is bound to no host, so each call
-// names its terminal, session or asset explicitly and is authorized for that target.
+// mcpConsoleScope is the scope of MCP calls that name their target in their own arguments: like the AI console it
+// is bound to no host. Host-bound tools take an explicit session, connection or tab and run in that host's scope.
 var mcpConsoleScope = tools.Scope{Kind: tools.ScopeKindConsole}
+
+// mcpSchemaScope names placeholder targets so the host-bound tools are listed; no call runs in it.
+var mcpSchemaScope = tools.Scope{SessionID: "mcp-schema", TabID: "mcp-schema", ConnID: "mcp-schema"}
+
+// mcpConnectionsTool lists the open database connections, the targets of the database tools. The assistant does not
+// need it: its conversation is bound to a connection.
+const mcpConnectionsTool = "database_connections"
 
 // mcpRuntime serves the assistant's tools to external MCP clients on the desktop. The local user owns every call.
 type mcpRuntime struct {
@@ -32,14 +41,21 @@ type mcpRuntime struct {
 	approvals *mcpserver.Approvals
 	server    *mcpserver.Server
 
+	// validateScope authorizes the target of a host-bound call like an assistant conversation's binding.
+	validateScope func(ctx context.Context, scope tools.Scope) error
 	// requestAsset resolves the asset a confirming call acts on; environment resolves the production environment
 	// names that asset's confirmation must type back.
-	requestAsset func(ctx context.Context, tool string, args json.RawMessage) (string, error)
+	requestAsset func(ctx context.Context, scope tools.Scope, tool string, args json.RawMessage) (string, error)
 	environment  func(ctx context.Context, assetID string) ([]string, error)
 	audit        func(ctx context.Context, input store.AuditInput) error
+	// connections lists the open database connections; nil without the database service.
+	connections func(ctx context.Context) []db.OpenConnection
+	// privacy returns the owner's AI data masking for the conversation in ctx, nil while it is off.
+	privacy func(ctx context.Context) (*privacy.Exchange, error)
 
 	mu       sync.Mutex
 	memories map[string]*guard.Memory
+	maskings map[string]*mcpMasking
 }
 
 // newMCPRuntime returns nil where the server is not offered: mobile builds, the browser-mode server and builds
@@ -48,49 +64,83 @@ func newMCPRuntime(services *ProductionServices) *mcpRuntime {
 	if !mcpserver.Supported || !services.desktop || services.Store == nil || services.aiTools == nil || services.Guard == nil {
 		return nil
 	}
-	runtime := &mcpRuntime{services: services, registry: services.aiTools, guard: services.Guard, settings: services.Store, memories: map[string]*guard.Memory{}}
-	runtime.requestAsset = func(ctx context.Context, tool string, args json.RawMessage) (string, error) {
-		return mcpRequestAsset(ctx, services, tool, args)
+	runtime := &mcpRuntime{services: services, registry: services.aiTools, guard: services.Guard, settings: services.Store, memories: map[string]*guard.Memory{}, maskings: map[string]*mcpMasking{}}
+	validator := productionScopeValidator(services)
+	runtime.validateScope = validator.ValidateScope
+	runtime.requestAsset = func(ctx context.Context, scope tools.Scope, tool string, args json.RawMessage) (string, error) {
+		return mcpRequestAsset(ctx, services, scope, tool, args)
 	}
 	runtime.environment = aiRequiredEnvironmentNames(services)
 	runtime.audit = services.Store.AuditInsert
+	if services.Database != nil {
+		runtime.connections = services.Database.Connections
+	}
+	if services.Privacy != nil {
+		runtime.privacy = services.Privacy.Exchange
+	}
 	runtime.tokens = mcpserver.NewTokens(services.Store, nil)
 	runtime.approvals = mcpserver.NewApprovals(mcpserver.ApprovalTTL, nil, func(pending []mcpserver.Approval) {
-		_ = ipc.Emit(context.Background(), services.Events, ipc.TopicMCPApprovals, mcpApprovalsDTO{Pending: pending})
+		_ = ipc.Emit(context.Background(), services.Events, ipc.TopicMCPApprovals, newMCPApprovalsDTO(pending))
 	})
 	runtime.server = mcpserver.NewServer(runtime.tokens, runtime, version.Version)
 	return runtime
 }
 
-// mcpRequestAsset resolves the asset a confirming MCP call acts on exactly like the assistant's console.
-func mcpRequestAsset(ctx context.Context, services *ProductionServices, tool string, args json.RawMessage) (string, error) {
-	return aiRequestAsset(ctx, services, mcpConsoleScope, tool, args)
+// mcpRequestAsset resolves the asset a confirming MCP call acts on like the assistant does for the same scope. An
+// asset update acts on the asset its arguments name.
+func mcpRequestAsset(ctx context.Context, services *ProductionServices, scope tools.Scope, tool string, args json.RawMessage) (string, error) {
+	if tool == "asset_update" {
+		var target struct {
+			AssetID string `json:"asset_id"`
+		}
+		if err := json.Unmarshal(args, &target); err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(target.AssetID), nil
+	}
+	return aiRequestAsset(ctx, services, scope, tool, args)
 }
 
 func (r *mcpRuntime) Tools(ctx context.Context) ([]tools.Schema, error) {
-	return r.execution("", mcpserver.ScopeOperate).ExternalSchemas(ctx)
+	schemas, err := r.execution("", mcpserver.ScopeOperate, mcpConsoleScope).ExternalSchemas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	targeted, err := r.execution("", mcpserver.ScopeOperate, mcpSchemaScope).ExternalTargetedSchemas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	schemas = append(schemas, targeted...)
+	if r.connections != nil {
+		schemas = append(schemas, tools.Schema{
+			Name:        mcpConnectionsTool,
+			Description: "List the database connections open in NexTerm: conn_id, the database asset_id (empty for an inline connection) and kind. Pass conn_id to db_list_tables, db_describe, db_query and redis_scan. Connections are opened by the user in NexTerm.",
+			Parameters:  map[string]any{"type": "object", "properties": map[string]any{}},
+		})
+	}
+	return schemas, nil
 }
 
-func (r *mcpRuntime) execution(sessionID string, scope mcpserver.TokenScope) *tools.Execution {
+func (r *mcpRuntime) execution(sessionID string, tokenScope mcpserver.TokenScope, scope tools.Scope) *tools.Execution {
 	return &tools.Execution{
-		JobID: "mcp:" + sessionID, Registry: r.registry, Scope: mcpConsoleScope, Memory: r.memory(sessionID),
+		JobID: "mcp:" + sessionID, Registry: r.registry, Scope: scope, Memory: r.memory(sessionID),
 		Permission: guard.Config{Mode: guard.ReadOnly},
 		// Read at every call, so a permission change or a token's scope applies at once.
-		PermissionSource: func(ctx context.Context) (guard.Config, error) { return r.permission(ctx, scope) },
+		PermissionSource: func(ctx context.Context) (guard.Config, error) { return r.permission(ctx, tokenScope, scope) },
 	}
 }
 
 // permission is the user's AI permission, limited by the token's scope.
-func (r *mcpRuntime) permission(ctx context.Context, scope mcpserver.TokenScope) (guard.Config, error) {
+func (r *mcpRuntime) permission(ctx context.Context, tokenScope mcpserver.TokenScope, scope tools.Scope) (guard.Config, error) {
 	config, err := r.guard.Snapshot(ctx)
 	if err != nil {
 		return guard.Config{}, err
 	}
-	config, err = r.guard.WithDeviceMode(ctx, config, tools.ResolveGrantDeviceID(ctx, r.registry, mcpConsoleScope))
+	config, err = r.guard.WithDeviceMode(ctx, config, tools.ResolveGrantDeviceID(ctx, r.registry, scope))
 	if err != nil {
 		return guard.Config{}, err
 	}
-	switch scope {
+	switch tokenScope {
 	case mcpserver.ScopeFull:
 	case mcpserver.ScopeOperate:
 		if config.Mode == guard.FullAccess || config.Mode == guard.Silent {
@@ -119,40 +169,159 @@ func (r *mcpRuntime) memory(sessionID string) *guard.Memory {
 func (r *mcpRuntime) SessionClosed(sessionID string) {
 	r.mu.Lock()
 	delete(r.memories, sessionID)
+	delete(r.maskings, sessionID)
 	r.mu.Unlock()
 	r.registry.Release("mcp:" + sessionID)
 }
 
-// Call runs one MCP tool call like an assistant call in the console and records it in the audit log with the
-// token and client that made it.
-func (r *mcpRuntime) Call(ctx context.Context, caller mcpserver.Caller, name string, args json.RawMessage) (tools.Output, error) {
+// mcpRestorers is how many earlier calls of a session can have their placeholders restored.
+const mcpRestorers = 32
+
+// mcpMasking keeps the masking of an MCP session's recent results, so the placeholders the client saw map back to
+// their values when it passes them in arguments, as in an assistant conversation.
+type mcpMasking struct {
+	mu        sync.Mutex
+	restorers []*privacy.Exchange
+}
+
+func (m *mcpMasking) restore(args json.RawMessage) (json.RawMessage, error) {
+	if m == nil || len(args) == 0 {
+		return args, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	raw := string(args)
+	for i := len(m.restorers) - 1; i >= 0; i-- {
+		restored, err := m.restorers[i].RestoreJSON(raw)
+		if err != nil {
+			return nil, err
+		}
+		raw = restored
+	}
+	return json.RawMessage(raw), nil
+}
+
+func (m *mcpMasking) keep(exchange *privacy.Exchange) {
+	if m == nil || !exchange.Redacted() {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.restorers = append(m.restorers, exchange)
+	if len(m.restorers) > mcpRestorers {
+		m.restorers = append([]*privacy.Exchange(nil), m.restorers[len(m.restorers)-mcpRestorers:]...)
+	}
+}
+
+func (r *mcpRuntime) masking(sessionID string) *mcpMasking {
+	if sessionID == "" {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	masking := r.maskings[sessionID]
+	if masking == nil {
+		masking = &mcpMasking{}
+		r.maskings[sessionID] = masking
+	}
+	return masking
+}
+
+// Call runs one MCP tool call like an assistant call, records it in the audit log with the token and client that made
+// it, and masks private values in the result like the assistant's requests to its model, following the owner's
+// current masking settings. Masking fails closed: when it is on and does not work, the call does not run, or its
+// result is withheld.
+func (r *mcpRuntime) Call(ctx context.Context, caller mcpserver.Caller, name string, args json.RawMessage) (mcpserver.CallResult, error) {
 	started := time.Now()
 	callID := "mcp-" + ids.New()
 	ctx = tools.WithNotifyOwner(ctx, "")
 	confirmation := ""
+	var exchange *privacy.Exchange
+	var err error
+	if r.privacy != nil {
+		exchange, err = r.privacy(privacy.WithConversation(ctx, "mcp:"+caller.SessionID))
+	}
+	masking := r.masking(caller.SessionID)
+	if err == nil {
+		args, err = masking.restore(args)
+	}
+	if err == nil && exchange != nil && len(args) > 0 {
+		// The arguments go back into the client's context like a tool call in the assistant's next request.
+		_, err = exchange.ProtectJSON(ctx, string(args))
+	}
+	if err != nil {
+		failure := msg.Errorf("AI data masking failed, so the tool call was not run: %w", err)
+		r.record(ctx, caller, callID, name, tools.Output{}, failure, "", time.Since(started))
+		return mcpserver.CallResult{Text: failure.Error(), IsError: true}, nil
+	}
+	output, err := r.run(ctx, caller, callID, name, args, &confirmation)
+	r.record(ctx, caller, callID, name, output, err, confirmation, time.Since(started))
+	result := mcpserver.ModelResult(output)
+	if err != nil {
+		result = mcpserver.CallResult{Text: err.Error(), IsError: true}
+	}
+	if exchange != nil {
+		text, maskErr := exchange.Protect(ctx, result.Text)
+		if maskErr != nil {
+			return mcpserver.CallResult{Text: msg.Errorf("AI data masking failed, so the result of the tool call was withheld: %w", maskErr).Error(), IsError: true}, nil
+		}
+		result.Text = text
+		masking.keep(exchange)
+	}
+	return result, nil
+}
+
+// run resolves the call's scope and runs it. Host-bound tools run in the scope of the target their arguments name,
+// authorized like an assistant conversation's binding.
+func (r *mcpRuntime) run(ctx context.Context, caller mcpserver.Caller, callID, name string, args json.RawMessage, confirmation *string) (tools.Output, error) {
+	if name == mcpConnectionsTool && r.connections != nil {
+		listed := r.connections(ctx)
+		if listed == nil {
+			listed = []db.OpenConnection{}
+		}
+		encoded, err := json.Marshal(map[string]any{"connections": listed})
+		if err != nil {
+			return tools.Output{}, err
+		}
+		return tools.OK(string(encoded)), nil
+	}
+	scope := mcpConsoleScope
+	if _, targeted := tools.ExternalTargetOf(name); targeted {
+		var err error
+		scope, args, err = tools.ExternalTargetScope(name, args)
+		if err != nil {
+			return tools.Fail(err), nil
+		}
+		if err := r.validateScope(ctx, scope); err != nil {
+			return tools.Fail(err), nil
+		}
+	}
 	decide := func(ctx context.Context, info tools.Interaction) (hitl.ResumeValue, error) {
-		answer, err := r.confirm(ctx, caller, info)
+		answer, err := r.confirm(ctx, caller, scope, info)
 		switch {
 		case err != nil:
-			confirmation = "failed"
+			*confirmation = "failed"
 		case answer.Decision == string(hitl.DecisionAllow):
-			confirmation = "allowed"
+			*confirmation = "allowed"
 		default:
-			confirmation = "denied"
+			*confirmation = "denied"
 		}
 		return answer, err
 	}
-	output, err := r.execution(caller.SessionID, caller.Scope).InvokeExternal(ctx, callID, name, args, decide)
-	r.record(ctx, caller, callID, name, output, err, confirmation, time.Since(started))
-	return output, err
+	return r.execution(caller.SessionID, caller.Scope, scope).InvokeExternal(ctx, callID, name, args, decide)
 }
 
+// mcpUnboundConfirmations are the confirming tools that act on no existing asset, so their confirmation binds none:
+// a new asset is written exactly as the dialog shows it.
+var mcpUnboundConfirmations = map[string]bool{"asset_create": true}
+
 // confirm asks the user in the app. It carries the checks the assistant's confirmation applies: a production target
-// needs its environment names typed back, and the target must still be the same asset when the user answers.
-func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, info tools.Interaction) (hitl.ResumeValue, error) {
+// needs its environment names typed back, and the target must still be the same asset when the user answers. Only
+// one-time answers exist, so a confirmation is never remembered for later calls.
+func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope tools.Scope, info tools.Interaction) (hitl.ResumeValue, error) {
 	args := json.RawMessage(info.Args)
-	asset, err := r.requestAsset(ctx, info.Tool, args)
-	if err == nil && strings.TrimSpace(asset) == "" {
+	asset, err := r.requestAsset(ctx, scope, info.Tool, args)
+	if err == nil && strings.TrimSpace(asset) == "" && !mcpUnboundConfirmations[info.Tool] {
 		// Like the assistant's confirmations, a request without asset evidence cannot be bound to what it acts on.
 		err = hitl.ErrAssetUnknown
 	}
@@ -160,23 +329,27 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, info 
 		return hitl.ResumeValue{}, msg.Errorf("Could not identify the target of the operation; it was not run: %w", err)
 	}
 	required := info.RequiredEnvironmentNames
-	if len(required) == 0 {
+	if len(required) == 0 && asset != "" {
 		required, err = r.environment(ctx, asset)
 		if err != nil {
 			return hitl.ResumeValue{}, msg.Errorf("Could not identify the target of the operation; it was not run: %w", err)
 		}
 	}
-	answer, err := r.approvals.Ask(ctx, mcpserver.Approval{
+	approval := mcpserver.Approval{
 		TokenName: caller.TokenName, ClientName: caller.ClientName, Tool: info.Tool, Risk: info.Risk, Rendered: info.Rendered,
 		Reason: info.Reason, Detail: info.Detail, Commands: info.Commands, RequiredEnvironmentNames: required,
-	})
+	}
+	if info.Preview != nil {
+		approval.PreviewTitle, approval.PreviewBefore, approval.PreviewAfter = info.Preview.Path, info.Preview.Before, info.Preview.After
+	}
+	answer, err := r.approvals.Ask(ctx, approval)
 	if err != nil {
 		return hitl.ResumeValue{}, err
 	}
 	if !answer.Allow {
 		return hitl.ResumeValue{Decision: string(hitl.DecisionDeny)}, nil
 	}
-	current, err := r.requestAsset(ctx, info.Tool, args)
+	current, err := r.requestAsset(ctx, scope, info.Tool, args)
 	if err != nil || current != asset {
 		return hitl.ResumeValue{}, msg.New("The target of the operation changed while it waited for confirmation; it was not run")
 	}
@@ -217,10 +390,10 @@ func (r *mcpRuntime) Shutdown(context.Context) error {
 }
 
 type mcpStateDTO struct {
-	Supported bool                   `json:"supported"`
-	Config    mcpserver.ServerConfig `json:"config"`
-	Status    mcpserver.ServerStatus `json:"status"`
-	Tokens    []mcpserver.TokenInfo  `json:"tokens"`
+	Supported bool            `json:"supported"`
+	Config    mcpServerConfig `json:"config"`
+	Status    mcpServerStatus `json:"status"`
+	Tokens    []mcpTokenInfo  `json:"tokens"`
 	// RotationGraceSeconds is how long a rotated token's previous secret keeps working.
 	RotationGraceSeconds int `json:"rotationGraceSeconds"`
 }
@@ -242,13 +415,37 @@ type mcpTokenRequest struct {
 
 // mcpTokenSecretDTO carries a new secret once; it is never readable again.
 type mcpTokenSecretDTO struct {
-	Secret string              `json:"secret"`
-	Token  mcpserver.TokenInfo `json:"token"`
-	State  mcpStateDTO         `json:"state"`
+	Secret string       `json:"secret"`
+	Token  mcpTokenInfo `json:"token"`
+	State  mcpStateDTO  `json:"state"`
 }
 
 type mcpApprovalsDTO struct {
-	Pending []mcpserver.Approval `json:"pending"`
+	Pending []mcpApproval `json:"pending"`
+}
+
+// The interface names of the server's types say they belong to MCP.
+type (
+	mcpApproval     mcpserver.Approval
+	mcpTokenInfo    mcpserver.TokenInfo
+	mcpServerConfig mcpserver.ServerConfig
+	mcpServerStatus mcpserver.ServerStatus
+)
+
+func newMCPApprovalsDTO(pending []mcpserver.Approval) mcpApprovalsDTO {
+	result := mcpApprovalsDTO{Pending: make([]mcpApproval, 0, len(pending))}
+	for _, approval := range pending {
+		result.Pending = append(result.Pending, mcpApproval(approval))
+	}
+	return result
+}
+
+func newMCPTokenInfos(tokens []mcpserver.TokenInfo) []mcpTokenInfo {
+	result := make([]mcpTokenInfo, 0, len(tokens))
+	for _, token := range tokens {
+		result = append(result, mcpTokenInfo(token))
+	}
+	return result
 }
 
 type mcpApprovalAnswerRequest struct {
@@ -262,7 +459,7 @@ func (r *mcpRuntime) state(ctx context.Context) (mcpStateDTO, error) {
 	if err != nil {
 		return mcpStateDTO{}, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Failed to read the MCP tokens: %s", err.Error()), err)
 	}
-	return mcpStateDTO{Supported: true, Config: mcpserver.LoadConfig(ctx, r.settings), Status: r.server.Status(), Tokens: tokens, RotationGraceSeconds: int(mcpserver.RotationGrace / time.Second)}, nil
+	return mcpStateDTO{Supported: true, Config: mcpServerConfig(mcpserver.LoadConfig(ctx, r.settings)), Status: mcpServerStatus(r.server.Status()), Tokens: newMCPTokenInfos(tokens), RotationGraceSeconds: int(mcpserver.RotationGrace / time.Second)}, nil
 }
 
 // registerMCPCommands exposes the MCP server settings. Where the server is not offered only the state command
@@ -270,7 +467,7 @@ func (r *mcpRuntime) state(ctx context.Context) (mcpStateDTO, error) {
 func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error {
 	if err := ipc.Register(dispatcher, "mcp_server_get", func(ctx context.Context, _ *ipc.Call, _ struct{}) (mcpStateDTO, error) {
 		if runtime == nil {
-			return mcpStateDTO{Config: mcpserver.DefaultConfig(), Tokens: []mcpserver.TokenInfo{}}, nil
+			return mcpStateDTO{Config: mcpServerConfig(mcpserver.DefaultConfig()), Tokens: []mcpTokenInfo{}}, nil
 		}
 		return runtime.state(ctx)
 	}); err != nil || runtime == nil {
@@ -325,7 +522,7 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 		},
 		func() error {
 			return ipc.Register(dispatcher, "mcp_approval_list", func(context.Context, *ipc.Call, struct{}) (mcpApprovalsDTO, error) {
-				return mcpApprovalsDTO{Pending: runtime.approvals.List()}, nil
+				return newMCPApprovalsDTO(runtime.approvals.List()), nil
 			})
 		},
 		func() error {
@@ -333,7 +530,7 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if err := runtime.approvals.Answer(input.ID, mcpserver.ApprovalAnswer{Allow: input.Allow, EnvironmentNames: input.EnvironmentNames}); err != nil {
 					return mcpApprovalsDTO{}, ipc.BadParam(err)
 				}
-				return mcpApprovalsDTO{Pending: runtime.approvals.List()}, nil
+				return newMCPApprovalsDTO(runtime.approvals.List()), nil
 			})
 		},
 	}
@@ -350,7 +547,7 @@ func (r *mcpRuntime) secretResult(ctx context.Context, secret string, token mcps
 	if err != nil {
 		return mcpTokenSecretDTO{}, err
 	}
-	return mcpTokenSecretDTO{Secret: secret, Token: token, State: state}, nil
+	return mcpTokenSecretDTO{Secret: secret, Token: mcpTokenInfo(token), State: state}, nil
 }
 
 func mcpModule(services *ProductionServices) Module {

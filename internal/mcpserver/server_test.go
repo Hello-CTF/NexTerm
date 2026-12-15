@@ -29,14 +29,14 @@ func (f *fakeExecutor) Tools(context.Context) ([]tools.Schema, error) {
 	}, nil
 }
 
-func (f *fakeExecutor) Call(_ context.Context, caller Caller, name string, args json.RawMessage) (tools.Output, error) {
+func (f *fakeExecutor) Call(_ context.Context, caller Caller, name string, args json.RawMessage) (CallResult, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, caller)
 	f.mu.Unlock()
 	if name == "send_keys" {
-		return tools.Output{OK: false, Text: "denied"}, nil
+		return ModelResult(tools.Output{OK: false, Text: "denied"}), nil
 	}
-	return tools.Output{OK: true, Text: "assets: " + string(args)}, nil
+	return ModelResult(tools.Output{OK: true, Text: "assets: " + string(args)}), nil
 }
 
 func (f *fakeExecutor) SessionClosed(sessionID string) {

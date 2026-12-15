@@ -27,6 +27,11 @@ type Approval struct {
 	Detail     string `json:"detail,omitempty"`
 	// Commands is the full command list of a command call, shown in full.
 	Commands []string `json:"commands,omitempty"`
+	// PreviewTitle names what a write changes; PreviewBefore and PreviewAfter are its content before and after, empty
+	// before for something new.
+	PreviewTitle  string `json:"previewTitle,omitempty"`
+	PreviewBefore string `json:"previewBefore,omitempty"`
+	PreviewAfter  string `json:"previewAfter,omitempty"`
 	// RequiredEnvironmentNames are the production environment names the user must type back to allow the call.
 	RequiredEnvironmentNames []string `json:"requiredEnvironmentNames,omitempty"`
 	CreatedAt                int64    `json:"createdAt"`

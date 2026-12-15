@@ -3,6 +3,8 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,7 +13,9 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,6 +27,12 @@ type mcpTestRuntime struct {
 	pending  chan mcpserver.Approval
 	mu       sync.Mutex
 	assets   map[string]string
+	scopes   []tools.Scope
+	// dockerLogs records the container each docker_logs call read; dockerActs the action each docker_control ran.
+	dockerLogs []string
+	dockerActs []string
+	// containers is what docker_ps reports.
+	containers []tools.Container
 }
 
 func newMCPTestRuntime(t *testing.T, mode guard.Mode) *mcpTestRuntime {
@@ -42,13 +52,51 @@ func newMCPTestRuntime(t *testing.T, mode guard.Mode) *mcpTestRuntime {
 	}
 	deps := tools.WithStore(tools.Dependencies{}, database, nil)
 	deps.Assets = tools.NewStoreAssetAdmin(database, func(context.Context) {})
-	// Confirmations need asset evidence; asset_create stands in for a call bound to a lab asset.
-	h := &mcpTestRuntime{database: database, pending: make(chan mcpserver.Approval, 8), assets: map[string]string{"asset_create": "lab-asset"}}
-	runtime := &mcpRuntime{registry: tools.NewRegistry(deps), guard: guardManager, settings: database, memories: map[string]*guard.Memory{}, audit: database.AuditInsert}
-	runtime.requestAsset = func(_ context.Context, tool string, _ json.RawMessage) (string, error) {
+	h := &mcpTestRuntime{database: database, pending: make(chan mcpserver.Approval, 8), assets: map[string]string{}}
+	deps.DockerPS = func(context.Context, string) ([]tools.Container, error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		return slices.Clone(h.containers), nil
+	}
+	deps.DockerLogs = func(_ context.Context, _ string, container string, _ int, _ string) (string, error) {
+		h.mu.Lock()
+		h.dockerLogs = append(h.dockerLogs, container)
+		h.mu.Unlock()
+		return "log line", nil
+	}
+	deps.DockerAct = func(_ context.Context, _ string, _ string, action string) error {
+		h.mu.Lock()
+		h.dockerActs = append(h.dockerActs, action)
+		h.mu.Unlock()
+		return nil
+	}
+	runtime := &mcpRuntime{registry: tools.NewRegistry(deps), guard: guardManager, settings: database, memories: map[string]*guard.Memory{}, maskings: map[string]*mcpMasking{}, audit: database.AuditInsert}
+	runtime.requestAsset = func(_ context.Context, scope tools.Scope, tool string, args json.RawMessage) (string, error) {
+		if tool == "asset_update" {
+			var target struct {
+				AssetID string `json:"asset_id"`
+			}
+			_ = json.Unmarshal(args, &target)
+			return target.AssetID, nil
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if scope.SessionID != "" {
+			return h.assets["session:"+scope.SessionID], nil
+		}
 		return h.assets[tool], nil
+	}
+	runtime.validateScope = func(_ context.Context, scope tools.Scope) error {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.scopes = append(h.scopes, scope)
+		if scope.SessionID == "gone" {
+			return errors.New("the session does not exist")
+		}
+		return nil
+	}
+	runtime.connections = func(context.Context) []db.OpenConnection {
+		return []db.OpenConnection{{ConnID: "conn-1", AssetID: "db-asset", Kind: "postgres"}}
 	}
 	runtime.environment = func(_ context.Context, assetID string) ([]string, error) {
 		if assetID == "prod-asset" {
@@ -96,17 +144,31 @@ func (h *mcpTestRuntime) auditPayloads(t *testing.T) []map[string]any {
 }
 
 type mcpCallResult struct {
-	output tools.Output
-	err    error
+	mcpserver.CallResult
+	err error
 }
+
+// ok reports a call that ran and succeeded.
+func (r mcpCallResult) ok() bool { return r.err == nil && !r.IsError }
 
 func (h *mcpTestRuntime) callAsync(caller mcpserver.Caller, name, args string) chan mcpCallResult {
 	done := make(chan mcpCallResult, 1)
 	go func() {
-		output, err := h.runtime.Call(context.Background(), caller, name, json.RawMessage(args))
-		done <- mcpCallResult{output: output, err: err}
+		result, err := h.runtime.Call(context.Background(), caller, name, json.RawMessage(args))
+		done <- mcpCallResult{CallResult: result, err: err}
 	}()
 	return done
+}
+
+func (h *mcpTestRuntime) call(t *testing.T, name, args string) mcpCallResult {
+	t.Helper()
+	select {
+	case result := <-h.callAsync(mcpTestCaller, name, args):
+		return result
+	case pending := <-h.pending:
+		t.Fatalf("%s asked for confirmation: %+v", name, pending)
+		return mcpCallResult{}
+	}
 }
 
 var mcpTestCaller = mcpserver.Caller{TokenID: "token-1", TokenName: "claude", Scope: mcpserver.ScopeOperate, ClientName: "claude-code", SessionID: "session-1"}
@@ -134,7 +196,7 @@ func TestMCPCallAsksInTheAppAndAudits(t *testing.T) {
 				t.Fatal(err)
 			}
 			result := <-done
-			if result.err != nil || result.output.OK != test.allow {
+			if result.ok() != test.allow {
 				t.Fatalf("call = %+v", result)
 			}
 			if count := h.assetCount(t); count != test.created {
@@ -169,7 +231,7 @@ func TestMCPReadOnlyTokenNeverAsksAndIsAudited(t *testing.T) {
 	caller := mcpTestCaller
 	caller.Scope = mcpserver.ScopeReadOnly
 	result := <-h.callAsync(caller, "asset_create", mcpAssetCreateArgs)
-	if result.err != nil || result.output.OK {
+	if result.ok() {
 		t.Fatalf("read-only call = %+v", result)
 	}
 	select {
@@ -193,15 +255,17 @@ func TestMCPOperateTokenStillAsksUnderFullAccess(t *testing.T) {
 	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: false}); err != nil {
 		t.Fatal(err)
 	}
-	if result := <-done; result.output.OK {
+	if result := <-done; result.ok() {
 		t.Fatalf("denied call ran: %+v", result)
 	}
 }
 
+const mcpDockerStopArgs = `{"session_id":"s1","container_id":"web","action":"stop"}`
+
 func TestMCPProductionTargetNeedsEnvironmentNamesAndAStableTarget(t *testing.T) {
 	h := newMCPTestRuntime(t, guard.ReadWrite)
-	h.assets["asset_create"] = "prod-asset"
-	done := h.callAsync(mcpTestCaller, "asset_create", mcpAssetCreateArgs)
+	h.assets["session:s1"] = "prod-asset"
+	done := h.callAsync(mcpTestCaller, "docker_control", mcpDockerStopArgs)
 	pending := <-h.pending
 	if !slices.Equal(pending.RequiredEnvironmentNames, []string{"production"}) {
 		t.Fatalf("required names = %v", pending.RequiredEnvironmentNames)
@@ -209,36 +273,191 @@ func TestMCPProductionTargetNeedsEnvironmentNamesAndAStableTarget(t *testing.T) 
 	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err == nil {
 		t.Fatal("allowed a production target without typing its environment")
 	}
-	// The target changes while the user confirms: the call must not run.
+	// The session's asset changes while the user confirms: the call must not run.
 	h.mu.Lock()
-	h.assets["asset_create"] = "other-asset"
+	h.assets["session:s1"] = "other-asset"
 	h.mu.Unlock()
 	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
 		t.Fatal(err)
 	}
-	if result := <-done; result.output.OK || h.assetCount(t) != 0 {
-		t.Fatalf("call on a changed target = %+v", result)
+	if result := <-done; result.ok() || len(h.dockerActs) != 0 {
+		t.Fatalf("call on a changed target = %+v, acts %v", result, h.dockerActs)
 	}
 	if payloads := h.auditPayloads(t); len(payloads) != 1 || payloads[0]["confirmation"] != "failed" {
 		t.Fatalf("audit = %+v", payloads)
 	}
 }
 
-func TestMCPCallWithoutAssetEvidenceIsRefusedWithoutAsking(t *testing.T) {
+func TestMCPHostCallWithoutAssetEvidenceIsRefusedWithoutAsking(t *testing.T) {
 	h := newMCPTestRuntime(t, guard.ReadWrite)
-	h.mu.Lock()
-	delete(h.assets, "asset_create")
-	h.mu.Unlock()
-	result := <-h.callAsync(mcpTestCaller, "asset_create", mcpAssetCreateArgs)
-	if result.output.OK || h.assetCount(t) != 0 {
+	result := h.call(t, "docker_control", mcpDockerStopArgs)
+	if result.ok() || len(h.dockerActs) != 0 {
 		t.Fatalf("call without asset evidence = %+v", result)
 	}
-	select {
-	case pending := <-h.pending:
-		t.Fatalf("asked for a call that cannot be bound to an asset: %+v", pending)
-	default:
-	}
 	if payloads := h.auditPayloads(t); len(payloads) != 1 || payloads[0]["confirmation"] != "failed" || payloads[0]["ok"] != false {
+		t.Fatalf("audit = %+v", payloads)
+	}
+}
+
+func TestMCPHostToolsRunOnTheNamedTarget(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	h.assets["session:s1"] = "lab-asset"
+	if result := h.call(t, "docker_logs", `{"container_id":"web"}`); result.ok() || !strings.Contains(result.Text, "session_id") {
+		t.Fatalf("call without session_id = %+v", result)
+	}
+	if result := h.call(t, "docker_logs", `{"session_id":"gone","container_id":"web"}`); result.ok() {
+		t.Fatalf("call on an unknown session = %+v", result)
+	}
+	if len(h.dockerLogs) != 0 {
+		t.Fatalf("docker_logs ran without a valid target: %v", h.dockerLogs)
+	}
+	if result := h.call(t, "docker_logs", `{"session_id":"s1","container_id":"web"}`); !result.ok() || !strings.Contains(result.Text, "log line") {
+		t.Fatalf("docker_logs = %+v", result)
+	}
+	if !slices.Equal(h.dockerLogs, []string{"web"}) || h.scopes[len(h.scopes)-1] != (tools.Scope{SessionID: "s1"}) {
+		t.Fatalf("logs %v scopes %+v", h.dockerLogs, h.scopes)
+	}
+	// A confirming host call asks in the app and runs once allowed.
+	done := h.callAsync(mcpTestCaller, "docker_control", mcpDockerStopArgs)
+	pending := <-h.pending
+	if pending.Tool != "docker_control" || len(pending.RequiredEnvironmentNames) != 0 {
+		t.Fatalf("approval = %+v", pending)
+	}
+	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if result := <-done; !result.ok() || !slices.Equal(h.dockerActs, []string{"stop"}) {
+		t.Fatalf("docker_control = %+v, acts %v", result, h.dockerActs)
+	}
+	if result := h.call(t, mcpConnectionsTool, `{}`); !result.ok() || !strings.Contains(result.Text, "conn-1") {
+		t.Fatalf("connections = %+v", result)
+	}
+}
+
+func TestMCPAssetUpdateShowsTheChangeAndProductionNeedsNames(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	done := h.callAsync(mcpTestCaller, "asset_create", mcpAssetCreateArgs)
+	pending := <-h.pending
+	if pending.PreviewTitle == "" || !strings.Contains(pending.PreviewAfter, "10.0.0.9") || pending.PreviewBefore != "" || len(pending.RequiredEnvironmentNames) != 0 {
+		t.Fatalf("create approval = %+v", pending)
+	}
+	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if result := <-done; !result.ok() {
+		t.Fatalf("create = %+v", result)
+	}
+	rows, err := h.database.AssetList(context.Background(), false)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("assets = %v, %v", rows, err)
+	}
+	created := h.call(t, "asset_get", `{"asset_id":"`+rows[0].ID+`"}`)
+	var version int64
+	for _, line := range strings.Split(created.Text, "\\n") {
+		if _, err := fmt.Sscanf(strings.TrimSpace(line), "version: %d", &version); err == nil {
+			break
+		}
+	}
+	h.runtime.environment = func(_ context.Context, assetID string) ([]string, error) {
+		if assetID == rows[0].ID {
+			return []string{"production"}, nil
+		}
+		return nil, nil
+	}
+	update := fmt.Sprintf(`{"asset_id":%q,"expected_version":%d,"host":"10.0.0.10"}`, rows[0].ID, version)
+	done = h.callAsync(mcpTestCaller, "asset_update", update)
+	pending = <-h.pending
+	if !strings.Contains(pending.PreviewBefore, "10.0.0.9") || !strings.Contains(pending.PreviewAfter, "10.0.0.10") || !slices.Equal(pending.RequiredEnvironmentNames, []string{"production"}) {
+		t.Fatalf("update approval = %+v (asset_get %q)", pending, created.Text)
+	}
+	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
+		t.Fatal(err)
+	}
+	if result := <-done; !result.ok() {
+		t.Fatalf("update = %+v", result)
+	}
+}
+
+// privacyDetector finds the given values, like the local privacy model finds private data.
+type privacyDetector []string
+
+func (d privacyDetector) Detect(_ context.Context, text string) ([]privacy.Span, error) {
+	var spans []privacy.Span
+	for _, value := range d {
+		for offset := 0; offset < len(text); {
+			at := strings.Index(text[offset:], value)
+			if at < 0 {
+				break
+			}
+			at += offset
+			spans = append(spans, privacy.Span{Start: at, End: at + len(value), Label: "common_secret", Score: 1})
+			offset = at + len(value)
+		}
+	}
+	return spans, nil
+}
+
+// failingDetector fails on text containing its trigger, or on every text without one.
+type failingDetector struct{ trigger string }
+
+func (d failingDetector) Detect(_ context.Context, text string) ([]privacy.Span, error) {
+	if d.trigger == "" || strings.Contains(text, d.trigger) {
+		return nil, errors.New("model broke")
+	}
+	return nil, nil
+}
+
+func TestMCPResultsAreMaskedAndPlaceholdersRestored(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	h.containers = []tools.Container{{ID: "c1", Name: "alice-db.internal", Image: "postgres", State: "running"}}
+	h.runtime.privacy = func(ctx context.Context) (*privacy.Exchange, error) {
+		if privacy.ConversationID(ctx) != "mcp:session-1" {
+			t.Errorf("masking scope = %q", privacy.ConversationID(ctx))
+		}
+		return privacy.NewScopedExchange(privacyDetector{"alice-db.internal"}, [32]byte{7})
+	}
+	listed := h.call(t, "docker_ps", `{"session_id":"s1"}`)
+	if !listed.ok() || strings.Contains(listed.Text, "alice-db.internal") || !strings.Contains(listed.Text, "<SECRET_") {
+		t.Fatalf("docker_ps result reached the client unmasked: %+v", listed)
+	}
+	start := strings.Index(listed.Text, "<SECRET_")
+	placeholder := listed.Text[start : start+strings.Index(listed.Text[start:], ">")+1]
+	if result := h.call(t, "docker_logs", `{"session_id":"s1","container_id":"`+placeholder+`"}`); !result.ok() {
+		t.Fatalf("docker_logs = %+v", result)
+	}
+	if !slices.Equal(h.dockerLogs, []string{"alice-db.internal"}) {
+		t.Fatalf("the placeholder was not restored for the tool: %v", h.dockerLogs)
+	}
+	// Masking switched off keeps the session's placeholders working but no longer masks.
+	h.runtime.privacy = func(context.Context) (*privacy.Exchange, error) { return nil, nil }
+	if result := h.call(t, "docker_ps", `{"session_id":"s1"}`); !strings.Contains(result.Text, "alice-db.internal") {
+		t.Fatalf("masking off = %+v", result)
+	}
+}
+
+func TestMCPMaskingFailureFailsClosed(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	h.containers = []tools.Container{{ID: "c1", Name: "private-name", Image: "postgres", State: "running"}}
+	h.runtime.privacy = func(context.Context) (*privacy.Exchange, error) { return nil, errors.New("no model chosen") }
+	if result := h.call(t, "docker_logs", `{"session_id":"s1","container_id":"web"}`); result.ok() || len(h.dockerLogs) != 0 {
+		t.Fatalf("a call ran although masking failed: %+v, logs %v", result, h.dockerLogs)
+	}
+	h.runtime.privacy = func(context.Context) (*privacy.Exchange, error) {
+		return privacy.NewScopedExchange(failingDetector{}, [32]byte{8})
+	}
+	if result := h.call(t, "docker_logs", `{"session_id":"s1","container_id":"web"}`); result.ok() || len(h.dockerLogs) != 0 {
+		t.Fatalf("a call ran although the privacy model failed: %+v, logs %v", result, h.dockerLogs)
+	}
+	// The model fails only on the result: the call ran, and its result is withheld.
+	h.runtime.privacy = func(context.Context) (*privacy.Exchange, error) {
+		return privacy.NewScopedExchange(failingDetector{trigger: "private-name"}, [32]byte{9})
+	}
+	result := h.call(t, "docker_ps", `{"session_id":"s1"}`)
+	if !result.IsError || strings.Contains(result.Text, "private-name") || !strings.Contains(result.Text, "withheld") {
+		t.Fatalf("an unmasked result reached the client: %+v", result)
+	}
+	payloads := h.auditPayloads(t)
+	if len(payloads) != 3 {
 		t.Fatalf("audit = %+v", payloads)
 	}
 }
@@ -267,14 +486,23 @@ func TestMCPToolListOverHTTPLeavesOutConversationTools(t *testing.T) {
 	for _, tool := range listed.Tools {
 		names = append(names, tool.Name)
 	}
-	for _, want := range []string{"list_assets", "asset_get", "asset_create", "asset_update"} {
+	for _, want := range []string{"list_assets", "asset_get", "asset_create", "asset_update", "docker_ps", "docker_logs", "docker_control", mcpConnectionsTool} {
 		if !slices.Contains(names, want) {
 			t.Errorf("tools lack %s: %v", want, names)
 		}
 	}
-	for _, banned := range []string{"ask_user", "todo_write", "exit_plan_mode", "operation_result", "send_reminder", "schedule_job", "terminal_subscribe", "exec_commands", "read_file"} {
+	for _, banned := range []string{"ask_user", "todo_write", "exit_plan_mode", "operation_result", "send_reminder", "schedule_job", "list_scheduled_jobs", "terminal_subscribe"} {
 		if slices.Contains(names, banned) {
 			t.Errorf("tools offer %s: %v", banned, names)
+		}
+	}
+	for _, tool := range listed.Tools {
+		if tool.Name != "docker_ps" {
+			continue
+		}
+		schema, _ := json.Marshal(tool.InputSchema)
+		if !strings.Contains(string(schema), `"required":["session_id"]`) {
+			t.Errorf("docker_ps schema does not require session_id: %s", schema)
 		}
 	}
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_assets", Arguments: map[string]any{}})

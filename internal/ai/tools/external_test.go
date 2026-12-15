@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
@@ -111,5 +112,58 @@ func TestInvokeExternalReadOnlyModeDeniesWithoutAsking(t *testing.T) {
 	output, err = h.execution.InvokeExternal(context.Background(), "call-2", "list_assets", nil, nil)
 	if err != nil || !output.OK {
 		t.Fatalf("list_assets = %+v, %v", output, err)
+	}
+}
+
+func TestExternalTargetScopeTakesTheTargetOutOfTheArguments(t *testing.T) {
+	scope, args, err := ExternalTargetScope("read_file", json.RawMessage(`{"session_id":" s1 ","path":"/etc/hosts"}`))
+	if err != nil || scope != (Scope{SessionID: "s1"}) || string(args) != `{"path":"/etc/hosts"}` {
+		t.Fatalf("read_file = %+v %s %v", scope, args, err)
+	}
+	scope, args, err = ExternalTargetScope("db_query", json.RawMessage(`{"conn_id":"c1","sql":"select 1"}`))
+	if err != nil || scope != (Scope{ConnID: "c1"}) || string(args) != `{"sql":"select 1"}` {
+		t.Fatalf("db_query = %+v %s %v", scope, args, err)
+	}
+	// A tab target is also the tool's own argument.
+	scope, args, err = ExternalTargetScope("terminal_rename", json.RawMessage(`{"tab_id":"tab-1","name":"x"}`))
+	if err != nil || scope != (Scope{TabID: "tab-1"}) || !json.Valid(args) || !strings.Contains(string(args), `"tab_id":"tab-1"`) {
+		t.Fatalf("terminal_rename = %+v %s %v", scope, args, err)
+	}
+	for _, bad := range []string{`{}`, `{"session_id":""}`, `{"session_id":5}`, `[]`} {
+		if _, _, err := ExternalTargetScope("exec_commands", json.RawMessage(bad)); err == nil {
+			t.Errorf("exec_commands accepted %s", bad)
+		}
+	}
+	if _, ok := ExternalTargetOf("list_assets"); ok {
+		t.Error("list_assets has no target")
+	}
+}
+
+func TestExternalTargetedSchemasRequireTheTarget(t *testing.T) {
+	h := newConsoleHarness(t, guard.ReadWrite)
+	h.registry.deps.DockerPS = func(context.Context, string) ([]Container, error) { return nil, nil }
+	h.registry.deps.DockerAct = func(context.Context, string, string, string) error { return nil }
+	execution := &Execution{Registry: h.registry, Scope: Scope{SessionID: "x", TabID: "x", ConnID: "x"}, Memory: guard.NewMemory()}
+	schemas, err := execution.ExternalTargetedSchemas(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]Schema{}
+	for _, schema := range schemas {
+		found[schema.Name] = schema
+		if _, ok := ExternalTargetOf(schema.Name); !ok {
+			t.Errorf("%s is listed without a target", schema.Name)
+		}
+	}
+	control, ok := found["docker_control"]
+	if !ok {
+		t.Fatalf("docker_control missing: %v", schemas)
+	}
+	required, _ := control.Parameters["required"].([]string)
+	if !slices.Contains(required, "session_id") || !slices.Contains(required, "container_id") || !slices.Contains(required, "action") {
+		t.Fatalf("docker_control required = %v", control.Parameters["required"])
+	}
+	if properties, _ := control.Parameters["properties"].(map[string]any); properties["session_id"] == nil || properties["container_id"] == nil {
+		t.Fatalf("docker_control properties = %v", control.Parameters["properties"])
 	}
 }
