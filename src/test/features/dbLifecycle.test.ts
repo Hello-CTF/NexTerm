@@ -145,7 +145,7 @@ describe("Database tab closing", () => {
     await expect(useUi.getState().closeTab(tab.id)).resolves.toBe(false);
 
     expect(tabExists(tab.id)).toBe(true);
-    expect(toastText()).toContain("Failed to disconnect database: Internal error: failed to close database connection: driver: bad conn");
+    expect(toastText()).toContain("Failed to disconnect database: An internal app error occurred. Try again later");
 
     await expect(useUi.getState().closeTab(tab.id)).resolves.toBe(true);
 

@@ -14,7 +14,7 @@ interface Template {
   verbs: string[];
   // The longest literal part, which a message must contain for the template to be tried.
   anchor: string;
-  // Whether the template is a short failure label followed by one wrapped error.
+  // Whether the template is a short failure label whose last argument, at its end, is a wrapped error.
   label: boolean;
 }
 
@@ -62,7 +62,7 @@ export function compileServerCatalog(catalog: Record<string, Entry>): ServerCata
       pattern += verbPattern(verb) + escapeRegExp(parts[index + 1]);
     });
     const anchor = parts.reduce((longest, part) => (part.length > longest.length ? part : longest), "");
-    const label = verbs.length === 1 && parts[1] === "" && LABEL.test(parts[0]);
+    const label = parts.at(-1) === "" && LABEL.test(parts[0]);
     templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs, anchor, label });
   }
   // Longer literal text first, so a specific template wins over a general one.
@@ -98,12 +98,12 @@ export function matchServer(catalog: ServerCatalog, text: string): ServerMatch |
   return null;
 }
 
-// labelArgument returns the argument of a template that is only a label in front of a wrapped error ("Failed to
-// read the file: %w", "Database error: %v"): the label alone explains nothing, so the argument decides whether the
+// labelArgument returns the wrapped error of a template that is only a label in front of it ("Failed to read the
+// file: %w", "Internal error: %s: %v"): the label alone explains nothing, so its last argument decides whether the
 // message is readable. Other matches return null.
 export function labelArgument(found: ServerMatch): string | null {
   if (!("template" in found)) return null;
-  return found.template.label ? (found.args[0] ?? null) : null;
+  return found.template.label ? (found.args.at(-1) ?? null) : null;
 }
 
 export function translateServer(catalog: ServerCatalog, text: string, depth = 0): string {
