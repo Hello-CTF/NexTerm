@@ -229,4 +229,22 @@ describe("KubeCreateDialog", () => {
     clickableButton("Validate", true);
     await flushUntil(() => body().includes("The YAML is empty"));
   });
+
+  it("marks documents that are checked once the objects before them exist", async () => {
+    mocks.create.mockResolvedValueOnce({
+      dryRun: true,
+      failed: false,
+      items: [
+        { index: 0, kind: "Namespace", name: "team", created: false },
+        { index: 1, kind: "ConfigMap", namespace: "team", name: "settings", created: false, deferred: true, error: 'Not found in the cluster: namespaces "team" not found' },
+      ],
+    });
+    mountCreate("");
+    clickableButton("Validate", true);
+    await flushUntil(() => body().includes("settings"));
+    expect(body()).toContain("ConfigMap team/settings: Checked when it is created, after the documents before it");
+    expect(body()).not.toContain("Validation failed");
+    const deferred = [...document.querySelectorAll('[data-testid="kube-create-results"] li')].find((item) => item.textContent?.includes("settings"));
+    expect(deferred?.className).toContain("text-amber-300");
+  });
 });

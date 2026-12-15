@@ -21,7 +21,10 @@ import {
 import { t as tr } from "../../i18n";
 import { rich } from "../../ui/richText";
 import { joinStats } from "../../ui/listText";
-import { isKubeForward, kubeForwardEndpoint, kubeForwardTarget } from "../kube/kubeForward";
+import { isKubeForward, kubeForwardCommand, kubeForwardEndpoint, kubeForwardTarget } from "../kube/kubeForward";
+import { getKubeChallenge, kubeConfirmation } from "../kube/kubeModel";
+import type { KubeProductionChallenge } from "../production/productionChallenge";
+import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmationDialog";
 
 type Kind = "local" | "socks" | "remote";
 
@@ -76,6 +79,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
   const pushToast = useUi((s) => s.pushToast);
   const sessions = useSessionList();
   const visible = useForwardPanelVisible(sessionId);
+  const [kubeChallenge, setKubeChallenge] = useState<{ challenge: KubeProductionChallenge; forward: ForwardSpec } | null>(null);
   const localSession = sessions.find((s) => s.id === sessionId)?.kind === "local";
   const remoteTarget = WEB ? tr("The host running NexTerm") : tr("Local");
   // The same places as they read inside a sentence.
@@ -335,15 +339,21 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     }
   };
 
-  const retry = async (forward: ForwardSpec) => {
-    // A Kubernetes forward has no session: a restart resolves its pod or service again.
+  const retry = async (forward: ForwardSpec, confirmation?: unknown) => {
+    // A Kubernetes forward has no session: a restart resolves its pod or service again, and a production cluster
+    // asks for the typed confirmation first.
     if (isKubeForward(forward)) {
       setBusyForwardId(forward.id);
       try {
-        await forwardApi.retry(forward.id);
+        await forwardApi.retry(forward.id, undefined, confirmation);
         pushToast("success", tr("Forward restored"));
       } catch (e) {
-        pushToast("error", tr("Retry failed: {value}", { value: describeError(e) }));
+        const challenge = getKubeChallenge(e);
+        if (challenge && forward.kube) {
+          setKubeChallenge({ challenge, forward });
+        } else {
+          pushToast("error", tr("Retry failed: {value}", { value: describeError(e) }));
+        }
       } finally {
         refresh();
         setBusyForwardId(null);
@@ -904,6 +914,19 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         <div className="shrink-0 border-t border-neutral-800/60 bg-neutral-950/20 px-3 py-2">
           <ForwardSettingsSection />
         </div>
+      )}
+      {kubeChallenge?.forward.kube && (
+        <ProductionConfirmationDialog
+          challenge={kubeChallenge.challenge}
+          contentHash={kubeChallenge.challenge.commandHash}
+          command={kubeForwardCommand(kubeChallenge.forward.kube.target)}
+          onCancel={() => setKubeChallenge(null)}
+          onConfirm={(names) => {
+            const current = kubeChallenge;
+            setKubeChallenge(null);
+            void retry(current.forward, kubeConfirmation(current.challenge, names));
+          }}
+        />
       )}
     </div>
   );

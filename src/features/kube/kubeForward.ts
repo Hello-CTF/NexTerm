@@ -35,3 +35,8 @@ export function isExposureRisk(cause: unknown): boolean {
   const { code, detail } = cause as { code?: unknown; detail?: unknown };
   return code === "needs_confirm" && Boolean(detail) && typeof detail === "object" && (detail as { risk?: unknown }).risk === "unauthenticated_exposed_kube_forward";
 }
+
+// kubeForwardCommand describes a kube forward in the production confirmation, as kubectl would run it.
+export function kubeForwardCommand(target: { namespace: string; kind: string; name: string; port: number }): string {
+  return `kubectl port-forward -n ${target.namespace} ${target.kind}/${target.name} :${target.port}`;
+}

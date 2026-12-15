@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { clickButton, flushUntil, mount, type MountedView } from "./features/reactTestUtils";
+import { clickButton, flushUntil, mount, setInputValue, type MountedView } from "./features/reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
   forwardEnv: vi.fn(),
@@ -63,7 +63,7 @@ describe("ForwardPanel with Kubernetes forwards", () => {
     expect(text).toContain("not found");
     clickButton(mounted!.container, "Retry");
     await flushUntil(() => mocks.toast.mock.calls.length === 1);
-    expect(mocks.forwardRetry).toHaveBeenCalledWith("k1");
+    expect(mocks.forwardRetry).toHaveBeenCalledWith("k1", undefined, undefined);
     expect(mocks.toast).toHaveBeenCalledWith("success", "Forward restored");
     await flushUntil(() => mocks.forwardList.mock.calls.length >= 2);
   });
@@ -78,5 +78,36 @@ describe("ForwardPanel with Kubernetes forwards", () => {
     expect(mocks.toast.mock.calls[0]![0]).toBe("error");
     expect(String(mocks.toast.mock.calls[0]![1])).toContain("no ready pod");
     await flushUntil(() => mocks.forwardList.mock.calls.length >= 2);
+  });
+
+  it("asks for the typed confirmation before restarting a forward to a production cluster", async () => {
+    mocks.forwardRetry.mockRejectedValueOnce({
+      code: "needs_confirm",
+      message: "confirm",
+      detail: {
+        kind: "kube_production_confirmation",
+        targetSetHash: "a".repeat(64),
+        commandHash: "b".repeat(64),
+        requiredEnvironmentNames: ["production"],
+        productionTargets: [{ sessionId: "cluster-1", sessionName: "prod", environment: "production", assetId: "cluster-1" }],
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mounted = mount(createElement(QueryClientProvider, { client }, createElement(ForwardPanel, {})));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("service apps/web:8080"));
+    clickButton(mounted!.container, "Retry");
+    await flushUntil(() => document.body.textContent?.includes("kubectl port-forward -n apps service/web :8080") ?? false);
+    expect(mocks.toast).not.toHaveBeenCalled();
+    const input = document.querySelector<HTMLInputElement>('input[aria-label^="Enter the environment name"]')!;
+    setInputValue(input, "production");
+    clickButton(document.body, "Confirm run (1)");
+    await flushUntil(() => mocks.toast.mock.calls.length === 1);
+    expect(mocks.forwardRetry).toHaveBeenLastCalledWith("k1", undefined, {
+      confirmed: true,
+      targetSetHash: "a".repeat(64),
+      commandHash: "b".repeat(64),
+      environmentNames: ["production"],
+    });
+    await flushUntil(() => mocks.forwardList.mock.calls.length >= 3);
   });
 });

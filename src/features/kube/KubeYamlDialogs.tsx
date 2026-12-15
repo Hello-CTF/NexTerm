@@ -224,9 +224,17 @@ function CreateResults({ result }: { result: KubeCreateResult }) {
     <ul className="max-h-40 overflow-auto font-mono text-xs" data-testid="kube-create-results">
       {result.items.map((item) => {
         const label = `${item.kind} ${item.namespace ? `${item.namespace}/` : ""}${item.name}`;
-        const state = item.error ? item.error : item.created ? t("Object created") : result.dryRun ? t("Valid") : t("Not created");
+        const state = item.deferred
+          ? t("Checked when it is created, after the documents before it: {error}", { error: item.error ?? "" })
+          : item.error
+            ? item.error
+            : item.created
+              ? t("Object created")
+              : result.dryRun
+                ? t("Valid")
+                : t("Not created");
         return (
-          <li key={item.index} className={item.error ? "text-red-300" : item.created ? "text-green-300" : "text-neutral-300"}>
+          <li key={item.index} className={item.deferred ? "text-amber-300" : item.error ? "text-red-300" : item.created ? "text-green-300" : "text-neutral-300"}>
             {label}: {state}
           </li>
         );
@@ -236,7 +244,8 @@ function CreateResults({ result }: { result: KubeCreateResult }) {
 }
 
 // KubeCreateDialog creates the objects of a multi-document YAML in the selected namespace. The server dry-runs every
-// document first, and nothing is created while one of them fails.
+// document first, and nothing is created while one of them fails; a YAML that creates a namespace or a custom
+// resource definition is checked and created one document at a time instead, stopping at the first failure.
 export function KubeCreateDialog({
   assetId,
   namespace,
@@ -296,7 +305,7 @@ export function KubeCreateDialog({
       }
     >
       <div className="text-xs text-neutral-400">
-        {t("Separate objects with ---. Objects without a namespace are created in the selected namespace; every object is validated by the server before any is created.")}
+        {t("Separate objects with ---. Objects without a namespace are created in the selected namespace; every object is validated by the server before any is created. When the YAML creates a Namespace or a CustomResourceDefinition, the objects are validated and created one at a time in document order, stopping at the first failure.")}
       </div>
       <KubeYamlEditor initial={CREATE_TEMPLATE} label={t("YAML to create")} onChange={(next) => { setText(next); setResult(null); }} />
       {result && result.failed && result.dryRun && <div className="text-xs text-red-300">{t("Validation failed; nothing was created")}</div>}

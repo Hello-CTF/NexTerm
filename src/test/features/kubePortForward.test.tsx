@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
 import { clickButton, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   ask: vi.fn(),
   toast: vi.fn(),
   close: vi.fn(),
+  challenge: vi.fn(),
   web: false,
 }));
 vi.mock("../../ipc/env", async (importOriginal) => {
@@ -72,7 +74,7 @@ afterEach(() => {
 function mountDialog(kind: "pod" | "service" = "pod", defaultPort: number | null = 80) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mounted = mount(
-    createElement(QueryClientProvider, { client }, createElement(KubePortForward, { assetId: "k-1", namespace: "apps", kind, name: "web-1", defaultPort, onClose: mocks.close })),
+    createElement(QueryClientProvider, { client }, createElement(KubePortForward, { assetId: "k-1", namespace: "apps", kind, name: "web-1", defaultPort, onClose: mocks.close, onProductionChallenge: mocks.challenge })),
   );
 }
 
@@ -134,11 +136,52 @@ describe("KubePortForward", () => {
     await flushUntil(() => body().includes("Failed"));
     clickButton(document.body, "Restart");
     await flushUntil(() => mocks.toast.mock.calls.length === 1);
-    expect(mocks.retry).toHaveBeenCalledWith("f1");
+    expect(mocks.retry).toHaveBeenCalledWith("f1", undefined, undefined);
     mocks.remove.mockRejectedValueOnce({ code: "internal", message: "cannot close" });
     clickButton(document.body, "Stop");
     await flushUntil(() => mocks.toast.mock.calls.length === 2);
     expect(mocks.toast.mock.calls[1]![0]).toBe("error");
+  });
+});
+
+const CHALLENGE = {
+  code: "needs_confirm",
+  message: "confirm",
+  detail: {
+    kind: "kube_production_confirmation",
+    targetSetHash: "a".repeat(64),
+    commandHash: "b".repeat(64),
+    requiredEnvironmentNames: ["production"],
+    productionTargets: [{ sessionId: "k-1", sessionName: "prod", environment: "production", assetId: "k-1" }],
+  },
+};
+const CONFIRMATION = { confirmed: true, targetSetHash: "a".repeat(64), commandHash: "b".repeat(64), environmentNames: ["production"] };
+
+describe("KubePortForward on a production cluster", () => {
+  it("asks for the typed confirmation before starting and starts with it", async () => {
+    mocks.createKube.mockRejectedValueOnce(CHALLENGE);
+    mountDialog();
+    clickButton(document.body, "Start forward");
+    await flushUntil(() => mocks.challenge.mock.calls.length === 1);
+    const [challenge, summary, retry] = mocks.challenge.mock.calls[0]! as [unknown, string, (names: string[]) => void];
+    expect(challenge).toMatchObject({ commandHash: "b".repeat(64) });
+    expect(summary).toBe("kubectl port-forward -n apps pod/web-1 :80");
+    await act(async () => retry(["production"]));
+    await flushUntil(() => mocks.toast.mock.calls.length === 1);
+    expect(mocks.createKube.mock.calls[1]![0]).toMatchObject({ confirmation: CONFIRMATION });
+  });
+
+  it("asks again before a restart", async () => {
+    mocks.retry.mockRejectedValueOnce(CHALLENGE);
+    mountDialog();
+    await flushUntil(() => body().includes("Failed"));
+    clickButton(document.body, "Restart");
+    await flushUntil(() => mocks.challenge.mock.calls.length === 1);
+    expect(mocks.toast).not.toHaveBeenCalled();
+    const retry = mocks.challenge.mock.calls[0]![2] as (names: string[]) => void;
+    await act(async () => retry(["production"]));
+    await flushUntil(() => mocks.toast.mock.calls.length === 1);
+    expect(mocks.retry).toHaveBeenLastCalledWith("f1", undefined, CONFIRMATION);
   });
 });
 

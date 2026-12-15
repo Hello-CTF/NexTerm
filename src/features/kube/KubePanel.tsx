@@ -308,6 +308,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
           name={selected.name}
           defaultPort={firstPort(table.columns, selected.cells)}
           onClose={() => setYamlDialog(null)}
+          onProductionChallenge={challengeYaml}
         />
       )}
       {yamlDialog === "create" && (

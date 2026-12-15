@@ -7,7 +7,9 @@ import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
-import { LOOPBACK, isExposureRisk, isKubeForward, kubeForwardEndpoint, kubeForwardTarget } from "./kubeForward";
+import { LOOPBACK, isExposureRisk, isKubeForward, kubeForwardCommand, kubeForwardEndpoint, kubeForwardTarget } from "./kubeForward";
+import { getKubeChallenge, kubeConfirmation } from "./kubeModel";
+import type { ProductionChallengeHandler } from "./KubeYamlDialogs";
 
 function validPort(value: string, allowZero: boolean): number | null {
   const port = Number(value.trim());
@@ -15,7 +17,7 @@ function validPort(value: string, allowZero: boolean): number | null {
   return port;
 }
 
-function ForwardRow({ forward, onChanged }: { forward: ForwardSpec; onChanged: () => void }) {
+function ForwardRow({ forward, onChanged, onProductionChallenge }: { forward: ForwardSpec; onChanged: () => void; onProductionChallenge: ProductionChallengeHandler }) {
   const pushToast = useUi((state) => state.pushToast);
   const [busy, setBusy] = useState(false);
   const address = `${forward.listenHost ?? LOOPBACK}:${forward.listenPort}`;
@@ -24,6 +26,25 @@ function ForwardRow({ forward, onChanged }: { forward: ForwardSpec; onChanged: (
     action()
       .then(() => pushToast("success", done))
       .catch((cause) => pushToast("error", describeError(cause)))
+      .finally(() => {
+        setBusy(false);
+        onChanged();
+      });
+  };
+  // A restart of a forward to a production cluster asks for the typed confirmation again.
+  const restart = (confirmation?: unknown) => {
+    setBusy(true);
+    forwardApi
+      .retry(forward.id, undefined, confirmation)
+      .then(() => pushToast("success", t("Forward restarted")))
+      .catch((cause) => {
+        const challenge = getKubeChallenge(cause);
+        if (challenge && forward.kube) {
+          onProductionChallenge(challenge, kubeForwardCommand(forward.kube.target), (names) => restart(kubeConfirmation(challenge, names)));
+          return;
+        }
+        pushToast("error", describeError(cause));
+      })
       .finally(() => {
         setBusy(false);
         onChanged();
@@ -39,7 +60,7 @@ function ForwardRow({ forward, onChanged }: { forward: ForwardSpec; onChanged: (
       </span>
       {forward.error && <span role="alert" className="w-full break-words text-red-300">{forward.error}</span>}
       <span className="flex-1" />
-      <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy} onClick={() => run(() => forwardApi.retry(forward.id), t("Forward restarted"))}>
+      <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy} onClick={() => restart()}>
         {t("Restart")}
       </button>
       <button type="button" className="nx-btn nx-btn-danger nx-btn-xs" disabled={busy} onClick={() => run(() => forwardApi.remove(forward.id), t("Stopped"))}>
@@ -58,6 +79,7 @@ export function KubePortForward({
   name,
   defaultPort,
   onClose,
+  onProductionChallenge,
 }: {
   assetId: string;
   namespace: string;
@@ -65,6 +87,7 @@ export function KubePortForward({
   name: string;
   defaultPort: number | null;
   onClose: () => void;
+  onProductionChallenge: ProductionChallengeHandler;
 }) {
   const pushToast = useUi((state) => state.pushToast);
   const queryClient = useQueryClient();
@@ -78,16 +101,18 @@ export function KubePortForward({
 
   const target = validPort(targetPort, false);
   const local = validPort(listenPort, true);
-  const start = async (acknowledgeRisk = false) => {
+  const start = async (acknowledgeRisk = false, confirmation?: unknown) => {
     if (target === null || local === null) return;
     setBusy(true);
     setError(null);
+    const forwardTarget = { assetId, namespace, kind, name, port: target };
     try {
       const spec = await forwardApi.createKube({
-        target: { assetId, namespace, kind, name, port: target },
+        target: forwardTarget,
         listenHost: listenHost.trim(),
         listenPort: local,
         ...(acknowledgeRisk ? { acknowledgeRisk: true } : {}),
+        ...(confirmation === undefined ? {} : { confirmation }),
       });
       pushToast("success", t("Forwarding {address} to {target}", { address: `${spec.listenHost ?? listenHost}:${spec.listenPort}`, target: kubeForwardTarget(spec) }));
       refresh();
@@ -98,9 +123,12 @@ export function KubePortForward({
           { kind: "warning", confirmLabel: t("Listen anyway") },
         );
         if (confirmed) {
-          await start(true);
+          await start(true, confirmation);
           return;
         }
+      } else if (getKubeChallenge(cause)) {
+        const challenge = getKubeChallenge(cause)!;
+        onProductionChallenge(challenge, kubeForwardCommand(forwardTarget), (names) => void start(acknowledgeRisk, kubeConfirmation(challenge, names)));
       } else {
         setError(describeError(cause));
       }
@@ -130,7 +158,7 @@ export function KubePortForward({
             <input id="kube-forward-host" className="nx-input font-mono" value={listenHost} onChange={(event) => setListenHost(event.target.value)} />
           </div>
           <div className="text-neutral-400">
-            {t("Local port 0 picks a free port. Connections go through the cluster's API server; the forward stops when the pod goes away and can be restarted, which picks a ready pod again.")}
+            {t("Local port 0 picks a free port. Connections go through the cluster's API server; a broken connection ends alone and the next one picks a ready pod again; the forward stops only when no pod is left, and can then be restarted.")}
           </div>
           {WEB && <div className="text-amber-300">{t("In the browser, the port listens on the host running NexTerm, not on this computer.")}</div>}
           {(target === null || local === null) && <div className="text-amber-300">{t("Ports are whole numbers up to 65535")}</div>}
@@ -141,7 +169,7 @@ export function KubePortForward({
           ) : (
             <ul data-testid="kube-forwards">
               {mine.map((forward) => (
-                <ForwardRow key={forward.id} forward={forward} onChanged={refresh} />
+                <ForwardRow key={forward.id} forward={forward} onChanged={refresh} onProductionChallenge={onProductionChallenge} />
               ))}
             </ul>
           )}
