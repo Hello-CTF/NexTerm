@@ -77,7 +77,7 @@ type previewDeviceLink struct {
 
 func (l *previewDeviceLink) result() *previewShareCreateResult {
 	return &previewShareCreateResult{
-		Token: l.token, URL: l.url, SessionID: l.tabID, Write: l.write, Mode: previewDeviceModeDevice,
+		LinkID: l.linkID, Token: l.token, URL: l.url, SessionID: l.tabID, Write: l.write, Mode: previewDeviceModeDevice,
 	}
 }
 

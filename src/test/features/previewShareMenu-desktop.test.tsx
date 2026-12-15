@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // Desktop preview links: PreviewShareMenu dispatches by TRANSPORT - creation goes through the preview_share_create
 // relay (showing the backend-assembled url), list/revoke go through remoteSharingApi filtered by the shell id of the
-// active relay of the current tab; the "allow control" checkbox is enabled (the server relays control since stage C1)
+// active relay of the current tab; the "allow control" option is enabled (the server relays control since stage C1)
 // and its value is sent as write; mobile adds a foreground hint; the login-gating hook of the TerminalPane entry returns false on logged-out desktop
 // (hiding the entry).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +72,7 @@ beforeEach(() => {
     lastError: "",
   });
   mocks.create.mockResolvedValue({
+    linkId: "l-new",
     token: "tok-1",
     url: "https://sync.example.com/share/preview/tok-1",
     sessionId: "shell-1",
@@ -107,8 +108,8 @@ async function createLink(container: HTMLElement): Promise<void> {
   });
 }
 
-function allowControlCheckbox(container: HTMLElement): HTMLInputElement {
-  const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((candidate) =>
+function allowControlOption(container: HTMLElement): HTMLInputElement {
+  const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((candidate) =>
     candidate.closest("label")?.textContent?.includes("Allow control"),
   );
   expect(checkbox).toBeDefined();
@@ -136,7 +137,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
   it("sends write when control is allowed and the server relays it", async () => {
     const container = mountMenu();
     await settle();
-    const checkbox = allowControlCheckbox(container);
+    const checkbox = allowControlOption(container);
     expect(checkbox.disabled).toBe(false);
     act(() => checkbox.click());
     await createLink(container);
@@ -196,7 +197,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     // A link found after a restart has no token here, so no URL is offered for it.
     expect(container.querySelector('input[aria-label="Preview link"]')).toBeNull();
 
-    act(() => allowControlCheckbox(container).click());
+    act(() => allowControlOption(container).click());
     expect(container.textContent).toContain("When no one is at the terminal, guests can type directly");
   });
 
@@ -223,6 +224,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
   it("switches to the device hints after a device-mode create", async () => {
     mocks.active.mockResolvedValueOnce({ mode: "relay" }).mockResolvedValue({ sessionId: "tab-1", mode: "device" });
     mocks.create.mockResolvedValue({
+      linkId: "l-1",
       token: "tok-d",
       url: "https://sync.example.com/share/preview/tok-d",
       sessionId: "tab-1",
@@ -239,7 +241,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
       await flush();
     });
     expect(container.textContent).not.toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
-    act(() => allowControlCheckbox(container).click());
+    act(() => allowControlOption(container).click());
     await createLink(container);
     await flushUntil(
       () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === "https://sync.example.com/share/preview/tok-d",
@@ -248,6 +250,47 @@ describe("PreviewShareMenu desktop dispatch", () => {
     await settle(1);
     expect(container.textContent).toContain("This terminal is hosted by the device: the link keeps working after you close the desktop app");
     await flushUntil(() => container.textContent?.includes("When no one is at the terminal, guests can type directly") === true);
+  });
+
+  it("offers copy on the link whose id the create returned, with the URL the create returned", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      mocks.previewLinks.mockResolvedValueOnce({ links: [linkOn("shell-1", "l-old")] }).mockResolvedValue({ links: [linkOn("shell-1", "l-old"), linkOn("shell-1", "l-new")] });
+      const container = mountMenu();
+      await settle();
+      await createLink(container);
+      await settle(2);
+      await flushUntil(() => container.querySelector("[data-preview-link-copy]") !== null);
+      expect(container.querySelector('[data-preview-link="l-old"] [data-preview-link-copy]')).toBeNull();
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-preview-link="l-new"] [data-preview-link-copy]')!.click();
+        await flush();
+      });
+      expect(writeText).toHaveBeenCalledWith("https://sync.example.com/share/preview/tok-1");
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("puts the URL of a create that reused the existing link on that link, never on a link listed later", async () => {
+    // The relay returns the live link for a repeated create with the same TTL and permission: the list adds nothing.
+    mocks.create.mockResolvedValue({ linkId: "l-1", token: "tok-1", url: "https://sync.example.com/share/preview/tok-1", sessionId: "shell-1", write: false, mode: "relay" });
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("shell-1", "l-1")] });
+    const container = mountMenu();
+    await settle();
+    await createLink(container);
+    await settle(2);
+    await flushUntil(() => container.querySelector('[data-preview-link="l-1"] [data-preview-link-copy]') !== null);
+
+    // A link created elsewhere shows up on the next list; it gets no copy and the reused link keeps its own.
+    mocks.previewLinks.mockResolvedValue({ links: [linkOn("shell-1", "l-1"), linkOn("shell-1", "l-2")] });
+    clickButton(container, "Preview link");
+    clickButton(container, "Preview link");
+    await settle(3);
+    await flushUntil(() => container.querySelector('[data-preview-link="l-2"]') !== null);
+    expect(container.querySelector('[data-preview-link="l-2"] [data-preview-link-copy]')).toBeNull();
+    expect(container.querySelector('[data-preview-link="l-1"] [data-preview-link-copy]')).not.toBeNull();
   });
 
   it("keeps the tab's live device links listed next to a fallback relay's", async () => {

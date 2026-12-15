@@ -13,7 +13,7 @@ export interface PreviewGuestsBadgeProps {
 
 // PreviewGuestsBadge is the sharer's view of the anonymous viewers of a preview link, a compact chip on the terminal:
 // how many watch, which guest controls the terminal with a one-click "Take back control", and, expanded, the viewer list with
-// "Kick out" per viewer. Taking control back keeps guests from typing for a short cooldown; kicking disconnects the viewer,
+// "Remove" per viewer and a note that names are self-reported. The wording matches the viewer page (PreviewViewersPanel). Taking control back keeps guests from typing for a short cooldown; kicking disconnects the viewer,
 // who can open the link again unless it is revoked. Long names truncate so the chip fits a narrow pane.
 export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }: PreviewGuestsBadgeProps) {
   const id = useId();
@@ -39,7 +39,7 @@ export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }
           data-preview-guests-toggle=""
           onClick={() => setExpanded((value) => !value)}
         >
-          {t("{count} guests", { count: viewers.length })}
+          {t("{count} watching", { count: viewers.length })}
         </button>
         {controller && (
           <>
@@ -64,27 +64,38 @@ export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }
         )}
       </div>
       {expanded && (
-        <ul
+        <div
           id={`${id}-list`}
           className="pointer-events-auto flex max-h-48 w-64 max-w-full flex-col gap-0.5 overflow-y-auto rounded bg-neutral-900/90 px-2 py-1 text-[11px] text-neutral-300 shadow"
-          data-preview-guests-list=""
         >
-          {viewers.map((viewer) => (
-            <li key={viewer.id} className="flex min-w-0 items-center gap-1" data-preview-guest={viewer.id}>
-              <span className="min-w-0 flex-1 truncate">{previewViewerName(viewer)}</span>
-              {viewer.controlling && <span className="shrink-0 text-amber-300">{t("In control")}</span>}
-              <button
-                type="button"
-                className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-8 shrink-0 px-1.5 py-0 text-[11px]"
-                title={t("Disconnect this guest's preview")}
-                data-preview-guest-kick={viewer.id}
-                onClick={() => onKick(viewer.id)}
-              >
-                {t("Kick out")}
-              </button>
-            </li>
-          ))}
-        </ul>
+          <ul className="flex min-w-0 flex-col gap-0.5" aria-label={t("Viewers")} data-preview-guests-list="">
+            {viewers.map((viewer) => {
+              const name = previewViewerName(viewer);
+              return (
+                <li key={viewer.id} className="flex min-w-0 items-center gap-1" data-preview-guest={viewer.id}>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {viewer.controlling && <span className="shrink-0 text-amber-300">{t("In control")}</span>}
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-8 shrink-0 px-1.5 py-0 text-[11px]"
+                    aria-label={t("Remove {name}", { name })}
+                    title={t("Disconnect this guest's preview")}
+                    data-preview-guest-kick={viewer.id}
+                    onClick={() => onKick(viewer.id)}
+                  >
+                    {t("Remove")}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-neutral-500" data-preview-guests-note="">
+            {t("Each viewer chooses their own name; names are not verified.")}
+          </p>
+          <p className="text-neutral-500" data-preview-guests-rejoin="">
+            {t("A removed viewer can rejoin unless the link is revoked.")}
+          </p>
+        </div>
       )}
     </div>
   );

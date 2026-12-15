@@ -100,8 +100,9 @@ export type PreviewShareMode = "device" | "relay";
 // RemotePreviewCreateResult is the return of preview_share_create: the desktop has already assembled the public url
 // from the account link's server address; the token is held only at creation time, never persisted; sessionId is the remote shell id
 // of a relay or the tab id of a device link, which the "active previews" list (remoteSharingApi.previewLinks) uses to filter the current tab's link. write reports whether
-// the link lets viewers take control.
+// the link lets viewers take control. linkId is the server link id, also when a repeated create returns the existing link.
 export interface RemotePreviewCreateResult {
+  linkId: string;
   token: string;
   url: string;
   sessionId: string;

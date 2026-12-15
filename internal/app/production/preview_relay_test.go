@@ -471,8 +471,8 @@ func TestPreviewRelayDuplicateCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *first != *second {
-		t.Fatalf("duplicate create = %+v, want %+v", second, first)
+	if first.LinkID == "" || *first != *second {
+		t.Fatalf("duplicate create = %+v, want %+v with its link id", second, first)
 	}
 	remote.setListErr(errors.New("server unreachable"))
 	third, err := manager.Create(context.Background(), tab.ID, 3_600_000, false)

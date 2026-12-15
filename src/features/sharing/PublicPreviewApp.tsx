@@ -10,6 +10,8 @@ import {
 } from "./previewApi";
 import { PublicShareTerminal, type PublicShareTerminalHandle } from "./PublicShareTerminal";
 import { previewViewerName } from "./previewViewerName";
+import { PreviewViewersPanel } from "./PreviewViewersPanel";
+import { previewExpiry, useNow } from "./previewTime";
 import { t } from "../../i18n";
 
 // The display name a viewer chose, kept per browser so it is sent again on the next visit.
@@ -17,6 +19,8 @@ const VIEWER_NAME_KEY = "nexterm.preview.viewerName";
 const VIEWER_NAME_MAX = 32;
 // While the PTY follows this viewer's window, a window resize is sent once it held still this long.
 const FIT_RESIZE_SETTLE_MS = 200;
+// How often the time left on the link is refreshed.
+const EXPIRY_TICK_MS = 10_000;
 
 function readStoredName(): string {
   try {
@@ -76,13 +80,6 @@ function errorCopy(failure: PreviewFailure): ErrorCopy {
   }
 }
 
-function formatExpiry(expiresAt: number): string | null {
-  if (!Number.isFinite(expiresAt) || expiresAt <= 0) return null;
-  const date = new Date(expiresAt);
-  if (Number.isNaN(date.getTime())) return null;
-  return t("Valid until {toLocaleString}", { toLocaleString: date.toLocaleString() });
-}
-
 // ViewerControl is who controls the terminal as this viewer sees it; revoked lasts until until (Unix ms). offline only
 // ever comes as a reply and never becomes the shown state.
 interface ViewerControl {
@@ -98,13 +95,17 @@ function holderName(control: ViewerControl): string {
   return control.holder ? previewViewerName(control.holder) : t("Another guest");
 }
 
+// controlBadge is the page's one line about control: read-only, this viewer, another guest or the sharer.
 function controlBadge(writable: boolean, control: ViewerControl): { text: string; tone: string } {
-  if (!writable) return { text: t("Read-only"), tone: "bg-sky-900/60 text-sky-300" };
+  if (!writable) {
+    const text = control.state === "busy" ? t("Read-only; {name} is in control", { name: holderName(control) }) : t("Read-only");
+    return { text, tone: "bg-sky-900/60 text-sky-300" };
+  }
   switch (control.state) {
     case "guest":
       return { text: t("You are in control"), tone: "bg-emerald-900/60 text-emerald-300" };
     case "busy":
-      return { text: t("{name} in control", { name: holderName(control) }), tone: "bg-amber-900/60 text-amber-300" };
+      return { text: t("{name} is in control", { name: holderName(control) }), tone: "bg-amber-900/60 text-amber-300" };
     case "revoked":
       return { text: t("The sharer took control back"), tone: "bg-amber-900/60 text-amber-300" };
     default:
@@ -334,65 +335,59 @@ export function PublicPreviewApp({ token }: { token: string }) {
   const live = phase.kind === "live";
   const writable = live && phase.ready.permission === "read_write";
   const badge = live ? controlBadge(writable, control) : null;
-  const expiry = live ? formatExpiry(phase.ready.expiresAt) : null;
+  const now = useNow(EXPIRY_TICK_MS, live);
+  const expiry = live ? previewExpiry(phase.ready.expiresAt, now) : null;
   const selfId = live ? phase.ready.viewerId : "";
+  // The badge says who controls; the banner only says what this viewer can do about it.
   const banner =
     writable && control.state === "busy"
-      ? t("{name} is controlling the terminal; you can take over once they stop typing", { name: holderName(control) })
+      ? t("You can take over once they stop typing")
       : writable && control.state === "revoked"
-        ? t("The sharer took control back; you can type again shortly")
+        ? t("You can type again shortly")
         : null;
-  const watchers = viewers.map((viewer) => (viewer.id === selfId ? t("{name} (you)", { name: previewViewerName(viewer) }) : previewViewerName(viewer)));
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#101217] text-neutral-200">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
         <span className="text-sm font-medium text-neutral-100">{t("NexTerm preview")}</span>
         {badge && (
-          <span className={`max-w-full truncate rounded-full px-2 py-0.5 text-xs ${badge.tone}`} data-preview-control={control.state}>
+          <span className={`max-w-full truncate rounded-full px-2 py-0.5 text-xs ${badge.tone}`} title={badge.text} data-preview-control={control.state}>
             {badge.text}
           </span>
         )}
-        {!writable && live && control.state === "busy" && (
-          <span className="max-w-full truncate text-xs text-neutral-400">{t("{name} in control", { name: holderName(control) })}</span>
+        {expiry && (
+          <span className="text-xs text-neutral-500" title={expiry.absolute} data-preview-expiry="">
+            {expiry.remaining}
+          </span>
         )}
         {writable && control.state === "guest" && (
-          <button
-            type="button"
-            className="rounded-md border border-neutral-700 px-2 py-0.5 text-xs min-h-8 text-neutral-200 hover:bg-neutral-800"
-            title={control.fit ? t("Return the terminal to the sharer's window size") : t("Size the terminal to your window; the sharer then sees it scaled")}
-            data-preview-fit-toggle={control.fit ? "host" : "me"}
-            onClick={toggleFit}
-          >
-            {control.fit ? t("Restore sharer's size") : t("Fit to my window")}
-          </button>
-        )}
-        {expiry && <span className="text-xs text-neutral-500">{expiry}</span>}
-        {live && (
-          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-            {viewers.length > 0 && (
-              <span className="truncate text-xs text-neutral-400" title={watchers.join("\n")} data-preview-presence="">
-                {t("{count} watching", { count: viewers.length })}
-              </span>
-            )}
-            <input
-              type="text"
-              className="w-28 min-w-0 rounded border border-neutral-700 bg-neutral-900 px-2 py-0.5 text-xs min-h-8 text-neutral-200 placeholder:text-neutral-600"
-              aria-label={t("Your name")}
-              placeholder={t("Your name")}
-              maxLength={VIEWER_NAME_MAX}
-              defaultValue={viewerName}
-              key={viewerName}
-              data-preview-name=""
-              onBlur={(event) => {
-                if (event.currentTarget.value.trim() !== viewerName) commitName(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs">
+            <span aria-hidden="true" className="text-neutral-500">{t("Terminal size")}</span>
+            <div role="group" aria-label={t("Terminal size")} className="inline-flex max-w-full min-w-0 rounded-md border border-neutral-700 p-0.5" data-preview-fit-toggle={control.fit ? "me" : "host"}>
+              <button
+                type="button"
+                className={`rounded px-2 py-0.5 min-h-7 ${control.fit ? "text-neutral-400 hover:bg-neutral-800" : "bg-neutral-700 text-neutral-100"}`}
+                aria-pressed={!control.fit}
+                title={t("Return the terminal to the sharer's window size")}
+                data-preview-fit="host"
+                onClick={control.fit ? toggleFit : undefined}
+              >
+                {t("Sharer's window")}
+              </button>
+              <button
+                type="button"
+                className={`rounded px-2 py-0.5 min-h-7 ${control.fit ? "bg-neutral-700 text-neutral-100" : "text-neutral-400 hover:bg-neutral-800"}`}
+                aria-pressed={control.fit}
+                title={t("Size the terminal to your window; the sharer then sees it scaled")}
+                data-preview-fit="me"
+                onClick={control.fit ? undefined : toggleFit}
+              >
+                {t("My window")}
+              </button>
+            </div>
           </div>
         )}
+        {live && <PreviewViewersPanel viewers={viewers} selfId={selfId} viewerName={viewerName} maxName={VIEWER_NAME_MAX} onSaveName={commitName} />}
       </header>
       {live && banner && (
         <div className="border-b border-amber-900/50 bg-amber-950/70 px-3 py-1.5 text-xs text-amber-200" data-preview-banner="">

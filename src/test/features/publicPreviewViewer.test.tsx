@@ -174,7 +174,7 @@ class FakeWebSocket {
 const TOKEN = "test-preview-token";
 
 function readyFrame(permission: "read" | "read_write" = "read") {
-  return { type: "ready", session_id: "tab-1", viewer_id: "me", permission, expires_at: 1790000000000, cols: 80, rows: 24 };
+  return { type: "ready", session_id: "tab-1", viewer_id: "me", permission, expires_at: Date.now() + 90 * 60_000 - 30_000, cols: 80, rows: 24 };
 }
 
 function snapshotFrame() {
@@ -217,7 +217,7 @@ async function goLive(permission: "read" | "read_write" = "read"): Promise<FakeW
 }
 
 function badgeText(view: MountedView): string | null | undefined {
-  return view.container.querySelector("header .rounded-full")?.textContent;
+  return view.container.querySelector("header [data-preview-control]")?.textContent;
 }
 
 function decodeWrite(write: unknown): string {
@@ -228,8 +228,12 @@ function sentRequests(socket: FakeWebSocket): Array<Record<string, unknown>> {
   return socket.sent.filter((data): data is string => typeof data === "string").map((data) => JSON.parse(data) as Record<string, unknown>);
 }
 
-function fitToggle(view: MountedView): HTMLButtonElement | null {
-  return view.container.querySelector<HTMLButtonElement>("[data-preview-fit-toggle]");
+function fitToggle(view: MountedView): HTMLElement | null {
+  return view.container.querySelector<HTMLElement>("[data-preview-fit-toggle]");
+}
+
+function fitOption(view: MountedView, option: "host" | "me"): HTMLButtonElement {
+  return view.container.querySelector<HTMLButtonElement>(`[data-preview-fit="${option}"]`)!;
 }
 
 beforeEach(() => {
@@ -260,7 +264,32 @@ describe("PublicPreviewApp", () => {
     const view = await mountViewer();
     await goLive();
     expect(badgeText(view)).toBe("Read-only");
-    expect(view.container.textContent).toContain("Valid until");
+    expect(view.container.querySelector("header [data-preview-control]")?.getAttribute("title")).toBe("Read-only");
+    const expiry = view.container.querySelector("[data-preview-expiry]");
+    expect(expiry?.textContent).toBe("Expires in 90 minutes");
+    expect(expiry?.getAttribute("title")).toBeTruthy();
+  });
+
+  it("counts the time left on the link down as it passes", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    try {
+      const view = await mountViewer();
+      const socket = lastSocket();
+      socket.emitText({ ...readyFrame(), expires_at: Date.now() + 3 * 60_000 });
+      await flush();
+      const expiry = () => view.container.querySelector("[data-preview-expiry]")?.textContent;
+      expect(expiry()).toBe("Expires in 3 minutes");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2 * 60_000 + 30_000);
+      });
+      expect(expiry()).toBe("Expires in less than a minute");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(40_000);
+      });
+      expect(expiry()).toBe("Expired");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders the snapshot into a fresh terminal and places the cursor", async () => {
@@ -341,8 +370,8 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive("read_write");
     socket.emitText({ type: "control", state: "busy", holder: { id: "other", ordinal: 2 } });
     await flush();
-    expect(badgeText(view)).toBe("Guest 2 in control");
-    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("Guest 2 is controlling the terminal; you can take over once they stop typing");
+    expect(badgeText(view)).toBe("Guest 2 is in control");
+    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("You can take over once they stop typing");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
@@ -353,7 +382,7 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive("read_write");
     socket.emitText({ type: "control", state: "busy", holder: { id: "other", name: "Bob", ordinal: 2 } });
     await flush();
-    expect(badgeText(view)).toBe("Bob in control");
+    expect(badgeText(view)).toBe("Bob is in control");
     lastTerminal().dataCallbacks.forEach((callback) => callback("a"));
     await flush();
     expect(socket.sent).toHaveLength(1);
@@ -372,7 +401,7 @@ describe("PublicPreviewApp", () => {
     socket.emitText({ type: "control", state: "revoked", until: Date.now() + 60_000 });
     await flush();
     expect(badgeText(view)).toBe("The sharer took control back");
-    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("The sharer took control back; you can type again shortly");
+    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("You can type again shortly");
     socket.emitText({ type: "control", state: "mystery" });
     await flush();
     expect(badgeText(view)).toBe("The sharer took control back");
@@ -408,11 +437,11 @@ describe("PublicPreviewApp", () => {
     socket.emitText({ type: "control", state: "offline", reply: true });
     await flush();
     expect(view.container.textContent).toContain("The sharer's desktop cannot take input right now. Try again later");
-    expect(badgeText(view)).toBe("Bob in control");
+    expect(badgeText(view)).toBe("Bob is in control");
     socket.emitText({ type: "control", state: "offline", reply: true, reason: "too_large" });
     await flush();
     expect(view.container.textContent).toContain("The input is too large and was not sent to the sharer");
-    expect(badgeText(view)).toBe("Bob in control");
+    expect(badgeText(view)).toBe("Bob is in control");
   });
 
   it("renders the host's PTY size instead of fitting the window, and follows resize frames after earlier output", async () => {
@@ -436,15 +465,22 @@ describe("PublicPreviewApp", () => {
     expect(fitToggle(view)).toBeNull();
     socket.emitText({ type: "control", state: "guest" });
     await flush();
-    expect(fitToggle(view)?.textContent).toBe("Fit to my window");
-    click(fitToggle(view)!);
+    expect(fitToggle(view)?.getAttribute("data-preview-fit-toggle")).toBe("host");
+    expect(fitOption(view, "host").getAttribute("aria-pressed")).toBe("true");
+    expect(fitOption(view, "me").getAttribute("aria-pressed")).toBe("false");
+    // Choosing the size already in effect sends nothing.
+    click(fitOption(view, "host"));
+    await flush();
+    expect(sentRequests(socket)).toEqual([]);
+    click(fitOption(view, "me"));
     await flush();
     expect(sentRequests(socket)).toContainEqual({ type: "fit_me", cols: 100, rows: 25 });
 
     socket.emitText({ type: "control", state: "guest", fit: true });
     await flush();
-    expect(fitToggle(view)?.textContent).toBe("Restore sharer's size");
-    click(fitToggle(view)!);
+    expect(fitOption(view, "me").getAttribute("aria-pressed")).toBe("true");
+    expect(fitOption(view, "host").getAttribute("aria-pressed")).toBe("false");
+    click(fitOption(view, "host"));
     await flush();
     expect(sentRequests(socket)).toContainEqual({ type: "fit_host" });
 
@@ -466,18 +502,44 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive();
     socket.emitText({ type: "presence", viewers: [{ id: "me", ordinal: 1 }, { id: "other", name: "Bob", ordinal: 2 }] });
     await flush();
-    const presence = view.container.querySelector("[data-preview-presence]");
-    expect(presence?.textContent).toBe("2 watching");
-    expect(presence?.getAttribute("title")).toBe("Guest 1 (you)\nBob");
+    const presence = view.container.querySelector<HTMLButtonElement>("[data-preview-presence]")!;
+    expect(presence.textContent).toBe("2 watching");
+    expect(presence.getAttribute("aria-expanded")).toBe("false");
+    click(presence);
+    await flush();
+    const rows = () => [...view.container.querySelectorAll("[data-preview-viewer]")].map((row) => row.textContent);
+    expect(rows()).toEqual(["Guest 1 (you)", "Bob"]);
+    expect(view.container.querySelector("[data-preview-presence-panel]")?.textContent).toContain("names are not verified");
 
+    // The name is edited explicitly and only sent on save.
+    expect(view.container.querySelector("[data-preview-name]")).toBeNull();
+    click(view.container.querySelector("[data-preview-name-edit]")!);
+    await flush();
     const input = view.container.querySelector<HTMLInputElement>("[data-preview-name]")!;
     setInputValue(input, "  Alice ");
-    act(() => {
-      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    });
+    await flush();
+    expect(sentRequests(socket)).toEqual([]);
+    click(view.container.querySelector("[data-preview-name-save]")!);
     await flush();
     expect(sentRequests(socket)).toContainEqual({ type: "name", name: "Alice" });
     expect(window.localStorage.getItem("nexterm.preview.viewerName")).toBe("Alice");
+    expect(view.container.querySelector("[data-preview-name-value]")?.textContent).toBe("Alice");
+    expect(view.container.querySelector("[data-preview-name-saved]")?.textContent).toBe("Saved");
+    expect(document.activeElement).toBe(view.container.querySelector("[data-preview-name-edit]"));
+
+    // Escape with focus in the panel closes it and hands focus back to the toggle.
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+    expect(view.container.querySelector("[data-preview-presence-panel]")).toBeNull();
+    expect(document.activeElement).toBe(presence);
+    click(presence);
+    await flush();
+
+    socket.emitText({ type: "presence", viewers: [{ id: "me", name: "Alice", ordinal: 1 }, { id: "other", name: "Bob", ordinal: 2, controlling: true }] });
+    await flush();
+    expect(rows()).toEqual(["Alice (you)", "BobIn control"]);
 
     socket.emitClose(1006, "", false);
     await flush();
@@ -487,6 +549,37 @@ describe("PublicPreviewApp", () => {
     next.emitText(readyFrame());
     await flush();
     expect(sentRequests(next)).toContainEqual({ type: "name", name: "Alice" });
+  });
+
+  it("read permission: one status names the guest in control, with no banner", async () => {
+    const view = await mountViewer();
+    const socket = await goLive("read");
+    socket.emitText({ type: "control", state: "busy", holder: { id: "other", name: "Bob", ordinal: 2 } });
+    await flush();
+    expect(badgeText(view)).toBe("Read-only; Bob is in control");
+    expect(view.container.querySelector("header")?.textContent?.match(/Bob/g)).toHaveLength(1);
+    expect(view.container.querySelector("[data-preview-banner]")).toBeNull();
+  });
+
+  it("cancelling a name edit sends nothing and keeps the saved name", async () => {
+    window.localStorage.setItem("nexterm.preview.viewerName", "Carol");
+    const view = await mountViewer();
+    const socket = await goLive();
+    click(view.container.querySelector("[data-preview-presence]")!);
+    await flush();
+    expect(view.container.querySelector("[data-preview-name-value]")?.textContent).toBe("Carol");
+    const before = sentRequests(socket).length;
+    click(view.container.querySelector("[data-preview-name-edit]")!);
+    await flush();
+    setInputValue(view.container.querySelector<HTMLInputElement>("[data-preview-name]")!, "Mallory");
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    await flush();
+    expect(view.container.querySelector("[data-preview-name]")).toBeNull();
+    expect(document.activeElement).toBe(view.container.querySelector("[data-preview-name-edit]"));
+    expect(view.container.querySelector("[data-preview-name-value]")?.textContent).toBe("Carol");
+    expect(sentRequests(socket)).toHaveLength(before);
   });
 
   it("maps a kicked error frame to plain copy without retry", async () => {

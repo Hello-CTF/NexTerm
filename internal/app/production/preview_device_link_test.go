@@ -217,7 +217,7 @@ func TestPreviewDeviceCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Token != first.Token || rig.remote.linkCount() != 1 {
+	if first.LinkID != "link-1" || again.LinkID != first.LinkID || again.Token != first.Token || rig.remote.linkCount() != 1 {
 		t.Fatalf("repeat create = %+v, links = %d; want the same link", again, rig.remote.linkCount())
 	}
 
