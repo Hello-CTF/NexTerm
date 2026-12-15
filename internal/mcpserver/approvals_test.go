@@ -128,3 +128,41 @@ func TestApprovalsEndWithoutAnAnswer(t *testing.T) {
 		}
 	})
 }
+
+func TestApprovalsCapPendingPerTokenAndRefuseByToken(t *testing.T) {
+	approvals := NewApprovals(time.Minute, nil, nil)
+	ended := make(chan error, MaxPendingPerToken+2)
+	for range MaxPendingPerToken {
+		go func() {
+			_, err := approvals.Ask(context.Background(), Approval{TokenID: "a"})
+			ended <- err
+		}()
+	}
+	go func() {
+		_, err := approvals.Ask(context.Background(), Approval{TokenID: "b"})
+		ended <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(approvals.List()) < MaxPendingPerToken+1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("pending = %d", len(approvals.List()))
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := approvals.Ask(context.Background(), Approval{TokenID: "a"}); !errors.Is(err, errApprovalTooMany) {
+		t.Fatalf("over the limit = %v", err)
+	}
+	approvals.RefuseToken("a")
+	for range MaxPendingPerToken {
+		if err := <-ended; !errors.Is(err, errApprovalRevoked) || !IsApprovalRefusal(err) {
+			t.Fatalf("refused = %v", err)
+		}
+	}
+	if pending := approvals.List(); len(pending) != 1 || pending[0].TokenID != "b" {
+		t.Fatalf("pending = %+v", pending)
+	}
+	approvals.Stop()
+	if err := <-ended; !errors.Is(err, errApprovalStopped) {
+		t.Fatalf("stopped = %v", err)
+	}
+}

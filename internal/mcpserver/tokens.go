@@ -20,8 +20,8 @@ import (
 )
 
 // TokenScope limits what a token's client may do. Read-only runs every call in the read-only permission mode;
-// operate keeps the user's mode but never runs without asking where the mode would run silently; full follows
-// the user's mode as configured.
+// operate keeps the user's mode but always asks where an operation needs confirmation, even where the mode, a rule
+// or a device grant would let the assistant run it silently; full follows the user's AI permission settings.
 type TokenScope string
 
 const (
@@ -245,6 +245,17 @@ func (s *Tokens) Revoke(ctx context.Context, id string) error {
 	}
 	delete(s.written, id)
 	return s.saveLocked(ctx, tokens)
+}
+
+// Exists reports whether a token is still there, so a call that waited for the user does not run after its token was
+// revoked meanwhile.
+func (s *Tokens) Exists(ctx context.Context, id string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.loadLocked(ctx); err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(s.tokens, func(token Token) bool { return token.ID == id }), nil
 }
 
 // Verify finds the token a secret belongs to and records its use. The returned time is when the secret stops

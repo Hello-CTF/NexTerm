@@ -24,6 +24,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
@@ -109,6 +110,7 @@ type ProductionServices struct {
 	stagedBlobs      StagedBlobResolver
 	dataDir          string
 	desktop          bool
+	mcpEndpoint      mcpserver.NewEndpoint
 	multiUser        bool // account-isolated server: server-path import sources and Kubernetes exec are refused
 	// updateChannels stores the per-machine release channel; set on the desktop only.
 	updateChannels update.ChannelStore

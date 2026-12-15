@@ -2402,6 +2402,7 @@ export type LogTailStartResult = {
 
 export type McpApproval = {
   id: string;
+  tokenId: string;
   tokenName: string;
   clientName?: string;
   tool: string;

@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver/mcphttp"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -31,8 +32,50 @@ type mcpTestRuntime struct {
 	// dockerLogs records the container each docker_logs call read; dockerActs the action each docker_control ran.
 	dockerLogs []string
 	dockerActs []string
-	// containers is what docker_ps reports.
+	// containers is what docker_ps reports; logsFail makes docker_logs fail with an error naming the container.
 	containers []tools.Container
+	logsFail   bool
+	// alwaysAsk records whether each docker_ps call ran without standing authorizations.
+	alwaysAsk []bool
+	// revoked names the tokens revoked while their call waited.
+	revoked map[string]bool
+	// sideEffects records every terminal write, tab creation and database query.
+	sideEffects []string
+}
+
+// mcpTerminal and mcpDatabase record what a call would change.
+type mcpTerminal struct{ h *mcpTestRuntime }
+
+func (m mcpTerminal) note(effect string) {
+	m.h.mu.Lock()
+	m.h.sideEffects = append(m.h.sideEffects, effect)
+	m.h.mu.Unlock()
+}
+
+func (m mcpTerminal) Snapshot(context.Context, string) (tools.Screen, error) {
+	return tools.Screen{}, nil
+}
+func (m mcpTerminal) Write(_ context.Context, tab string, data []byte) error {
+	m.note("write " + tab + " " + string(data))
+	return nil
+}
+func (m mcpTerminal) Create(_ context.Context, session string, _ tools.CreateTerminalOptions) (tools.CreatedTab, error) {
+	m.note("create " + session)
+	return tools.CreatedTab{TabID: "tab-new"}, nil
+}
+
+type mcpDatabase struct{ mcpTerminal }
+
+func (m mcpDatabase) Tables(context.Context, string, string) ([]string, error) { return nil, nil }
+func (m mcpDatabase) Describe(context.Context, string, string, string) (db.TableDescribe, error) {
+	return db.TableDescribe{}, nil
+}
+func (m mcpDatabase) Query(_ context.Context, _ string, statement string, _ uint64, _ time.Duration) (db.QueryResult, error) {
+	m.note("query " + statement)
+	return db.QueryResult{}, nil
+}
+func (m mcpDatabase) RedisScan(context.Context, string, uint64, string, uint64) (db.RedisScanResult, error) {
+	return db.RedisScanResult{}, nil
 }
 
 func newMCPTestRuntime(t *testing.T, mode guard.Mode) *mcpTestRuntime {
@@ -52,18 +95,28 @@ func newMCPTestRuntime(t *testing.T, mode guard.Mode) *mcpTestRuntime {
 	}
 	deps := tools.WithStore(tools.Dependencies{}, database, nil)
 	deps.Assets = tools.NewStoreAssetAdmin(database, func(context.Context) {})
-	h := &mcpTestRuntime{database: database, pending: make(chan mcpserver.Approval, 8), assets: map[string]string{}}
-	deps.DockerPS = func(context.Context, string) ([]tools.Container, error) {
+	h := &mcpTestRuntime{database: database, pending: make(chan mcpserver.Approval, 8), assets: map[string]string{}, revoked: map[string]bool{}}
+	deps.DockerPS = func(ctx context.Context, _ string) ([]tools.Container, error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		h.alwaysAsk = append(h.alwaysAsk, guard.AlwaysAskFrom(ctx))
 		return slices.Clone(h.containers), nil
 	}
 	deps.DockerLogs = func(_ context.Context, _ string, container string, _ int, _ string) (string, error) {
 		h.mu.Lock()
 		h.dockerLogs = append(h.dockerLogs, container)
+		fail := h.logsFail
 		h.mu.Unlock()
-		return "log line", nil
+		if fail {
+			return "", fmt.Errorf("no such container: %s", container)
+		}
+		return "log line of " + container, nil
 	}
+	deps.DockerExec = func(_ context.Context, _ string, _ string, command string) (tools.ExecResult, error) {
+		return tools.ExecResult{Output: "ran " + command}, nil
+	}
+	deps.Terminal = mcpTerminal{h: h}
+	deps.Database = mcpDatabase{mcpTerminal{h: h}}
 	deps.DockerAct = func(_ context.Context, _ string, _ string, action string) error {
 		h.mu.Lock()
 		h.dockerActs = append(h.dockerActs, action)
@@ -105,12 +158,17 @@ func newMCPTestRuntime(t *testing.T, mode guard.Mode) *mcpTestRuntime {
 		return nil, nil
 	}
 	runtime.tokens = mcpserver.NewTokens(database, nil)
+	runtime.tokenExists = func(_ context.Context, id string) (bool, error) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return !h.revoked[id], nil
+	}
 	runtime.approvals = mcpserver.NewApprovals(time.Minute, nil, func(pending []mcpserver.Approval) {
 		if len(pending) > 0 {
 			h.pending <- pending[len(pending)-1]
 		}
 	})
-	runtime.server = mcpserver.NewServer(runtime.tokens, runtime, "test")
+	runtime.server = mcphttp.New(runtime.tokens, runtime.approvals, runtime, "test")
 	t.Cleanup(func() { _ = runtime.Shutdown(context.Background()) })
 	h.runtime = runtime
 	return h
@@ -520,4 +578,139 @@ func (b mcpBearer) RoundTrip(request *http.Request) (*http.Response, error) {
 	request = request.Clone(request.Context())
 	request.Header.Set("Authorization", "Bearer "+string(b))
 	return http.DefaultTransport.RoundTrip(request)
+}
+
+func TestMCPRestoredValuesAreMaskedAgainWhereverTheyEcho(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	h.containers = []tools.Container{{ID: "c1", Name: "PASSWORD=hunter22secret", Image: "postgres", State: "running"}}
+	h.assets["session:s1"] = "lab-asset"
+	h.runtime.privacy = func(context.Context) (*privacy.Exchange, error) {
+		return privacy.NewScopedExchange(contextDetector{}, [32]byte{3})
+	}
+	reader := mcpTestCaller
+	reader.Scope = mcpserver.ScopeReadOnly
+	call := func(caller mcpserver.Caller, name, args string) mcpCallResult {
+		t.Helper()
+		select {
+		case result := <-h.callAsync(caller, name, args):
+			return result
+		case pending := <-h.pending:
+			t.Fatalf("%s asked: %+v", name, pending)
+			return mcpCallResult{}
+		}
+	}
+	listed := call(reader, "docker_ps", `{"session_id":"s1"}`)
+	if strings.Contains(listed.Text, "hunter22secret") || !strings.Contains(listed.Text, "<SECRET_") {
+		t.Fatalf("docker_ps = %+v", listed)
+	}
+	start := strings.Index(listed.Text, "<SECRET_")
+	placeholder := listed.Text[start : start+strings.Index(listed.Text[start:], ">")+1]
+	// The tool gets the real value, and its echo out of the PASSWORD= context is masked again.
+	echoed := call(reader, "docker_logs", `{"session_id":"s1","container_id":"`+placeholder+`"}`)
+	if !slices.Contains(h.dockerLogs, "hunter22secret") || strings.Contains(echoed.Text, "hunter22secret") || !strings.Contains(echoed.Text, placeholder) {
+		t.Fatalf("docker_logs echo = %+v (tool got %v)", echoed, h.dockerLogs)
+	}
+	// The same holds for an error text naming the value.
+	h.mu.Lock()
+	h.logsFail = true
+	h.mu.Unlock()
+	failed := call(reader, "docker_logs", `{"session_id":"s1","container_id":"`+placeholder+`"}`)
+	if strings.Contains(failed.Text, "hunter22secret") || !strings.Contains(failed.Text, placeholder) {
+		t.Fatalf("docker_logs error = %+v", failed)
+	}
+	for _, payload := range h.auditPayloads(t) {
+		if strings.Contains(fmtJSON(t, payload), "hunter22secret") {
+			t.Fatalf("an audit row keeps the secret: %+v", payload)
+		}
+	}
+	// A command echoing the value, confirmed in the app, is masked too.
+	done := h.callAsync(mcpTestCaller, "docker_exec", `{"session_id":"s1","container_id":"c1","cmd":"echo `+placeholder+`"}`)
+	pending := <-h.pending
+	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+		t.Fatal(err)
+	}
+	executed := <-done
+	if !executed.ok() || strings.Contains(executed.Text, "hunter22secret") || !strings.Contains(executed.Text, "ran echo "+placeholder) {
+		t.Fatalf("docker_exec echo = %+v", executed)
+	}
+}
+
+// contextDetector finds a secret only right after PASSWORD=, like a model that needs context.
+type contextDetector struct{}
+
+func (contextDetector) Detect(_ context.Context, text string) ([]privacy.Span, error) {
+	var spans []privacy.Span
+	for offset := 0; ; {
+		at := strings.Index(text[offset:], "PASSWORD=")
+		if at < 0 {
+			return spans, nil
+		}
+		start := offset + at + len("PASSWORD=")
+		end := start
+		for end < len(text) && strings.IndexByte(" \"\n\\", text[end]) < 0 {
+			end++
+		}
+		if end > start {
+			spans = append(spans, privacy.Span{Start: start, End: end, Label: "common_secret", Score: 1})
+		}
+		offset = end
+	}
+}
+
+func TestMCPReadOnlyTokenCannotChangeTerminalsOrDatabases(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.FullAccess)
+	h.assets["session:s1"] = "lab-asset"
+	reader := mcpTestCaller
+	reader.Scope = mcpserver.ScopeReadOnly
+	for _, call := range []struct{ name, args string }{
+		{"send_keys", `{"tab_id":"tab-1","keys":"rm -rf /\n"}`},
+		{"terminal_create", `{"asset_id":"lab-asset"}`},
+		{"terminal_create", `{"session_id":"s1"}`},
+		{"db_query", `{"conn_id":"conn-1","sql":"DELETE FROM users"}`},
+	} {
+		select {
+		case result := <-h.callAsync(reader, call.name, call.args):
+			if result.ok() {
+				t.Errorf("read-only %s %s ran: %+v", call.name, call.args, result)
+			}
+		case pending := <-h.pending:
+			t.Fatalf("read-only %s asked instead of refusing: %+v", call.name, pending)
+		}
+	}
+	if len(h.sideEffects) != 0 {
+		t.Fatalf("read-only calls changed something: %v", h.sideEffects)
+	}
+}
+
+func TestMCPOperateTokensIgnoreStandingAuthorizations(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	for _, scope := range []mcpserver.TokenScope{mcpserver.ScopeOperate, mcpserver.ScopeReadOnly, mcpserver.ScopeFull} {
+		caller := mcpTestCaller
+		caller.Scope = scope
+		if result := <-h.callAsync(caller, "docker_ps", `{"session_id":"s1"}`); !result.ok() {
+			t.Fatalf("%s docker_ps = %+v", scope, result)
+		}
+	}
+	if !slices.Equal(h.alwaysAsk, []bool{true, true, false}) {
+		t.Fatalf("always-ask per scope = %v, want operate and read-only only", h.alwaysAsk)
+	}
+}
+
+func TestMCPCallDoesNotRunWhenItsTokenWasRevokedWhileItWaited(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	h.assets["session:s1"] = "lab-asset"
+	done := h.callAsync(mcpTestCaller, "docker_control", mcpDockerStopArgs)
+	pending := <-h.pending
+	if pending.TokenID != mcpTestCaller.TokenID {
+		t.Fatalf("approval token = %q", pending.TokenID)
+	}
+	h.mu.Lock()
+	h.revoked[mcpTestCaller.TokenID] = true
+	h.mu.Unlock()
+	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if result := <-done; result.ok() || len(h.dockerActs) != 0 {
+		t.Fatalf("a revoked token's call ran: %+v, acts %v", result, h.dockerActs)
+	}
 }

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver/mcphttp"
 )
 
 type generatedIPCManifest struct {
@@ -78,7 +80,7 @@ func TestProductionCommandsMatchGeneratedManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
-	desktop, err := NewProduction(t.Context(), ProductionConfig{DataDir: t.TempDir(), Desktop: true})
+	desktop, err := NewProduction(t.Context(), ProductionConfig{DataDir: t.TempDir(), Desktop: true, MCPEndpoint: mcphttp.New})
 	if err != nil {
 		t.Fatal(err)
 	}

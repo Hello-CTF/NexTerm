@@ -15,9 +15,14 @@ import (
 // ApprovalTTL is how long a client's request waits for the user before it is refused.
 const ApprovalTTL = 5 * time.Minute
 
+// MaxPendingPerToken bounds the confirmations one token's calls may wait for at the same time.
+const MaxPendingPerToken = 4
+
 // Approval is one tool call of an external client waiting for the user's confirmation in the app.
 type Approval struct {
-	ID         string `json:"id"`
+	ID string `json:"id"`
+	// TokenID is the token whose call waits; revoking it refuses the call.
+	TokenID    string `json:"tokenId"`
 	TokenName  string `json:"tokenName"`
 	ClientName string `json:"clientName,omitempty"`
 	Tool       string `json:"tool"`
@@ -49,11 +54,15 @@ var (
 	ErrApprovalNames    = msg.New("The typed environment names do not match; the operation was not allowed")
 	errApprovalExpired  = msg.New("The user did not confirm the operation in time; it was not run")
 	errApprovalStopped  = msg.New("The MCP server stopped before the user confirmed the operation; it was not run")
+	errApprovalRevoked  = msg.New("The token was revoked before the user confirmed the operation; it was not run")
+	errApprovalTooMany  = msg.New("Too many operations of this client are waiting for confirmation; this one was not run")
 )
 
 type pendingApproval struct {
 	approval Approval
 	answer   chan ApprovalAnswer
+	// revoked closes when the approval's token is revoked.
+	revoked chan struct{}
 }
 
 // Approvals holds the confirmations external clients wait for. Each one is answered once, by the user in the app.
@@ -87,13 +96,27 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 	approval.ID = ids.New()
 	approval.CreatedAt = now.UnixMilli()
 	approval.ExpiresAt = now.Add(a.ttl).UnixMilli()
-	entry := &pendingApproval{approval: approval, answer: make(chan ApprovalAnswer, 1)}
+	entry := &pendingApproval{approval: approval, answer: make(chan ApprovalAnswer, 1), revoked: make(chan struct{})}
 	var stopped chan struct{}
+	full := false
 	a.change(func() bool {
+		waiting := 0
+		for _, other := range a.pending {
+			if other.approval.TokenID == approval.TokenID {
+				waiting++
+			}
+		}
+		if waiting >= MaxPendingPerToken {
+			full = true
+			return false
+		}
 		stopped = a.stopped
 		a.pending[approval.ID] = entry
 		return true
 	})
+	if full {
+		return ApprovalAnswer{}, errApprovalTooMany
+	}
 	timer := time.NewTimer(a.ttl)
 	defer timer.Stop()
 	var err error
@@ -106,6 +129,8 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 		err = errApprovalExpired
 	case <-stopped:
 		err = errApprovalStopped
+	case <-entry.revoked:
+		err = errApprovalRevoked
 	}
 	waiting := false
 	a.change(func() bool {
@@ -159,6 +184,21 @@ func (a *Approvals) Stop() {
 	a.mu.Unlock()
 }
 
+// RefuseToken refuses every approval a token's calls wait for.
+func (a *Approvals) RefuseToken(tokenID string) {
+	a.change(func() bool {
+		changed := false
+		for id, entry := range a.pending {
+			if entry.approval.TokenID == tokenID {
+				delete(a.pending, id)
+				close(entry.revoked)
+				changed = true
+			}
+		}
+		return changed
+	})
+}
+
 func (a *Approvals) listLocked() []Approval {
 	result := make([]Approval, 0, len(a.pending))
 	for _, entry := range a.pending {
@@ -192,5 +232,5 @@ func (a *Approvals) change(mutate func() bool) {
 
 // IsApprovalRefusal reports whether err ended a call because nobody allowed it in time.
 func IsApprovalRefusal(err error) bool {
-	return errors.Is(err, errApprovalExpired) || errors.Is(err, errApprovalStopped)
+	return errors.Is(err, errApprovalExpired) || errors.Is(err, errApprovalStopped) || errors.Is(err, errApprovalRevoked) || errors.Is(err, errApprovalTooMany)
 }

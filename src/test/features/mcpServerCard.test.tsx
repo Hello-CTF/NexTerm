@@ -266,6 +266,7 @@ describe("McpServerCard", () => {
 describe("McpApprovalHost", () => {
   const approval = {
     id: "a1",
+    tokenId: "t1",
     tokenName: "claude",
     clientName: "claude-code",
     tool: "send_keys",

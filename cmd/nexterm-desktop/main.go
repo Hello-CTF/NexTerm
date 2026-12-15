@@ -133,6 +133,7 @@ func run(args []string) int {
 		},
 		DataDir:              paths.DataDir,
 		Desktop:              true,
+		MCPEndpoint:          mcpEndpoint(),
 		LocalHelper:          true,
 		SharedHelperStateDir: sharedHelperStateDir(invocation.DataDir, logger.Logger),
 		RestartFunc: func(_ context.Context, target string) error {

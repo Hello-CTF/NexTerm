@@ -1,9 +1,11 @@
-package mcpserver
+package mcphttp
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -13,30 +15,53 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type fakeExecutor struct {
 	mu     sync.Mutex
-	calls  []Caller
+	calls  []mcpserver.Caller
 	closed []string
+	// approvals is what "confirm" waits on; ended receives the error of every "block" and "confirm" call that ended.
+	approvals *mcpserver.Approvals
+	started   chan string
+	ended     chan error
 }
 
 func (f *fakeExecutor) Tools(context.Context) ([]tools.Schema, error) {
 	return []tools.Schema{
 		{Name: "list_assets", Description: "List assets", Parameters: map[string]any{"type": "object", "properties": map[string]any{}}},
 		{Name: "send_keys", Description: "Send keys", Parameters: map[string]any{"type": "object", "properties": map[string]any{"keys": map[string]any{"type": "string"}}}},
+		{Name: "block", Description: "Run until the call ends", Parameters: map[string]any{"type": "object", "properties": map[string]any{}}},
+		{Name: "confirm", Description: "Wait for the user", Parameters: map[string]any{"type": "object", "properties": map[string]any{}}},
 	}, nil
 }
 
-func (f *fakeExecutor) Call(_ context.Context, caller Caller, name string, args json.RawMessage) (CallResult, error) {
+func (f *fakeExecutor) Call(ctx context.Context, caller mcpserver.Caller, name string, args json.RawMessage) (mcpserver.CallResult, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, caller)
 	f.mu.Unlock()
-	if name == "send_keys" {
-		return ModelResult(tools.Output{OK: false, Text: "denied"}), nil
+	switch name {
+	case "block":
+		f.started <- name
+		<-ctx.Done()
+		f.ended <- ctx.Err()
+		return mcpserver.CallResult{Text: "ended", IsError: true}, nil
+	case "confirm":
+		f.started <- name
+		_, err := f.approvals.Ask(ctx, mcpserver.Approval{TokenID: caller.TokenID, TokenName: caller.TokenName, Tool: name})
+		f.ended <- err
+		return mcpserver.CallResult{Text: "refused", IsError: true}, nil
 	}
-	return ModelResult(tools.Output{OK: true, Text: "assets: " + string(args)}), nil
+	if name == "send_keys" {
+		return mcpserver.ModelResult(tools.Output{OK: false, Text: "denied"}), nil
+	}
+	return mcpserver.ModelResult(tools.Output{OK: true, Text: "assets: " + string(args)}), nil
+}
+
+func newFakeExecutor() *fakeExecutor {
+	return &fakeExecutor{approvals: mcpserver.NewApprovals(time.Minute, nil, nil), started: make(chan string, 64), ended: make(chan error, 64)}
 }
 
 func (f *fakeExecutor) SessionClosed(sessionID string) {
@@ -47,18 +72,18 @@ func (f *fakeExecutor) SessionClosed(sessionID string) {
 
 type serverHarness struct {
 	server   *Server
-	tokens   *Tokens
+	tokens   *mcpserver.Tokens
 	clock    *testClock
 	executor *fakeExecutor
-	status   ServerStatus
+	status   mcpserver.ServerStatus
 }
 
 func newServerHarness(t *testing.T) *serverHarness {
 	t.Helper()
 	clock := &testClock{now: time.Now()}
-	h := &serverHarness{tokens: NewTokens(newMemorySettings(), clock.Now), clock: clock, executor: &fakeExecutor{}}
-	h.server = NewServer(h.tokens, h.executor, "test")
-	h.status = h.server.Apply(context.Background(), ServerConfig{Enabled: true, Address: AddressLoopback, Port: 0})
+	h := &serverHarness{tokens: mcpserver.NewTokens(newMemorySettings(), clock.Now), clock: clock, executor: newFakeExecutor()}
+	h.server = NewServer(h.tokens, h.executor.approvals, h.executor, "test")
+	h.status = h.server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: 0})
 	if !h.status.Running {
 		t.Fatalf("server did not start: %+v", h.status)
 	}
@@ -66,9 +91,9 @@ func newServerHarness(t *testing.T) *serverHarness {
 	return h
 }
 
-func (h *serverHarness) token(t *testing.T, name string) (string, TokenInfo) {
+func (h *serverHarness) token(t *testing.T, name string) (string, mcpserver.TokenInfo) {
 	t.Helper()
-	secret, info, err := h.tokens.Create(context.Background(), name, ScopeOperate)
+	secret, info, err := h.tokens.Create(context.Background(), name, mcpserver.ScopeOperate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,14 +140,14 @@ func TestServerRequiresAValidToken(t *testing.T) {
 			t.Errorf("%s token status = %d, want 401", name, status)
 		}
 	}
-	fresh, _, err := h.tokens.Rotate(context.Background(), info.ID, RotationGrace)
+	fresh, _, err := h.tokens.Rotate(context.Background(), info.ID, mcpserver.RotationGrace)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if status := h.post(t, map[string]string{"Authorization": "Bearer " + secret}); status != http.StatusOK {
 		t.Fatalf("rotated token within grace status = %d", status)
 	}
-	h.clock.advance(RotationGrace + time.Second)
+	h.clock.advance(mcpserver.RotationGrace + time.Second)
 	if status := h.post(t, map[string]string{"Authorization": "Bearer " + secret}); status != http.StatusUnauthorized {
 		t.Fatalf("rotated token after grace status = %d, want 401", status)
 	}
@@ -163,7 +188,7 @@ func TestServerRejectsBrowserOrigins(t *testing.T) {
 
 func TestServerBindsOnlyTheLoopbackInterface(t *testing.T) {
 	h := newServerHarness(t)
-	if h.status.Address != AddressLoopback || !strings.HasPrefix(h.status.URL, "http://127.0.0.1:") {
+	if h.status.Address != mcpserver.AddressLoopback || !strings.HasPrefix(h.status.URL, "http://127.0.0.1:") {
 		t.Fatalf("status = %+v", h.status)
 	}
 	addresses, err := net.InterfaceAddrs()
@@ -205,15 +230,15 @@ func TestServerOnAllInterfacesAcceptsNetworkClients(t *testing.T) {
 		t.Skip("no non-loopback IPv4 address to reach the server through")
 	}
 	clock := &testClock{now: time.Now()}
-	h := &serverHarness{tokens: NewTokens(newMemorySettings(), clock.Now), clock: clock, executor: &fakeExecutor{}}
-	h.server = NewServer(h.tokens, h.executor, "test")
-	h.status = h.server.Apply(context.Background(), ServerConfig{Enabled: true, Address: AddressAll, Port: 0})
+	h := &serverHarness{tokens: mcpserver.NewTokens(newMemorySettings(), clock.Now), clock: clock, executor: newFakeExecutor()}
+	h.server = NewServer(h.tokens, h.executor.approvals, h.executor, "test")
+	h.status = h.server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressAll, Port: 0})
 	if !h.status.Running {
 		t.Fatalf("server did not start: %+v", h.status)
 	}
 	t.Cleanup(h.server.Close)
 	secret, _ := h.token(t, "remote")
-	h.status.URL = "http://" + net.JoinHostPort(lan.String(), strconv.Itoa(h.status.Port)) + Path
+	h.status.URL = "http://" + net.JoinHostPort(lan.String(), strconv.Itoa(h.status.Port)) + mcpserver.Path
 	if status := h.post(t, map[string]string{"Authorization": "Bearer " + secret}); status != http.StatusOK {
 		t.Fatalf("network client status = %d, want 200", status)
 	}
@@ -253,7 +278,7 @@ func TestServerListsAndCallsToolsWithTheCaller(t *testing.T) {
 	for _, tool := range listed.Tools {
 		names = append(names, tool.Name)
 	}
-	if strings.Join(names, ",") != "list_assets,send_keys" {
+	if strings.Join(names, ",") != "block,confirm,list_assets,send_keys" {
 		t.Fatalf("tools = %v", names)
 	}
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_assets", Arguments: map[string]any{"query": "web"}})
@@ -269,9 +294,9 @@ func TestServerListsAndCallsToolsWithTheCaller(t *testing.T) {
 		t.Fatalf("failed call = %+v, %v", failed, err)
 	}
 	h.executor.mu.Lock()
-	calls := append([]Caller(nil), h.executor.calls...)
+	calls := append([]mcpserver.Caller(nil), h.executor.calls...)
 	h.executor.mu.Unlock()
-	if len(calls) != 2 || calls[0].TokenID != info.ID || calls[0].TokenName != "claude" || calls[0].ClientName != "test-client" || calls[0].SessionID == "" || calls[0].Scope != ScopeOperate {
+	if len(calls) != 2 || calls[0].TokenID != info.ID || calls[0].TokenName != "claude" || calls[0].ClientName != "test-client" || calls[0].SessionID == "" || calls[0].Scope != mcpserver.ScopeOperate {
 		t.Fatalf("callers = %+v", calls)
 	}
 	sessionID := calls[0].SessionID
@@ -294,12 +319,12 @@ func TestServerListsAndCallsToolsWithTheCaller(t *testing.T) {
 }
 
 func TestServerDisabledAndInvalidConfigsDoNotListen(t *testing.T) {
-	server := NewServer(NewTokens(newMemorySettings(), nil), &fakeExecutor{}, "test")
+	server := NewServer(mcpserver.NewTokens(newMemorySettings(), nil), nil, newFakeExecutor(), "test")
 	t.Cleanup(server.Close)
-	if status := server.Apply(context.Background(), ServerConfig{Enabled: false, Address: AddressLoopback, Port: 0}); status.Running || status.Error != "" {
+	if status := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: false, Address: mcpserver.AddressLoopback, Port: 0}); status.Running || status.Error != "" {
 		t.Fatalf("disabled status = %+v", status)
 	}
-	if status := server.Apply(context.Background(), ServerConfig{Enabled: true, Address: "192.0.2.1", Port: 0}); status.Running || status.Error == "" {
+	if status := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: "192.0.2.1", Port: 0}); status.Running || status.Error == "" {
 		t.Fatalf("foreign address status = %+v", status)
 	}
 	// A port in use is reported, never fatal.
@@ -309,14 +334,14 @@ func TestServerDisabledAndInvalidConfigsDoNotListen(t *testing.T) {
 	}
 	defer busy.Close()
 	port := busy.Addr().(*net.TCPAddr).Port
-	if status := server.Apply(context.Background(), ServerConfig{Enabled: true, Address: AddressLoopback, Port: port}); status.Running || status.Error == "" {
+	if status := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: port}); status.Running || status.Error == "" {
 		t.Fatalf("busy port status = %+v", status)
 	}
 }
 
 // TestServerLifecycleRace starts, restarts and stops the server from several goroutines while clients probe it.
 func TestServerLifecycleRace(t *testing.T) {
-	server := NewServer(NewTokens(newMemorySettings(), nil), &fakeExecutor{}, "test")
+	server := NewServer(mcpserver.NewTokens(newMemorySettings(), nil), nil, newFakeExecutor(), "test")
 	defer server.Close()
 	var wait sync.WaitGroup
 	for worker := range 4 {
@@ -326,14 +351,14 @@ func TestServerLifecycleRace(t *testing.T) {
 			for round := range 5 {
 				switch (worker + round) % 3 {
 				case 0:
-					status := server.Apply(context.Background(), ServerConfig{Enabled: true, Address: AddressLoopback, Port: 0})
+					status := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: 0})
 					if status.Running {
 						if response, err := http.Post(status.URL, "application/json", strings.NewReader("{}")); err == nil {
 							_ = response.Body.Close()
 						}
 					}
 				case 1:
-					server.Apply(context.Background(), ServerConfig{Enabled: false})
+					server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: false})
 				default:
 					server.Close()
 				}
@@ -342,11 +367,11 @@ func TestServerLifecycleRace(t *testing.T) {
 		}()
 	}
 	wait.Wait()
-	final := server.Apply(context.Background(), ServerConfig{Enabled: true, Address: AddressLoopback, Port: 0})
+	final := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: 0})
 	if !final.Running {
 		t.Fatalf("final start = %+v", final)
 	}
-	restarted := server.Apply(context.Background(), ServerConfig{Enabled: true, Address: AddressLoopback, Port: final.Port})
+	restarted := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: final.Port})
 	if !restarted.Running || restarted.Port != final.Port {
 		t.Fatalf("restart on the same port = %+v", restarted)
 	}
@@ -354,8 +379,188 @@ func TestServerLifecycleRace(t *testing.T) {
 	if status := server.Status(); status.Running {
 		t.Fatalf("status after close = %+v", status)
 	}
-	if connection, err := net.DialTimeout("tcp4", net.JoinHostPort(AddressLoopback, strconv.Itoa(final.Port)), time.Second); err == nil {
+	if connection, err := net.DialTimeout("tcp4", net.JoinHostPort(mcpserver.AddressLoopback, strconv.Itoa(final.Port)), time.Second); err == nil {
 		_ = connection.Close()
 		t.Fatal("the closed server still accepts connections")
+	}
+}
+
+// startBlocked starts a call of tool and waits until it runs.
+func startBlocked(t *testing.T, h *serverHarness, session *mcp.ClientSession, tool string) chan *mcp.CallToolResult {
+	t.Helper()
+	done := make(chan *mcp.CallToolResult, 1)
+	go func() {
+		result, _ := session.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{}})
+		done <- result
+	}()
+	select {
+	case <-h.executor.started:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s did not start", tool)
+	}
+	return done
+}
+
+func waitEnded(t *testing.T, h *serverHarness, what string) error {
+	t.Helper()
+	select {
+	case err := <-h.executor.ended:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: the call kept running", what)
+		return nil
+	}
+}
+
+func TestRestartAndCloseEndCallsInFlight(t *testing.T) {
+	h := newServerHarness(t)
+	secret, _ := h.token(t, "claude")
+	session := connect(t, h.status.URL, secret)
+	defer session.Close()
+	startBlocked(t, h, session, "block")
+	startBlocked(t, h, session, "confirm")
+	// A restart on the same configuration ends both: the session's call and the confirmation it waits for.
+	h.status = h.server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: 0})
+	first, second := waitEnded(t, h, "restart"), waitEnded(t, h, "restart")
+	if first == nil || second == nil {
+		t.Fatalf("calls ended without an error: %v, %v", first, second)
+	}
+	if pending := h.executor.approvals.List(); len(pending) != 0 {
+		t.Fatalf("approvals still waiting after restart: %+v", pending)
+	}
+	session = connect(t, h.status.URL, secret)
+	defer session.Close()
+	startBlocked(t, h, session, "block")
+	h.server.Close()
+	if err := waitEnded(t, h, "close"); err == nil {
+		t.Fatal("the call ended without an error")
+	}
+}
+
+func TestRevokingATokenEndsItsCallsAndConfirmations(t *testing.T) {
+	h := newServerHarness(t)
+	secret, info := h.token(t, "claude")
+	otherSecret, _ := h.token(t, "other")
+	session := connect(t, h.status.URL, secret)
+	defer session.Close()
+	other := connect(t, h.status.URL, otherSecret)
+	defer other.Close()
+	startBlocked(t, h, session, "confirm")
+	startBlocked(t, h, session, "block")
+	startBlocked(t, h, other, "confirm")
+	if err := h.tokens.Revoke(context.Background(), info.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.server.CloseToken(info.ID)
+	for range 2 {
+		if err := waitEnded(t, h, "revoke"); err == nil {
+			t.Fatal("a call of the revoked token ended without an error")
+		}
+	}
+	pending := h.executor.approvals.List()
+	if len(pending) != 1 || pending[0].TokenName != "other" {
+		t.Fatalf("pending after revoke = %+v", pending)
+	}
+	h.server.Close()
+}
+
+func TestServerLimitsRequestsAndCalls(t *testing.T) {
+	h := newServerHarness(t)
+	secret, _ := h.token(t, "claude")
+	huge := bytes.Repeat([]byte("a"), maxRequestBytes+1)
+	request, err := http.NewRequest(http.MethodPost, h.status.URL, bytes.NewReader(huge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+secret)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized request status = %d", response.StatusCode)
+	}
+	session := connect(t, h.status.URL, secret)
+	for range MaxCallsPerToken {
+		startBlocked(t, h, session, "block")
+	}
+	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_assets", Arguments: map[string]any{}})
+	if err != nil || !result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "Too many calls") {
+		t.Fatalf("call over the limit = %+v, %v", result, err)
+	}
+	// Another token is not held back by this one's calls.
+	otherSecret, _ := h.token(t, "other")
+	other := connect(t, h.status.URL, otherSecret)
+	if result, err := other.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_assets", Arguments: map[string]any{}}); err != nil || result.IsError {
+		t.Fatalf("other token = %+v, %v", result, err)
+	}
+	h.server.Close()
+	_ = session.Close()
+	_ = other.Close()
+}
+
+type memorySettings struct {
+	mu     sync.Mutex
+	values map[string]string
+}
+
+func newMemorySettings() *memorySettings { return &memorySettings{values: map[string]string{}} }
+
+func (s *memorySettings) SettingGet(_ context.Context, key string) (string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	value, ok := s.values[key]
+	return value, ok, nil
+}
+
+func (s *memorySettings) SettingSet(_ context.Context, key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.values[key] = value
+	return nil
+}
+
+type testClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *testClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
+}
+
+type failingSettings struct{ memorySettings }
+
+func (*failingSettings) SettingGet(context.Context, string) (string, bool, error) {
+	return "", false, errors.New("database at /secret/path is locked")
+}
+
+func TestTokenStoreErrorsStayOutOfResponses(t *testing.T) {
+	server := NewServer(mcpserver.NewTokens(&failingSettings{}, nil), nil, newFakeExecutor(), "test")
+	t.Cleanup(server.Close)
+	status := server.Apply(context.Background(), mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressLoopback, Port: 0})
+	request, err := http.NewRequest(http.MethodPost, status.URL, strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer nxm_anything")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode == http.StatusOK || strings.Contains(string(body), "secret") || strings.Contains(string(body), "locked") {
+		t.Fatalf("status %d body %q", response.StatusCode, body)
 	}
 }

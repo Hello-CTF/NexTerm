@@ -27,6 +27,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
@@ -72,6 +73,9 @@ type ProductionConfig struct {
 	// to keep an isolated helper in the data directory's durable/supervisor.
 	SharedHelperStateDir  string
 	LocalHelperExecutable string
+	// MCPEndpoint is injected by the desktop to serve the AI tools to MCP clients; nil elsewhere, which keeps the MCP
+	// SDK out of the server and mobile binaries.
+	MCPEndpoint mcpserver.NewEndpoint
 }
 
 func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production, returnErr error) {
@@ -434,6 +438,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		hostPorts: hostPortsService, hostProcs: hostProcsService, hostMonitor: hostMonitorService,
 		Docker: dockerService, Retention: retention, hostKeys: hostKeys, sshConnector: sshConnector, dataDir: config.DataDir,
 		desktop:        config.Desktop,
+		mcpEndpoint:    config.MCPEndpoint,
 		multiUser:      !shared,
 		hostKeysShared: config.Desktop || owner.OpenAccess(ctx),
 		stagedBlobs:    config.StagedBlobs,

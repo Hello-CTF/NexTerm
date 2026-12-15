@@ -39,7 +39,7 @@ type mcpRuntime struct {
 	settings  mcpserver.SettingStore
 	tokens    *mcpserver.Tokens
 	approvals *mcpserver.Approvals
-	server    *mcpserver.Server
+	server    mcpserver.Endpoint
 
 	// validateScope authorizes the target of a host-bound call like an assistant conversation's binding.
 	validateScope func(ctx context.Context, scope tools.Scope) error
@@ -50,6 +50,8 @@ type mcpRuntime struct {
 	audit        func(ctx context.Context, input store.AuditInput) error
 	// connections lists the open database connections; nil without the database service.
 	connections func(ctx context.Context) []db.OpenConnection
+	// tokenExists reports whether a token was not revoked meanwhile.
+	tokenExists func(ctx context.Context, id string) (bool, error)
 	// privacy returns the owner's AI data masking for the conversation in ctx, nil while it is off.
 	privacy func(ctx context.Context) (*privacy.Exchange, error)
 
@@ -61,7 +63,7 @@ type mcpRuntime struct {
 // newMCPRuntime returns nil where the server is not offered: mobile builds, the browser-mode server and builds
 // without the AI runtime.
 func newMCPRuntime(services *ProductionServices) *mcpRuntime {
-	if !mcpserver.Supported || !services.desktop || services.Store == nil || services.aiTools == nil || services.Guard == nil {
+	if !mcpserver.Supported || !services.desktop || services.mcpEndpoint == nil || services.Store == nil || services.aiTools == nil || services.Guard == nil {
 		return nil
 	}
 	runtime := &mcpRuntime{services: services, registry: services.aiTools, guard: services.Guard, settings: services.Store, memories: map[string]*guard.Memory{}, maskings: map[string]*mcpMasking{}}
@@ -79,10 +81,11 @@ func newMCPRuntime(services *ProductionServices) *mcpRuntime {
 		runtime.privacy = services.Privacy.Exchange
 	}
 	runtime.tokens = mcpserver.NewTokens(services.Store, nil)
+	runtime.tokenExists = runtime.tokens.Exists
 	runtime.approvals = mcpserver.NewApprovals(mcpserver.ApprovalTTL, nil, func(pending []mcpserver.Approval) {
 		_ = ipc.Emit(context.Background(), services.Events, ipc.TopicMCPApprovals, newMCPApprovalsDTO(pending))
 	})
-	runtime.server = mcpserver.NewServer(runtime.tokens, runtime, version.Version)
+	runtime.server = services.mcpEndpoint(runtime.tokens, runtime.approvals, runtime, version.Version)
 	return runtime
 }
 
@@ -174,43 +177,50 @@ func (r *mcpRuntime) SessionClosed(sessionID string) {
 	r.registry.Release("mcp:" + sessionID)
 }
 
-// mcpRestorers is how many earlier calls of a session can have their placeholders restored.
-const mcpRestorers = 32
-
-// mcpMasking keeps the masking of an MCP session's recent results, so the placeholders the client saw map back to
-// their values when it passes them in arguments, as in an assistant conversation.
+// mcpMasking keeps what masking replaced in an MCP session's results. Every call's exchange starts from it, so a
+// placeholder the client passes back restores to its value and that value is replaced again wherever it shows up in
+// a later result, even where the detector would not find it out of context.
 type mcpMasking struct {
-	mu        sync.Mutex
-	restorers []*privacy.Exchange
+	mu         sync.Mutex
+	dictionary *privacy.Exchange
 }
 
+// begin seeds a call's exchange with the session's replaced values.
+func (m *mcpMasking) begin(exchange *privacy.Exchange) error {
+	if m == nil || exchange == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return exchange.Inherit(m.dictionary)
+}
+
+// restore maps placeholders back while masking is off, so a client still holding one gets its value.
 func (m *mcpMasking) restore(args json.RawMessage) (json.RawMessage, error) {
 	if m == nil || len(args) == 0 {
 		return args, nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	raw := string(args)
-	for i := len(m.restorers) - 1; i >= 0; i-- {
-		restored, err := m.restorers[i].RestoreJSON(raw)
-		if err != nil {
-			return nil, err
-		}
-		raw = restored
+	if m.dictionary == nil {
+		return args, nil
 	}
-	return json.RawMessage(raw), nil
+	restored, err := m.dictionary.RestoreJSON(string(args))
+	return json.RawMessage(restored), err
 }
 
-func (m *mcpMasking) keep(exchange *privacy.Exchange) {
-	if m == nil || !exchange.Redacted() {
-		return
+// keep adds what a finished call replaced to the session.
+func (m *mcpMasking) keep(exchange *privacy.Exchange) error {
+	if m == nil || exchange == nil || !exchange.Redacted() {
+		return nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.restorers = append(m.restorers, exchange)
-	if len(m.restorers) > mcpRestorers {
-		m.restorers = append([]*privacy.Exchange(nil), m.restorers[len(m.restorers)-mcpRestorers:]...)
+	if m.dictionary == nil {
+		m.dictionary = exchange
+		return nil
 	}
+	return m.dictionary.Inherit(exchange)
 }
 
 func (r *mcpRuntime) masking(sessionID string) *mcpMasking {
@@ -225,6 +235,26 @@ func (r *mcpRuntime) masking(sessionID string) *mcpMasking {
 		r.maskings[sessionID] = masking
 	}
 	return masking
+}
+
+// maskResult replaces private values in what the client reads: each string of a JSON result separately, so escaped
+// characters never hide a value, and plain text as it is.
+func maskResult(ctx context.Context, exchange *privacy.Exchange, text string) (string, error) {
+	if !json.Valid([]byte(text)) {
+		return exchange.Protect(ctx, text)
+	}
+	masked, err := privacy.TransformJSON(text, func(value string) (string, error) { return exchange.Protect(ctx, value) })
+	if err != nil {
+		return "", err
+	}
+	// Placeholders reach the client as written, not as \u003c escapes it would have to decode to pass them back.
+	decoder := json.NewDecoder(strings.NewReader(masked))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return "", err
+	}
+	return mcpserver.EncodeJSON(value)
 }
 
 // Call runs one MCP tool call like an assistant call, records it in the audit log with the token and client that made
@@ -242,31 +272,40 @@ func (r *mcpRuntime) Call(ctx context.Context, caller mcpserver.Caller, name str
 		exchange, err = r.privacy(privacy.WithConversation(ctx, "mcp:"+caller.SessionID))
 	}
 	masking := r.masking(caller.SessionID)
-	if err == nil {
+	if err == nil && exchange != nil {
+		err = masking.begin(exchange)
+		if err == nil && len(args) > 0 {
+			var restored string
+			restored, err = exchange.RestoreJSON(string(args))
+			args = json.RawMessage(restored)
+		}
+		if err == nil && len(args) > 0 {
+			// The arguments go back into the client's context like a tool call in the assistant's next request.
+			_, err = exchange.ProtectJSON(ctx, string(args))
+		}
+	} else if err == nil {
 		args, err = masking.restore(args)
-	}
-	if err == nil && exchange != nil && len(args) > 0 {
-		// The arguments go back into the client's context like a tool call in the assistant's next request.
-		_, err = exchange.ProtectJSON(ctx, string(args))
 	}
 	if err != nil {
 		failure := msg.Errorf("AI data masking failed, so the tool call was not run: %w", err)
-		r.record(ctx, caller, callID, name, tools.Output{}, failure, "", time.Since(started))
+		r.record(ctx, caller, callID, name, tools.Output{}, failure, "", time.Since(started), exchange)
 		return mcpserver.CallResult{Text: failure.Error(), IsError: true}, nil
 	}
 	output, err := r.run(ctx, caller, callID, name, args, &confirmation)
-	r.record(ctx, caller, callID, name, output, err, confirmation, time.Since(started))
+	r.record(ctx, caller, callID, name, output, err, confirmation, time.Since(started), exchange)
 	result := mcpserver.ModelResult(output)
 	if err != nil {
 		result = mcpserver.CallResult{Text: err.Error(), IsError: true}
 	}
 	if exchange != nil {
-		text, maskErr := exchange.Protect(ctx, result.Text)
+		text, maskErr := maskResult(ctx, exchange, result.Text)
+		if maskErr == nil {
+			maskErr = masking.keep(exchange)
+		}
 		if maskErr != nil {
 			return mcpserver.CallResult{Text: msg.Errorf("AI data masking failed, so the result of the tool call was withheld: %w", maskErr).Error(), IsError: true}, nil
 		}
 		result.Text = text
-		masking.keep(exchange)
 	}
 	return result, nil
 }
@@ -284,6 +323,11 @@ func (r *mcpRuntime) run(ctx context.Context, caller mcpserver.Caller, callID, n
 			return tools.Output{}, err
 		}
 		return tools.OK(string(encoded)), nil
+	}
+	if caller.Scope != mcpserver.ScopeFull {
+		// Rules, device grants and session approvals the user made for the assistant never answer for an operate
+		// token: everything that needs confirmation is asked. A full token follows the AI permission settings.
+		ctx = guard.WithAlwaysAsk(ctx)
 	}
 	scope := mcpConsoleScope
 	if _, targeted := tools.ExternalTargetOf(name); targeted {
@@ -336,7 +380,7 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope
 		}
 	}
 	approval := mcpserver.Approval{
-		TokenName: caller.TokenName, ClientName: caller.ClientName, Tool: info.Tool, Risk: info.Risk, Rendered: info.Rendered,
+		TokenID: caller.TokenID, TokenName: caller.TokenName, ClientName: caller.ClientName, Tool: info.Tool, Risk: info.Risk, Rendered: info.Rendered,
 		Reason: info.Reason, Detail: info.Detail, Commands: info.Commands, RequiredEnvironmentNames: required,
 	}
 	if info.Preview != nil {
@@ -349,6 +393,9 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope
 	if !answer.Allow {
 		return hitl.ResumeValue{Decision: string(hitl.DecisionDeny)}, nil
 	}
+	if exists, err := r.tokenExists(ctx, caller.TokenID); err != nil || !exists {
+		return hitl.ResumeValue{}, msg.New("The token was revoked before the user confirmed the operation; it was not run")
+	}
 	current, err := r.requestAsset(ctx, scope, info.Tool, args)
 	if err != nil || current != asset {
 		return hitl.ResumeValue{}, msg.New("The target of the operation changed while it waited for confirmation; it was not run")
@@ -358,7 +405,7 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope
 
 // record writes one audit row per call, also for calls that were refused or never confirmed. Arguments are not
 // stored here; a call that ran is also recorded by the tool itself with its redacted arguments under job mcp:<session>.
-func (r *mcpRuntime) record(ctx context.Context, caller mcpserver.Caller, callID, name string, output tools.Output, callErr error, confirmation string, duration time.Duration) {
+func (r *mcpRuntime) record(ctx context.Context, caller mcpserver.Caller, callID, name string, output tools.Output, callErr error, confirmation string, duration time.Duration, exchange *privacy.Exchange) {
 	payload := map[string]any{
 		"tool": name, "callId": callID, "tokenId": caller.TokenID, "token": caller.TokenName, "client": caller.ClientName,
 		"session": caller.SessionID, "scope": string(caller.Scope), "ok": callErr == nil && output.OK,
@@ -367,9 +414,9 @@ func (r *mcpRuntime) record(ctx context.Context, caller mcpserver.Caller, callID
 		payload["confirmation"] = confirmation
 	}
 	if callErr != nil {
-		payload["error"] = callErr.Error()
+		payload["error"] = mcpAuditExcerpt(ctx, exchange, callErr.Error())
 	} else if !output.OK {
-		payload["error"] = output.Text
+		payload["error"] = mcpAuditExcerpt(ctx, exchange, output.Text)
 	}
 	exitCode := int32(output.ExitCode)
 	durationMS := duration.Milliseconds()
@@ -378,13 +425,33 @@ func (r *mcpRuntime) record(ctx context.Context, caller mcpserver.Caller, callID
 	_ = r.audit(writeCtx, store.AuditInput{Source: "ai", Kind: "mcp_call", Payload: payload, ExitCode: &exitCode, DurationMS: &durationMS})
 }
 
+// mcpAuditErrorRunes bounds the error excerpt an audit row keeps, like the assistant's operation outcomes.
+const mcpAuditErrorRunes = 1000
+
+// mcpAuditExcerpt is the error text an audit row keeps: secrets redacted, masked like the client's copy, and
+// shortened.
+func mcpAuditExcerpt(ctx context.Context, exchange *privacy.Exchange, text string) string {
+	text = tools.RedactText(text)
+	if exchange != nil {
+		masked, err := exchange.Protect(ctx, text)
+		if err != nil {
+			return "<withheld: masking failed>"
+		}
+		text = masked
+	}
+	excerpt := []rune(text)
+	if len(excerpt) > mcpAuditErrorRunes {
+		excerpt = append(excerpt[:mcpAuditErrorRunes], '…')
+	}
+	return string(excerpt)
+}
+
 func (r *mcpRuntime) Start(ctx context.Context) error {
 	r.server.Apply(ctx, mcpserver.LoadConfig(ctx, r.settings))
 	return nil
 }
 
 func (r *mcpRuntime) Shutdown(context.Context) error {
-	r.approvals.Stop()
 	r.server.Close()
 	return nil
 }
@@ -483,9 +550,6 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if err != nil {
 					return mcpStateDTO{}, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Failed to save the MCP server settings: %s", err.Error()), err)
 				}
-				if !config.Enabled {
-					runtime.approvals.Stop()
-				}
 				runtime.server.Apply(ctx, config)
 				return runtime.state(ctx)
 			})
@@ -517,6 +581,7 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if err := runtime.tokens.Revoke(ctx, input.ID); err != nil {
 					return mcpStateDTO{}, ipc.BadParam(err)
 				}
+				runtime.server.CloseToken(input.ID)
 				return runtime.state(ctx)
 			})
 		},
