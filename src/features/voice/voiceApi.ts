@@ -13,6 +13,27 @@ export type VoiceCleanupMode = "off" | "auto" | "ask";
 export type VoiceStyle = "prompt" | "plain" | "command";
 export type VoiceTarget = "chat" | "terminal";
 
+/** The settings before the user chooses anything, matching the backend's defaults. */
+export function defaultVoiceSettings(): VoiceSettings {
+  return {
+    provider: "browser",
+    profileId: "",
+    baseUrl: "",
+    apiKey: "",
+    appId: "",
+    model: "",
+    region: "",
+    resourceId: "",
+    language: "",
+    cleanup: "ask",
+    cleanupProfileId: "",
+    chatStyle: "prompt",
+    terminalStyle: "prompt",
+    terminalEnter: false,
+    retryAttempts: 3,
+  };
+}
+
 /** The backend shows a stored key as this mask; sending it back keeps the key. */
 export const VOICE_MASKED_KEY = "••••••••••••";
 

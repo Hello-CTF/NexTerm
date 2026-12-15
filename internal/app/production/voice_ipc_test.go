@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -279,5 +280,39 @@ func TestVoiceCleanupStyles(t *testing.T) {
 	}
 	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "  ", Target: "chat"}, nil); err == nil {
 		t.Fatal("empty text accepted")
+	}
+}
+
+// Every DTO field survives the trip to voice.Settings and back, so a field added to one mapper but not the other
+// fails here instead of being dropped silently.
+func TestVoiceSettingsDTORoundTrip(t *testing.T) {
+	var dto voiceSettingsDTO
+	value := reflect.ValueOf(&dto).Elem()
+	for i := 0; i < value.NumField(); i++ {
+		field := value.Field(i)
+		switch field.Kind() {
+		case reflect.String:
+			field.SetString("v" + value.Type().Field(i).Name)
+		case reflect.Bool:
+			field.SetBool(true)
+		case reflect.Int, reflect.Int64:
+			field.SetInt(int64(i + 1))
+		case reflect.Slice:
+			slice := reflect.MakeSlice(field.Type(), 1, 1)
+			element := slice.Index(0)
+			if element.Kind() == reflect.String {
+				element.SetString("x")
+			} else {
+				for j := 0; j < element.NumField(); j++ {
+					element.Field(j).SetString("x")
+				}
+			}
+			field.Set(slice)
+		default:
+			t.Fatalf("unhandled field kind %s", field.Kind())
+		}
+	}
+	if got := voiceSettingsToDTO(voiceSettingsFromDTO(dto)); !reflect.DeepEqual(got, dto) {
+		t.Fatalf("round trip lost data:\n got %+v\nwant %+v", got, dto)
 	}
 }

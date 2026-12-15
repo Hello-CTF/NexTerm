@@ -71,6 +71,23 @@ func TestSettingsDefaults(t *testing.T) {
 	}
 }
 
+func TestSettingsRetryAttemptsDefaultAndClamp(t *testing.T) {
+	if got := DefaultSettings().RetryAttempts; got != 3 {
+		t.Fatalf("default retry attempts = %d", got)
+	}
+	// A value stored before the setting existed is zero and loads as the default.
+	kv := &memoryKV{values: map[string]string{SettingKeyForUser(""): `{"provider":"openai","cleanup":"off"}`}}
+	loaded, err := NewSettingsStore(kv, protector).Load(context.Background(), "")
+	if err != nil || loaded.RetryAttempts != DefaultRetryAttempts {
+		t.Fatalf("legacy settings = %+v, %v", loaded, err)
+	}
+	for input, want := range map[int]int{0: 3, 1: 1, 4: 4, 5: 5, 9: 5, -2: 1} {
+		if got := (Settings{RetryAttempts: input}).Normalized().RetryAttempts; got != want {
+			t.Errorf("RetryAttempts %d normalized to %d, want %d", input, got, want)
+		}
+	}
+}
+
 func TestSettingsKeyEncryptedMaskedAndKept(t *testing.T) {
 	kv := &memoryKV{}
 	settings := NewSettingsStore(kv, protector)

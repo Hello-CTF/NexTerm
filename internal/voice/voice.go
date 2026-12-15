@@ -80,6 +80,8 @@ type StreamOptions struct {
 	Language string
 	// Prompt is optional vocabulary context for providers that accept one.
 	Prompt string
+	// RetryAttempts is the total number of attempts of a one-shot upload; zero or one means no retry.
+	RetryAttempts int
 }
 
 // Stream is one recognition session.

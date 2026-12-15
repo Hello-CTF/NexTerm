@@ -16,10 +16,12 @@ const (
 	MaxAppendBytes = 2 * SampleRate * 2
 	maxBytes       = int(MaxDuration/time.Second) * SampleRate * 2
 	// idleTimeout ends a session whose client stopped sending, such as a closed tab.
-	idleTimeout     = 30 * time.Second
-	reapInterval    = 5 * time.Second
-	maxPerOwner     = 2
-	stopWaitTimeout = 2 * time.Minute
+	idleTimeout  = 30 * time.Second
+	reapInterval = 5 * time.Second
+	maxPerOwner  = 2
+	// stopWaitTimeout covers a one-shot upload's every attempt (MaxRetryAttempts of openAIAttemptTimeout) and the
+	// backoff between them.
+	stopWaitTimeout = MaxRetryAttempts*openAIAttemptTimeout + time.Minute
 )
 
 // Opener starts a provider stream for a session; ctx lives as long as the session.

@@ -35,25 +35,16 @@ vi.mock("../../../ui/Select", () => ({
 }));
 
 import { VoiceInputCard, voiceAudioDestination } from "../../../features/settings/VoiceInputCard";
-import { onVoiceSettings, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
+import { defaultVoiceSettings, onVoiceSettings, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
 import { useUi } from "../../../app/store";
 import type { ModelProfile } from "../../../ipc/commands";
 
 const STORED: VoiceSettings = {
+  ...defaultVoiceSettings(),
   provider: "dashscope",
-  profileId: "",
-  baseUrl: "",
   apiKey: VOICE_MASKED_KEY,
-  appId: "",
-  model: "",
-  region: "",
-  resourceId: "",
   language: "zh",
   cleanup: "ask",
-  cleanupProfileId: "",
-  chatStyle: "prompt",
-  terminalStyle: "prompt",
-  terminalEnter: false,
 };
 const PROFILES = [
   { id: "p-openai", name: "GPT", baseUrl: "https://api.openai.com/v1" },
@@ -142,6 +133,19 @@ describe("voice input settings card", () => {
     expect(input("API Key")).toBeNull();
     expect(input("接口地址")).toBeNull();
     expect(mounted!.container.textContent).toContain("api.openai.com");
+  });
+
+  it("edits the upload attempts of an OpenAI-compatible service within its range", async () => {
+    await open();
+    expect(input("上传失败时的尝试次数")).toBeNull();
+    choose("识别服务", "openai");
+    expect(input("上传失败时的尝试次数")?.value).toBe("3");
+    setInputValue(input("上传失败时的尝试次数")!, "9");
+    expect(input("上传失败时的尝试次数")?.value).toBe("5");
+    setInputValue(input("上传失败时的尝试次数")!, "1");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ provider: "openai", retryAttempts: 1 }));
   });
 
   it("clears a stored key on request and keeps it when the field is left empty", async () => {

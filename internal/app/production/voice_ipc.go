@@ -36,6 +36,7 @@ type voiceSettingsDTO struct {
 	ChatStyle        string `json:"chatStyle"`
 	TerminalStyle    string `json:"terminalStyle"`
 	TerminalEnter    bool   `json:"terminalEnter"`
+	RetryAttempts    int    `json:"retryAttempts"`
 }
 
 type voiceStartRequest struct {
@@ -261,7 +262,7 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
-	options := voice.StreamOptions{Language: settings.Language}
+	options := voice.StreamOptions{Language: settings.Language, RetryAttempts: settings.RetryAttempts}
 	if language := strings.TrimSpace(input.Language); language != "" {
 		options.Language = language
 	}
@@ -393,6 +394,7 @@ func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
 		ResourceID: settings.ResourceID, Language: settings.Language, Cleanup: string(settings.Cleanup),
 		CleanupProfileID: settings.CleanupProfileID, ChatStyle: string(settings.ChatStyle),
 		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
+		RetryAttempts: settings.RetryAttempts,
 	}
 }
 
@@ -403,5 +405,6 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		ResourceID: input.ResourceID, Language: input.Language, Cleanup: voice.CleanupMode(input.Cleanup),
 		CleanupProfileID: input.CleanupProfileID, ChatStyle: voice.Style(input.ChatStyle),
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
+		RetryAttempts: input.RetryAttempts,
 	}
 }

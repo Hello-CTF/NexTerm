@@ -44,12 +44,32 @@ type Settings struct {
 	// TerminalEnter presses Enter after a transcript is inserted into a terminal. Off by default: nothing spoken
 	// runs until the user presses Enter.
 	TerminalEnter bool `json:"terminalEnter"`
+
+	// RetryAttempts is how many times a one-shot upload is tried in total when it times out, cannot connect or the
+	// service answers 429 or 5xx.
+	RetryAttempts int `json:"retryAttempts,omitempty"`
 }
+
+const (
+	DefaultRetryAttempts = 3
+	MaxRetryAttempts     = 5
+)
 
 // DefaultSettings is the configuration before the user chooses anything: the browser's own recognition where it
 // exists, cleanup on request.
 func DefaultSettings() Settings {
-	return Settings{Provider: ProviderBrowser, Cleanup: CleanupAsk, ChatStyle: StylePrompt, TerminalStyle: StylePrompt}
+	return Settings{
+		Provider: ProviderBrowser, Cleanup: CleanupAsk, ChatStyle: StylePrompt, TerminalStyle: StylePrompt,
+		RetryAttempts: DefaultRetryAttempts,
+	}
+}
+
+// clampInt keeps value within [low, high]; zero, the value of a setting stored before it existed, means fallback.
+func clampInt(value, fallback, low, high int) int {
+	if value == 0 {
+		return fallback
+	}
+	return max(low, min(high, value))
 }
 
 // Normalized fixes unknown values to their defaults.
@@ -82,6 +102,7 @@ func (s Settings) Normalized() Settings {
 	if !s.TerminalStyle.Valid() {
 		s.TerminalStyle = StylePrompt
 	}
+	s.RetryAttempts = clampInt(s.RetryAttempts, defaults.RetryAttempts, 1, MaxRetryAttempts)
 	return s
 }
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceCaptureError, type AudioCapture } from "../../../features/voice/audioCapture";
 import type { BrowserRecognizer } from "../../../features/voice/browserSpeech";
-import type { VoiceApi, VoiceSettings } from "../../../features/voice/voiceApi";
+import { defaultVoiceSettings, type VoiceApi, type VoiceSettings } from "../../../features/voice/voiceApi";
 import {
   INITIAL_VOICE_STATE,
   VoiceController,
@@ -12,20 +12,11 @@ import {
 } from "../../../features/voice/voiceSession";
 
 const SETTINGS: VoiceSettings = {
+  ...defaultVoiceSettings(),
   provider: "dashscope",
-  profileId: "",
-  baseUrl: "",
   apiKey: "",
-  appId: "",
-  model: "",
-  region: "",
-  resourceId: "",
   language: "zh",
   cleanup: "off",
-  cleanupProfileId: "",
-  chatStyle: "prompt",
-  terminalStyle: "prompt",
-  terminalEnter: false,
 };
 
 function deferred<T>() {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,9 +23,27 @@ const (
 	DefaultOpenAIBaseURL = "https://api.openai.com/v1"
 	// DefaultOpenAIModel is the transcription model used when none is set.
 	DefaultOpenAIModel = "whisper-1"
-	openAITimeout      = 90 * time.Second
-	openAIReplyLimit   = 1 << 20
+	// openAIAttemptTimeout bounds one upload; Service.Stop waits long enough for every attempt and backoff.
+	openAIAttemptTimeout = 60 * time.Second
+	openAIReplyLimit     = 1 << 20
+	// maxRetryAfter is the longest Retry-After a 429 may ask for and still be retried while the user waits.
+	maxRetryAfter = 10 * time.Second
 )
+
+// openAIBackoff is the wait before the second and later attempts; tests shorten it.
+var openAIBackoff = []time.Duration{time.Second, 2 * time.Second}
+
+// sleepContext waits d or until ctx ends; tests replace it.
+var sleepContext = func(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 // openAIStream buffers the whole recording and uploads it as one WAV file when recording stops, which is what every
 // OpenAI-compatible transcription endpoint accepts.
@@ -46,7 +65,7 @@ func openOpenAI(credentials Credentials, options StreamOptions) (*openAIStream, 
 	if err != nil {
 		return nil, err
 	}
-	client.Timeout = openAITimeout
+	client.Timeout = openAIAttemptTimeout
 	return &openAIStream{credentials: credentials, options: options, client: client}, nil
 }
 
@@ -120,8 +139,6 @@ func (s *openAIStream) transcribe(ctx context.Context, pcm []byte) (string, erro
 	if model == "" {
 		model = DefaultOpenAIModel
 	}
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
 	fields := [][2]string{{"model", model}, {"response_format", "json"}}
 	if language := normalizeLanguage(s.options.Language); language != "" {
 		fields = append(fields, [2]string{"language", language})
@@ -129,9 +146,19 @@ func (s *openAIStream) transcribe(ctx context.Context, pcm []byte) (string, erro
 	if prompt := strings.TrimSpace(s.options.Prompt); prompt != "" {
 		fields = append(fields, [2]string{"prompt", clip(prompt, 400)})
 	}
+	body, contentType, err := transcriptionBody(fields, WAV(pcm))
+	if err != nil {
+		return "", err
+	}
+	return s.post(ctx, endpoint, contentType, body)
+}
+
+func transcriptionBody(fields [][2]string, wav []byte) ([]byte, string, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
 	for _, field := range fields {
 		if err := writer.WriteField(field[0], field[1]); err != nil {
-			return "", err
+			return nil, "", err
 		}
 	}
 	part, err := writer.CreatePart(textproto.MIMEHeader{
@@ -139,41 +166,126 @@ func (s *openAIStream) transcribe(ctx context.Context, pcm []byte) (string, erro
 		"Content-Type":        {"audio/wav"},
 	})
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	if _, err := part.Write(WAV(pcm)); err != nil {
-		return "", err
+	if _, err := part.Write(wav); err != nil {
+		return nil, "", err
 	}
 	if err := writer.Close(); err != nil {
-		return "", err
+		return nil, "", err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, &body)
+	return body.Bytes(), writer.FormDataContentType(), nil
+}
+
+// post uploads the body, retrying a timeout, a connection failure, HTTP 429 and 5xx up to the configured number of
+// attempts. Any other answer, and a cancelled context, ends at once.
+func (s *openAIStream) post(ctx context.Context, endpoint, contentType string, body []byte) (string, error) {
+	attempts := s.options.RetryAttempts
+	if attempts < 1 {
+		attempts = 1
+	}
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			wait := openAIBackoff[min(attempt-1, len(openAIBackoff)-1)]
+			var retryAfter *retryAfterError
+			if errors.As(lastErr, &retryAfter) && retryAfter.wait > 0 {
+				wait = retryAfter.wait
+			}
+			if err := sleepContext(ctx, wait); err != nil {
+				return "", lastErr
+			}
+		}
+		text, retry, err := s.postOnce(ctx, endpoint, contentType, body)
+		if err == nil {
+			return text, nil
+		}
+		lastErr = err
+		if !retry || ctx.Err() != nil {
+			break
+		}
+	}
+	var retryAfter *retryAfterError
+	if errors.As(lastErr, &retryAfter) {
+		return "", retryAfter.err
+	}
+	return "", lastErr
+}
+
+// retryAfterError carries a 429's Retry-After wait to the retry loop.
+type retryAfterError struct {
+	err  error
+	wait time.Duration
+}
+
+func (e *retryAfterError) Error() string { return e.err.Error() }
+func (e *retryAfterError) Unwrap() error { return e.err }
+
+func (s *openAIStream) postOnce(ctx context.Context, endpoint, contentType string, body []byte) (string, bool, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.Header.Set("Content-Type", contentType)
 	if key := strings.TrimSpace(s.credentials.APIKey); key != "" {
 		request.Header.Set("Authorization", "Bearer "+key)
 	}
 	response, err := s.client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("语音识别请求失败：%s", redactSecret(err.Error(), s.credentials.APIKey))
+		// The client's own timeout and connection failures are transient; the caller's cancellation is not.
+		return "", ctx.Err() == nil, fmt.Errorf("语音识别请求失败：%s", redactSecret(err.Error(), s.credentials.APIKey))
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, openAIReplyLimit))
 	if err != nil {
-		return "", fmt.Errorf("读取语音识别结果失败：%w", err)
+		return "", ctx.Err() == nil, fmt.Errorf("读取语音识别结果失败：%w", err)
 	}
 	if response.StatusCode != http.StatusOK {
-		return "", openAIStatusError(response.StatusCode, data, s.credentials.APIKey)
+		statusErr := openAIStatusError(response.StatusCode, data, s.credentials.APIKey)
+		switch {
+		case response.StatusCode == http.StatusTooManyRequests:
+			wait, ok := parseRetryAfter(response.Header.Get("Retry-After"), time.Now())
+			if !ok {
+				// The service asked for a longer pause than a user waits for.
+				return "", false, statusErr
+			}
+			return "", true, &retryAfterError{err: statusErr, wait: wait}
+		case response.StatusCode >= 500:
+			return "", true, statusErr
+		}
+		return "", false, statusErr
 	}
 	var reply struct {
 		Text string `json:"text"`
 	}
 	if err := json.Unmarshal(data, &reply); err != nil {
-		return "", errors.New("语音识别服务返回了无法解析的结果，请确认接口地址支持 /audio/transcriptions")
+		return "", false, errors.New("语音识别服务返回了无法解析的结果，请确认接口地址支持 /audio/transcriptions")
 	}
-	return strings.TrimSpace(reply.Text), nil
+	return strings.TrimSpace(reply.Text), false, nil
+}
+
+// parseRetryAfter reads a Retry-After header in seconds or as an HTTP date. A missing or unreadable value returns
+// zero and true (use the normal backoff); a wait longer than maxRetryAfter returns false.
+func parseRetryAfter(value string, now time.Time) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, true
+	}
+	var wait time.Duration
+	if seconds, err := strconv.Atoi(value); err == nil {
+		wait = time.Duration(seconds) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil {
+		wait = at.Sub(now)
+	} else {
+		return 0, true
+	}
+	if wait <= 0 {
+		return 0, true
+	}
+	if wait > maxRetryAfter {
+		return 0, false
+	}
+	return wait, true
 }
 
 func openAIStatusError(status int, body []byte, secret string) error {

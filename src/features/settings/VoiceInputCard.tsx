@@ -8,7 +8,7 @@ import { t } from "../../i18n";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { IconMic } from "../voice/voiceIcon";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
-import { publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
+import { defaultVoiceSettings, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
 
 // OpenAI-compatible transcription endpoints the card can fill in. Any other base URL works too.
@@ -59,22 +59,7 @@ export function voiceAudioDestination(settings: VoiceSettings, profiles: ModelPr
 }
 
 // Shown, disabled, until the stored settings load, so the card keeps its layout and search anchors.
-const LOADING_SETTINGS: VoiceSettings = {
-  provider: "browser",
-  profileId: "",
-  baseUrl: "",
-  apiKey: "",
-  appId: "",
-  model: "",
-  region: "",
-  resourceId: "",
-  language: "",
-  cleanup: "ask",
-  cleanupProfileId: "",
-  chatStyle: "prompt",
-  terminalStyle: "prompt",
-  terminalEnter: false,
-};
+const LOADING_SETTINGS: VoiceSettings = defaultVoiceSettings();
 
 function Row({ label, setting, hint, children }: { label: string; setting: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -85,6 +70,39 @@ function Row({ label, setting, hint, children }: { label: string; setting: strin
       {children}
       {hint && <p className="nx-hint">{hint}</p>}
     </div>
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <input
+      className="nx-input nx-input-sm w-28"
+      type="number"
+      inputMode="numeric"
+      aria-label={label}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(event) => {
+        const next = Number.parseInt(event.target.value, 10);
+        if (Number.isFinite(next)) onChange(Math.max(min, Math.min(max, next)));
+      }}
+    />
   );
 }
 
@@ -274,6 +292,15 @@ export function VoiceInputCard() {
                   spellCheck={false}
                   autoCapitalize="none"
                   onChange={(event) => update({ model: event.target.value })}
+                />
+              </Row>
+              <Row label={t("上传失败时的尝试次数")} setting="voice-retry" hint={t("超时、连接失败、限流（429）或服务端错误（5xx）时自动重试，其他错误不重试。")}>
+                <NumberField
+                  label={t("上传失败时的尝试次数")}
+                  value={draft.retryAttempts}
+                  min={1}
+                  max={5}
+                  onChange={(retryAttempts) => update({ retryAttempts })}
                 />
               </Row>
             </>

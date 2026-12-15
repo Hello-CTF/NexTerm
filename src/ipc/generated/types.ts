@@ -4031,6 +4031,7 @@ export type VoiceSettingsDTO = {
   chatStyle: string;
   terminalStyle: string;
   terminalEnter: boolean;
+  retryAttempts: number;
 };
 
 export type VoiceStartDTO = {
